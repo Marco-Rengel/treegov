@@ -80,7 +80,7 @@ The core feature of TreeGov is radical auditability. Absolutely every stage of t
 *   The code: every statistical formula is written explicitly and cited to its original publication.
 *   The decisions: the architecture and *trade-offs* are documented to justify every choice.
 *   The model: every training run generates a unique *fingerprint* that acts as an immutable seal.
-*   The evidence: a transactional log records every step, and a suite of over 750 tests (including validated public *datasets*) guarantees reproducibility.
+*   The evidence: a transactional log records every step, and a suite of 752 tests (including validated public *datasets*) guarantees reproducibility.
 
 ---
 

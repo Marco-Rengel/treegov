@@ -73,3 +73,11 @@ package-lock.json
 # Reportes de auditoría interna y diffs temporales UTF-8
 audit_reports/
 diff_*.txt
+
+# Antigravity IDE y archivos temporales locales
+.antigravity/
+.gemini/
+*.tmp
+*.bak
+*.orig
+

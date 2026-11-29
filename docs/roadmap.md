@@ -479,6 +479,20 @@ Remediación integral y verificación empírica de **16/16 hallazgos críticos (
 No hay fases abiertas ni hallazgos críticos pendientes: las fases 0 a 7.0, 3.12, Higiene del Repositorio (Fase 1) y Remediación Integral MRM (Fase 2, 16/16 `CRIT` cerrados) están cerradas.
 La deuda técnica no crítica (`MAY-01`–`MAY-10`, `MEN-01`–`MEN-08`) diferida para la **Fase 3 (previa a `1.0.0` estable)** y los demás pendientes viven en `## Deferred (no blocking current work)` y en `## Pending decisions`.
 
+### 📐 Phase 8.0 — Evolución Arquitectura UI y Gobernanza MRM Bimodal (`DESIGN COMPLETE — READY FOR IMPLEMENTATION`)
+
+**Status**: 📐 **`DESIGN COMPLETE — READY FOR IMPLEMENTATION`** (cierre de diseño documental el `28/11/2026`, línea base `main @ 326e73f`, `treegov 1.0.0rc9`, `752/752` intacta; `0` archivos de código o pruebas modificados).
+
+Especificación normativa completa y autosuficiente (Clean Room `DEC-29`) encabezada por **`docs/8.0_gui_design_system_v2.md`** (`258 L`) y sus 6 módulos canónicos planos (`docs/8.0.a`–`docs/8.0.f`) + `docs/8.0_design_session_ledger.md` (`9/9 BR` cerradas en diseño, `20/20 CB-*` reconciliados, `16/16 REM`, `43/43 DEC`, `0` zonas grises abiertas). `docs/3.11_gui_design_system.md` permanece vigente como contrato *as-built* v1 hasta el cierre de la Ola 4.
+
+| Ola futura | Alcance principal | Tier / Backlog asociado | Compuerta de salida |
+|---|---|---|---|
+| **Ola 1** | Facade retrocompatible `backend_v3/session_state.py` + `6` `_session_*.py` (`BR-06`), `frontend_v3/view_models.py` (`12+6` DTOs incl. `ProjectManifestDTO`), `session_coordinator.py` (`_sessions: dict[str, Session]` + `12` señales + `CoordinatorTaskWorker`) y apertura `§34` en `docs/design_decisions.md`. | **Tier A (`EXT-01..11`)**: extensiones opt-in + paridad MCP `P-1..P-5` + 4 tools de lectura + sync `mcp_v3/tools.py` + contrato `.tgproj` (`EXT-11`). | `752/752` verdes sin editar tests legacy + tests Tier A/MCP/`.tgproj` + AST `0` Qt en `backend_v3/`. |
+| **Ola 2** | Sistema visual v2 (`35` tokens WCAG AA, `40` SVGs HiDPI), `tr_term` tri-estado (`DEC-33`), `clipboard_utils.py` (`DEC-08`), Shell multi-árbol en `5` módulos planos (`BR-04`, `ActionRegistry`/`ActionPolicy`, cableado `Ctrl+S` → `EXT-11`) con shim `main_window.py` y actualización `22 → 40` SVGs en `tests/test_packaging.py`. | v2.0 base (`REM-01/02/03/05/06/11/13/15`, `MEN-04`, `MEN-07`, `DEC-43`). | `>= 752` verdes + `0` hex inline + `QT_QPA_PLATFORM=offscreen` + `tests/test_packaging.py` (`40` SVGs) + **Compuerta Visual Humana obligatoria** (`treegov_gui.py` en pantalla real antes de iniciar Ola 3). |
+| **Ola 3** | `ModelWizard` en `8` módulos (`BR-05`), `TreeCanvas` en `4` módulos + `TreeMap`, `DataViewer` virtualizado (`REM-12`), `GainsRisksPanel`, `SummaryPanel` y `RulesPanel` + `RulesExportPackager` (`BR-03`) con shims temporales. | v2.0 base (`REM-04/07/10/12/14/16`, `7` destinos exportación). | `>= 752` verdes + `test_exporters.py` 100% intacto + AST `0` `backend_v3` fuera de `session_coordinator.py`. |
+| **Ola 4** | Diálogos MRM (`ECLDialog` `BANKING`-only, `scoring_dialogs` → `batch_scoring_dialog.py` + `champion_challenger_dialog.py`, `ManualOverrideDialog` 6 cols), migración atómica de `20` test files GUI (Regla #5 `.treegovrules`), retiro de shims y archivado de `docs/3.11_gui_design_system.md` en `archive/legacy_docs/` + cierre `§34`. | v2.0 base (`20/20 CB-*`, `test_widget_lifecycle`). | Suite completa verde + `0` fugas `language_bus`/`QThread` + promoción `8.0_gui_design_system_v2.md` a `AS-BUILT`. |
+| **Ola 5+** | Fases algorítmicas independientes post-v2.0 bajo política estricta de Cero Simulación (`DEC-40`). | **Tier B (`ALG-01..07`)**: `BR-07` (`WOE`/`IV`), `BR-08` (`cost_matrix`), `BR-09` (edición interactiva *Dormant Spec* `8.0.c` §5.3), `Profit`/`ROI`, surrogates en exportación, parámetros diferidos y `scheme="none"` solo `RESEARCH`. | `4` compuertas `DEC-40` + `docs/methodology.md` (`P2`) + paridad MCP + `>= 752` verdes. |
+
 ## Deferred (no blocking current work)
 
 ### Gains benefit and ROI curves (deferred from Phase 3.12, 14/11/2026)
@@ -528,6 +542,15 @@ Cumplimiento de Regla #7 (`AGENTS.md` / `.treegovrules`). Fuente de verdad: `aud
 | `MEN-06` | Menor | Deduplicación transversal de helpers en `backend_v3/`, `frontend_v3/` (control común de copia TSV, `QThread`, logging vía `log_config`) y fixtures compartidos en `tests/`. | ⏳ Fase 3 |
 | `MEN-07` | Menor | Limpieza de 43 claves duplicadas/huérfanas y textos residuales en `frontend_v3/i18n.py` y literales hardcodeados en UI. | ⏳ Fase 3 |
 | `MEN-08` | Menor | Unificación de idioma inglés en docstrings/excepciones de `backend_v3/`, retiro de código muerto/`assert` en producción y resolución de comentarios `# TODO(zona_gris)` abiertos. | ⏳ Fase 3 |
+
+### 🟡 Deudas de higiene documental detectadas en S0 (Fase `8.0` — 3/4 resueltas en Pre-Ola 1B, 29/11/2026)
+
+Trazabilidad: `docs/8.0_design_session_ledger.md` §7 y `docs/8.0_gui_design_system_v2.md` §7.1:
+
+1. ✅ **`RESUELTA (29/11/2026)` — `AGENTS.md`:** actualizado conteo residual `660/660` → `752/752`, alineado el checklist de `8` docs de sub-fase / `12` en release completo, incorporadas las 12 raíces bloqueadas, la transición a Antigravity IDE + entorno externo `treegov-311` y la referencia a `docs/8.0_gui_design_system_v2.md` (conservando íntegro el registro histórico de OpenCode/Aider).
+2. ✅ **`RESUELTA (29/11/2026)` — `README.md` / `README.es.md`:** corregida la mención residual `"750 tests/pruebas"` → **`752`** (sin otros cambios). **Nota PyPI (Regla #6b `.treegovrules`):** al tratarse de un ajuste puramente cosmético/documental, **no dispara publicación inmediata en PyPI**; la sincronización del README en PyPI se difiere deliberadamente a la próxima release material con cambios de código.
+3. ✅ **`RESUELTA (29/11/2026)` — `docs/contexto_para_nueva_sesion.md` / `docs/prompt_para_asistente.md`:** actualizada la referencia a `main @ 326e73f` (`treegov 1.0.0rc9`, rama histórica `release/phase2-biblio-1.0.0rc9` ya integrada en `main`), anonimizadas las rutas personales locales y sincronizado el estado de Fase `8.0` sin reescribir entradas históricas de `docs/audit_log.md`.
+4. ⏳ **ABIERTA (diferida a Ola 4) — `docs/3.11_gui_design_system.md`:** mantener intacto como contrato *as-built* v1 (`Suite: 607/607 PASSED` histórico) hasta completar la implementación v2 (Ola 4) y entonces archivarlo en `archive/legacy_docs/` + registrar el cierre de `§34` en `docs/design_decisions.md`.
 
 ### ✅ Phase 2.1.b — Hardening extras — RESUELTO 03/11/2026 (B2a + B2b)
 **Priority: LOW (deferred; resuelto en el bloque del backlog post-Fase 7)**

@@ -12,7 +12,7 @@
 
 ## White-box rules (HARD RESTRICTION)
 
-1. FORBIDDEN to use: sklearn, scikit-learn, statsmodels, xgboost, lightgbm, catboost.
+1. FORBIDDEN to use (12 roots enforced at runtime by `backend_v3/import_guard.py` and verified by AST): `sklearn`, `scikit-learn`, `scikit_learn`, `statsmodels`, `xgboost`, `lightgbm`, `catboost`, `torch`, `optbinning`, `scorecardpy`, `tensorflow`, `keras`.
 2. Only allowed: numpy, pandas, scipy.stats.
 3. Every statistical formula must be written explicitly in the code, with its bibliographic citation in the docstring.
 4. Clean-room development: the code derives exclusively from academic papers and documented public standards (Kass, Breiman, Loh & Shih; the classic tree-station standard, circa 2001). Including third-party code or any logic that cannot be traced to an explicit, auditable mathematical formula is forbidden. See `docs/design_decisions.md` §0.5.
@@ -23,10 +23,10 @@
 2. frontend_v3/ MUST NOT implement analytical logic.
 3. SplitConfig is the common contract between engines. Its immutability (frozen dataclass) is sacred.
 
-## GUI design system (added 24/10/2026, Phase 3.11.a.1 post-mortem)
+## GUI design system (added 24/10/2026, Phase 3.11.a.1 post-mortem; updated 29/11/2026)
 
-1. Any graphical user interface (GUI) modification REQUIRES reading and honoring docs/3.11_gui_design_system.md FIRST. Visual prompts without this context are not accepted.
-2. The Design System is the normative as-built contract for tokens, typography, layout, tables (including the CRITICAL RULE 4.1.1: Ctrl+C → TSV copy in every data table), summary cards, dialogs, tree nodes and edges. New widgets must comply with it; deviations are registered in its §6.
+1. Any graphical user interface (GUI) modification REQUIRES reading and honoring `docs/3.11_gui_design_system.md` (active *as-built* v1 contract) and, for v2 implementation waves (Olas 1–4), `docs/8.0_gui_design_system_v2.md` (`TARGET v2.0 — DESIGN COMPLETE / READY FOR IMPLEMENTATION`, modules `docs/8.0.a`–`8.0.f`). Visual prompts without this context are not accepted.
+2. `docs/3.11_gui_design_system.md` remains the active *as-built* v1 contract for tokens, typography, layout, tables (including CRITICAL RULE 4.1.1: Ctrl+C → TSV copy in every data table), summary cards, dialogs, tree nodes and edges until Wave 4 closes; at Wave 4 closure (`>= 752` passing tests), `3.11` is archived to `archive/legacy_docs/` and `docs/8.0_gui_design_system_v2.md` becomes `AS-BUILT VIGENTE` alongside `§34` in `docs/design_decisions.md`.
 
 ## MRM / IFRS 9 governance
 
@@ -45,7 +45,7 @@
 
 1. Every architectural decision is recorded in docs/audit_log.md.
 2. Every bug fix is recorded with its numerical trace.
-3. Obsolete documents are moved to archive/legacy_docs/ with a historical header, never deleted.
+3. Obsolete documents are never silently deleted without trace. In coherence with `.gitignore:49`, `archive/` remains gitignored for local pre-TreeGov legacy files, while immutable traceability of repository documents is guaranteed via `git log` + `docs/audit_log.md` (and local contracts retired after supersession, such as `docs/3.11_gui_design_system.md` at Wave 4 closure, are moved to `archive/legacy_docs/` with a historical header and a matching `audit_log.md` entry).
 4. Phase closure documentation is never deferred. When a sub-phase
    closes (commit pushed, suite green), the update of
    docs/audit_log.md, docs/roadmap.md, docs/estado_proyecto.md,

@@ -1,6 +1,6 @@
 # TreeGov — Playbook de Gobernanza y Flujos de Trabajo
 
-**Propósito.** Este documento define los "Skills" (habilidades o flujos de trabajo obligatorios) que el asistente estratégico y el agente de código (OpenCode/Kimi) deben ejecutar para mantener la disciplina MRM. Su objetivo es evitar olvidos de documentación y asegurar que el código nunca preceda al diseño formal.
+**Propósito.** Este documento define los "Skills" (habilidades o flujos de trabajo obligatorios) que el asistente estratégico y el agente de código (**herramienta activa vigente desde 28/11/2026: Antigravity + Antigravity IDE**; registro histórico previo: OpenCode/Kimi) deben ejecutar para mantener la disciplina MRM. Su objetivo es evitar olvidos de documentación y asegurar que el código nunca preceda al diseño formal.
 
 ## Skill 1: `/nueva_fase` (Prevención de Saltos de Diseño)
 
@@ -33,7 +33,7 @@
 **Flujo obligatorio:**
 1. El humano pide al asistente un prompt de auditoría.
 2. El prompt debe llevar `[Nivel: max]`.
-3. El agente (Kimi) debe revisar empíricamente (leyendo el código) que se cumplen los invariantes matemáticos y de gobernanza.
+3. El agente (vigente: **Antigravity IDE**; histórico: OpenCode/Kimi) debe revisar empíricamente (leyendo el código) que se cumplen los invariantes matemáticos y de gobernanza.
 4. Si detecta fallos, los reporta y no se commitea hasta corregirlos.
 
 ## Skill 4: Registro de archivos de diseño por fase (compliance del Skill 1)
@@ -73,12 +73,14 @@
 | **5.0.d** | `docs/5.0_design_mcp.md` (as-built; auditoría en `docs/security_audit.md` §5) | ✅ Completed (01/11/2026) |
 | **6.0** | `docs/6.0_design_batch_scoring.md` | ✅ Completed (02/11/2026) |
 | **7.0** | `docs/7.0_design_ifrs9.md` | ✅ Completed (02/11/2026) |
+| **3.12** | `docs/3.12_design_analysis_workspace.md` | ✅ Completed (14/11/2026) |
+| **8.0** | `docs/8.0_gui_design_system_v2.md` + `docs/8.0.a`..`8.0.f` + `docs/8.0_design_session_ledger.md` | 📐 DESIGN COMPLETE / READY FOR IMPLEMENTATION (28–29/11/2026) |
 
 **Nota:** El estándar visual de referencia es el Estándar Clásico de Estaciones de Árboles (circa 2001). Terminología: Nodo / Nodo terminal.
 
-## Skill 5: `/rafaga_estricta` (Flujo de Ráfaga Estricto)
+## Skill 5: `/rafaga_estricta` (Flujo de Ráfaga Estricto / Olas Atómicas)
 
-**Regla de oro:** Toda sub-fase se ejecuta como UNA unidad atómica de trabajo: código seguido, un commit, una documentación, un push.
+**Regla de oro:** Toda sub-fase u ola se ejecuta como UNA unidad atómica de trabajo: código seguido, un commit, una documentación, un push. *(En **Antigravity + Antigravity IDE**, cada sesión/ola corre en un chat limpio dedicado con prompt quirúrgico y verificación empírica en `treegov-311` antes del commit humano; se conserva la referencia histórica a OpenCode/Kimi por trazabilidad.)*
 
 **Flujo obligatorio:**
 1. **Todos los prompts de código seguidos** (diseño → implementación → tests), sin cerrar el cliente entre ellos.

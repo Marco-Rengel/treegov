@@ -2,7 +2,7 @@
 
 **Propósito:** Este documento permite a un asistente IA nuevo (chat, no agente de código) entender el proyecto, el usuario y la metodología de trabajo en menos de 2 minutos. NO duplica información del repo; es un bootstrap operativo.
 
-**Última actualización:** 20/11/2026
+**Última actualización:** 29/11/2026
 
 ---
 
@@ -41,7 +41,7 @@ Estas son las reglas que **NO debes violar** en tus recomendaciones:
 1. **Caja blanca:** toda fórmula estadística escrita explícitamente con cita bibliográfica. Cero librerías de caja negra.
 2. **Sala limpia:** `backend_v3/` no importa Qt; `frontend_v3/` no importa numpy/pandas/scipy. Comunicación exclusiva vía `backend_v3.session_state.Session`.
 3. **Gobernanza nativa:** `SplitConfig` frozen, `params_fingerprint` único por modelo, logging DEBUG transaccional, `audit_log.md` por cada cambio.
-4. **Cero referencias a software privativo** en docs activos (SPSS, Answer Tree, Stata, SAS, IBM). El legacy archivado sí las tiene, pero está aislado.
+4. **Cero referencias a software estadístico propietario de terceros** en docs activos (`DEC-29`). El legacy archivado queda aislado fuera de la documentación activa.
 5. **No dejar cabos sueltos.** Ni siquiera cambios triviales. Cada cambio se documenta y se commitea.
 6. **Rigor metodológico:** Diseñar → Auditar diseño → Implementar → Testear → Documentar. Nunca implementar sin auditar el diseño primero.
 7. **Clean Room / Caja Blanca:** el código se deriva exclusivamente de papers académicos (Kass, Breiman, Loh & Shih) y del estándar clásico de estaciones de árboles documentado (circa 2001). Prohibido incluir código de terceros o lógica no trazable a una fórmula matemática explícita y auditable (`docs/design_decisions.md` §0.5).
@@ -91,7 +91,7 @@ Estas son las reglas que **NO debes violar** en tus recomendaciones:
 
 ## 5. Estado actual del proyecto
 
-**Estado vigente (al 20/11/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)** y **Fase 2 (Remediación Integral MRM `2A`–`2I`)** cerradas. Quedan cerrados **16/16 hallazgos críticos (`CRIT-01`–`CRIT-16`)** y **`MEN-05`** (saneamiento bibliográfico total: 24 referencias académicas + 4 normas regulatorias simétricas, cero zonas grises de atribución y cero cambios de lógica) de la auditoría integral `audit_reports/F1_Informe_Ejecutivo_Final.md`. La suite está en **752/752 PASSED** (ejecutada en el entorno virtual limpio externo `%LOCALAPPDATA%\venvs\treegov-311`, Python 3.11.9) y la versión vigente preparada en la rama `release/phase2-biblio-1.0.0rc9` es **`1.0.0rc9`** (lista para merge a `main`, tag `v1.0.0rc9`, verificación de wheel y publicación en PyPI; `v1.0.0rc8` quedó como tag histórico solo en GitHub). El registro `mcp_v3.tools.TOOLS` expone **27 tools** (con confinamiento estricto `TREEGOV_MCP_ROOT` solo `.csv`, bloqueo anti-sobrescritura y `RLock`). Próximo paso: merge a `main`, tag `v1.0.0rc9`, verificación de wheel y publicación en PyPI, y luego planificar la **Fase 3** (backlog no crítico remanente `MAY-01`–`MAY-10` y `MEN-02`–`MEN-08` registrado en `docs/roadmap.md`), junto con la revisión en pantalla real y la decisión de distribución (C1) previas a `1.0.0` estable. Herramientas de asistencia activas: Antigravity IDE / OpenCode v2.2.5 (multi-proveedor); Aider 0.86.2 en `pipx` como respaldo documentado.
+**Estado vigente (al 29/11/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)** y **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)** cerradas e integradas en **`main @ 326e73f`** (`treegov 1.0.0rc9`, tag `v1.0.0rc9`, suite **`752/752 PASSED`** en el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). Además, la **Fase `8.0` (Diseño Visual y Arquitectura UI TreeGov v2 + Gobernanza MRM Bimodal)** está en estado **`DESIGN COMPLETE — READY FOR IMPLEMENTATION`** (`docs/8.0_gui_design_system_v2.md` + `docs/8.0.a`–`8.0.f` + Ledger; `9/9 BR` cerradas en diseño, `20/20 CB`, `16/16 REM`, `43/43 DEC`, Tier A `EXT-01..11` incl. `.tgproj`, Tier B `ALG-01..07`, Clean Room `DEC-29` `TOTAL HITS = 0`). El registro `mcp_v3.tools.TOOLS` expone **27 tools** (con confinamiento estricto `TREEGOV_MCP_ROOT` solo `.csv`, bloqueo anti-sobrescritura y `RLock`). Próximo paso: ejecutar **Olas 1–4** de Fase `8.0` (empezando por Ola 1: Facade `session_state.py` + `EXT-01..11` + `view_models.py`/`session_coordinator.py`; con **Compuerta Visual Humana obligatoria tras Ola 2** en pantalla real) y coordinar el backlog residual de Fase 3 en `docs/roadmap.md`. **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
 
 **Narrativa histórica de fases cerradas.** El detalle sub-fase por
 sub-fase, con sus conteos de suite y fechas de cierre, vive en
@@ -197,16 +197,22 @@ sub-fase, con sus conteos de suite y fechas de cierre, vive en
 ## 6. Herramientas y limitaciones conocidas (importante)
 
 ### Entorno
-- **Principal:** Windows nativo + Python 3.11.9 en entorno virtual limpio externo `%LOCALAPPDATA%\venvs\treegov-311` (fuera del repositorio desde la Fase 1 de Higiene, 20/11/2026).
+- **Principal:** Windows nativo + Python 3.11.9 en entorno virtual limpio externo `$env:LOCALAPPDATA\venvs\treegov-311` (fuera del repositorio desde la Fase 1 de Higiene, 20/11/2026; prohibido recrear `.venv/` dentro del repo).
 - **Respaldo:** WSL2 (Ubuntu) + Python 3.14.4 fuera del árbol del repo.
-- **Trabajo actual:** Windows nativo (`& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q`).
+- **Trabajo actual:** Windows nativo (`& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"` o `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q`).
 
-### Herramienta activa — OpenCode v2.2.5 + Multi-Proveedor (actualizado 01/11/2026)
+### Herramienta activa vigente — Antigravity + Antigravity IDE (desde 28/11/2026)
 
-- **OpenCode v2.2.5** con modelo principal `deepseek-v4-flash-free` (OpenCode Zen, gratuito), rotación `qwen3.6-plus-free` / `nemotron-3-ultra-free`, comodín de pago `moonshotai/kimi-k3` vía Moonshot AI directo (~$7 reservados). Ver también la subsección "### Herramienta activa — OpenCode 2.2.5 + IA Gratuita (Actualización 01/11/2026)" más abajo.
+- **Flujo:** Orquestador + chats limpios por sesión/ola con prompts quirúrgicos sobre `docs/8.0_*`.
+- **Sandbox:** inspecciones `ast`/Clean Room en memoria vía `@' ... '@ | python -`; ejecuciones de `pytest` o `treegov_gui.py` usando `$env:LOCALAPPDATA\venvs\treegov-311` fuera del sandbox con aprobación humana o en terminal PowerShell del usuario.
+- **Control humano de Git:** cero `git commit`/`git push` automáticos.
+
+### Herramienta previa — OpenCode v2.2.5 + Multi-Proveedor (Histórico — Fases 0–7 / 2A–2I, conservado por trazabilidad MRM)
+
+- **OpenCode v2.2.5** con modelo principal `deepseek-v4-flash-free` (OpenCode Zen, gratuito), rotación `qwen3.6-plus-free` / `nemotron-3-ultra-free`, comodín de pago `moonshotai/kimi-k3` vía Moonshot AI directo (~$7 reservados). Ver también la subsección histórica de OpenCode 2.2.5 más abajo.
 - **Cliente:** OpenCode v2.2.5 (V2, caché nativa). Histórico: 1.19.0 (V1) operó del 11/10/2026 al 01/11/2026.
 - **Instalación:** global vía `npm` (`opencode-ai@2.2.5`).
-  Ubicación: `C:\Users\maren\AppData\Roaming\npm\opencode.ps1`.
+  Ubicación: `<HOME>\AppData\Roaming\npm\opencode.ps1`.
 - **Autenticación:** `opencode auth login` con provider `Moonshot AI`
   (internacional, endpoint `https://api.moonshot.ai/v1`, key propia
   de Moonshot — conexión directa, NO vía NVIDIA NIM). La credencial
@@ -398,7 +404,7 @@ el ahorro en correcciones y en tokens de diagnóstico lo compensa.
 
 ## 8. Archivos de referencia (leer si necesitas profundizar)
 
-En el repo `C:\Riesgos - copia\DecisionTree_Modeler`:
+En el repo `<RUTA_LOCAL_DEL_REPO>`:
 
 1. `README.md` (inglés) / `README.es.md` (español) — visión general.
 2. `.treegovrules` — reglas de gobernanza para agentes IA.
@@ -420,20 +426,15 @@ En el repo `C:\Riesgos - copia\DecisionTree_Modeler`:
 
 ## 9. Primer mensaje sugerido al iniciar chat nuevo
 
-> "Retomamos TreeGov. Soy Marco. Estado al 20/11/2026: Fases 0 a 7.0, Fase
-> 3.12, Fase 1 (Higiene del Repositorio, 3.49 GB → 6.12 MB) y Fase 2
-> (Remediación Integral MRM `2A`–`2I`, **16/16 hallazgos críticos**
-> `CRIT-01`–`CRIT-16` + **`MEN-05`** cerrados) completadas. Suite
-> **752/752 PASSED** en el entorno limpio externo
-> `%LOCALAPPDATA%\venvs\treegov-311`. Versión **`1.0.0rc9`** preparada en
-> `release/phase2-biblio-1.0.0rc9` con paridad de 24 referencias académicas
-> + 4 regulatorias y todos los documentos sincronizados (`v1.0.0rc8` quedó
-> como tag histórico en GitHub sin subida a PyPI). Backlog remanente de Fase 3
-> (`MAY-01`–`MAY-10` y `MEN-02`–`MEN-08` de
-> `audit_reports/F1_Informe_Ejecutivo_Final.md`) registrado en
-> `docs/roadmap.md`. Próximo paso: merge a `main`, tag `v1.0.0rc9`,
-> verificación de wheel y publicación en PyPI, luego planificar la Fase 3 y
-> revisión en pantalla real previas a `1.0.0` estable."
+> "Retomamos TreeGov. Soy Marco. Estado al 29/11/2026: Fases 0 a 7.0, Fase
+> 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB) y Fase 2 (Remediación MRM
+> `2A`–`2I`, **16/16 `CRIT` + `MEN-05`** cerrados) integradas en **`main @
+> 326e73f`** (`treegov 1.0.0rc9`, suite **`752/752 PASSED`** en
+> `$env:LOCALAPPDATA\venvs\treegov-311`). La **Fase `8.0`** (Diseño Visual y
+> Arquitectura UI v2 + Gobernanza MRM Bimodal) está **`DESIGN COMPLETE`** en
+> `docs/8.0_gui_design_system_v2.md` (`8/8` docs Clean Room `DEC-29`, `43 DEC`,
+> `EXT-01..11` incl. `.tgproj`, `ALG-01..07`). Herramienta activa: **Antigravity
+> + Antigravity IDE**. Próximo paso: iniciar **Ola 1** de Fase `8.0`."
 
 ---
 

@@ -1,5 +1,9 @@
 # TreeGov — Convenciones para Aider
 
+> **NOTA DE ESTADO HISTÓRICO (29/11/2026):** Este documento se conserva íntegro como registro histórico de las convenciones operativas usadas con Aider y OpenCode durante las Fases 0–7 y 2A–2I (trazabilidad MRM; no eliminar).
+> La herramienta activa vigente es **Antigravity + Antigravity IDE** con entorno externo `$env:LOCALAPPDATA\venvs\treegov-311` (suite **`752/752`**).
+> Las reglas operativas vigentes viven en **`AGENTS.md`** y **`.treegovrules`** (prevalecen sobre cualquier instrucción histórica abajo).
+
 Reglas operativas del proyecto. Aider (hoy respaldo) las lee
 automáticamente en cada tarea; OpenCode (herramienta activa) las aplica
 como convenciones del repo junto con `AGENTS.md`. NO duplica

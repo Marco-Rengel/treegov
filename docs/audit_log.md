@@ -8737,3 +8737,53 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Referencias cruzadas**: `audit_reports/F1_Informe_Ejecutivo_Final.md` (`MEN-05`, `MAY-10`); `docs/methodology.md`; `docs/design_decisions.md` §9.3; `docs/roadmap.md`.
 
+---
+
+### 28/11/2026 — Mini-cierre documental — Fase `8.0` (Diseño Visual y Arquitectura UI TreeGov v2 — `DESIGN COMPLETE`)
+
+**Estado**: ✅ Completado (fase de diseño documental puro — **`TARGET v2.0 — DESIGN COMPLETE / READY FOR IMPLEMENTATION`**; `0` archivos de código productivo, QSS, configuración o pruebas modificados; sin `git commit` ni `git push` automáticos).
+
+**Artefactos tocados (rutas exactas)**:
+
+- `docs/8.0_gui_design_system_v2.md` — Documento Maestro Normativo (`256 L`, UTF-8 sin BOM): puerta de entrada única de la serie `8.0_*`, mapa canónico, delta `3.11 → 8.0`, prevalencia autoritativa de las 3 resoluciones S5 (`CB-S2-06`/`DEC-33`, `CB-S2-08`+`CB-S3-04`/`DEC-31`, `CB-S3-06`/`DEC-32`), matriz de trazabilidad, frontera Cero Simulación (Tier A / Tier B), hoja de ruta Olas 1–5+ y protocolo diferido de transición de `docs/3.11_gui_design_system.md` hacia `archive/legacy_docs/`.
+- `docs/8.0_design_session_ledger.md` — bitácora persistente actualizada a **`DESIGN COMPLETE — READY FOR IMPLEMENTATION`**, Sesión 7 marcada `COMPLETADA`, registro de `DEC-42` y las 4 deudas de higiene S0 marcadas `REGISTRADAS_EN_ROADMAP (S7)`.
+- `docs/8.0.a_design_baseline_reuse_and_remediation.md`, `docs/8.0.b_design_visual_system_and_shell.md`, `docs/8.0.c_design_workbench_tree_and_interaction.md`, `docs/8.0.d_design_tables_data_rules_and_exports.md`, `docs/8.0.e_design_bimodal_mrm_governance.md`, `docs/8.0.f_design_contracts_decomposition_and_backlog.md` — los 6 módulos técnicos canónicos de la serie `8.0` completados en sesiones S1–S6 (intactos en S7 y auditados en conjunto `8/8`).
+- `docs/audit_log.md` — asiento único de mini-cierre documental consolidado de Fase `8.0` (sin reescribir entradas históricas).
+- `docs/roadmap.md` — registro de Fase `8.0` (`Olas 1–4` v2.0 + `Tier A EXT-01..10`; `Ola 5+` `Tier B ALG-01..07`) y registro en `## Deferred` de las 4 deudas de higiene documental detectadas en S0.
+
+**Hallazgos y verificaciones**:
+
+1. **Arquitectura v2 cerrada en diseño (`8/8` documentos planos en `docs/`):** `22/22` activos UI clasificados (`8 [REUTILIZAR] / 12 [ADAPTAR] / 2 [REEMPLAZAR]`), `35` tokens WCAG 2.1 AA, `40` SVGs `currentColor`, Shell multi-árbol (`5` módulos, `BR-04`), `ModelWizard` (`8` módulos, `BR-05`), `TreeCanvas` (`4` módulos), `scoring_dialogs` (`2` módulos), `SessionCoordinator` + `12+5` DTOs + `12` señales Qt (`DEC-35`/`DEC-36`), Facade retrocompatible `backend_v3/session_state.py` + `6` `_session_*.py` (`BR-06`, `DEC-39`), `7` destinos de exportación segura (`DEC-28`), cierre en diseño de **`9/9 BR`**, **`20/20 CB`** (`17 CONFIRMADO` + `3 AJUSTADO_EN_S5`), **`16/16 REM`**, **`42/42 DEC`** y **`0` zonas grises abiertas** (`ZG-01..06`).
+2. **Frontera Cero Simulación y Backlog formal:** separación estricta entre v2.0 base, **Tier A (`EXT-01..10`)** (extensiones opt-in + paridad MCP `P-1..P-5` + 4 tools de lectura + sync `mcp_v3/tools.py`) y **Tier B (`ALG-01..07`)** (`WOE`/`IV`, `cost_matrix` en crecimiento, crecimiento/splits interactivos *Dormant Spec* `BR-09`, `Profit`/`ROI`, surrogates en exportación, parámetros diferidos y `scheme="none"` exclusivo `RESEARCH`), sujetos a 4 compuertas de promoción (`DEC-40`).
+3. **Preservación de contratos vigentes y Clean Room (`DEC-29`):** `docs/3.11_gui_design_system.md` permanece intacto como contrato *as-built* v1 hasta completar Ola 4 (momento en que pasará a `archive/legacy_docs/` junto con el registro `§34` en `docs/design_decisions.md`). `AGENTS.md`, `README*` y `docs/design_decisions.md` permanecen intactos. Escáner Clean Room Global verificado con **`TOTAL HITS = 0`** en los `8/8` archivos `docs/8.0*.md` y en los diffs de `docs/audit_log.md` y `docs/roadmap.md`; codificación UTF-8 sin BOM verificada.
+
+**Tests**: **`752/752` línea base intacta (`main @ 326e73f`, fase de diseño documental puro — `0` archivos de código o pruebas tocados; `pytest` no ejecutado en fase documental)**.
+
+**Referencias cruzadas**: `docs/8.0_gui_design_system_v2.md`; `docs/8.0_design_session_ledger.md`; `docs/roadmap.md`; `docs/3.11_gui_design_system.md`; `audit_reports/F1_Informe_Ejecutivo_Final.md`.
+
+---
+
+### 29/11/2026 — Mini-cierre documental — Pre-Ola 1A (Cierre zonas grises `docs/8.0`, `DEC-43`) y Pre-Ola 1B (Transición operativa a Antigravity IDE, `treegov-311`, `.gitignore` e higiene S0)
+
+**Estado**: ✅ Completado (bloque documental y de gobernanza puro — **`0` archivos de código productivo, QSS o pruebas tocados**; **`0` archivos eliminados**; sin `git commit` ni `git push` automáticos).
+
+**Artefactos tocados (rutas exactas)**:
+
+- *Bloque Pre-Ola 1A (`DEC-43`):* `docs/8.0_gui_design_system_v2.md`, `docs/8.0.f_design_contracts_decomposition_and_backlog.md`, `docs/8.0_design_session_ledger.md`, `docs/roadmap.md` (bloque Phase `8.0`).
+- *Bloque Pre-Ola 1B (Gobernanza y transición operativa):* `.gitignore`, `AGENTS.md`, `.treegovrules`, `CONVENTIONS.md`, `docs/playbook.md`, `docs/contexto_para_nueva_sesion.md`, `docs/prompt_para_asistente.md`, `README.md`, `README.es.md`, `docs/roadmap.md` (deudas S0 + nota PyPI), `docs/audit_log.md`.
+
+**Hallazgos y verificaciones**:
+
+1. **Cierre de zonas grises Pre-Ola 1A (`DEC-43`):** corregida la alineación 1:1 de `EXT-01..05` entre `docs/8.0_gui_design_system_v2.md` §5.3 y `docs/8.0.f` §6.2; formalizado el modelo multi-árbol `_sessions: dict[str, Session]` + `ProjectManifestDTO` en `SessionCoordinator` y añadido el contrato Tier A **`EXT-11`** (`ZG-06(i)`, `save_project`/`load_project` sobre manifiesto JSON reproducible **`.tgproj`** con escritura atómica `os.replace`, `allow_nan=False`, UTF-8 sin BOM, `0` Qt, cableado a `Ctrl+S` `REM-01`/`REM-13`); fijada la **Compuerta Visual Humana obligatoria al cerrar Ola 2** (`treegov_gui.py` en pantalla real antes de iniciar Ola 3) y la regla de empaquetado plano en `frontend_v3/` + actualización `22 → 40` SVGs en `tests/test_packaging.py`; limpiadas las `9/9` coletillas `; pendiente consolidación S7` en el Ledger (`TOTAL HITS = 0` Clean Room `DEC-29`).
+2. **Transición operativa a Antigravity + Antigravity IDE y entorno externo `treegov-311` (cero eliminación de trazabilidad):**
+   - `.gitignore` actualizado de forma puramente aditiva con `.antigravity/`, `.gemini/`, `*.tmp`, `*.bak`, `*.orig` (conservando intactas todas las reglas y excepciones previas).
+   - `AGENTS.md` actualizado con las dos formas oficiales de ejecución en `$env:LOCALAPPDATA\venvs\treegov-311` (`Activate.ps1` y directa `python.exe`), prohibición dura de recrear `.venv/` dentro del repo o usar `pip` global, regla de sandbox de Antigravity IDE, sección activa Antigravity IDE, `752/752`, 12 raíces bloqueadas, checklist `8/12` y referencia a `docs/8.0_gui_design_system_v2.md` — preservando íntegros y etiquetados los bloques históricos de OpenCode, Aider y Moonshot.
+   - `.treegovrules` sincronizado a las 12 raíces reales de `backend_v3/import_guard.py`, coexistencia `3.11` (v1 as-built) / `8.0` (v2 target) y coherencia de `archive/` con `.gitignore:49`.
+   - `CONVENTIONS.md` conservado íntegro (`224` líneas históricas) con nota de estado histórico de 4 líneas al encabezado; `opencode.json`, `.aider.conf.example.yml` y `.aiderignore` conservados intactos (`0` archivos eliminados).
+   - `docs/playbook.md` actualizado con nota Antigravity IDE (Propósito, Skill 3 y Skill 5) y filas `3.12` y `8.0` en Skill 4.
+3. **Anonimización y cierre de 3/4 deudas de higiene S0:** anonimizadas todas las rutas locales personales en `docs/contexto_para_nueva_sesion.md` y `docs/prompt_para_asistente.md` (`0` ocurrencias restantes de rutas personales locales), eliminadas menciones literales de software propietario en reglas de prohibición (`DEC-29`), cerradas las deudas S0 #1 (`AGENTS.md`), #2 (`README.md`/`README.es.md` `"750" → "752"`) y #3 (`contexto_para_nueva_sesion.md` en `main @ 326e73f`), manteniendo abierta #4 (`docs/3.11_gui_design_system.md` hasta Ola 4). En cumplimiento de la Regla #6b de `.treegovrules`, el ajuste cosmético en `README*.md` no dispara publicación inmediata en PyPI y queda diferido en `docs/roadmap.md` a la próxima release material con cambios de código.
+
+**Tests**: **`752/752` línea base intacta (`main @ 326e73f`, `0` cambios en código productivo o pruebas; `pytest` no ejecutado en bloque documental)**.
+
+**Referencias cruzadas**: `AGENTS.md`; `.treegovrules`; `.gitignore`; `CONVENTIONS.md`; `docs/playbook.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/roadmap.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0_design_session_ledger.md`; `README.md`; `README.es.md`.
+

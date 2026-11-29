@@ -1,6 +1,6 @@
 # Contexto para Nueva Sesión — TreeGov
 
-**Fecha de última actualización:** 20/11/2026
+**Fecha de última actualización:** 29/11/2026
 **Propósito:** Este documento permite a una IA nueva (o a un colaborador) entender el estado de TreeGov en menos de 5 minutos, sin reconstruir contexto desde cero.
 
 ## Lectura obligatoria (en orden)
@@ -144,9 +144,10 @@ completo en `docs/audit_log.md`, entrada del 10/10/2026 (tarde).
 | 7.0.c | Tool MCP `calculate_ecl` + hardening (27 tools totales) | ✅ |
 | **7.0** | **IFRS 9 / ECL (fase completa)** | **✅ Cerrada** |
 | **Fase 1 Higiene** | Limpieza de repositorio (3.49 GB → 6.12 MB), entorno virtual externo limpio, `.gitignore`/`.aiderignore`, des-rastreo `archive/legacy_docs/`, anonimización `AGENTS.md` | **✅ Cerrada (20/11/2026)** |
-| **Fase 2 MRM (`2A`–`2I`)** | Remediación integral de auditoría MRM `F1`: cierre **16/16** hallazgos críticos (`CRIT-01`–`CRIT-16`) + **`MEN-05`** (24 referencias simétricas, cero zonas grises), sincronización documental y preparación release **`1.0.0rc9`** | **✅ Cerrada (20/11/2026)** |
+| **Fase 2 MRM (`2A`–`2I`)** | Remediación integral de auditoría MRM `F1`: cierre **16/16** hallazgos críticos (`CRIT-01`–`CRIT-16`) + **`MEN-05`** (24 referencias simétricas, cero zonas grises), sincronización documental y release **`1.0.0rc9`** integrada en `main @ 326e73f` | **✅ Cerrada (20/11/2026)** |
+| **Fase 8.0 (Diseño v2)** | Diseño Visual y Arquitectura UI TreeGov v2 + Gobernanza MRM Bimodal (`docs/8.0_gui_design_system_v2.md` + `8.0.a`–`8.0.f` + Ledger; `9/9 BR`, `20/20 CB`, `16/16 REM`, `43/43 DEC`, Tier A `EXT-01..11` incl. `.tgproj`, Tier B `ALG-01..07`, Clean Room `DEC-29` `0 hits`) | **📐 DESIGN COMPLETE (28–29/11/2026)** |
 
-**Suite de tests:** 752/752 PASSED
+**Suite de tests:** 752/752 PASSED (`main @ 326e73f`, `treegov 1.0.0rc9`)
 
 ## Decisiones clave recientes (§27–§33, Remediación Fase 2 — 20/11/2026)
 
@@ -162,31 +163,37 @@ completo en `docs/audit_log.md`, entrada del 10/10/2026 (tarde).
 
 ### Plataforma
 
-- **Principal (entorno limpio externo desde Fase 1, 20/11/2026):** Windows nativo con Python 3.11.9 en `%LOCALAPPDATA%\venvs\treegov-311` (fuera del repositorio tras la limpieza de 3.49 GB → 6.12 MB). Verificado 20/11/2026: **752/752 tests PASSED**.
-- **Flujo asistido vigente:** Antigravity IDE / OpenCode v2.2.5 (multi-proveedor); Aider 0.86.2 en `pipx` como respaldo documentado.
+- **Principal (entorno limpio externo desde Fase 1, 20/11/2026):** Windows nativo con Python 3.11.9 en `$env:LOCALAPPDATA\venvs\treegov-311` (fuera del repositorio tras la limpieza de 3.49 GB → 6.12 MB; **prohibido** recrear `.venv/` dentro del repo). Verificado `20/11/2026` en `main @ 326e73f`: **752/752 tests PASSED**.
+- **Flujo asistido vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola). **Histórico / respaldo:** OpenCode v2.2.5 (multi-proveedor) y Aider 0.86.2 en `pipx`, conservados por trazabilidad MRM.
 - **Respaldo:** WSL2 (Ubuntu) con Python 3.14.4 fuera del árbol del repositorio.
 - **Compatibilidad declarada:** 3.11+ (ver `pyproject.toml`).
 
 ### Comandos por plataforma
 
-Windows (PowerShell — entorno limpio externo):
+Windows (PowerShell — entorno limpio externo `treegov-311`):
 
+    # Forma activada (comandos cortos en terminal humana)
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
+    python -m pytest tests -q
+    python treegov_gui.py
+
+    # Forma directa (sin activar)
     & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q
     & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" treegov.py
 
-WSL (bash):
+WSL (bash — respaldo):
 
-    cd "/mnt/c/Riesgos - copia/DecisionTree_Modeler"
-    source .venv_linux/bin/activate
+    cd "<RUTA_WSL_DEL_REPO>"
     python -m pytest tests -q
 
 ### Herramientas
 
+- **Antigravity + Antigravity IDE** — **herramienta activa vigente (desde 28/11/2026).** Flujo Orquestador + chats limpios por sesión/ola; inspecciones `ast`/Clean Room en memoria vía `@' ... '@ | python -`; corridas de `pytest`/`treegov_gui.py` usando `$env:LOCALAPPDATA\venvs\treegov-311` fuera del sandbox con aprobación humana o desde la terminal PowerShell del usuario.
 - VS Code conectado a WSL (extensión oficial de Microsoft), con terminal integrada.
 - Windows Terminal con Ubuntu por defecto.
-- **OpenCode v2.2.5** — **herramienta activa**. Instalación global vía `npm`. Autenticación vía `opencode auth login`. **Política multi-proveedor (01/11/2026):** modelo principal `deepseek-v4-flash-free` (OpenCode Zen, gratuito, ventana 200K), rotación `qwen3.6-plus-free` / `nemotron-3-ultra-free`, alternativa de contexto masivo Google Gemini (API Key, ~5 RPM), comodín de pago `moonshotai/kimi-k3` vía Moonshot AI directo (~$7 reservados). **Configuración:** `opencode.json` en la raíz (versionado), campos `model` y `small_model`. Cerrar la pestaña al superar el 50% de contexto para preservar cuotas y caché. **Histórico:** NVIDIA NIM → Moonshot AI directo (03/10/2026) → OpenCode Zen (01/11/2026). La combinación previa `OpenCode 1.19.0 + moonshotai/kimi-k3` operó del 09/10/2026 al 01/11/2026; sus referencias en `audit_log.md` y `roadmap.md` se conservan como registro histórico.
+- **OpenCode v2.2.5** — *(Histórico / respaldo — Fases 0–7 / 2A–2I, conservado por trazabilidad MRM)*. Instalación global vía `npm`. Autenticación vía `opencode auth login`. **Política multi-proveedor (01/11/2026):** modelo principal `deepseek-v4-flash-free` (OpenCode Zen, gratuito, ventana 200K), rotación `qwen3.6-plus-free` / `nemotron-3-ultra-free`, alternativa de contexto masivo Google Gemini (API Key, ~5 RPM), comodín de pago `moonshotai/kimi-k3` vía Moonshot AI directo (~$7 reservados). **Configuración:** `opencode.json` en la raíz (versionado), campos `model` y `small_model`. Cerrar la pestaña al superar el 50% de contexto para preservar cuotas y caché. **Histórico:** NVIDIA NIM → Moonshot AI directo (03/10/2026) → OpenCode Zen (01/11/2026). La combinación previa `OpenCode 1.19.0 + moonshotai/kimi-k3` operó del 09/10/2026 al 01/11/2026; sus referencias en `audit_log.md` y `roadmap.md` se conservan como registro histórico.
 
-- **Aider 0.86.2** — herramienta de respaldo desde el 09/10/2026. Instalación global vía pipx con Python 3.11.9 (C:\Users\maren\.local\bin\aider.exe). NO instalar Aider dentro del .venv del proyecto: eso ya ocurrió el 27/09/2026 y se resolvió el 16/10/2026 (ver audit_log). Configuración local en .aider.conf.yml (no versionado). Modelo moonshot/kimi-k3 vía Moonshot AI directo.
+- **Aider 0.86.2** — *(Histórico / respaldo desde el 09/10/2026)*. Instalación global vía pipx con Python 3.11.9 (`<HOME>\.local\bin\aider.exe`). NO instalar Aider dentro del entorno del proyecto: eso ya ocurrió el 27/09/2026 y se resolvió el 16/10/2026 (ver audit_log). Configuración local en `.aider.conf.yml` (no versionado). Modelo `moonshot/kimi-k3` vía Moonshot AI directo.
 - **build 1.6.1 / twine 7.0.0** — herramientas de empaquetado PyPI, instaladas globalmente vía pipx con Python 3.14.7. Se usan para las publicaciones de TreeGov en PyPI. NO instalar en el .venv del proyecto (regla del 16/10/2026).
 
 ### Configuración de Aider
@@ -235,10 +242,24 @@ WSL (bash):
 
 ## Cómo retomar el trabajo
 
-### Flujo con OpenCode (herramienta activa)
+### Flujo con Antigravity + Antigravity IDE (herramienta activa vigente)
 
-    cd "C:\Riesgos - copia\DecisionTree_Modeler"
-    .\.venv\Scripts\activate
+    cd "<RUTA_LOCAL_DEL_REPO>"
+    # Forma activada (comandos cortos en terminal humana)
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
+    python -m pytest tests -q
+    python treegov_gui.py
+
+    # Forma directa (sin activar)
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" treegov_gui.py
+
+> **Regla de entorno:** nunca recrear `.venv/` dentro del repositorio ni instalar paquetes con `pip` en el Python global del sistema. Dentro del sandbox de Antigravity IDE, usar `@' ... '@ | python -` para inspecciones en memoria y ejecutar `pytest`/`treegov_gui.py` con `treegov-311` fuera del sandbox con aprobación humana o en terminal PowerShell del usuario.
+
+### Flujo con OpenCode (Histórico / respaldo)
+
+    cd "<RUTA_LOCAL_DEL_REPO>"
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
     python -m pytest tests -q
     opencode
 
@@ -248,20 +269,20 @@ entorno. Verificar que el modelo es Kimi K3 y el nivel es `high`.
 
 **Regla de oro para la IA (Lecciones de la Fase 3.8):** No redactes prompts de modificación asumiendo el contenido de los archivos. El asistente (tú) ha cometido errores de anclaje y omisión de documentos (como `design_decisions.md` o `CONVENTIONS.md`). Antes de enviar una ráfaga de prompts documentales, exige al humano un `git status` y un `grep` de los valores obsoletos. Y recuerda: **todo prompt debe llevar su `[Nivel: high]` o `[Nivel: max]`**.
 
-### Flujo con Aider (respaldo)
+### Flujo con Aider (Histórico / respaldo)
 
-    cd "C:\Riesgos - copia\DecisionTree_Modeler"
-    .\.venv\Scripts\activate
+    cd "<RUTA_LOCAL_DEL_REPO>"
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
     python -m pytest tests -q
     $key = Read-Host "Pega tu Moonshot API key" -AsSecureString
     $env:MOONSHOT_API_KEY = [System.Net.NetworkCredential]::new("", $key).Password
     Remove-Variable key
     aider
 
-### Windows (principal)
+### Windows (Histórico — Aider)
 
-    cd "C:\Riesgos - copia\DecisionTree_Modeler"
-    .\.venv\Scripts\activate
+    cd "<RUTA_LOCAL_DEL_REPO>"
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
     python -m pytest tests -q
     $key = Read-Host "Pega tu Moonshot API key" -AsSecureString
     $env:MOONSHOT_API_KEY = [System.Net.NetworkCredential]::new("", $key).Password
@@ -270,14 +291,13 @@ entorno. Verificar que el modelo es Kimi K3 y el nivel es `high`.
 
 ### WSL (respaldo)
 
-    cd "/mnt/c/Riesgos - copia/DecisionTree_Modeler"
-    source .venv_linux/bin/activate
+    cd "<RUTA_WSL_DEL_REPO>"
     python -m pytest tests -q
 
 ## Estado de release
 
-**Versión vigente del repositorio:** `treegov 1.0.0rc9` (preparada en rama `release/phase2-biblio-1.0.0rc9` el 20/11/2026 tras el saneamiento bibliográfico integral de Bloque `2I`, pendiente de merge a `main`, tag `v1.0.0rc9`, verificación de wheel y subida a PyPI por el humano).
-URL objetivo: https://pypi.org/project/treegov/1.0.0rc9/
+**Versión vigente del repositorio:** `treegov 1.0.0rc9` ya integrada en **`main @ 326e73f`** (con tag `v1.0.0rc9` creado tras el cierre del Bloque `2I`; la rama histórica `release/phase2-biblio-1.0.0rc9` ya fue integrada en `main`).
+URL: https://pypi.org/project/treegov/1.0.0rc9/
 
 **Histórico de tags de git verificados (`git show-ref --tags`):** `v1.0.0a1` a `v1.0.0a6`, `v1.0.0rc1`, `v1.0.0rc2`, `v1.0.0rc4`, `v1.0.0rc5`, `v1.0.0rc6` (08/11/2026), `v1.0.0rc7` (14/11/2026, última subida previa en PyPI) y `v1.0.0rc8` (20/11/2026, tag histórico publicado en GitHub sobre commit `bff317c` sin subida a PyPI). El tag `v1.0.0rc3` no existe (la release `1.0.0rc3` sí está en PyPI del 21/10/2026, no yanked; el intento posterior de sobrescribirla falló por inmutabilidad y se publicó `rc4`).
 
@@ -293,11 +313,11 @@ Contenido del paquete: `backend_v3` (capa analítica) + `frontend_v3` (GUI PySid
 
 ## Próximos pasos
 
-**Fase 1 (Higiene) y Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 `CRIT` + `MEN-05`) cerradas (20/11/2026).**
-Los **16/16 hallazgos críticos (`CRIT-01`–`CRIT-16`)** más **`MEN-05`** del informe `audit_reports/F1_Informe_Ejecutivo_Final.md` están cerrados y verificados con suite **752/752 PASSED**, versión sincronizada en **`1.0.0rc9`** sobre la rama `release/phase2-biblio-1.0.0rc9`.
+**Fase 1 (Higiene), Fase 2 (Remediación MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`, `v1.0.0rc9` en `main @ 326e73f`, `752/752 PASSED`) y Diseño de Fase `8.0` (`docs/8.0_gui_design_system_v2.md`, `DESIGN COMPLETE — READY FOR IMPLEMENTATION`) completados (29/11/2026).**
 
-1. **Publicación de `1.0.0rc9` (acción humana):** revisar el diff en `release/phase2-biblio-1.0.0rc9`, hacer merge a `main`, crear tag `v1.0.0rc9`, construir el wheel (`pyproject-build`), verificar con el script `zipfile` de `AGENTS.md` los 3 archivos raíz y los 22 SVG, ejecutar `twine check` y publicar en PyPI (`twine upload`). (`v1.0.0rc8` permanece intacto como tag histórico solo en GitHub.)
-2. **Fase 3 previa a `1.0.0` estable (backlog diferido):** evaluar y priorizar la deuda técnica no crítica remanente registrada en `docs/roadmap.md` (`MAY-01`–`MAY-10` y `MEN-02`–`MEN-08`, referencia `audit_reports/F1_Informe_Ejecutivo_Final.md`), junto con la revisión en pantalla real y la decisión de distribución (C1).
+1. **Inicio de Ola 1 — Fase `8.0` (`docs/8.0_gui_design_system_v2.md` §6 y `docs/8.0.f` §7):** descomponer `backend_v3/session_state.py` en Facade (`≤ 450 L`) + `6` `_session_*.py` (`BR-06`), implementar extensiones aditivas Tier A **`EXT-01..11`** (incl. paridad MCP `P-1..P-5`, 4 tools de lectura y persistencia `.tgproj` `EXT-11`), crear `frontend_v3/view_models.py` (`12+6` DTOs incl. `ProjectManifestDTO`) y `frontend_v3/session_coordinator.py` (`_sessions: dict[str, Session]` + `12` señales + `CoordinatorTaskWorker`), abriendo `§34` en `docs/design_decisions.md` con `752/752` verdes.
+2. **Olas 2–4 y Compuerta Visual Humana:** ejecutar Ola 2 (sistema visual v2, `40` SVGs en `tests/test_packaging.py`, Shell multi-árbol y cableado `Ctrl+S` → `EXT-11`) con **Compuerta Visual Humana obligatoria** en pantalla real (`treegov_gui.py`) antes de Ola 3; luego Ola 3 (Wizard `8` módulos, Canvas `4` módulos, paneles analíticos) y Ola 4 (diálogos MRM, migración atómica de `20` test files GUI, retiro de shims y archivado de `docs/3.11_gui_design_system.md` en `archive/legacy_docs/`).
+3. **Fase 3 previa a `1.0.0` estable (backlog remanente `F1`):** priorizar los hallazgos no absorbidos por Fase `8.0` (`MAY-06/08/09`, `MEN-02/08`, endurecimiento residual `MAY-02/05/07` en `docs/roadmap.md`) y decisión de distribución (C1).
 
 **Deudas diferidas históricas (registradas en `docs/roadmap.md` §Deferred):**
 - Inventario `F1` Fase 3: `MAY-01`–`MAY-10` y `MEN-01`–`MEN-08` (ver tabla detallada en `docs/roadmap.md`).
@@ -323,7 +343,7 @@ La carpeta `archive/` contiene documentos del proyecto anterior (DecisionTree_Mo
 - **Tests:** valores verificados a mano, no autoreferencias.
 - **Cada cambio de código:** actualizar `docs/audit_log.md`.
 - **Cada fase cerrada:** actualizar `docs/roadmap.md` y `docs/estado_proyecto.md`.
-- **Cero referencias a software privativo** (SPSS, Answer Tree, Stata, SAS) en docs activos.
+- **Cero referencias a software estadístico propietario de terceros** en docs activos (`DEC-29`).
 - **Desarrollo Clean Room (regla desde 25/10/2026):** el código se deriva exclusivamente de papers académicos y estándares públicos documentados. Prohibido incluir código de terceros o lógica no trazable a una fórmula matemática explícita y auditable. Ver `docs/design_decisions.md` §0.5 y `.treegovrules` (White-box rules, punto 4).
 - **i18n:** paridad estricta EN/ES, claves en snake_case.
 - **Verificación manual obligatoria** tras cada tarea de Aider: `python -m pytest tests -q`, `git status`, `git diff` del archivo tocado.

@@ -2,20 +2,32 @@
 
 Instrucciones para agentes de IA que trabajen en este repositorio.
 
-## Comandos esenciales (Windows PowerShell)
+## Comandos esenciales (Windows PowerShell — entorno externo `treegov-311`)
 
-    .\.venv\Scripts\activate
+> **REGLA DURA (desde Fase 1 Higiene, 20/11/2026):** **PROHIBIDO** recrear `.venv/` dentro del repositorio o instalar paquetes con `pip` en el Python global del sistema. El repositorio se mantiene liviano (~6 MB) y usa exclusivamente el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311` (Python 3.11.9, verificado `752/752 tests`).
+
+- **Forma activada (comandos cortos en terminal humana):**
+
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
     python -m pytest tests -q
     python -m pytest tests/test_tree_view.py -v
     python treegov.py
+    python treegov_gui.py
+
+- **Forma directa (sin activar):**
+
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" treegov_gui.py
 
     # GUI con auto-quit (headless/CI)
-    $env:QT_QPA_PLATFORM="offscreen"; $env:TREEGOV_GUI_AUTOQUIT_MS="2000"; python treegov_gui.py
+    $env:QT_QPA_PLATFORM="offscreen"; $env:TREEGOV_GUI_AUTOQUIT_MS="2000"; & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" treegov_gui.py
 
-## Comandos esenciales (WSL bash)
+- **Regla de Sandbox de Antigravity IDE:** dentro del sandbox estándar, `$env:LOCALAPPDATA\venvs\treegov-311` puede arrojar `UnauthorizedAccessException` por ubicarse fuera del workspace; usar `@' ... '@ | python -` en memoria para inspecciones `ast`/stdlib, y para ejecutar `pytest` o `treegov_gui.py` invocar `treegov-311` fuera del sandbox con aprobación humana o delegar la corrida a la terminal PowerShell del usuario.
+
+## Comandos esenciales (WSL bash — respaldo)
 
     cd "<RUTA_WSL_DEL_REPO>"
-    source .venv_linux/bin/activate
+    # Usar entorno externo WSL equivalente (no recrear .venv_linux dentro del repo)
     python -m pytest tests -q
     python treegov.py
 
@@ -27,8 +39,7 @@ Instrucciones para agentes de IA que trabajen en este repositorio.
 
 ## Reglas de caja blanca
 
-Prohibido importar: sklearn, scikit-learn, statsmodels, xgboost, lightgbm, catboost.
-Bloqueadas por backend_v3/import_guard.py. Toda fórmula con cita bibliográfica.
+Prohibido importar las **12 raíces** bloqueadas por `backend_v3/import_guard.py`: `sklearn`, `scikit-learn`, `scikit_learn`, `statsmodels`, `xgboost`, `lightgbm`, `catboost`, `torch`, `optbinning`, `scorecardpy`, `tensorflow`, `keras`. Toda fórmula con cita bibliográfica.
 
 ## Documentación obligatoria
 
@@ -51,8 +62,8 @@ volver), o cambio trivial de 1 línea consolidado en la entrada de
 bloque. Ver `docs/roadmap.md` sección "Recorded architectural
 decisions: Phase closure documentation: never deferred".
 
-**Checklist de cierre ampliado a 8 documentos (actualizado 20/10/2026).**
-Al cerrar una sub-fase, la sincronización documental exige:
+**Checklist de cierre ampliado a 8 documentos de sub-fase (12 en sincronización de release completo, alineado 29/11/2026).**
+Al cerrar una sub-fase, la sincronización documental exige los 8 documentos núcleo (en cortes de release completos como Bloque `2H`/`2I` se sincronizan además `docs/philosophy.md`, `docs/philosophy.es.md`, `docs/security_audit.md` y `docs/methodology.md`, totalizando 12):
 1. `docs/audit_log.md`: entrada de cierre.
 2. `docs/roadmap.md`: estado de la fase y sección narrativa.
 3. `docs/estado_proyecto.md`: conteo de tests real Y bloque narrativo de la fase cerrada.
@@ -153,21 +164,28 @@ Los tres deben imprimir `OK`. Cualquier `MISS` bloquea el upload.
 ## Entorno
 
 - **Plataforma principal:** Windows nativo.
-- **Python de desarrollo y tests:** 3.11.9 (verificado 14/11/2026: 660/660 tests).
+- **Python de desarrollo y tests:** 3.11.9 (verificado `20/11/2026` en `main @ 326e73f`, `treegov 1.0.0rc9`: **`752/752` tests PASSED**).
 - **Compatibilidad declarada:** 3.11+ (ver `pyproject.toml`).
-- **Entorno virtual:** `.venv/` (Windows). Activar con `.\.venv\Scripts\activate`.
-- **Respaldo:** WSL2 (Ubuntu) con Python 3.14.4 y `.venv_linux/`. Se mantiene operativo por si Windows vuelve a bloquear librerías (política WDAC).
+- **Entorno virtual limpio externo:** `$env:LOCALAPPDATA\venvs\treegov-311` (creado fuera del repo en Fase 1 Higiene). Activar con `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"` o invocar directamente `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe"`. **PROHIBIDO** recrear `.venv/` dentro del repo o usar `pip install` en el Python global del sistema.
+- **Respaldo:** WSL2 (Ubuntu) con Python 3.14.4 fuera del árbol del repositorio. Se mantiene operativo por si Windows vuelve a bloquear librerías (política WDAC).
 
-**Herramientas CLI: SIEMPRE vía pipx, nunca en el .venv del proyecto.** Las herramientas de desarrollo (Aider, build, twine, linters, formatters) NO se instalan con pip dentro del .venv del proyecto. Se instalan globalmente con pipx, que las aísla en su propio entorno. Motivo: instalar herramientas CLI dentro del .venv degrada las versiones de las librerías compartidas (numpy, scipy, packaging, rich) y rompe la compatibilidad verificada del proyecto. Esto ya ocurrió dos veces: el 27/09/2026 (Aider bajó numpy 2.4.6 → 1.26.4 y scipy 1.17.1 → 1.15.3) y el 12/10/2026 (build/twine subieron packaging 26.0 → 26.3 y rich 14.3.2 → 15.0.0, rompiendo los pins de Aider). Verificación obligatoria tras instalar cualquier herramienta CLI: ejecutar pip show <tool> y confirmar que Location apunta a %LOCALAPPDATA%\pipx\pipx\venvs\..., no al .venv del proyecto.
+**Herramientas CLI: SIEMPRE vía pipx, nunca en el entorno `treegov-311` ni en un `.venv` del proyecto.** Las herramientas de desarrollo (Aider, build, twine, linters, formatters) NO se instalan con pip dentro del entorno del proyecto. Se instalan globalmente con pipx, que las aísla en su propio entorno. Motivo: instalar herramientas CLI dentro del `.venv` degradó versiones compartidas (`numpy`, `scipy`, `packaging`, `rich`) el 27/09/2026 y el 12/10/2026. Verificación obligatoria tras instalar cualquier herramienta CLI: ejecutar `pip show <tool>` y confirmar que `Location` apunta a `%LOCALAPPDATA%\pipx\pipx\venvs\...`, no al entorno de TreeGov.
 
 **UTF-8 en PowerShell (lección 18/10/2026).** Al verificar archivos con caracteres no-ASCII (acentos, comillas tipográficas, `§`, `≥`, guiones largos), `git diff` en la consola de PowerShell puede mostrar mojibake aunque el archivo en disco esté correcto. Motivo: PowerShell decodifica stdout con un codepage no UTF-8 y la corrupción ocurre en la tubería, no en el archivo. `git diff | Out-File -Encoding utf8` NO arregla el problema, porque el daño ocurre antes del `Out-File`.
 
 Verificación fiable (una de dos):
 
-1. Script Python que lee los archivos con `io.open(encoding="utf-8")` y comprueba contenido y puntos de código.
+1. Script Python en memoria (`@' ... '@ | python -`) que lee los archivos con `io.open(encoding="utf-8")` y comprueba contenido y puntos de código.
 2. `git --no-pager diff --output=diff_utf8.txt <archivos>`, que escribe bytes directamente a disco sin pasar por la tubería de strings de PowerShell. Abrir `diff_utf8.txt` en Notepad o VS Code para revisión visual.
 
-## Herramienta de desarrollo: OpenCode
+## Herramienta activa: Antigravity + Antigravity IDE (desde 28/11/2026)
+
+- **Flujo vigente:** **Orquestador + Chats limpios por sesión/ola** en **Antigravity + Antigravity IDE** sobre `main @ 326e73f` (`treegov 1.0.0rc9`, `752/752` tests). Cada sesión o ola arranca con un prompt quirúrgico auto-contenido sobre la especificación `docs/8.0_*` sin arrastrar ruido de sesiones previas.
+- **Sandbox y ejecución de pruebas:** las inspecciones `ast`, de codificación UTF-8 y de escáner Clean Room se ejecutan en memoria vía `@' ... '@ | python -` dentro del sandbox (sin crear archivos temporales); para `pytest` o `treegov_gui.py` se utiliza el entorno externo `$env:LOCALAPPDATA\venvs\treegov-311` fuera del sandbox con aprobación humana o directamente desde la terminal PowerShell del propietario.
+- **Control humano de Git:** ningún agente ejecuta `git add`, `git commit` ni `git push` sin autorización explícita; cada commit es decisión humana.
+- **Clean Room Documental (`DEC-29`):** toda documentación activa y la serie `docs/8.0*.md` deben ser 100% autónomas, portables (solo rutas relativas `docs/...`, `backend_v3/...`, `frontend_v3/...`, `mcp_v3/...`, `tests/...`) y libres de referencias a software propietario de terceros o rutas personales locales.
+
+## Herramienta de desarrollo: OpenCode (Histórico — Fases 0–7 / 2A–2I, conservado por trazabilidad MRM)
 
 - **Versión:** 2.2.5 (global vía `npm`).
 - **Modelo principal:** `deepseek-v4-flash-free` (OpenCode Zen, gratuito; ventana 200K).
@@ -185,10 +203,10 @@ Verificación fiable (una de dos):
 - **Sin variables de entorno:** OpenCode gestiona la key internamente
   en `~/.local/share/opencode/auth.json`.
 
-**Arranque (Windows PowerShell):**
+**Arranque (Windows PowerShell — histórico, actualizado a `treegov-311`):**
 
     cd "<RUTA_LOCAL_DEL_REPO>"
-    .\.venv\Scripts\activate
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
     opencode
 
 **Reglas para OpenCode en este proyecto:**
@@ -220,7 +238,7 @@ La herramienta activa es OpenCode con rotación de modelos:
 2. **Alternativa:** Google Gemini (vía API Key). Útil para consultas puntuales o ventanas de contexto gigantes, pero limitado a ~5 peticiones por minuto en el tier gratuito.
 3. **Comodín de Pago:** Moonshot Kimi K3.1 Pro (saldo reservado, ~$7). Usado solo para bugs críticos cuando los gratuitos fallen.
 
-### Herramienta de respaldo — Aider 0.86.2
+### Herramienta de respaldo — Aider 0.86.2 (Histórico — Fases 0–7 / 2A–2I, conservado por trazabilidad MRM)
 
 Se usa solo si OpenCode falla en algún caso concreto. No desinstalar.
 
@@ -235,10 +253,10 @@ Se usa solo si OpenCode falla en algún caso concreto. No desinstalar.
     (`use_temperature: false` y `edit_format: whole` para Kimi K3).
 - **Variable de entorno:** `$env:MOONSHOT_API_KEY`.
 
-**Arranque del respaldo (Windows PowerShell):**
+**Arranque del respaldo (Windows PowerShell — histórico, actualizado a `treegov-311`):**
 
     cd "<RUTA_LOCAL_DEL_REPO>"
-    .\.venv\Scripts\activate
+    & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
     $key = Read-Host "Pega tu Moonshot API key" -AsSecureString
     $env:MOONSHOT_API_KEY = [System.Net.NetworkCredential]::new("", $key).Password
     Remove-Variable key
@@ -292,6 +310,8 @@ Verificación: la cabecera del chat de OpenCode muestra el nivel activo (p. ej. 
 
 Ver .treegovrules para principios completos. SplitConfig frozen, params_fingerprint único.
 
-**Desarrollo Clean Room (regla desde 25/10/2026).** El código se deriva exclusivamente de papers académicos y estándares públicos documentados. Queda prohibida la inclusión de código de terceros o lógica que no pueda ser trazada a una fórmula matemática explícita y auditable. Ver `docs/design_decisions.md` §0.5.
+**Desarrollo Clean Room (regla desde 25/10/2026; reforzada por `DEC-29` el 28/11/2026).** El código y la documentación activa (`docs/8.0*.md`) se derivan exclusivamente de papers académicos y estándares públicos documentados, con rutas relativas portables y cero referencias a software propietario de terceros ni insumos externos. Queda prohibida la inclusión de código de terceros o lógica que no pueda ser trazada a una fórmula matemática explícita y auditable. Ver `docs/design_decisions.md` §0.5 y `docs/8.0_gui_design_system_v2.md` §1.1.
 
-**Design System GUI (regla desde 24/10/2026, post-mortem 3.11.a.1).** Para cualquier modificación de interfaz gráfica (GUI), es obligatorio leer y respetar `docs/3.11_gui_design_system.md`. No se aceptan prompts visuales sin este contexto. El documento es el contrato normativo as-built de tokens, tipografía, layout, tablas (incluida la REGLA CRÍTICA 4.1.1: Ctrl+C → TSV en toda tabla de datos), tarjetas, diálogos, nodos y aristas.
+**Design System GUI (actualizado 29/11/2026):**
+- **`docs/3.11_gui_design_system.md`** sigue vigente como contrato normativo *as-built* de TreeGov v1 (tokens, tipografía, layout, REGLA CRÍTICA 4.1.1 `Ctrl+C → TSV`, tarjetas, diálogos, nodos y aristas) hasta completar la Ola 4.
+- **`docs/8.0_gui_design_system_v2.md`** (y sus módulos `docs/8.0.a`–`8.0.f`) rige como **especificación normativa objetivo (`TARGET v2.0 — DESIGN COMPLETE / READY FOR IMPLEMENTATION`)** para las Olas 1–5+. Al cerrar Ola 4 con `>= 752` pruebas verdes, `3.11` pasará a `archive/legacy_docs/` y `8.0_gui_design_system_v2.md` pasará a `AS-BUILT VIGENTE` junto con `§34` en `docs/design_decisions.md`.
