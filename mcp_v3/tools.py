@@ -10,6 +10,7 @@ of backend_v3.session_state.Session.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from backend_v3.session_state import FlowState
@@ -201,4 +202,41 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         method_name="calculate_ecl",
         min_state=FlowState.TRAINED,
     ),
+    # --- Tier A Read-Only Parity Tools (EXT-10 / MAY-05) ---
+    ToolDescriptor(
+        name="get_rules",
+        description="Return formatted decision rules for the active model or a subtree.",
+        method_name="get_rules",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="get_summary",
+        description="Return the plain-Python model summary DTO for the active session.",
+        method_name="get_summary",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="get_node_cases",
+        description="Return paginated raw CSV rows routed to one node or disjoint nodes.",
+        method_name="get_node_cases",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="get_cv_report",
+        description="Return the cross-validation report DTO if CV evaluation was run.",
+        method_name="get_cv_report",
+        min_state=FlowState.TRAINED,
+    ),
 )
+
+
+def validate_registry_sync(registered_names: Iterable[str]) -> None:
+    """Verify exact 1:1 parity between TOOLS and registered server tool names."""
+    expected = {tool.name for tool in TOOLS}
+    actual = set(registered_names)
+    if expected != actual:
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected)
+        raise ValueError(
+            f"[mcp] tool registry mismatch: missing={missing!r} extra={extra!r}"
+        )

@@ -91,7 +91,7 @@ Estas son las reglas que **NO debes violar** en tus recomendaciones:
 
 ## 5. Estado actual del proyecto
 
-**Estado vigente (al 29/11/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)** y **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)** cerradas e integradas en **`main @ 326e73f`** (`treegov 1.0.0rc9`, tag `v1.0.0rc9`, suite **`752/752 PASSED`** en el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). Además, la **Fase `8.0` (Diseño Visual y Arquitectura UI TreeGov v2 + Gobernanza MRM Bimodal)** está en estado **`DESIGN COMPLETE — READY FOR IMPLEMENTATION`** (`docs/8.0_gui_design_system_v2.md` + `docs/8.0.a`–`8.0.f` + Ledger; `9/9 BR` cerradas en diseño, `20/20 CB`, `16/16 REM`, `43/43 DEC`, Tier A `EXT-01..11` incl. `.tgproj`, Tier B `ALG-01..07`, Clean Room `DEC-29` `TOTAL HITS = 0`). El registro `mcp_v3.tools.TOOLS` expone **27 tools** (con confinamiento estricto `TREEGOV_MCP_ROOT` solo `.csv`, bloqueo anti-sobrescritura y `RLock`). Próximo paso: ejecutar **Olas 1–4** de Fase `8.0` (empezando por Ola 1: Facade `session_state.py` + `EXT-01..11` + `view_models.py`/`session_coordinator.py`; con **Compuerta Visual Humana obligatoria tras Ola 2** en pantalla real) y coordinar el backlog residual de Fase 3 en `docs/roadmap.md`. **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
+**Estado vigente (al 29/11/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)** y **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)** integradas en **`main @ 326e73f`** (`treegov 1.0.0rc9`, tag `v1.0.0rc9`), y **Fase `8.0` — Ola 1 (`1A + 1B + 1C`) ✅ Completada** en rama **`feat/phase8-ola1`** con suite **`781/781 PASSED`** (`+29` tests nuevos en 5 archivos, verificado en el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). En Ola 1 se entregó la Facade `backend_v3/session_state.py` (`442 L` + `6` `_session_*.py`, `46/46` paridad AST, `33` campos `SessionState`, `deepcopy` en `get_cv_report()`), las extensiones aditivas Tier A **`EXT-01..11`** (incl. `backend_v3/project_io.py` `.tgproj` atómico, `export_model_json`/`xml`, guarda `ECL_REQUIRES_BANKING`, timestamps ISO-8601 UTC + `strict_audit`/`revert_override`) y la frontera UI desacoplada (`frontend_v3/view_models.py` con `18` DTOs, `_coordinator_dto_mappers.py`, `session_coordinator.py` con `_sessions`, `12` señales y `CoordinatorTaskWorker` con `RLock`), documentado en `docs/design_decisions.md` §34 (`docs/3.11_gui_design_system.md` permanece intacto como contrato *as-built* v1 hasta Ola 4). El registro `mcp_v3.tools.TOOLS` expone **`31` tools** (`27 + 4` de lectura: `get_rules`, `get_summary`, `get_node_cases`, `get_cv_report`, verificados `31 == 31` vía `validate_registry_sync`, con confinamiento estricto `TREEGOV_MCP_ROOT` solo `.csv`, bloqueo anti-sobrescritura y `RLock`). Próximo paso: iniciar **Ola 2** de Fase `8.0` (Sistema Visual v2 con `35` tokens WCAG AA, `40` SVGs HiDPI en `tests/test_packaging.py`, `tr_term` tri-estado, `clipboard_utils.py`, Shell multi-árbol + **Compuerta Visual Humana obligatoria** en pantalla real antes de Ola 3), seguido de Olas 3–4 y backlog residual de Fase 3 en `docs/roadmap.md`. **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
 
 **Narrativa histórica de fases cerradas.** El detalle sub-fase por
 sub-fase, con sus conteos de suite y fechas de cierre, vive en
@@ -428,13 +428,16 @@ En el repo `<RUTA_LOCAL_DEL_REPO>`:
 
 > "Retomamos TreeGov. Soy Marco. Estado al 29/11/2026: Fases 0 a 7.0, Fase
 > 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB) y Fase 2 (Remediación MRM
-> `2A`–`2I`, **16/16 `CRIT` + `MEN-05`** cerrados) integradas en **`main @
-> 326e73f`** (`treegov 1.0.0rc9`, suite **`752/752 PASSED`** en
-> `$env:LOCALAPPDATA\venvs\treegov-311`). La **Fase `8.0`** (Diseño Visual y
-> Arquitectura UI v2 + Gobernanza MRM Bimodal) está **`DESIGN COMPLETE`** en
-> `docs/8.0_gui_design_system_v2.md` (`8/8` docs Clean Room `DEC-29`, `43 DEC`,
-> `EXT-01..11` incl. `.tgproj`, `ALG-01..07`). Herramienta activa: **Antigravity
-> + Antigravity IDE**. Próximo paso: iniciar **Ola 1** de Fase `8.0`."
+> `2A`–`2I`, **16/16 `CRIT` + `MEN-05`** cerrados) integradas en `main @
+> 326e73f` (`treegov 1.0.0rc9`), y **Fase `8.0` — Ola 1 (`1A + 1B + 1C`) ✅
+> Completada** en **`feat/phase8-ola1`** (Facade `Session` `442 L` + `6`
+> `_session_*.py`, Tier A `EXT-01..11` incl. `.tgproj`, **`31` tools MCP**
+> verificados `31 == 31`, `view_models.py`/`session_coordinator.py` y `§34`;
+> suite **`781/781 PASSED`** en `$env:LOCALAPPDATA\venvs\treegov-311`).
+> Herramienta activa: **Antigravity + Antigravity IDE**. Próximo paso: iniciar
+> **Ola 2** de Fase `8.0` (Sistema Visual v2, `35` tokens WCAG AA, `40` SVGs,
+> `tr_term` tri-estado y Shell multi-árbol + **Compuerta Visual Humana
+> obligatoria**)."
 
 ---
 

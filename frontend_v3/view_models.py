@@ -1,0 +1,481 @@
+"""Pure-Python immutable UI Data Transfer Objects for TreeGov v2 (Layer L1).
+
+Contract module (DEC-36, DEC-43):
+- Zero PySide6 / Qt imports.
+- Zero backend_v3 imports.
+- Zero numpy / pandas / scipy imports.
+- Every DTO is ``@dataclass(frozen=True, slots=True)`` using native Python types.
+"""
+
+from __future__ import annotations
+
+import datetime
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+__all__ = [
+    "BASEL_PD_FLOOR_MIN",
+    "ActionContext",
+    "BatchScoreSummaryDTO",
+    "ChampionChallengerDTO",
+    "DataPageDTO",
+    "DialogBannerDTO",
+    "ECLSummaryDTO",
+    "GainsRisksSnapshotDTO",
+    "GovernanceModeLiteral",
+    "GovernanceStamp",
+    "InterventionResultDTO",
+    "NodeViewDTO",
+    "OOTReportDTO",
+    "OverrideRowDTO",
+    "ProjectManifestDTO",
+    "ProjectTreeSummaryDTO",
+    "RulesViewDTO",
+    "SampleLiteral",
+    "SummaryDTO",
+    "TaskProgressDTO",
+    "TreeViewSnapshot",
+]
+
+BASEL_PD_FLOOR_MIN: float = 0.0005
+
+GovernanceModeLiteral = Literal["BANKING", "RESEARCH", "CUSTOM"]
+FlowStateLiteral = Literal["EMPTY", "LOADED", "TRAINED", "OOT_READY"]
+SampleLiteral = Literal["Training", "Testing", "OOT"]
+SelectionStateLiteral = Literal[
+    "NONE", "SINGLE_INTERNAL", "SINGLE_LEAF", "MULTI_DISJOINT", "TABLE_CELLS"
+]
+TargetTypeLiteral = Literal["binary", "multiclass", "continuous", "unknown"]
+TreeTargetTypeLiteral = Literal["binary", "multiclass", "continuous"]
+GainsByLiteral = Literal["leaf", "percentile"]
+RulesFormatLiteral = Literal["sql", "python", "markdown"]
+UnseenPolicyLiteral = Literal["exclude", "majority", "root"]
+BannerSeverityLiteral = Literal[
+    "info", "warning", "error", "banking", "research", "custom"
+]
+
+_VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
+    {"BANKING", "RESEARCH", "CUSTOM"}
+)
+
+
+def _utc_now_iso() -> str:
+    """Return current UTC timestamp in ISO-8601 format ending with 'Z'."""
+    return datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+
+def _derive_mode_and_invariants(
+    apply_jeffreys: bool | None,
+    pd_floor: float | None,
+) -> tuple[GovernanceModeLiteral, tuple[str, ...]]:
+    """Derive canonical tri-state mode and relaxed invariants without backend_v3."""
+    if apply_jeffreys is None:
+        return "CUSTOM", ("unverified_train_params",)
+    if (
+        apply_jeffreys is True
+        and pd_floor is not None
+        and not isinstance(pd_floor, bool)
+        and math.isfinite(float(pd_floor))
+        and float(pd_floor) >= BASEL_PD_FLOOR_MIN
+    ):
+        return "BANKING", ()
+    if apply_jeffreys is False and pd_floor is None:
+        return "RESEARCH", ("jeffreys_disabled", "pd_floor_disabled")
+
+    relaxed: list[str] = []
+    if not apply_jeffreys:
+        relaxed.append("jeffreys_disabled")
+    if pd_floor is None:
+        relaxed.append("pd_floor_disabled")
+    elif not isinstance(pd_floor, bool) and math.isfinite(float(pd_floor)):
+        fval = float(pd_floor)
+        if fval < BASEL_PD_FLOOR_MIN:
+            relaxed.append(f"pd_floor_below_basel_min:{fval:g}")
+    else:
+        relaxed.append("invalid_pd_floor")
+    return "CUSTOM", tuple(relaxed)
+
+
+# ---------------------------------------------------------------------------
+# A. Core Workbench and Governance DTOs (12)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class GovernanceStamp:
+    """Immutable tri-state MRM governance stamp propagated across UI and exports."""
+
+    governance_mode: GovernanceModeLiteral
+    params_fingerprint: str
+    apply_jeffreys: bool
+    pd_floor: float | None
+    manual_overrides_count: int
+    relaxed_invariants: tuple[str, ...]
+    utc_timestamp: str
+
+    @property
+    def canonical_label(self) -> str:
+        """Human-readable tri-state governance status label."""
+        if self.governance_mode == "BANKING":
+            return "BANKING — MRM Validated"
+        if self.governance_mode == "RESEARCH":
+            return "RESEARCH — Exploratory (Non-prudential)"
+        details = ", ".join(self.relaxed_invariants) or "custom_parameters"
+        return f"CUSTOM — Non-regulatory ({details})"
+
+    @classmethod
+    def from_summary_fields(
+        cls,
+        *,
+        governance_mode: str | None = None,
+        params_fingerprint: str = "",
+        apply_jeffreys: bool | None = None,
+        pd_floor: float | None = None,
+        manual_overrides_count: int = 0,
+        utc_timestamp: str | None = None,
+    ) -> GovernanceStamp:
+        """Build a deterministic GovernanceStamp from plain summary fields."""
+        if pd_floor is not None and (
+            isinstance(pd_floor, bool)
+            or not isinstance(pd_floor, (int, float))
+            or not math.isfinite(float(pd_floor))
+        ):
+            raise ValueError(
+                f"[view_models] pd_floor must be a finite float or None: {pd_floor!r}"
+            )
+        norm_floor: float | None = None if pd_floor is None else float(pd_floor)
+        if apply_jeffreys is not None and not isinstance(apply_jeffreys, bool):
+            raise ValueError(
+                "[view_models] apply_jeffreys must be a bool or None: "
+                f"{apply_jeffreys!r}"
+            )
+        if (
+            isinstance(manual_overrides_count, bool)
+            or not isinstance(manual_overrides_count, int)
+            or manual_overrides_count < 0
+        ):
+            raise ValueError(
+                "[view_models] manual_overrides_count must be an int >= 0: "
+                f"{manual_overrides_count!r}"
+            )
+
+        derived_mode, relaxed = _derive_mode_and_invariants(
+            apply_jeffreys, norm_floor
+        )
+        if governance_mode is not None:
+            norm_mode = str(governance_mode).strip().upper()
+            if norm_mode not in _VALID_GOVERNANCE_MODES:
+                raise ValueError(
+                    "[view_models] invalid governance_mode: "
+                    f"{governance_mode!r} (valid: BANKING, RESEARCH, CUSTOM)"
+                )
+            if apply_jeffreys is not None and norm_mode != derived_mode:
+                raise ValueError(
+                    f"[view_models] governance_mode={norm_mode!r} conflicts "
+                    f"with apply_jeffreys={apply_jeffreys!r}, "
+                    f"pd_floor={norm_floor!r} (derived: {derived_mode!r})"
+                )
+            final_mode: GovernanceModeLiteral = norm_mode  # type: ignore[assignment]
+            if final_mode == "BANKING":
+                relaxed = ()
+            elif final_mode == "RESEARCH":
+                relaxed = ("jeffreys_disabled", "pd_floor_disabled")
+        else:
+            final_mode = derived_mode
+
+        ts = utc_timestamp if utc_timestamp is not None else _utc_now_iso()
+        return cls(
+            governance_mode=final_mode,
+            params_fingerprint=str(params_fingerprint),
+            apply_jeffreys=bool(apply_jeffreys) if apply_jeffreys is not None else False,
+            pd_floor=norm_floor,
+            manual_overrides_count=manual_overrides_count,
+            relaxed_invariants=relaxed,
+            utc_timestamp=str(ts),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ActionContext:
+    """Declarative snapshot consumed by ActionRegistry.refresh(ctx) (REM-15)."""
+
+    flow_state: FlowStateLiteral
+    active_sample: SampleLiteral
+    governance_mode: GovernanceModeLiteral
+    selection_state: SelectionStateLiteral
+    busy: bool
+    has_oos: bool
+    has_cv: bool
+    has_oot: bool
+    is_dirty: bool
+    has_saved_path: bool
+    can_undo: bool
+    can_redo: bool
+    manual_overrides_count: int
+    target_type: TargetTypeLiteral
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectTreeSummaryDTO:
+    """Lightweight summary row for ProjectExplorerWidget and workspace tabs."""
+
+    tree_id: str
+    name: str
+    engine: str
+    flow_state: FlowStateLiteral
+    governance_mode: GovernanceModeLiteral
+    n_nodes: int
+    n_leaves: int
+    max_depth: int
+    params_fingerprint: str
+    is_dirty: bool
+    is_stale_eval: bool
+    manual_overrides_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class NodeViewDTO:
+    """Pure visual representation of a single decision tree node."""
+
+    node_id: int
+    parent_id: int | None
+    depth: int
+    child_ids: tuple[int, ...]
+    is_leaf: bool
+    n: int
+    pct_total: float
+    n_events: tuple[int, ...]
+    w_events: tuple[float, ...]
+    event_rates: tuple[float, ...]
+    class_labels: tuple[str, ...]
+    target_class_index: int
+    predicted_class: str
+    gini_impurity: float
+    split_feature: str | None
+    split_stat_label: str | None
+    edge_label_from_parent: str | None
+    leaf_reason: str | None
+    sample_n: int | None
+    sample_event_rate: float | None
+    is_pruned_override: bool
+
+
+@dataclass(frozen=True, slots=True)
+class TreeViewSnapshot:
+    """Complete immutable tree snapshot for TreeCanvas and TreeMap."""
+
+    tree_id: str
+    tree_name: str
+    active_sample: SampleLiteral
+    sample_locked: bool
+    root_id: int
+    nodes: tuple[NodeViewDTO, ...]
+    target_name: str
+    target_type: TreeTargetTypeLiteral
+    class_labels: tuple[str, ...]
+    target_class_index: int
+    method: str
+    stamp: GovernanceStamp
+    sample_projection_available: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DataPageDTO:
+    """Paginated raw data slice for virtualized DataViewer (DEC-24 / REM-12)."""
+
+    tree_id: str
+    active_sample: SampleLiteral
+    node_ids: tuple[int, ...]
+    columns: tuple[str, ...]
+    column_roles: tuple[tuple[str, str], ...]
+    rows: tuple[tuple[object, ...], ...]
+    offset: int
+    limit: int
+    total_rows: int
+    precision_hints: tuple[tuple[str, int], ...]
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class GainsRisksSnapshotDTO:
+    """Unified Gains, Charts, Risks, and OOS/OOT stability DTO (DEC-25)."""
+
+    tree_id: str
+    active_sample: SampleLiteral
+    gains_by: GainsByLiteral
+    gains_columns: tuple[str, ...]
+    gains_rows: tuple[tuple[object, ...], ...]
+    roc_points: tuple[tuple[float, float], ...]
+    gains_curve: tuple[tuple[float, float], ...]
+    lift_curve: tuple[tuple[float, float], ...]
+    confusion_labels: tuple[str, ...]
+    confusion_matrix: tuple[tuple[float, ...], ...]
+    risk_estimate: float | None
+    risk_se: float | None
+    oos_metrics: tuple[tuple[str, float | None], ...]
+    cv_folds_summary: tuple[tuple[str, float | None], ...]
+    oot_stability: tuple[tuple[str, object], ...]
+    stale_eval: bool
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class SummaryDTO:
+    """Tri-state model summary DTO for SummaryPanel and exports (DEC-26)."""
+
+    tree_id: str
+    tree_name: str
+    dataset_info: tuple[tuple[str, str], ...]
+    model_params: tuple[tuple[str, str], ...]
+    validation_info: tuple[tuple[str, str], ...]
+    governance_audit: tuple[tuple[str, str], ...]
+    prudential_disclaimer: str | None
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class RulesViewDTO:
+    """Formatted rules DTO for RulesPanel and RulesExportPackager (BR-03)."""
+
+    tree_id: str
+    tree_name: str
+    format: RulesFormatLiteral
+    unseen_policy: UnseenPolicyLiteral
+    selected_node_ids: tuple[int, ...]
+    raw_code: str
+    include_audit_block: bool
+    audit_block_locked: bool
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class OverrideRowDTO:
+    """Structured 6-column manual override record for ManualOverrideDialog."""
+
+    index: int
+    utc_timestamp: str
+    node_id: int
+    action: str
+    category: str
+    justification: str
+    raw_params: str
+    fp_before: str
+    fp_after: str
+
+
+@dataclass(frozen=True, slots=True)
+class TaskProgressDTO:
+    """Non-blocking background task progress payload (REM-11)."""
+
+    task_id: str
+    operation_key: str
+    phase_label: str
+    percent: int | None
+    cancellable: bool
+    started_utc: str
+
+
+@dataclass(frozen=True, slots=True)
+class DialogBannerDTO:
+    """Governance or operational notice banner for dialogs and workspace header."""
+
+    severity: BannerSeverityLiteral
+    title: str
+    message: str
+    relaxed_invariants: tuple[str, ...]
+    dismissible: bool
+
+
+# ---------------------------------------------------------------------------
+# B. Specialized MRM Dialog and Project Persistence DTOs (6)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ECLSummaryDTO:
+    """IFRS 9 Expected Credit Loss summary DTO (BANKING-only, DEC-34)."""
+
+    n_accounts: int
+    total_ead: float
+    total_ecl: float
+    stage_counts: tuple[int, int, int]
+    stage_ecl: tuple[float, float, float]
+    pd_column: str
+    eir_used: float | None
+    stale_warning: bool
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class BatchScoreSummaryDTO:
+    """Chunked batch scoring summary DTO (DEC-34)."""
+
+    input_path: str
+    output_path: str
+    n_scored: int
+    n_unseen: int
+    coverage_pct: float
+    unseen_policy: str
+    include_rules: bool
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class ChampionChallengerDTO:
+    """Champion vs. Challenger comparison DTO with governance homogeneity check."""
+
+    champion_fingerprint: str
+    challenger_fingerprint: str
+    champion_mode: GovernanceModeLiteral
+    challenger_mode: GovernanceModeLiteral
+    mixed_governance_warning: bool
+    n_total: int
+    n_common_routed: int
+    champion_coverage: float
+    challenger_coverage: float
+    metrics: tuple[tuple[str, float | None, float | None, float | None], ...]
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class OOTReportDTO:
+    """Out-of-Time validation and PSI/CSI stability report DTO."""
+
+    n_oot: int
+    temporal_verified: bool
+    psi: float | None
+    psi_status: str
+    gini_drop: float | None
+    gini_status: str
+    csi_rows: tuple[tuple[str, float | None, str], ...]
+    metrics: tuple[tuple[str, float | None], ...]
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class InterventionResultDTO:
+    """Audited manual node intervention result DTO."""
+
+    tree_id: str
+    node_id: int
+    action: str
+    fp_before: str
+    fp_after: str
+    override_row: OverrideRowDTO
+    invalidated_oos_oot: bool
+    stamp: GovernanceStamp
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectManifestDTO:
+    """Immutable in-memory mirror of a reproducible ``.tgproj`` manifest (EXT-11)."""
+
+    schema_version: str
+    dataset_ref: str
+    dataset_sha256: str | None
+    trees: tuple[tuple[str, Mapping[str, object]], ...]
+    utc_timestamp: str

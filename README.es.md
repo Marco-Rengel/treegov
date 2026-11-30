@@ -5,7 +5,7 @@
 **Licencia**: Apache 2.0
 **Motor gráfico**: PySide6
 **Motor analítico**: Python (NumPy, pandas, scipy.stats)
-**Suite de tests**: 752/752 passing
+**Suite de tests**: 781/781 passing
 
 > ⚠️ **Aviso regulatorio.** TreeGov está en fase de validación técnica (Model Risk Management - MRM). **Uso restringido: validación técnica MRM. No apto para producción bancaria sin aprobación regulatoria.** Cualquier uso en un entorno productivo regulado (bancario o de otro tipo) requiere validación independiente, aprobación formal e integración con el marco de gobierno de modelos de la institución.
 
@@ -56,7 +56,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 7 + 3.12 · 16/16 críticos MRM + MEN-05 cerrados<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 752 / 752 tests PASSED<br/>📅 20 nov 2026"]
+    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 7 + 3.12 · 16/16 MRM + Fase 8.0 Ola 1<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 781 / 781 tests PASSED · 31 tools MCP<br/>📅 29 nov 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -80,7 +80,7 @@ La característica principal de TreeGov es la auditabilidad radical. Absolutamen
 *   El código: cada fórmula estadística está escrita explícitamente y citada a su publicación original.
 *   Las decisiones: la arquitectura y los *trade-offs* están documentados para justificar cada elección.
 *   El modelo: cada entrenamiento genera un *fingerprint* (huella) único que actúa como sello inmutable.
-*   La evidencia: una bitácora transaccional registra cada paso, y una suite de 752 pruebas (incluyendo *datasets* públicos validados) garantiza la reproducibilidad de los resultados.
+*   La evidencia: una bitácora transaccional registra cada paso, y una suite de 781 pruebas (incluyendo *datasets* públicos validados) garantiza la reproducibilidad de los resultados.
 
 ---
 
@@ -273,8 +273,9 @@ TreeGov/
 | **7** | IFRS 9 / ECL (staging, ECL = PD × LGD × EAD) | Completada |
 | **Higiene del Repositorio (Fase 1)** | Limpieza de 3.49 GB → ~6 MB (venv externo limpio), `.gitignore`/`.aiderignore` endurecidos, des-rastreo de `archive/legacy_docs/`, saneamiento de rutas en `AGENTS.md` | Completada |
 | **Remediación Auditoría MRM (`2A`–`2I`, `v1.0.0rc9`)** | Cierre 16/16 de hallazgos críticos (`CRIT-01`–`CRIT-16`) + `MEN-05` paridad bibliográfica (24 referencias académicas + 4 regulatorias, cero zonas grises de atribución): paridad de exportadores y hoja mayoritaria, gobernanza Basilea III estricta, poda activa (`active_tree`), IFRS 9 staged ECL/EIR, seguridad MCP `TREEGOV_MCP_ROOT`, multiclase K ≥ 3 extremo a extremo y Wizard endurecido, estabilidad numérica de motores, Hosmer-Lemeshow OOS y PSI/CSI, coherencia metodológica SR 11-7 y guardrails bidireccionales de Sala Limpia/Caja Blanca | Completada |
+| **Fase 8.0 — Ola 1 (Contratos, Facade y Tier A)** | Facade retrocompatible `Session` (`442 L` + 6 módulos internos `_session_*.py`, paridad AST `46/46`, `33` campos `SessionState`, `deepcopy` en `get_cv_report`), extensiones opt-in Tier A (`EXT-01..11`: stats por muestra, `engine_params`, `intervals` CHAID `MAX_INTERVALS=100`, `get_node_cases` paginado/multi-nodo, exportadores JSON/XML + `governance_context`, guarda `ECL_REQUIRES_BANKING`, timestamps ISO-8601 UTC + `strict_audit`/`revert_override`, modos de gobernanza en Champion-Challenger, **31 tools MCP activos** con `validate_registry_sync`, persistencia atómica `.tgproj` en `project_io.py`) y frontera UI desacoplada (`view_models.py` 18 DTOs, `_coordinator_dto_mappers.py`, `session_coordinator.py`) | Completada |
 
-**Suite de tests: 752/752 passing.**
+**Suite de tests: 781/781 passing.**
 
 ---
 
@@ -317,14 +318,15 @@ TreeGov/
 
 ---
 
-### Capa MCP (Fase 5.0, endurecida en Bloque 2C)
+### Capa MCP (Fase 5.0, endurecida en Bloque 2C, ampliada en Fase 8.0 — Ola 1)
 TreeGov expone su backend analítico a agentes LLM mediante el estándar
 Model Context Protocol (MCP). La capa es headless (sin imports de GUI) y
-expone 27 tools sobre el mismo contrato `Session` que usa la GUI, con
-confinamiento estricto a archivos `.csv` dentro de `TREEGOV_MCP_ROOT`
-(por defecto `CWD`), bloqueo de sobrescritura y de `output_path == csv_path`
-en `score_batch`, validación fail-fast de gobernanza y parámetros, y
-serialización `threading.RLock` sobre las 27 herramientas.
+expone 31 tools (`27 + 4` herramientas de inspección de solo lectura
+verificadas `31 == 31` vía `validate_registry_sync`) sobre el mismo contrato
+`Session` que usa la GUI, con confinamiento estricto a archivos `.csv` dentro
+de `TREEGOV_MCP_ROOT` (por defecto `CWD`), bloqueo de sobrescritura y de
+`output_path == csv_path` en `score_batch`, validación fail-fast de gobernanza
+y parámetros, y serialización `threading.RLock` sobre las 31 herramientas.
 Instalación: `pip install treegov[mcp]`
 Uso: `treegov-mcp` (arranca el servidor stdio).
 

@@ -2875,6 +2875,46 @@ comportamiento. La suite final es 660/660.
 
 **Referencias.** `audit_reports/F1_Informe_Ejecutivo_Final.md` (`CRIT-13`, `CRIT-14`); Breiman et al. (1984, §4.3); `docs/methodology.md`; `docs/3.10.b_design_chaid_binning.md`; `docs/api.md`; `docs/audit_log.md` (cierre del Bloque 2G, 20/11/2026).
 
+---
+
+## §34. Phase 8.0 — Wave 1 (Ola 1): `Session` Facade, Tier A Extensions (`EXT-01..11`), 31 MCP Tools, and Decoupled UI Boundary (29/11/2026)
+
+**Context.** Under the Phase 8.0 v2 architecture specification (`docs/8.0_gui_design_system_v2.md` and `docs/8.0.f_design_contracts_decomposition_and_backlog.md`), Wave 1 (`1A + 1B + 1C` on branch `feat/phase8-ola1`) establishes the backend contracts, modular `Session` facade, full MCP parity, reproducible `.tgproj` persistence, and decoupled UI coordinator/DTO boundary required before migrating visual panels in Waves 2–4, while keeping all `752` legacy tests green without breaking any existing 1.x public contract or touching `docs/3.11_gui_design_system.md` or `tests/test_exporters.py`.
+
+**Decisions.**
+
+1. **Backward-compatible Facade decomposition of `backend_v3/session_state.py` (`BR-06`, `DEC-39`, partial `MAY-01`/`MAY-02`).**
+   - `backend_v3/session_state.py` is reduced from `2,601 L` to **`442 L`** by delegating domain logic to six cohesive internal helper modules under `backend_v3/`:
+     - `_session_data.py` (`482 L`): dataset loading, profiling, preview, `fix_spec`, and custom CHAID intervals validation.
+     - `_session_modeling.py` (`549 L`): `partition`, `train` (including opt-in `engine_params`), and `get_univariate_trees`.
+     - `_session_validation.py` (`521 L`): `evaluate_oos`, CV fold evaluation, `get_cv_report`, `load_oot`, `evaluate_oot`, and `get_oos_oot_report`.
+     - `_session_reporting.py` (`602 L`): `get_gains_table`, `get_classification_matrix`, `get_summary`, `get_tree_sample_stats`, and `get_node_cases`.
+     - `_session_interventions.py` (`241 L`): `prune`, `get_prune_sequence`, `_reindex_tree`, and `intervene_node` (including `strict_audit` and `revert_override`).
+     - `_session_scoring.py` (`413 L`): `score_batch`, `calculate_ecl`, `compare_champion_challenger`, exporters, and `get_rules`.
+   - **Strict structural invariants:** AST-verified `46/46` method parity on all pre-existing `Session` methods (plus `3` additive Tier A methods = `49` total); exact `33` fields preserved in `SessionState` (zero silent schema drift); *validate-then-commit* atomicity across state transitions so failed operations never leave partial mutations; defensive `copy.deepcopy` in `get_cv_report()` (`MAY-02`) to prevent caller mutation of cached CV reports; **`0` `assert`** statements across production code; **`0` Qt imports** in `backend_v3/`.
+
+2. **100% opt-in additive Tier A extensions (`EXT-01..11`).**
+   - **`EXT-01` (`Session.get_tree_sample_stats`):** on-demand per-node statistics across `"train"`, `"oos"`, or `"oot"` partitions returned as a plain `dict[int, dict[str, object]]`, allowing multi-sample UI overlays without mutating `TreeModel`.
+   - **`EXT-02` (`engine_params` in `Session.train`):** opt-in `engine_params: Mapping[str, object] | None = None` validated before commit and forwarded safely to engine construction/configuration.
+   - **`EXT-03` (`intervals` in `Session.fix_spec` & `ChaidEngine`):** opt-in `intervals: Mapping[str, Sequence[float]] | None = None` backed by `validate_custom_intervals` and `MAX_INTERVALS = 100` in `backend_v3/chaid_engine.py`, enforcing non-empty strictly increasing finite float cut points defining `2..100` intervals per continuous predictor.
+   - **`EXT-04` (paginated/multi-node `Session.get_node_cases`):** additive `offset: int = 0` and `node_ids: Sequence[int] | None = None` (with `node_id: int | None = None`) supporting paginated reads and disjoint multi-node case retrieval while keeping legacy single-node calls byte-identical.
+   - **`EXT-05` (`export_model_json` / `export_model_xml` & `governance_context=None`):** adds JSON and XML model serialization in `backend_v3/exporters.py` (with corresponding `Session.export_model_json` and `Session.export_model_xml` wrappers) and additive keyword-only `governance_context: Mapping[str, object] | None = None` across all exporters and `Session.get_rules`. When `governance_context is None`, legacy SQL/Python/Markdown output remains byte-for-byte unchanged (`tests/test_exporters.py` 100% untouched).
+   - **`EXT-06` (`P-1` MCP `train` parity):** `mcp_v3/server.py::train` accepts opt-in `governance_mode`, `pd_floor`, and `apply_jeffreys` with fail-fast validation matching `Session.train`.
+   - **`EXT-07` (`P-2` `ECL_REQUIRES_BANKING` guard):** both `Session.calculate_ecl` and MCP `calculate_ecl` verify the active governance mode and raise `ValueError` carrying the `ECL_REQUIRES_BANKING` diagnostic whenever the model is not in `BANKING` mode.
+   - **`EXT-08` (`P-3` intervention audit hardening):** `intervene_node` records deterministic ISO-8601 UTC timestamps (`%Y-%m-%dT%H:%M:%SZ`, `timezone.utc`), supports opt-in `strict_audit: bool = False` (both in `Session` and MCP), and adds `action="revert_override"` to roll back an override while preserving an immutable audit trail.
+   - **`EXT-09` (`P-4` Champion-Challenger governance transparency):** `ChampionChallengerResult` adds default-empty fields `champion_governance_mode: str = ""` and `challenger_governance_mode: str = ""`, populated by `Session.compare_champion_challenger`.
+   - **`EXT-10` (`P-5` + `MAY-05` MCP parity & registry sync):** `mcp_v3/server.py::partition` adds `scheme: str = "holdout"` and `k: int = 5`; four read-only MCP tools (`get_rules`, `get_summary`, `get_node_cases`, `get_cv_report`) expand the active MCP tool surface from `27` to **`31` tools**; `mcp_v3/tools.py::validate_registry_sync(registered_names)` enforces exact `31 == 31` 1:1 parity between `TOOLS` and registered FastMCP server tools.
+   - **`EXT-11` (`DEC-43` reproducible `.tgproj` persistence):** new headless module `backend_v3/project_io.py` (`458 L`, `0` Qt, re-exported via `backend_v3/session_state.py`) provides `validate_project_manifest`, `save_project`, and `load_project` with atomic `os.replace` writes, strict JSON (`allow_nan=False`), UTF-8 without BOM, ISO-8601 UTC timestamp validation, and SHA-256 integrity checks.
+
+3. **Decoupled UI boundary (`frontend_v3/view_models.py`, `_coordinator_dto_mappers.py`, `session_coordinator.py`).**
+   - `frontend_v3/view_models.py` (`481 L`): defines **`18` frozen, slotted dataclasses** (`GovernanceStamp`, `ActionContext`, `ProjectTreeSummaryDTO`, `NodeViewDTO`, `TreeViewSnapshot`, `DataPageDTO`, `GainsRisksSnapshotDTO`, `SummaryDTO`, `RulesViewDTO`, `OverrideRowDTO`, `TaskProgressDTO`, `DialogBannerDTO`, `ECLSummaryDTO`, `BatchScoreSummaryDTO`, `ChampionChallengerDTO`, `OOTReportDTO`, `InterventionResultDTO`, `ProjectManifestDTO`) with **`0` Qt imports** and **`0` `backend_v3` imports**.
+   - `frontend_v3/_coordinator_dto_mappers.py` (`464 L`): isolates pure-Python payload-to-DTO translation (`0` Qt imports, `0` `backend_v3` imports) to keep the coordinator focused on lifecycle and concurrency.
+   - `frontend_v3/session_coordinator.py` (`842 L`): establishes the single authorized Qt-to-backend bridge for v2 panels, managing multi-tree sessions via `_sessions: dict[str, Session]`, exposing **`12` typed Qt `Signal`s** (`session_changed`, `active_tree_changed`, `tree_snapshot_ready`, `data_page_ready`, `gains_risks_ready`, `summary_ready`, `rules_ready`, `overrides_updated`, `task_started`, `task_progress`, `task_finished`, `error_occurred`), and executing background jobs through `CoordinatorTaskWorker` serialized with `threading.RLock` and cooperative cancellation (`threading.Event`).
+
+**Consequences.** The full Wave 1 contract layer is verified at **`781/781 PASSED`** (`+29` new tests across 5 test files; all `752` legacy tests untouched except `27 → 31` registry assertions in `test_mcp_server.py` and `test_mcp_tools.py`), with `0` `# TODO(zona_gris)`, `0` `assert` statements in Wave 1 production modules, `0` Qt imports in `backend_v3/`/`mcp_v3/`/`view_models.py`/`_coordinator_dto_mappers.py`, and `docs/3.11_gui_design_system.md` preserved as the active v1 *as-built* contract until Wave 4 closure.
+
+**References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.f_design_contracts_decomposition_and_backlog.md` (`BR-06`, `DEC-39`, `DEC-43`, `EXT-01..11`); `docs/api.md`; `docs/audit_log.md` (Wave 1 closure, 29/11/2026).
+
 ## Maintenance
 
 This document is authoritative for any decision that affects:
@@ -2948,6 +2988,15 @@ Block 2G remediation: full SR 11-7 methodology alignment (`docs/methodology.md`,
 `TreeNode.gini_impurity` with `Impurity (I_G)` UI label, backend-precomputed
 `GainsRow.pop_cum_pct`/`bad_cum_pct` and `oot["csi_worst_flag"]`, expanded
 white-box `import_guard` with package auto-install, bidirectional clean-room
-AST guardrails, and pure manual mathematical oracle in `tests/test_statistics.py`.)
+AST guardrails, and pure manual mathematical oracle in `tests/test_statistics.py`;
+on 29/11/2026 to add §34 — Phase 8.0 Wave 1 (`feat/phase8-ola1`): backward-compatible
+`Session` Facade (`2,601 L → 442 L` + 6 internal `_session_*.py` modules, `46/46`
+pre-existing method parity, `33` `SessionState` fields, `deepcopy` in `get_cv_report()`),
+opt-in Tier A extensions `EXT-01..11` (incl. `MAX_INTERVALS=100`, JSON/XML exporters +
+`governance_context`, `ECL_REQUIRES_BANKING`, ISO-8601 UTC + `strict_audit`/`revert_override`,
+`31` active MCP tools with `validate_registry_sync`, and atomic `.tgproj` persistence in
+`backend_v3/project_io.py`), and decoupled UI boundary `frontend_v3/view_models.py` (18 DTOs),
+`_coordinator_dto_mappers.py`, and `session_coordinator.py` (`_sessions`, 12 signals,
+`CoordinatorTaskWorker` with `RLock`).)
 
 ---

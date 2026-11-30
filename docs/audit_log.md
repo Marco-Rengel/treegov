@@ -8787,3 +8787,28 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Referencias cruzadas**: `AGENTS.md`; `.treegovrules`; `.gitignore`; `CONVENTIONS.md`; `docs/playbook.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/roadmap.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0_design_session_ledger.md`; `README.md`; `README.es.md`.
 
+---
+
+### 29/11/2026 — Cierre Fase 8.0 — Ola 1 (1A + 1B + 1C): Facade Session, Tier A EXT-01..11, 31 Tools MCP y SessionCoordinator
+
+**Estado**: ✅ Completado en rama **`feat/phase8-ola1`** (cierre documental `8/8` + `AGENTS.md`; `0` cambios en `docs/3.11_gui_design_system.md`, `docs/8.0*.md` ni `tests/test_exporters.py`; sin `git add`/`commit`/`push` automáticos).
+
+**Artefactos tocados (rutas exactas)**:
+
+- *Backend Facade y extensiones Tier A (`11` archivos):* `backend_v3/session_state.py` (`442 L`), `backend_v3/_session_data.py` (`482 L`), `backend_v3/_session_modeling.py` (`549 L`), `backend_v3/_session_validation.py` (`521 L`), `backend_v3/_session_reporting.py` (`602 L`), `backend_v3/_session_interventions.py` (`241 L`), `backend_v3/_session_scoring.py` (`413 L`), `backend_v3/project_io.py` (`458 L`), `backend_v3/chaid_engine.py`, `backend_v3/exporters.py`, `backend_v3/scoring.py`.
+- *Capa MCP (`2` archivos):* `mcp_v3/tools.py`, `mcp_v3/server.py`.
+- *Frontera UI desacoplada (`3` archivos):* `frontend_v3/view_models.py` (`481 L`), `frontend_v3/_coordinator_dto_mappers.py` (`464 L`), `frontend_v3/session_coordinator.py` (`842 L`).
+- *Pruebas (`7` archivos — `5` nuevos + `2` sincronizados `27 → 31`):* `tests/test_tier_a_extensions.py` (`13` tests), `tests/test_project_io.py` (`4` tests), `tests/test_mcp_tier_a.py` (`5` tests), `tests/test_view_models.py` (`3` tests), `tests/test_session_coordinator.py` (`4` tests), `tests/test_mcp_server.py`, `tests/test_mcp_tools.py`.
+- *Cierre documental (`10` archivos):* `docs/design_decisions.md` (§34), `docs/api.md`, `docs/audit_log.md`, `docs/roadmap.md`, `docs/estado_proyecto.md`, `docs/contexto_para_nueva_sesion.md`, `docs/prompt_para_asistente.md`, `README.md`, `README.es.md`, `AGENTS.md`.
+
+**Hallazgos y verificaciones**:
+
+1. **Facade `Session` (`BR-06`, `DEC-39`, parcial `MAY-01`/`MAY-02`):** `backend_v3/session_state.py` reducido de `2,601 L` a **`442 L`** delegando a `6` módulos internos `_session_*.py`, con paridad AST `46/46` métodos preexistentes (`+3` métodos aditivos Tier A = `49` totales), `33` campos exactos en `SessionState`, atomicidad *validate-then-commit* y `copy.deepcopy` defensivo en `get_cv_report()`.
+2. **Tier A `EXT-01..11` y `31` tools MCP (`P-1..P-5` + `MAY-05`):** implementados `get_tree_sample_stats`, `engine_params`, `intervals` CHAID (`MAX_INTERVALS=100` + `validate_custom_intervals`), `get_node_cases` paginado/multi-nodo (`offset`, `node_ids`), `export_model_json`/`export_model_xml` + `governance_context=None` (sin tocar `tests/test_exporters.py`), guarda `ECL_REQUIRES_BANKING`, timestamps ISO-8601 UTC + `strict_audit` + `revert_override`, modos de gobernanza en `ChampionChallengerResult`, `partition(scheme, k)` + `4` tools MCP de lectura (`get_rules`, `get_summary`, `get_node_cases`, `get_cv_report`) verificados **`31 == 31`** vía `validate_registry_sync`, y persistencia atómica `.tgproj` (`backend_v3/project_io.py`, `allow_nan=False`, UTF-8 sin BOM, re-exportado vía `session_state.py`).
+3. **Frontera UI pura:** `frontend_v3/view_models.py` (`18` DTOs frozen/slotted, `0` Qt / `0` `backend_v3`), `frontend_v3/_coordinator_dto_mappers.py` (`0` Qt / `0` `backend_v3`) y `frontend_v3/session_coordinator.py` (`842 L`, `_sessions: dict[str, Session]`, `12` señales Qt, `CoordinatorTaskWorker` con `RLock`).
+4. **Guardrails verificados:** **`0`** `# TODO(zona_gris)`, **`0`** `assert` en código productivo de Ola 1, **`0`** imports de Qt en `backend_v3/`/`mcp_v3/`/`view_models.py`/`_coordinator_dto_mappers.py`, idioma 100% inglés en código/docstrings nuevos, `docs/3.11_gui_design_system.md` intacto (contrato *as-built* v1 hasta Ola 4), Clean Room `DEC-29` (`0` rutas personales, UTF-8 sin BOM, LF). Protocolo PyPI (Regla #6b): el avance interno en `feat/phase8-ola1` no dispara publicación en PyPI ni bump sobre `1.0.0rc9`.
+
+**Tests**: **`781/781 PASSED`** (`+29` tests nuevos en `5` archivos: `13 + 4 + 5 + 3 + 4`; `752` legacy verdes).
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§34); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0.f_design_contracts_decomposition_and_backlog.md`; `README.md`; `README.es.md`; `AGENTS.md`.
+

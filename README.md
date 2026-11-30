@@ -5,7 +5,7 @@
 **License**: Apache 2.0
 **Graphics engine**: PySide6
 **Analytical engine**: Python (NumPy, pandas, scipy.stats)
-**Test suite**: 752/752 passing
+**Test suite**: 781/781 passing
 
 > ⚠️ **Regulatory notice.** TreeGov is under technical validation (Model Risk Management - MRM). **Restricted use: technical MRM validation. Not fit for banking production without regulatory approval.** Any use in a regulated production environment (banking or otherwise) requires independent validation, formal approval, and integration with the institution's model governance framework.
 
@@ -56,7 +56,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 7 + 3.12 · 16/16 critical MRM findings + MEN-05 closed<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 752 / 752 tests PASSED<br/>📅 Nov 20, 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 7 + 3.12 · 16/16 MRM + Phase 8.0 Wave 1<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 781 / 781 tests PASSED · 31 MCP tools<br/>📅 Nov 29, 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -80,7 +80,7 @@ The core feature of TreeGov is radical auditability. Absolutely every stage of t
 *   The code: every statistical formula is written explicitly and cited to its original publication.
 *   The decisions: the architecture and *trade-offs* are documented to justify every choice.
 *   The model: every training run generates a unique *fingerprint* that acts as an immutable seal.
-*   The evidence: a transactional log records every step, and a suite of 752 tests (including validated public *datasets*) guarantees reproducibility.
+*   The evidence: a transactional log records every step, and a suite of 781 tests (including validated public *datasets*) guarantees reproducibility.
 
 ---
 
@@ -273,8 +273,9 @@ TreeGov/
 | **7** | IFRS 9 / ECL (staging, ECL = PD × LGD × EAD) | Completed |
 | **Repo Hygiene (Phase 1)** | Workspace cleanup from 3.49 GB → ~6 MB (external clean venv), hardened `.gitignore`/`.aiderignore`, untracking of `archive/legacy_docs/`, path sanitization in `AGENTS.md` | Completed |
 | **MRM Audit Remediation (`2A`–`2I`, `v1.0.0rc9`)** | 16/16 critical audit findings (`CRIT-01`–`CRIT-16`) + `MEN-05` bibliographic parity closed (24 academic + 4 regulatory references, zero attribution gray zones): exporter parity & majority leaf, strict Basel III governance, active pruning (`active_tree`), IFRS 9 staged ECL/EIR, `TREEGOV_MCP_ROOT` MCP security, end-to-end multiclass K ≥ 3 & hardened Wizard, engine numerical stability, OOS Hosmer-Lemeshow & PSI/CSI, SR 11-7 methodology alignment, and bidirectional Clean-Room/White-Box guardrails | Completed |
+| **Phase 8.0 — Wave 1 (Contracts, Facade & Tier A)** | Backward-compatible `Session` Facade (`442 L` + 6 internal `_session_*.py` modules, `46/46` AST parity, `33` `SessionState` fields, `deepcopy` in `get_cv_report`), opt-in Tier A extensions (`EXT-01..11`: sample stats, `engine_params`, custom CHAID `intervals` `MAX_INTERVALS=100`, paginated/multi-node `get_node_cases`, JSON/XML exporters + `governance_context`, `ECL_REQUIRES_BANKING`, ISO-8601 UTC + `strict_audit`/`revert_override`, Champion-Challenger governance modes, **31 active MCP tools** with `validate_registry_sync`, atomic `.tgproj` persistence in `project_io.py`), and decoupled UI boundary (`view_models.py` 18 DTOs, `_coordinator_dto_mappers.py`, `session_coordinator.py`) | Completed |
 
-**Test suite: 752/752 passing.**
+**Test suite: 781/781 passing.**
 
 ---
 
@@ -317,14 +318,15 @@ TreeGov/
 
 ---
 
-### MCP Layer (Phase 5.0, hardened in Block 2C)
+### MCP Layer (Phase 5.0, hardened in Block 2C, expanded in Phase 8.0 — Wave 1)
 TreeGov exposes its analytical backend to LLM agents through the Model
 Context Protocol (MCP) standard. The layer is headless (no GUI imports)
-and exposes 27 tools over the same `Session` contract used by the GUI,
+and exposes 31 tools (`27 + 4` read-only inspection tools verified `31 == 31`
+via `validate_registry_sync`) over the same `Session` contract used by the GUI,
 with strict `.csv` path confinement inside `TREEGOV_MCP_ROOT` (defaults
 to `CWD`), anti-overwrite and `output_path == csv_path` blocking in
 `score_batch`, fail-fast parameter/governance validation, and
-`threading.RLock` serialization across all 27 tools.
+`threading.RLock` serialization across all 31 tools.
 Install: `pip install treegov[mcp]`
 Usage: `treegov-mcp` (starts the stdio server).
 

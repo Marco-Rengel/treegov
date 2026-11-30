@@ -4,7 +4,7 @@ Instrucciones para agentes de IA que trabajen en este repositorio.
 
 ## Comandos esenciales (Windows PowerShell — entorno externo `treegov-311`)
 
-> **REGLA DURA (desde Fase 1 Higiene, 20/11/2026):** **PROHIBIDO** recrear `.venv/` dentro del repositorio o instalar paquetes con `pip` en el Python global del sistema. El repositorio se mantiene liviano (~6 MB) y usa exclusivamente el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311` (Python 3.11.9, verificado `752/752 tests`).
+> **REGLA DURA (desde Fase 1 Higiene, 20/11/2026):** **PROHIBIDO** recrear `.venv/` dentro del repositorio o instalar paquetes con `pip` en el Python global del sistema. El repositorio se mantiene liviano (~6 MB) y usa exclusivamente el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311` (Python 3.11.9, verificado `781/781 tests`).
 
 - **Forma activada (comandos cortos en terminal humana):**
 
@@ -164,7 +164,7 @@ Los tres deben imprimir `OK`. Cualquier `MISS` bloquea el upload.
 ## Entorno
 
 - **Plataforma principal:** Windows nativo.
-- **Python de desarrollo y tests:** 3.11.9 (verificado `20/11/2026` en `main @ 326e73f`, `treegov 1.0.0rc9`: **`752/752` tests PASSED**).
+- **Python de desarrollo y tests:** 3.11.9 (verificado `29/11/2026` en `feat/phase8-ola1`, `treegov 1.0.0rc9`: **`781/781` tests PASSED**).
 - **Compatibilidad declarada:** 3.11+ (ver `pyproject.toml`).
 - **Entorno virtual limpio externo:** `$env:LOCALAPPDATA\venvs\treegov-311` (creado fuera del repo en Fase 1 Higiene). Activar con `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"` o invocar directamente `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe"`. **PROHIBIDO** recrear `.venv/` dentro del repo o usar `pip install` en el Python global del sistema.
 - **Respaldo:** WSL2 (Ubuntu) con Python 3.14.4 fuera del árbol del repositorio. Se mantiene operativo por si Windows vuelve a bloquear librerías (política WDAC).
@@ -180,7 +180,7 @@ Verificación fiable (una de dos):
 
 ## Herramienta activa: Antigravity + Antigravity IDE (desde 28/11/2026)
 
-- **Flujo vigente:** **Orquestador + Chats limpios por sesión/ola** en **Antigravity + Antigravity IDE** sobre `main @ 326e73f` (`treegov 1.0.0rc9`, `752/752` tests). Cada sesión o ola arranca con un prompt quirúrgico auto-contenido sobre la especificación `docs/8.0_*` sin arrastrar ruido de sesiones previas.
+- **Flujo vigente:** **Orquestador + Chats limpios por sesión/ola** en **Antigravity + Antigravity IDE** sobre `main @ 326e73f` / `feat/phase8-ola1` (`treegov 1.0.0rc9`, `781/781` tests). Cada sesión o ola arranca con un prompt quirúrgico auto-contenido sobre la especificación `docs/8.0_*` sin arrastrar ruido de sesiones previas.
 - **Sandbox y ejecución de pruebas:** las inspecciones `ast`, de codificación UTF-8 y de escáner Clean Room se ejecutan en memoria vía `@' ... '@ | python -` dentro del sandbox (sin crear archivos temporales); para `pytest` o `treegov_gui.py` se utiliza el entorno externo `$env:LOCALAPPDATA\venvs\treegov-311` fuera del sandbox con aprobación humana o directamente desde la terminal PowerShell del propietario.
 - **Control humano de Git:** ningún agente ejecuta `git add`, `git commit` ni `git push` sin autorización explícita; cada commit es decisión humana.
 - **Clean Room Documental (`DEC-29`):** toda documentación activa y la serie `docs/8.0*.md` deben ser 100% autónomas, portables (solo rutas relativas `docs/...`, `backend_v3/...`, `frontend_v3/...`, `mcp_v3/...`, `tests/...`) y libres de referencias a software propietario de terceros o rutas personales locales.
@@ -314,4 +314,4 @@ Ver .treegovrules para principios completos. SplitConfig frozen, params_fingerpr
 
 **Design System GUI (actualizado 29/11/2026):**
 - **`docs/3.11_gui_design_system.md`** sigue vigente como contrato normativo *as-built* de TreeGov v1 (tokens, tipografía, layout, REGLA CRÍTICA 4.1.1 `Ctrl+C → TSV`, tarjetas, diálogos, nodos y aristas) hasta completar la Ola 4.
-- **`docs/8.0_gui_design_system_v2.md`** (y sus módulos `docs/8.0.a`–`8.0.f`) rige como **especificación normativa objetivo (`TARGET v2.0 — DESIGN COMPLETE / READY FOR IMPLEMENTATION`)** para las Olas 1–5+. Al cerrar Ola 4 con `>= 752` pruebas verdes, `3.11` pasará a `archive/legacy_docs/` y `8.0_gui_design_system_v2.md` pasará a `AS-BUILT VIGENTE` junto con `§34` en `docs/design_decisions.md`.
+- **`docs/8.0_gui_design_system_v2.md`** (y sus módulos `docs/8.0.a`–`8.0.f`) rige como **especificación normativa objetivo (`TARGET v2.0 — DESIGN COMPLETE / READY FOR IMPLEMENTATION`)** para las Olas 1–5+. Al cerrar Ola 4 con `>= 781` pruebas verdes, `3.11` pasará a `archive/legacy_docs/` y `8.0_gui_design_system_v2.md` pasará a `AS-BUILT VIGENTE` junto con `§34` en `docs/design_decisions.md`.

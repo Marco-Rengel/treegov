@@ -86,6 +86,8 @@ class ChampionChallengerResult:
     champion_coverage: float
     challenger_coverage: float
     metrics: tuple[tuple[str, float | None, float | None, float | None], ...]
+    champion_governance_mode: str = ""
+    challenger_governance_mode: str = ""
 
 
 def _format_category(value: object) -> str:
