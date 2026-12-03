@@ -16,6 +16,10 @@ tr() performs no formatting; composed strings are assembled by the caller
 
 from __future__ import annotations
 
+import warnings
+from collections.abc import Callable
+from typing import Any
+
 from PySide6.QtCore import QObject, QLocale, Signal
 
 _STRINGS: dict[str, dict[str, str]] = {
@@ -108,7 +112,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Pick a multiclass target and at least one predictor."
         ),
         "step2_target_label": "Target (binary 0/1):",
-        "step2_target_placeholder": "— Select target column —",   # bloque "en"
+        "step2_target_placeholder": "— Select target column —",
         "step2_available": "Available predictors",
         "step2_selected": "Selected predictors",
         "step2_hint_min_one": "Select at least one predictor to continue.",
@@ -493,20 +497,55 @@ _STRINGS: dict[str, dict[str, str]] = {
         "override_col_action": "Action",
         "override_col_fp_before": "Fingerprint Before",
         "override_col_fp_after": "Fingerprint After",
-        # --- Fase 3.6.e.1: terminología dinámica por modo de gobernanza ---
+        # --- Phase 3.6.e.1 + Phase 8.0 (DEC-33): tri-state governance terms ---
         "term_banking_pd": "PD",
         "term_research_pd": "Probability",
+        "term_custom_pd": "Probability (Non-reg.)",
         "term_banking_bad_rate": "Bad rate",
         "term_research_bad_rate": "Event rate",
+        "term_custom_bad_rate": "Event rate (Non-reg.)",
+        "term_banking_capture_rate": "Bad capture rate",
         "term_research_capture_rate": "Capture rate",
+        "term_custom_capture_rate": "Capture rate",
         "term_banking_event": "Bad",
         "term_research_event": "Event",
+        "term_custom_event": "Event",
         "term_banking_no_event": "Good",
         "term_research_no_event": "Non-event",
+        "term_custom_no_event": "Non-event",
         "term_banking_class_interest": "Class of interest",
         "term_research_class_interest": "Class of interest",
+        "term_custom_class_interest": "Class of interest",
         "term_banking_default": "Default",
         "term_research_default": "Outcome",
+        "term_custom_default": "Outcome",
+        "term_banking_menu_validation": "Validation & MRM",
+        "term_research_menu_validation": "Analysis",
+        "term_custom_menu_validation": "Analysis (Non-reg.)",
+        "term_banking_act_oot": "Load OOT Cohort...",
+        "term_research_act_oot": "Out-of-Time Evaluation...",
+        "term_custom_act_oot": "Out-of-Time Evaluation (Non-reg.)...",
+        "term_banking_act_batch": "Batch Scoring...",
+        "term_research_act_batch": "Batch Prediction...",
+        "term_custom_act_batch": "Batch Prediction (Non-reg.)...",
+        "term_banking_act_cc": "Champion-Challenger...",
+        "term_research_act_cc": "Model Comparison...",
+        "term_custom_act_cc": "Model Comparison (Non-reg.)...",
+        "term_banking_act_audit_trail": "View Audit Trail (Manual Overrides)...",
+        "term_research_act_audit_trail": "Edit History (Manual Edits)...",
+        "term_custom_act_audit_trail": "Audit Trail (Non-reg.)...",
+        "term_banking_stab_low": "STABLE",
+        "term_research_stab_low": "Low shift",
+        "term_custom_stab_low": "Low shift (Non-reg.)",
+        "term_banking_stab_mod": "MODERATE",
+        "term_research_stab_mod": "Moderate shift",
+        "term_custom_stab_mod": "Moderate shift (Non-reg.)",
+        "term_banking_stab_high": "UNSTABLE",
+        "term_research_stab_high": "High shift",
+        "term_custom_stab_high": "High shift (Non-reg.)",
+        "term_banking_stab_undet": "UNDETERMINED",
+        "term_research_stab_undet": "Undetermined",
+        "term_custom_stab_undet": "Undetermined",
         "menu_view_explorer": "Project Explorer",
         "menu_view_treemap": "Tree Map",
         "menu_view_dataviewer": "Data Viewer",
@@ -523,7 +562,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "export_python_default_filename": "treegov_model.py",
         "export_markdown_default_filename": "treegov_model.md",
         "reports_no_model": "Train a model to view reports.",
-        # --- Fase 3.12.d: pestana Reglas (RulesPanel) ---
+        # --- Phase 3.12.d: Rules tab (RulesPanel) ---
         "rules_title": "Classification rules",
         "rules_format_label": "Format:",
         "rules_format_markdown": "Markdown",
@@ -538,7 +577,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "rules_export_title": "Export rules",
         "rules_export_saved": "Rules saved to:\n{path}",
         "rules_export_error": "Could not save file:\n{error}",
-        # --- Fase 3.12.e: pestana Resumen (SummaryPanel) ---
+        # --- Phase 3.12.e: Summary tab (SummaryPanel) ---
         "summary_title": "Model summary",
         "summary_section_model": "Model",
         "summary_section_dataset": "Dataset",
@@ -583,7 +622,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_export_title": "Export summary",
         "summary_export_saved": "Summary saved to:\n{path}",
         "summary_export_error": "Could not save file:\n{error}",
-        # --- Fase 3.12.f: DataViewer por nodo ---
+        # --- Phase 3.12.f: Node-filtered DataViewer ---
         "data_viewer_partition_label": "Partition:",
         "data_viewer_partition_train": "Training",
         "data_viewer_partition_oos": "Test (OOS)",
@@ -593,12 +632,189 @@ _STRINGS: dict[str, dict[str, str]] = {
         "data_viewer_node_empty": (
             "No cases for the selected node and partition."
         ),
-        # --- Fase 3.12.g: curvas de ganancias ---
+        # --- Phase 3.12.g: Gains curves ---
         "gains_chart_title_cumulative": "Cumulative gains",
         "gains_chart_title_response": "Response rate",
         "gains_chart_title_lift": "Lift",
         "gains_chart_axis_percentile": "Percentile",
         "gains_chart_empty": "No gains table to plot.",
+        # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
+        "menu_file_new_project": "New Project",
+        "menu_file_open_project": "Open Project...",
+        "menu_file_save_project": "Save Project",
+        "menu_file_save_project_as": "Save Project As...",
+        "menu_file_new_tree": "New Tree...",
+        "menu_file_export": "Export",
+        "menu_file_revert_project": "Revert to Saved",
+        "menu_edit_redo": "Redo",
+        "menu_edit_copy": "Copy",
+        "menu_edit_copy_tree_image": "Copy Tree Image",
+        "menu_edit_find_node": "Find Node",
+        "menu_edit_select_terminal": "Select Terminal Nodes",
+        "menu_edit_select_terminal_all": "All Terminal Nodes",
+        "menu_edit_select_terminal_rule": "Rule-Based / Top-N...",
+        "menu_edit_clear_selection": "Clear Selection",
+        "menu_view_sample": "Sample",
+        "menu_view_sample_train": "Training",
+        "menu_view_sample_test": "Testing",
+        "menu_view_sample_oot": "OOT",
+        "menu_view_orientation": "Orientation",
+        "menu_view_orient_td": "Top-Down",
+        "menu_view_orient_lr": "Left-to-Right",
+        "menu_view_orient_rl": "Right-to-Left",
+        "menu_view_zoom": "Zoom",
+        "menu_view_zoom_100": "100%",
+        "menu_view_panels": "Panels",
+        "menu_view_panel_project_map": "Project & Map",
+        "menu_view_panel_hud": "Inspector & Governance HUD",
+        "menu_view_reset_layout": "Reset Layout",
+        "menu_view_format_active": "Format Active View...",
+        "menu_tree_define_variable": "Define Variable...",
+        "menu_tree_advanced_options": "Advanced Options...",
+        "menu_window_split_side_by_side": "Split Side-by-Side",
+        "menu_window_close_active": "Close Active Tree",
+        "menu_window_close_others": "Close Other Trees",
+        "menu_window_next_tree": "Next Tree",
+        "menu_window_prev_tree": "Previous Tree",
+        "menu_help_shortcuts": "Keyboard Shortcuts Reference",
+        "menu_help_governance_guide": "Governance Modes Guide",
+        "tab_gains_risks": "Gains & Risks",
+        "tab_data_viewer": "Data Viewer",
+        "banner_custom_title": "CUSTOM Mode (Non-regulatory)",
+        "banner_custom_body": (
+            "CUSTOM — Non-regulatory mode: prudential invariants relaxed "
+            "({invariants}). Not suitable for BCBS / IFRS 9 reporting."
+        ),
+        "banner_custom_details": "View details",
+        "sample_lock_testing": "Testing (Read-only)",
+        "sample_lock_oot": "OOT (Read-only)",
+        "sample_lock_banner": (
+            "Read-only sample active ({sample}): structural tree edits are locked."
+        ),
+        "gov_badge_banking": "B",
+        "gov_badge_research": "R",
+        "gov_badge_custom": "C⚠",
+        "gov_pill_banking": "BANKING",
+        "gov_pill_research": "RESEARCH",
+        "gov_pill_custom": "CUSTOM — Non-reg.",
+        "step4_govmode_custom": "Custom (Non-regulatory)",
+        "step4_govmode_custom_short": "Custom",
+        "stab_neutral_low": "Low shift",
+        "stab_neutral_moderate": "Moderate shift",
+        "stab_neutral_high": "High shift",
+        "stab_neutral_undetermined": "Undetermined",
+        "ecl_disabled_custom_tooltip": (
+            "IFRS 9 / ECL requires BANKING mode with Jeffreys enabled and "
+            "PD floor >= 0.05% (BCBS CRE 32.4)."
+        ),
+        # --- Phase 8.0 (Ola 2C): Explorer hierarchy, empty states, zoom, dialogs ---
+        "explorer_root_project": "Project",
+        "explorer_no_project": "-- No Project",
+        "explorer_col_tree": "Tree",
+        "explorer_col_mode": "Mode",
+        "explorer_col_status": "Status",
+        "explorer_tip_new_tree": "New Tree",
+        "explorer_tip_duplicate_tree": "Duplicate Tree",
+        "explorer_tip_rename_tree": "Rename Tree (F2)",
+        "explorer_tip_delete_tree": "Delete Tree",
+        "explorer_ctx_rename": "Rename",
+        "explorer_ctx_duplicate": "Duplicate",
+        "explorer_ctx_delete": "Delete",
+        "explorer_status_draft": "Draft",
+        "explorer_status_stale": "Stale",
+        "explorer_err_empty_name": "Tree name cannot be empty or whitespace.",
+        "explorer_err_max_len": (
+            "Tree name exceeds maximum length ({max_len} characters)."
+        ),
+        "explorer_err_duplicate_name": (
+            "Duplicate tree name '{name}' already exists in the project."
+        ),
+        "status_trees_count": "Trees: {n}",
+        "status_session_fmt": "Session: {state}",
+        "empty_brand_title": "TreeGov",
+        "empty_tree_title": "No Active Decision Tree",
+        "empty_tree_hint": (
+            "Open a dataset (Ctrl+O) or create a new tree (Ctrl+N) to start modeling."
+        ),
+        "empty_summary_title": "No Model Summary Available",
+        "empty_summary_hint": (
+            "Open a dataset (Ctrl+O) and train a tree (Ctrl+N) to inspect "
+            "parameters and governance."
+        ),
+        "empty_gains_title": "No Gains or Risk Metrics Yet",
+        "empty_gains_hint": (
+            "Train a decision tree (Ctrl+N) to compute gains tables, lift, "
+            "and risk matrices."
+        ),
+        "empty_rules_title": "No Classification Rules Generated",
+        "empty_rules_hint": (
+            "Train a decision tree (Ctrl+N) to inspect and export SQL, Python, "
+            "or Markdown rules."
+        ),
+        "empty_data_title": "No Dataset Loaded",
+        "empty_data_hint": (
+            "Open a CSV dataset (Ctrl+O) to preview records and variable values."
+        ),
+        "zoom_combo_fit": "Fit",
+        "zoom_combo_tooltip": "Zoom level",
+        "hud_stale_badge": "Stale",
+        "hud_lbl_impurity": "Impurity (I_G):",
+        "hud_research_chip": "Exploratory — Non-prudential",
+        "gov_non_prudential": "Non-prudential",
+        "dlg_btn_revert": "Revert",
+        "dlg_btn_continue": "Continue",
+        "dlg_btn_delete": "Delete",
+        "dlg_btn_close_tabs": "Close",
+        "dlg_delete_tree_title": "Delete Tree",
+        "dlg_delete_tree_body": (
+            "Delete tree '{name}' from the current project? This cannot be undone."
+        ),
+        "dlg_new_project_body": (
+            "Start a new project? Unsaved trees in the active workspace will be cleared."
+        ),
+        "dlg_revert_project_body": (
+            "Revert workspace to the last saved .tgproj file? Unsaved edits will be lost."
+        ),
+        "dlg_edit_trained_body": (
+            "Editing specification on a trained tree will reset the active model. "
+            "Continue?"
+        ),
+        "dlg_close_others_body": "Close {n} other tree(s) from the project?",
+        "file_filter_tgproj": "TreeGov Project (*.tgproj)",
+        "menu_export_model": "Model (XML/JSON)...",
+        "menu_export_tree_html": "Tree (HTML5)...",
+        "menu_export_gains": "Gains Table (CSV/TSV)...",
+        "menu_export_chart": "Gains Chart (PNG/SVG)...",
+        "menu_export_risk": "Risk Table...",
+        "menu_export_rules": "Rules (SQL/Python/Decision)...",
+        "menu_export_summary": "Summary (Markdown/HTML)...",
+        "menu_cycle_focus": "Cycle Focus",
+        "split_empty_hint": "Add a second tree to compare side-by-side.",
+        "split_summary_fmt": (
+            "Engine: {engine}\nState: {state}\n"
+            "Nodes: {nodes} | Leaves: {leaves}\nFingerprint: {fp}"
+        ),
+        "tree_col_node": "Node",
+        "tree_col_depth": "Depth",
+        "tree_col_n": "N",
+        "tree_col_split_leaf": "Split / Leaf",
+        "tree_leaf_default": "Leaf",
+        "summary_col_field": "Field",
+        "summary_col_value": "Value",
+        "treemap_ready_fmt": "{name}: {n} nodes",
+        "default_tree_name_fmt": "Tree {n}",
+        "msg_project_saved": "Saved project: {name}",
+        "msg_project_save_failed": "Save failed: {error}",
+        "msg_project_opened": "Opened project: {name}",
+        "msg_project_open_failed": "Open project failed: {error}",
+        "msg_copied_tsv": "Copied table to clipboard (TSV).",
+        "msg_no_table_copy": "No active table selection to copy.",
+        "msg_copy_tree_image": "Tree image copy routed to active Tree canvas.",
+        "msg_orientation_fmt": "Orientation: {orient}",
+        "msg_zoom_fmt": "Zoom: {pct}%",
+        "msg_shortcuts_summary": (
+            "Ctrl+S: Save Project | Alt+1..5: Sub-views | F7/F8: Docks"
+        ),
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -658,7 +874,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Herramienta de segmentación de riesgo con gobernanza MRM/IFRS 9 "
             "nativa.\nVersión {version} · Licencia Apache 2.0"
         ),
-        # --- Fase 2.1: wizard transaccional ---
+        # --- Phase 2.1: transactional wizard ---
         "wizard_title": "Asistente de nuevo modelo",
         "wizard_next": "Siguiente",
         "wizard_back": "Atrás",
@@ -689,7 +905,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Elija un objetivo multiclase y al menos un predictor."
         ),
         "step2_target_label": "Objetivo (binario 0/1):",
-        "step2_target_placeholder": "— Seleccione columna target —",  # bloque "es"
+        "step2_target_placeholder": "— Seleccione columna target —",
         "step2_available": "Predictores disponibles",
         "step2_selected": "Predictores seleccionados",
         "step2_hint_min_one": "Seleccione al menos un predictor para continuar.",
@@ -705,9 +921,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_class_warning_majority": (
             "Aviso: la clase de interés seleccionada es la clase mayoritaria."
         ),
-        # Etiquetas por defecto humanizadas para target binario 0/1
-        # (tabla de clases del paso 2): valor 0 = Bueno, valor 1 = Malo
-        # (clase de interés).
+        # Humanized default labels for a binary 0/1 target (step 2 class
+        # table): value 0 = Bueno, value 1 = Malo (class of interest).
         "class_label_good": "Bueno",
         "class_label_bad": "Malo",
         # --- Phase 3.2.h: sample weighting in wizard ---
@@ -809,7 +1024,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_open_dataset_filter": "Archivos CSV (*.csv)",
         "msg_model_trained": "Modelo entrenado: {method} ({n} nodos)",
         "msg_error_title": "TreeGov — Error",
-        # --- Fase 2.2: visor interactivo de árbol ---
+        # --- Phase 2.2: interactive tree viewer ---
         "tab_tree": "Árbol",
         "tree_empty": "Entrene un modelo para visualizar el árbol (Ctrl+N).",
         "tree_hdr_nodes": "nodos",
@@ -893,7 +1108,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "oos_oot_no_oos": "Sin muestra OOS (partición no habilitada).",
         "oos_oot_no_oot": "Sin cohorte OOT cargada.",
         "tab_reports_title": "Reportes",
-        # --- Fase 2.4.c: panel de reportes ---
+        # --- Phase 2.4.c: reports panel ---
         "reports_partition_label": "Partición:",
         "reports_view_label": "Vista:",
         "reports_view_terminal": "Por nodo terminal",
@@ -945,7 +1160,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "reports_sum_ks": "KS",
         "reports_sum_auc": "AUC",
         "reports_sum_gini": "Gini",
-        # --- Fase 2.4.c.2.c: exportación HTML ---
+        # --- Phase 2.4.c.2.c: HTML export ---
         "reports_export_save": "Guardar como...",
         "reports_export_close": "Cerrar",
         "reports_export_saved_title": "Exportación exitosa",
@@ -976,10 +1191,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_btn_move_back_one": "Devolver seleccionado",
         "step2_btn_move_all": "Mover todos",
         "step2_btn_move_back_all": "Devolver todos",
-        # --- Fase 6: puntuación por lotes y Campeón-Retador ---
+        # --- Phase 6: batch scoring and Champion-Challenger ---
         "menu_analysis_batch": "Puntuación por Lotes...",
         "menu_analysis_cc": "Campeón-Retador...",
-        # --- Fase 7: IFRS 9 / ECL ---
+        # --- Phase 7: IFRS 9 / ECL ---
         "menu_analysis_ecl": "IFRS 9 / ECL...",
         "ecl_dlg_title": "Cálculo IFRS 9 / ECL",
         "ecl_input_csv": "CSV de scoring:",
@@ -1014,8 +1229,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_col_champion": "Campeón",
         "dlg_col_challenger": "Retador",
         "dlg_col_delta": "Delta",
-        # Alias consumidos por scoring_dialogs.py (contratos de nombres
-        # independientes para no romper menús ni diálogos).
+        # Aliases consumed by scoring_dialogs.py (kept separate from the
+        # menu contract above so both public naming schemes remain stable).
         "scoring_btn_browse": "Examinar...",
         "scoring_btn_execute": "Ejecutar",
         "scoring_csv_filter": "Archivos CSV (*.csv)",
@@ -1064,7 +1279,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "univariate_btn_copy": "Copiar TSV",
         "univariate_btn_export": "Exportar CSV",
         "univariate_empty": "No hay árboles univariados disponibles. Entrene un modelo primero.",
-        # --- Fase 3.11.d: menú contextual + Registro de Intervenciones ---
+        # --- Phase 3.11.d: context menu + Manual Override Log ---
         "menu_tree_grow": "Crecer Árbol",
         "menu_tree_prune_branch": "Podar Rama",
         "menu_tree_prune_confirm_title": "Podar Rama",
@@ -1082,20 +1297,55 @@ _STRINGS: dict[str, dict[str, str]] = {
         "override_col_action": "Acción",
         "override_col_fp_before": "Huella Antes",
         "override_col_fp_after": "Huella Después",
-        # --- Fase 3.6.e.1: terminología dinámica por modo de gobernanza ---
+        # --- Phase 3.6.e.1 + Phase 8.0 (DEC-33): tri-state governance terms ---
         "term_banking_pd": "PD",
         "term_research_pd": "Probabilidad",
+        "term_custom_pd": "Probabilidad (No reg.)",
         "term_banking_bad_rate": "Tasa de malos",
         "term_research_bad_rate": "Tasa de evento",
+        "term_custom_bad_rate": "Tasa de evento (No reg.)",
+        "term_banking_capture_rate": "Tasa de captura de malos",
         "term_research_capture_rate": "Tasa de captura",
+        "term_custom_capture_rate": "Tasa de captura",
         "term_banking_event": "Malo",
         "term_research_event": "Evento",
+        "term_custom_event": "Evento",
         "term_banking_no_event": "Bueno",
         "term_research_no_event": "No evento",
+        "term_custom_no_event": "No evento",
         "term_banking_class_interest": "Clase de interés",
         "term_research_class_interest": "Clase de interés",
+        "term_custom_class_interest": "Clase de interés",
         "term_banking_default": "Default",
         "term_research_default": "Resultado",
+        "term_custom_default": "Resultado",
+        "term_banking_menu_validation": "Validación y MRM",
+        "term_research_menu_validation": "Análisis",
+        "term_custom_menu_validation": "Análisis (No reg.)",
+        "term_banking_act_oot": "Cargar cohorte OOT...",
+        "term_research_act_oot": "Evaluación fuera de tiempo...",
+        "term_custom_act_oot": "Evaluación OOT (No reg.)...",
+        "term_banking_act_batch": "Scoring por lotes...",
+        "term_research_act_batch": "Predicción por lotes...",
+        "term_custom_act_batch": "Predicción por lotes (No reg.)...",
+        "term_banking_act_cc": "Campeón-Retador...",
+        "term_research_act_cc": "Comparación de modelos...",
+        "term_custom_act_cc": "Comparación de modelos (No reg.)...",
+        "term_banking_act_audit_trail": "Ver bitácora de auditoría (Overrides)...",
+        "term_research_act_audit_trail": "Historial de ediciones manuales...",
+        "term_custom_act_audit_trail": "Bitácora de ediciones (No reg.)...",
+        "term_banking_stab_low": "ESTABLE",
+        "term_research_stab_low": "Cambio bajo",
+        "term_custom_stab_low": "Cambio bajo (No reg.)",
+        "term_banking_stab_mod": "MODERADO",
+        "term_research_stab_mod": "Cambio moderado",
+        "term_custom_stab_mod": "Cambio moderado (No reg.)",
+        "term_banking_stab_high": "INESTABLE",
+        "term_research_stab_high": "Cambio alto",
+        "term_custom_stab_high": "Cambio alto (No reg.)",
+        "term_banking_stab_undet": "INDETERMINADO",
+        "term_research_stab_undet": "Indeterminado",
+        "term_custom_stab_undet": "Indeterminado",
         "menu_view_explorer": "Explorador del Proyecto",
         "menu_view_treemap": "Mapa del Árbol",
         "menu_view_dataviewer": "Visor de Datos",
@@ -1112,7 +1362,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "export_python_default_filename": "treegov_model.py",
         "export_markdown_default_filename": "treegov_model.md",
         "reports_no_model": "Entrene un modelo para ver los reportes.",
-        # --- Fase 3.12.d: pestaña Reglas (RulesPanel) ---
+        # --- Phase 3.12.d: Rules tab (RulesPanel) ---
         "rules_title": "Reglas de clasificación",
         "rules_format_label": "Formato:",
         "rules_format_markdown": "Markdown",
@@ -1127,7 +1377,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "rules_export_title": "Exportar reglas",
         "rules_export_saved": "Reglas guardadas en:\n{path}",
         "rules_export_error": "No se pudo guardar el archivo:\n{error}",
-        # --- Fase 3.12.e: pestaña Resumen (SummaryPanel) ---
+        # --- Phase 3.12.e: Summary tab (SummaryPanel) ---
         "summary_title": "Resumen del modelo",
         "summary_section_model": "Modelo",
         "summary_section_dataset": "Dataset",
@@ -1172,7 +1422,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_export_title": "Exportar resumen",
         "summary_export_saved": "Resumen guardado en:\n{path}",
         "summary_export_error": "No se pudo guardar el archivo:\n{error}",
-        # --- Fase 3.12.f: DataViewer por nodo ---
+        # --- Phase 3.12.f: Node-filtered DataViewer ---
         "data_viewer_partition_label": "Partición:",
         "data_viewer_partition_train": "Entrenamiento",
         "data_viewer_partition_oos": "Prueba (OOS)",
@@ -1182,16 +1432,202 @@ _STRINGS: dict[str, dict[str, str]] = {
         "data_viewer_node_empty": (
             "No hay casos para el nodo y la partición seleccionados."
         ),
-        # --- Fase 3.12.g: curvas de ganancias ---
+        # --- Phase 3.12.g: Gains curves ---
         "gains_chart_title_cumulative": "Ganancias acumuladas",
         "gains_chart_title_response": "Tasa de respuesta",
         "gains_chart_title_lift": "Elevación",
         "gains_chart_axis_percentile": "Percentil",
         "gains_chart_empty": "No hay tabla de ganancias que dibujar.",
+        # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
+        "menu_file_new_project": "Nuevo proyecto",
+        "menu_file_open_project": "Abrir proyecto...",
+        "menu_file_save_project": "Guardar proyecto",
+        "menu_file_save_project_as": "Guardar proyecto como...",
+        "menu_file_new_tree": "Nuevo árbol...",
+        "menu_file_export": "Exportar",
+        "menu_file_revert_project": "Revertir a lo guardado",
+        "menu_edit_redo": "Rehacer",
+        "menu_edit_copy": "Copiar",
+        "menu_edit_copy_tree_image": "Copiar imagen del árbol",
+        "menu_edit_find_node": "Buscar nodo",
+        "menu_edit_select_terminal": "Seleccionar nodos terminales",
+        "menu_edit_select_terminal_all": "Todos los nodos terminales",
+        "menu_edit_select_terminal_rule": "Por regla / Top-N...",
+        "menu_edit_clear_selection": "Limpiar selección",
+        "menu_view_sample": "Muestra",
+        "menu_view_sample_train": "Entrenamiento",
+        "menu_view_sample_test": "Prueba",
+        "menu_view_sample_oot": "OOT",
+        "menu_view_orientation": "Orientación",
+        "menu_view_orient_td": "Arriba hacia abajo",
+        "menu_view_orient_lr": "Izquierda a derecha",
+        "menu_view_orient_rl": "Derecha a izquierda",
+        "menu_view_zoom": "Zoom",
+        "menu_view_zoom_100": "100%",
+        "menu_view_panels": "Paneles",
+        "menu_view_panel_project_map": "Proyecto y mapa",
+        "menu_view_panel_hud": "Inspector y HUD de gobernanza",
+        "menu_view_reset_layout": "Restablecer diseño",
+        "menu_view_format_active": "Formato de vista activa...",
+        "menu_tree_define_variable": "Definir variable...",
+        "menu_tree_advanced_options": "Opciones avanzadas...",
+        "menu_window_split_side_by_side": "Dividir lado a lado",
+        "menu_window_close_active": "Cerrar árbol activo",
+        "menu_window_close_others": "Cerrar otros árboles",
+        "menu_window_next_tree": "Árbol siguiente",
+        "menu_window_prev_tree": "Árbol anterior",
+        "menu_help_shortcuts": "Referencia de atajos de teclado",
+        "menu_help_governance_guide": "Guía de modos de gobernanza",
+        "tab_gains_risks": "Ganancias y Riesgos",
+        "tab_data_viewer": "Visor de Datos",
+        "banner_custom_title": "Modo CUSTOM (No regulatorio)",
+        "banner_custom_body": (
+            "Modo CUSTOM — No regulatorio: invariantes prudenciales relajadas "
+            "({invariants}). No apto para reporte BCBS / IFRS 9."
+        ),
+        "banner_custom_details": "Ver detalles",
+        "sample_lock_testing": "Prueba (Solo lectura)",
+        "sample_lock_oot": "OOT (Solo lectura)",
+        "sample_lock_banner": (
+            "Muestra de solo lectura activa ({sample}): las ediciones "
+            "estructurales del árbol están bloqueadas."
+        ),
+        "gov_badge_banking": "B",
+        "gov_badge_research": "R",
+        "gov_badge_custom": "C⚠",
+        "gov_pill_banking": "BANKING",
+        "gov_pill_research": "RESEARCH",
+        "gov_pill_custom": "CUSTOM — No reg.",
+        "step4_govmode_custom": "Personalizado (No regulatorio)",
+        "step4_govmode_custom_short": "Personalizado",
+        "stab_neutral_low": "Cambio bajo",
+        "stab_neutral_moderate": "Cambio moderado",
+        "stab_neutral_high": "Cambio alto",
+        "stab_neutral_undetermined": "Indeterminado",
+        "ecl_disabled_custom_tooltip": (
+            "IFRS 9 / ECL requiere modo BANKING con Jeffreys activo y "
+            "PD Floor >= 0.05% (BCBS CRE 32.4)."
+        ),
+        # --- Phase 8.0 (Ola 2C): Explorer hierarchy, empty states, zoom, dialogs ---
+        "explorer_root_project": "Proyecto",
+        "explorer_no_project": "-- Sin proyecto",
+        "explorer_col_tree": "Árbol",
+        "explorer_col_mode": "Modo",
+        "explorer_col_status": "Estado",
+        "explorer_tip_new_tree": "Nuevo árbol",
+        "explorer_tip_duplicate_tree": "Duplicar árbol",
+        "explorer_tip_rename_tree": "Renombrar árbol (F2)",
+        "explorer_tip_delete_tree": "Eliminar árbol",
+        "explorer_ctx_rename": "Renombrar",
+        "explorer_ctx_duplicate": "Duplicar",
+        "explorer_ctx_delete": "Eliminar",
+        "explorer_status_draft": "Borrador",
+        "explorer_status_stale": "Desactualizado",
+        "explorer_err_empty_name": "El nombre del árbol no puede estar vacío.",
+        "explorer_err_max_len": (
+            "El nombre del árbol supera la longitud máxima ({max_len} caracteres)."
+        ),
+        "explorer_err_duplicate_name": (
+            "Ya existe un árbol con el nombre '{name}' en el proyecto."
+        ),
+        "status_trees_count": "Árboles: {n}",
+        "status_session_fmt": "Sesión: {state}",
+        "empty_brand_title": "TreeGov",
+        "empty_tree_title": "Sin árbol de decisión activo",
+        "empty_tree_hint": (
+            "Abra un dataset (Ctrl+O) o cree un nuevo árbol (Ctrl+N) para "
+            "iniciar el modelado."
+        ),
+        "empty_summary_title": "Sin resumen de modelo disponible",
+        "empty_summary_hint": (
+            "Abra un dataset (Ctrl+O) y entrene un árbol (Ctrl+N) para "
+            "inspeccionar parámetros y gobernanza."
+        ),
+        "empty_gains_title": "Sin métricas de ganancias y riesgos",
+        "empty_gains_hint": (
+            "Entrene un árbol de decisión (Ctrl+N) para calcular tablas de "
+            "ganancias, lift y matrices de riesgo."
+        ),
+        "empty_rules_title": "Sin reglas de clasificación generadas",
+        "empty_rules_hint": (
+            "Entrene un árbol de decisión (Ctrl+N) para inspeccionar y exportar "
+            "reglas en SQL, Python o Markdown."
+        ),
+        "empty_data_title": "Sin dataset cargado",
+        "empty_data_hint": (
+            "Abra un dataset CSV (Ctrl+O) para previsualizar registros y "
+            "valores de variables."
+        ),
+        "zoom_combo_fit": "Ajustar",
+        "zoom_combo_tooltip": "Nivel de zoom",
+        "hud_stale_badge": "Desactualizado",
+        "hud_lbl_impurity": "Impureza (I_G):",
+        "hud_research_chip": "Exploratorio — No prudencial",
+        "gov_non_prudential": "No prudencial",
+        "dlg_btn_revert": "Revertir",
+        "dlg_btn_continue": "Continuar",
+        "dlg_btn_delete": "Eliminar",
+        "dlg_btn_close_tabs": "Cerrar",
+        "dlg_delete_tree_title": "Eliminar árbol",
+        "dlg_delete_tree_body": (
+            "¿Eliminar el árbol '{name}' del proyecto actual? Esta acción no se "
+            "puede deshacer."
+        ),
+        "dlg_new_project_body": (
+            "¿Iniciar un nuevo proyecto? Los árboles no guardados del espacio "
+            "activo se descartarán."
+        ),
+        "dlg_revert_project_body": (
+            "¿Revertir el espacio de trabajo al último archivo .tgproj guardado? "
+            "Se perderán los cambios no guardados."
+        ),
+        "dlg_edit_trained_body": (
+            "Editar la especificación de un árbol entrenado reiniciará el "
+            "modelo activo. ¿Continuar?"
+        ),
+        "dlg_close_others_body": "¿Cerrar los otros {n} árboles del proyecto?",
+        "file_filter_tgproj": "Proyecto TreeGov (*.tgproj)",
+        "menu_export_model": "Modelo (XML/JSON)...",
+        "menu_export_tree_html": "Árbol (HTML5)...",
+        "menu_export_gains": "Tabla de ganancias (CSV/TSV)...",
+        "menu_export_chart": "Gráfico de ganancias (PNG/SVG)...",
+        "menu_export_risk": "Tabla de riesgos...",
+        "menu_export_rules": "Reglas (SQL/Python/Decisión)...",
+        "menu_export_summary": "Resumen (Markdown/HTML)...",
+        "menu_cycle_focus": "Alternar foco",
+        "split_empty_hint": "Añada un segundo árbol para comparar lado a lado.",
+        "split_summary_fmt": (
+            "Motor: {engine}\nEstado: {state}\n"
+            "Nodos: {nodes} | Hojas: {leaves}\nHuella: {fp}"
+        ),
+        "tree_col_node": "Nodo",
+        "tree_col_depth": "Profundidad",
+        "tree_col_n": "N",
+        "tree_col_split_leaf": "Corte / Hoja",
+        "tree_leaf_default": "Hoja",
+        "summary_col_field": "Campo",
+        "summary_col_value": "Valor",
+        "treemap_ready_fmt": "{name}: {n} nodos",
+        "default_tree_name_fmt": "Árbol {n}",
+        "msg_project_saved": "Proyecto guardado: {name}",
+        "msg_project_save_failed": "Error al guardar: {error}",
+        "msg_project_opened": "Proyecto abierto: {name}",
+        "msg_project_open_failed": "Error al abrir proyecto: {error}",
+        "msg_copied_tsv": "Tabla copiada al portapapeles (TSV).",
+        "msg_no_table_copy": "No hay tabla activa para copiar.",
+        "msg_copy_tree_image": "Copia de imagen dirigida al lienzo activo del árbol.",
+        "msg_orientation_fmt": "Orientación: {orient}",
+        "msg_zoom_fmt": "Zoom: {pct}%",
+        "msg_shortcuts_summary": (
+            "Ctrl+S: Guardar proyecto | Alt+1..5: Sub-vistas | F7/F8: Paneles"
+        ),
     },
 }
 
 SUPPORTED: tuple[str, ...] = tuple(_STRINGS)
+VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
+    {"BANKING", "RESEARCH", "CUSTOM"}
+)
 _DEFAULT: str = "en"
 _current: str = _DEFAULT
 
@@ -1235,21 +1671,52 @@ def detect_system_language() -> str:
     return code if code in _STRINGS else _DEFAULT
 
 
-def tr_term(concept: str, mode: str) -> str:
-    """Resuelve terminología bancaria vs neutral según el modo de gobernanza."""
-    return tr(f"term_{mode.lower()}_{concept}")
+def tr_term(concept: str, mode: str, lang: str | None = None) -> str:
+    """Resolve tri-state governance terminology (BANKING / RESEARCH / CUSTOM).
+
+    Fail-fast policy (DEC-33 / CB-S2-06): ``mode`` must normalize to one of
+    ``{"BANKING", "RESEARCH", "CUSTOM"}``; any other value raises ValueError
+    without silent fallback.
+    """
+    if not isinstance(mode, str):
+        raise ValueError(
+            f"Unsupported governance mode: {mode!r} "
+            f"(valid: {sorted(VALID_GOVERNANCE_MODES)})"
+        )
+    mode_norm = mode.strip().upper()
+    if mode_norm not in VALID_GOVERNANCE_MODES:
+        raise ValueError(
+            f"Unsupported governance mode: {mode!r} "
+            f"(valid: {sorted(VALID_GOVERNANCE_MODES)})"
+        )
+    return tr(f"term_{mode_norm.lower()}_{concept}", lang=lang)
 
 
 class LanguageBus(QObject):
     """Notification channel for live language switches (Phase 2.1).
 
-    Design invariant: every language change enters through
-    MainWindow._switch_language(), which (1) calls set_language(), then
-    (2) emits this bus. Dialogs/wizards connect to the bus to retranslate
-    themselves while open. The bus never mutates the active language.
+    Design invariant: every language change enters through the shell language
+    switcher, which (1) calls set_language(), then (2) emits this bus.
+    Dialogs and widgets connect to the bus to retranslate themselves while
+    open and detach on close via disconnect_language_bus() (MAY-04).
     """
 
     language_changed = Signal(str)
 
 
 language_bus = LanguageBus()  # process-wide singleton
+
+
+def disconnect_language_bus(slot: Callable[..., Any]) -> bool:
+    """Safely detach ``slot`` from ``language_bus.language_changed`` (MAY-04).
+
+    Idempotent: returns True when a live connection was removed, and False if
+    the slot was already disconnected or its Qt receiver was destroyed.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            disconnected = language_bus.language_changed.disconnect(slot)
+        return bool(disconnected) if disconnected is not None else True
+    except (RuntimeError, TypeError):
+        return False

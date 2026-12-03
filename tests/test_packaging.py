@@ -63,6 +63,42 @@ def test_version_matches_between_pyproject_and_frontend():
     )
 
 
+def test_svg_icons_inventory_40():
+    """Verify flat icon packaging declaration and 40 currentColor SVGs (DEC-43)."""
+    import re
+
+    data = _load_pyproject()
+    packages = set(data["tool"]["setuptools"].get("packages", []))
+    assert "frontend_v3.resources.icons" in packages, (
+        f"frontend_v3.resources.icons missing from pyproject.toml packages: {packages}"
+    )
+    pkg_data = data["tool"]["setuptools"].get("package-data", {}).get("frontend_v3", [])
+    assert "resources/icons/*.svg" in pkg_data, (
+        f"resources/icons/*.svg missing from package-data: {pkg_data}"
+    )
+
+    icons_dir = _ROOT / "frontend_v3" / "resources" / "icons"
+    svg_paths = sorted(icons_dir.glob("*.svg"))
+    assert len(svg_paths) == 40, f"Expected 40 SVG icons, found {len(svg_paths)}"
+
+    hex_color_re = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
+    missing_current_color: list[str] = []
+    hardcoded_hex: list[str] = []
+    for svg_path in svg_paths:
+        text = svg_path.read_text(encoding="utf-8")
+        if "currentColor" not in text:
+            missing_current_color.append(svg_path.name)
+        if hex_color_re.search(text):
+            hardcoded_hex.append(svg_path.name)
+
+    assert not missing_current_color, (
+        f"SVGs missing currentColor: {missing_current_color}"
+    )
+    assert not hardcoded_hex, (
+        f"SVGs containing hardcoded hex colors: {hardcoded_hex}"
+    )
+
+
 if __name__ == "__main__":
     tests = [
         obj for name, obj in sorted(globals().items())

@@ -2915,6 +2915,38 @@ comportamiento. La suite final es 660/660.
 
 **References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.f_design_contracts_decomposition_and_backlog.md` (`BR-06`, `DEC-39`, `DEC-43`, `EXT-01..11`); `docs/api.md`; `docs/audit_log.md` (Wave 1 closure, 29/11/2026).
 
+---
+
+## §35. Phase 8.0 — Wave 2 (Ola 2): Visual System v2 (35 WCAG AA Tokens, 40 SVGs), Tri-State i18n, Clipboard TSV, and Multi-Tree WorkbenchShell (03/12/2026)
+
+**Context.** Building on the Wave 1 decoupled backend/coordinator boundary (`§34`), Wave 2 (`2A + 2B + 2C + 2D` on branch `feat/phase8-ola2`) delivers the v2 visual token system, HiDPI SVG icon inventory, strict tri-state governance localization, formula-safe TSV clipboard utilities, and the parallel multi-tree `WorkbenchShell` (`--v2` / `TREEGOV_UI_V2=1`), while leaving v1 `main_window.py`, `wizard.py`, `tree_view.py`, `backend_v3/`, `mcp_v3/`, `docs/3.11_gui_design_system.md`, and `pyproject.toml` (`1.0.0rc9`) completely untouched.
+
+**Decisions.**
+
+1. **Visual System v2 (`frontend_v3/theme.py`, `frontend_v3/resources/styles.qss`, `frontend_v3/icons.py`).**
+   - `frontend_v3/theme.py` (`325 L`): expands `PALETTES` to **`35` semantic tokens** (`SEMANTIC_TOKENS_V2`) across `"light"` and `"dark"` themes while preserving all v1 keys, and adds pure-Python WCAG 2.1 AA contrast helpers (`relative_luminance`, `contrast_ratio`). Three semantic background tokens were mathematically adjusted to guarantee `>= 4.5:1` AA contrast against their paired foreground tokens: `light.STATUS_OK_BG = "#EAF6ED"`, `light.STATUS_CRIT_BG = "#FFF7F6"`, and `dark.STATUS_CRIT_BG = "#2D1414"`.
+   - `frontend_v3/resources/styles.qss` (`646 L`): normalized to strict UTF-8 without BOM and LF (`MEN-02`), cleaned of duplicate selectors and stale `TODO` markers (`MEN-04`), and extended with v2 shell/dock/HUD/banner/pill/zoomCombo selectors with zero residual unreplaced tokens.
+   - `frontend_v3/icons.py` (`182 L`): upgrades SVG rendering to HiDPI pixmap generation with theme/token caching and expands `ALL_ICON_NAMES` from `22` to **`40` `currentColor` SVGs** (`+18` new icons under `frontend_v3/resources/icons/`), protected by `tests/test_packaging.py::test_svg_icons_inventory_40`.
+
+2. **Strict Tri-State i18n and Formula-Safe TSV Clipboard (`frontend_v3/i18n.py`, `frontend_v3/clipboard_utils.py`).**
+   - `frontend_v3/i18n.py` (`1,722 L`): implements strict tri-state `tr_term(concept, mode)` (`DEC-33`, `MAY-04`) accepting `"BANKING"`, `"RESEARCH"`, and `"CUSTOM"` (raising `ValueError` on invalid modes and `KeyError` on unknown concepts, preserving `BANKING` strings bit-for-bit), achieves exact **`655/655` EN=ES key parity** with zero duplicate AST keys (`MEN-07`), and adds idempotent `disconnect_language_bus(slot)` (`MAY-04`) to prevent signal leaks on widget teardown.
+   - `frontend_v3/clipboard_utils.py` (`190 L`, `DEC-08`, `REM-02`, `MEN-06`): centralizes locale-independent `Ctrl+C → TSV` table copying (`sanitize_spreadsheet_cell`, `format_table_to_tsv`, `copy_table_to_tsv`, `install_table_copy_shortcut`) with spreadsheet formula-injection defense (`=`, `+`, `-`, `@`, `\t`, `\r`, preserving negative numbers, `MAY-01`).
+
+3. **Parallel Multi-Tree `WorkbenchShell` and Declarative Chrome (`BR-04`, `REM-01/03/06/13/15`, `CB-S2-04..08`).**
+   - Implemented in six flat Layer L3 modules with **`0` `backend_v3`/`numpy`/`pandas`/`scipy` imports**, **`0` inline hex colors**, **`0` production `assert` statements**, and **`0` `# TODO(zona_gris)`**:
+     - `frontend_v3/workbench_shell.py` (`549 L <= 550 L`): lean `QMainWindow` orchestrator and `ConfirmDestructiveDialog` (`Cancel` default/escape, `REM-06`), layout persistence (`QSettings` schema v2), and `language_bus` cleanup.
+     - `frontend_v3/_shell_menus.py` (`499 L <= 500 L`): `ShellMenuController` managing the `7` live top-level menus, dynamic `Window` `1..N` tree switcher, `30px` `mainToolbar`, and bidirectional `QComboBox#zoomCombo`.
+     - `frontend_v3/_shell_workspace.py` (`500 L <= 500 L`): `ShellWorkspace` managing multi-tree tabs, side-by-side split pane, `5` South analytical sub-tabs (`Alt+1..5`) with clean `Page 0` empty states (zero phantom tables), `CUSTOM`/sample-lock banners, and `5`-slot `StatusBar`.
+     - `frontend_v3/action_registry.py` (`654 L`): fail-fast `ActionRegistry` (`QKeySequence` collision check per `ShortcutContext`, `Ctrl+S` exclusivity `REM-01`, `audit()` zero-orphan check `REM-13`) and declarative `ActionPolicy` (`REM-15`, `DEC-12`, `DEC-31`). Menu texts escape literal `& → &&` while tooltips preserve clean single `&`.
+     - `frontend_v3/project_explorer.py` (`590 L`): `ProjectExplorerWidget` with inline `TreeNameValidatorDelegate` (`REM-03`) and tri-state badges (`B` / `R` / `C⚠`).
+     - `frontend_v3/properties_hud.py` (`661 L`): `PropertiesHudWidget` displaying logical filename only, node metrics, governance stamp, and reconciled `Audit Trail` / `Edit History` button (`DEC-31`).
+   - `frontend_v3/app.py` (`105 L`): adds opt-in `--v2` CLI flag and `TREEGOV_UI_V2=1` environment selector routing to `WorkbenchShell`, while preserving `MainWindow` v1 as default.
+   - **Human Visual Gate resolutions (`CB-S2-07`, `2C/2D`):** in initial `EMPTY` state (no active governance mode or trained model), governance pills and the right HUD dock stay hidden, `Menu 5` renders neutrally (`Analysis`), and `act_toggle_dock_hud` (`F8`) is disabled (`setEnabled(False)`) until governance becomes active (`BANKING`/`RESEARCH`/`CUSTOM` or `TRAINED`/`OOT_READY`); `QDockWidget` titles use single `&` so both docked and floating native title bars render cleanly without `&&`.
+
+**Consequences.** The full Wave 2 suite is verified at **`834/834 PASSED`** (`+53` new tests across `4` new test files + `test_svg_icons_inventory_40` in `tests/test_packaging.py`) in `treegov-311` (`offscreen`), with the Human Visual Gate passed on real screen and `docs/3.11_gui_design_system.md` preserved as the active v1 *as-built* contract until Wave 4 closure.
+
+**References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.a`–`8.0.f`; `docs/api.md`; `docs/audit_log.md` (Wave 2 closure, 03/12/2026).
+
 ## Maintenance
 
 This document is authoritative for any decision that affects:
@@ -2997,6 +3029,13 @@ opt-in Tier A extensions `EXT-01..11` (incl. `MAX_INTERVALS=100`, JSON/XML expor
 `31` active MCP tools with `validate_registry_sync`, and atomic `.tgproj` persistence in
 `backend_v3/project_io.py`), and decoupled UI boundary `frontend_v3/view_models.py` (18 DTOs),
 `_coordinator_dto_mappers.py`, and `session_coordinator.py` (`_sessions`, 12 signals,
-`CoordinatorTaskWorker` with `RLock`).)
+`CoordinatorTaskWorker` with `RLock`); on 03/12/2026 to add §35 — Phase 8.0 Wave 2
+(`feat/phase8-ola2`): Visual System v2 (`35` WCAG AA tokens with `light.STATUS_OK_BG=#EAF6ED`,
+`light.STATUS_CRIT_BG=#FFF7F6`, `dark.STATUS_CRIT_BG=#2D1414`, `styles.qss` LF, `40` HiDPI
+`currentColor` SVGs), strict tri-state `i18n.tr_term` (`655/655` EN=ES, `disconnect_language_bus`),
+formula-safe `clipboard_utils.py`, and parallel multi-tree `WorkbenchShell` (`--v2` /
+`TREEGOV_UI_V2=1`, `ActionRegistry`/`ActionPolicy`, `ProjectExplorerWidget`,
+`PropertiesHudWidget`, declarative HUD/pill visibility in `EMPTY` with `act_toggle_dock_hud`
+disabled, and clean `&` handling across menus, docks, and tooltips).)
 
 ---

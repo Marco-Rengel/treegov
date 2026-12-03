@@ -686,6 +686,22 @@ Internal presentation-layer boundary introduced in Phase 8.0 — Wave 1 (29/11/2
   - `SessionCoordinator(QObject)` — manages multi-tree sessions via `_sessions: dict[str, Session]`, exposes **12** Qt `Signal`s (`session_changed`, `active_tree_changed`, `tree_snapshot_ready`, `data_page_ready`, `gains_risks_ready`, `summary_ready`, `rules_ready`, `overrides_updated`, `task_started`, `task_progress`, `task_finished`, `error_occurred`), project persistence (`build_project_manifest`, `save_project`, `open_project`), multi-tree lifecycle (`create_tree_session`, `select_active_tree`, `rename_tree`, `duplicate_tree`, `delete_tree`), and DTO-typed analytical methods (`run_wizard_pipeline`, `get_tree_snapshot`, `evaluate_oos`, `load_and_evaluate_oot`, `get_data_page`, `get_gains_risks`, `get_summary`, `get_rules`, `get_override_rows`, `intervene_prune_branch`, `prune_tree`, `calculate_ecl`, `score_batch`, `compare_champion_challenger`).
   - `CoordinatorTaskWorker(QObject)` — background worker synchronized via `threading.RLock` with cooperative cancellation (`threading.Event`) and signals (`started`, `progress`, `finished`, `cancelled`, `failed`).
 
+## frontend_v3 L0/L3 Visual System v2 & Multi-Tree Shell (Phase 8.0 — Wave 2)
+
+Internal presentation-layer modules introduced or extended in Phase 8.0 — Wave 2 (03/12/2026; `docs/design_decisions.md` §35), strictly decoupled from `backend_v3` (zero `backend_v3`/`numpy`/`pandas`/`scipy` imports in Layer L3):
+
+- **Layer L0 — Visual System, i18n, and Clipboard:**
+  - `frontend_v3.theme` (`325 L`) — exposes `SEMANTIC_TOKENS_V2` (`35` WCAG 2.1 AA semantic tokens across `"light"` and `"dark"` in `PALETTES`, incl. `light.STATUS_OK_BG=#EAF6ED`, `light.STATUS_CRIT_BG=#FFF7F6`, `dark.STATUS_CRIT_BG=#2D1414`), pure-Python contrast helpers `relative_luminance(hex_color: str) -> float` and `contrast_ratio(fg_hex: str, bg_hex: str) -> float`, plus `available_themes()`, `render_stylesheet()`, `apply_theme()`, and `apply_palette()`.
+  - `frontend_v3.icons` (`182 L`) — exposes `ALL_ICON_NAMES` (**`40`** `currentColor` SVGs under `frontend_v3/resources/icons/`) and HiDPI cached `load_icon(name: str, theme: str = "light", color_token: str = "FG", size: int = 16) -> QIcon`.
+  - `frontend_v3.i18n` (`1,722 L`) — strict tri-state `tr_term(concept: str, mode: str) -> str` (`"BANKING"` / `"RESEARCH"` / `"CUSTOM"`, `VALID_GOVERNANCE_MODES`, `DEC-33`), exact **`655/655` EN=ES** key parity, and idempotent `disconnect_language_bus(slot)` (`MAY-04`).
+  - `frontend_v3.clipboard_utils` (`190 L`, `DEC-08`, `REM-02`, `MAY-01`) — `sanitize_spreadsheet_cell`, `format_table_to_tsv`, `copy_table_to_tsv`, and `install_table_copy_shortcut` for locale-independent, formula-injection-safe `Ctrl+C → TSV` table copy.
+- **Layer L3 — Multi-Tree Workbench Shell (`--v2` / `TREEGOV_UI_V2=1`):**
+  - `frontend_v3.action_registry` (`654 L`) — `ActionSpec`, declarative `ActionPolicy.evaluate(...)`, and fail-fast `ActionRegistry` (unique `QKeySequence` per `ShortcutContext`, `Ctrl+S` exclusivity `REM-01`, `audit()` / `validate_all_connected()` `REM-13`, `STANDARD_SHELL_SPECS`, `EXPORT_ACTION_IDS`, `SUBTAB_ACTION_IDS`).
+  - `frontend_v3.project_explorer` (`590 L`) — `ProjectExplorerWidget` with `TreeNameValidatorDelegate` (`REM-03`) and tri-state governance badges (`B` / `R` / `C⚠`).
+  - `frontend_v3.properties_hud` (`661 L`) — `PropertiesHudWidget` displaying dataset metadata (logical filename only), active node metrics, governance stamp, and reconciled `Audit Trail` / `Edit History` action (`DEC-31`).
+  - `frontend_v3.workbench_shell` (`549 L`) — `WorkbenchShell(QMainWindow)` and `ConfirmDestructiveDialog` (`Cancel` default/escape, `REM-06`), delegating menus/30px toolbar/`zoomCombo` to `frontend_v3._shell_menus.ShellMenuController` (`499 L`) and multi-tree tabs/split pane/5 South sub-tabs/StatusBar to `frontend_v3._shell_workspace.ShellWorkspace` (`500 L`).
+  - `frontend_v3.app` (`105 L`) — opt-in `--v2` CLI flag and `TREEGOV_UI_V2=1` env var dispatching `run()` to `WorkbenchShell` (default preserves v1 `MainWindow`).
+
 ---
 
 Nota (Fase 2.1.b, 03/11/2026): dos cambios en la capa de
@@ -730,9 +746,12 @@ In particular:
 
 > **Note:** this list reflects the stable 1.x public API through Phase 7,
 > Phase 3.12, Phase 2 MRM Audit Remediation (Blocks 2A–2I, `v1.0.0rc9`,
-> 16/16 `CRIT` + `MEN-05` closed), and Phase 8.0 — Wave 1 (`feat/phase8-ola1`,
+> 16/16 `CRIT` + `MEN-05` closed), Phase 8.0 — Wave 1 (`feat/phase8-ola1`,
 > 29/11/2026: backward-compatible `Session` Facade, opt-in Tier A `EXT-01..11`,
-> `backend_v3.project_io`, 31 MCP tools, and decoupled `frontend_v3` UI boundary).
+> `backend_v3.project_io`, 31 MCP tools, and decoupled `frontend_v3` UI boundary),
+> and Phase 8.0 — Wave 2 (`feat/phase8-ola2`, 03/12/2026: Visual System v2 with
+> 35 WCAG AA tokens and 40 HiDPI SVGs, tri-state `i18n.tr_term`, `clipboard_utils`,
+> and parallel multi-tree `WorkbenchShell` via `--v2` / `TREEGOV_UI_V2=1`).
 > Later waves (see `docs/roadmap.md`) will migrate the v2 GUI panels onto this
 > contract without breaking 1.x backend compatibility.
 

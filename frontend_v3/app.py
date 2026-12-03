@@ -27,11 +27,16 @@ APP_NAME: str = "TreeGov — Risk Segmentation Workbench"
 _ORG_NAME: str = "TreeGov"
 _APP_NAME: str = "TreeGovGUI"
 _AUTOQUIT_ENV: str = "TREEGOV_GUI_AUTOQUIT_MS"
+_UI_V2_ENV: str = "TREEGOV_UI_V2"
 
 
 def create_app(argv: Sequence[str] | None = None) -> QApplication:
-    """Build the QApplication and fix org/app names for QSettings."""
-    app = QApplication(list(argv) if argv is not None else sys.argv)
+    """Build (or reuse) the QApplication and fix org/app names for QSettings."""
+    existing = QApplication.instance()
+    if isinstance(existing, QApplication):
+        app = existing
+    else:
+        app = QApplication(list(argv) if argv is not None else sys.argv)
     # Force Fusion so QDialog/QWizard honor the QSS (Phase 3.11.a).
     app.setStyle("Fusion")
     QCoreApplication.setOrganizationName(_ORG_NAME)
@@ -67,21 +72,34 @@ def run(argv: Sequence[str] | None = None) -> int:
     logger = get_logger("gui")
     logger.info("GUI startup (pid=%d)", os.getpid())
 
+    args = list(argv) if argv is not None else list(sys.argv)
+    use_v2 = ("--v2" in args) or (os.environ.get(_UI_V2_ENV) == "1")
+
     _install_excepthook(logger)
-    app = create_app(argv)
+    app = create_app(args)
     apply_theme("light", app)  # fixed default in 2.0; persistence deferred
     # Phase 3.11.a.1: force the TreeGov QPalette as well — without it,
     # native-rendered chrome (QWizard/QDialog) inherits the WINDOWS
     # light/dark mode instead of the app theme.
     apply_palette("light", app)
 
-    window = MainWindow(logger=logger)
+    if use_v2:
+        from frontend_v3.workbench_shell import WorkbenchShell
+
+        window = WorkbenchShell(logger=logger)
+    else:
+        window = MainWindow(logger=logger)
     window.show()
 
     autoquit = os.environ.get(_AUTOQUIT_ENV)
     if autoquit:
-        QTimer.singleShot(int(autoquit), app.quit)
+        def _auto_close() -> None:
+            window.close()
+            app.quit()
+
+        QTimer.singleShot(int(autoquit), _auto_close)
 
     code = app.exec()
+    window.close()
     logger.info("GUI event loop finished (exit=%d)", code)
     return code

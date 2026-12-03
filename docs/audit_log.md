@@ -8812,3 +8812,28 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Referencias cruzadas**: `docs/design_decisions.md` (§34); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0.f_design_contracts_decomposition_and_backlog.md`; `README.md`; `README.es.md`; `AGENTS.md`.
 
+---
+
+### 03/12/2026 — Cierre Fase 8.0 — Ola 2 (2A + 2B + 2C + 2D): Sistema Visual v2, 40 SVGs, i18n Tri-Estado y WorkbenchShell Multi-Árbol
+
+**Estado**: ✅ Completado en rama **`feat/phase8-ola2`** con **Compuerta Visual Humana superada en pantalla real** (cierre documental `8/8` + `AGENTS.md`; `0` cambios en `main_window.py`, `wizard.py`, `tree_view.py`, `backend_v3/`, `mcp_v3/`, `docs/3.11_gui_design_system.md`, `docs/8.0*.md` ni `pyproject.toml`; sin `git add`/`commit`/`push` automáticos).
+
+**Artefactos tocados (rutas exactas)**:
+
+- *Capa L0 — Sistema Visual v2, i18n Tri-Estado y Portapapeles (`5` archivos + `18` SVGs nuevos):* `frontend_v3/theme.py` (`325 L`), `frontend_v3/resources/styles.qss` (`646 L`), `frontend_v3/icons.py` (`182 L`), `frontend_v3/i18n.py` (`1,722 L`), `frontend_v3/clipboard_utils.py` (`190 L`), y `18` nuevos SVGs `currentColor` en `frontend_v3/resources/icons/` (`audit-shield.svg`, `copy-tsv.svg`, `define-split.svg`, `define-variable.svg`, `dock-left.svg`, `dock-right.svg`, `export.svg`, `find-node.svg`, `gov-custom.svg`, `new-project.svg`, `open-project.svg`, `redo.svg`, `sample-lock.svg`, `sample-train.svg`, `save-project.svg`, `split-view.svg`, `undo.svg`, `warning-amber.svg`), completando **`40` SVGs**.
+- *Capa L3 — Shell Multi-Árbol paralelo y selector `--v2` (`7` archivos):* `frontend_v3/action_registry.py` (`654 L`), `frontend_v3/project_explorer.py` (`590 L`), `frontend_v3/properties_hud.py` (`661 L`), `frontend_v3/_shell_menus.py` (`499 L`), `frontend_v3/_shell_workspace.py` (`500 L`), `frontend_v3/workbench_shell.py` (`549 L`), `frontend_v3/app.py` (`105 L`).
+- *Pruebas (`6` archivos — `4` nuevos + `2` actualizados):* `tests/test_visual_system_v2.py` (`8` tests), `tests/test_i18n_tristate.py` (`20` tests), `tests/test_clipboard_utils.py` (`7` tests), `tests/test_workbench_shell_v2.py` (`17` tests), `tests/test_packaging.py` (`4 → 5` tests con `test_svg_icons_inventory_40`), `tests/test_icons.py`.
+- *Cierre documental (`10` archivos):* `docs/design_decisions.md` (§35), `docs/api.md`, `docs/audit_log.md`, `docs/roadmap.md`, `docs/estado_proyecto.md`, `docs/contexto_para_nueva_sesion.md`, `docs/prompt_para_asistente.md`, `README.md`, `README.es.md`, `AGENTS.md`.
+
+**Hallazgos y verificaciones**:
+
+1. **Sistema Visual v2 (`2A`):** `35` tokens semánticos WCAG 2.1 AA (`SEMANTIC_TOKENS_V2`) con `3` ajustes matemáticos verificados `>= 4.5:1` (`light.STATUS_OK_BG=#EAF6ED`, `light.STATUS_CRIT_BG=#FFF7F6`, `dark.STATUS_CRIT_BG=#2D1414`), `styles.qss` normalizado a LF sin BOM (`MEN-02`/`MEN-04`), `40` SVGs HiDPI `currentColor` verificados por `test_svg_icons_inventory_40`.
+2. **i18n Tri-Estado y Portapapeles TSV (`2A`):** `tr_term` tri-estado estricto (`BANKING`/`RESEARCH`/`CUSTOM`, `DEC-33`), paridad exacta **`655/655` EN=ES** con `0` claves duplicadas AST (`MEN-07`), `disconnect_language_bus` idempotente (`MAY-04`) y `clipboard_utils.py` con protección anti-inyección de fórmulas (`DEC-08`, `REM-02`, `MAY-01`, `MEN-06`).
+3. **Shell Multi-Árbol y Compuerta Visual Humana (`2B + 2C + 2D`):** `WorkbenchShell` (`549 L <= 550 L`), `_shell_menus.py` (`499 L <= 500 L`), `_shell_workspace.py` (`500 L <= 500 L`), `ActionRegistry`/`ActionPolicy` (`audit() == []`, `Ctrl+S` exclusivo, `Alt+1..5`), `ProjectExplorerWidget` (`B`/`R`/`C⚠`), `PropertiesHudWidget` y selector `--v2`/`TREEGOV_UI_V2=1` en `app.py`. Hallazgos de Compuerta Visual Humana resueltos: empty states `Page 0` sin tablas fantasma, `zoomCombo` bidireccional, localización 100% ES, ocultación declarativa de HUD/pills y `Menu 5` neutro en `EMPTY` (`CB-S2-07`), deshabilitación de `act_toggle_dock_hud` (`F8`) en `EMPTY`, y tratamiento definitivo de `&`/`&&` (menús escapan `& → &&`, mientras `QDockWidget` y tooltips de `QAction` muestran `&` limpio sin `&&` ni doble espacio).
+4. **Guardrails verificados (`ISSUES: []`):** `0` imports `backend_v3`/`numpy`/`pandas`/`scipy` en L3, `0` hex inline, `0` `assert` en producción, `0` `# TODO(zona_gris)`, 100% inglés en código/docstrings/comentarios, UTF-8 sin BOM y LF, Clean Room `DEC-29` (`0` rutas personales, `0` marcas propietarias de terceros). Protocolo PyPI (Regla #6b): sin publicación en PyPI ni bump sobre `1.0.0rc9` hasta cierre de v2.0.
+
+**Tests**: **`834/834 PASSED`** (`+53` tests nuevos: `8 + 20 + 7 + 17 + 1`; `781` previos verdes; ejecutado en `treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§35); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `README.md`; `README.es.md`; `AGENTS.md`.
+
+
