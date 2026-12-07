@@ -1,30 +1,34 @@
-/* TreeGov base stylesheet - token placeholders substituted by frontend_v3/theme.py */
+/* TreeGov v2 stylesheet - token placeholders substituted by frontend_v3/theme.py */
 
 QWidget {
     background: $BG;
     color: $FG;
-    font-family: "Segoe UI", Arial, sans-serif;
-    font-size: 13px;
+    font-family: "Segoe UI", "Inter", Arial, sans-serif;
+    font-size: 12px;
 }
 
 QDialog, QWizard {
     background: $BG;
 }
 
+/* Tabular monospace typography for numeric audit values, fingerprints, and code */
+QLabel[numeric="true"],
+QLabel#hudFingerprint,
+QPlainTextEdit#rulesCodeView,
+QTextEdit#rulesCodeView {
+    font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+    font-size: 11.5px;
+}
+
 QFrame#hudPanel {
     background: $SURFACE_ELEVATED;
     border: 1px solid $BORDER;
 }
-/* Nota C1 (31/10/2026): QFrame#leftPanel eliminado del selector. El panel
-   izquierdo es un QSplitter (no un QFrame) desde la 3.11.a.1; la regla
-   previa era dead code.
-   TODO(zona_gris): el prompt pedia comentario con '#' pero QSS solo
-   admite comentarios C-style; se usa sintaxis C para no romper el
-   parser de Qt. */
 
 QMainWindow::separator {
     background: $BORDER;
     width: 2px;
+    height: 2px;
 }
 
 QSplitter::handle {
@@ -33,17 +37,38 @@ QSplitter::handle {
     width: 2px;
 }
 
+/* Collapsible docks (Project & Map, Inspector & Governance HUD) */
+QDockWidget {
+    color: $FG;
+    border: 1px solid $BORDER;
+    titlebar-close-icon: none;
+    titlebar-normal-icon: none;
+}
+
+QDockWidget::title,
+QLabel#dockHeaderTitle {
+    background: $SURFACE;
+    color: $FG_SECONDARY;
+    border-bottom: 1px solid $BORDER;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    min-height: 18px;
+    text-align: left;
+}
+
+/* Main menu bar and menus */
 QMenuBar {
     background: $SURFACE;
     border-bottom: 1px solid $BORDER;
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 500;
 }
 
 QMenuBar::item {
     background: transparent;
     color: $FG;
-    padding: 6px 12px;
+    padding: 3px 8px;
 }
 
 QMenuBar::item:selected {
@@ -54,6 +79,13 @@ QMenuBar::item:selected {
 QMenu {
     background: $SURFACE_ELEVATED;
     border: 1px solid $BORDER;
+    padding: 4px 0px;
+}
+
+QMenu::item {
+    padding: 4px 18px 4px 10px;
+    font-size: 12px;
+    color: $FG;
 }
 
 QMenu::item:selected {
@@ -65,43 +97,82 @@ QMenu::item:disabled {
     color: $DISABLED;
 }
 
+QMenu::separator {
+    height: 1px;
+    background: $BORDER;
+    margin: 4px 8px;
+}
+
+/* Workspace and analysis sub-view tabs */
 QTabWidget::pane {
     background: $SURFACE_ELEVATED;
     border: 1px solid $BORDER;
 }
 
 QTabBar::tab {
-    background: $BG;
-    font-size: 13px;
+    background: $SURFACE_SUBTLE;
+    color: $FG_SECONDARY;
+    font-size: 11.5px;
     font-weight: 500;
-    padding: 6px 14px;
+    padding: 3px 10px;
+    min-height: 20px;
     border: 1px solid $BORDER;
+}
+
+QTabWidget#analysisSubTabs QTabBar::tab {
+    font-size: 11px;
+    padding: 2px 10px;
+    min-height: 19px;
+}
+
+QTabBar#treeTabBar::tab {
+    font-size: 11.5px;
+    padding: 3px 10px;
+    min-height: 20px;
+}
+
+QTabBar::tab:hover {
+    background: $SURFACE_HOVER;
+    color: $FG;
 }
 
 QTabBar::tab:selected {
     background: $SURFACE_ELEVATED;
+    color: $FG;
     border-bottom-color: $SURFACE_ELEVATED;
+    border-top: 2px solid $ACCENT;
 }
 
+/* Status bar (22 px compact technical density) */
 QStatusBar {
     background: $SURFACE;
+    color: $FG_SECONDARY;
     border-top: 1px solid $BORDER;
+    min-height: 22px;
+    font-size: 11px;
+}
+
+QStatusBar::item {
+    border: none;
+    border-right: 1px solid $BORDER;
 }
 
 QToolTip {
     background: $SURFACE_ELEVATED;
     color: $FG;
-    border: 1px solid $BORDER;
+    border: 1px solid $BORDER_STRONG;
+    padding: 4px 6px;
+    font-size: 12px;
 }
 
-/* Phase 3.11.a: governance/properties group boxes (HUD panel) */
+/* Governance and properties group boxes */
 QGroupBox {
     border: 1px solid $BORDER;
     border-radius: 4px;
-    font-size: 13px;
+    font-size: 11.5px;
     font-weight: bold;
-    margin-top: 12px;
-    padding-top: 8px;
+    margin-top: 8px;
+    padding-top: 6px;
 }
 
 QGroupBox::title {
@@ -112,10 +183,10 @@ QGroupBox::title {
 }
 
 QLabel#panelTitle {
-    font-size: 15px;
-    font-weight: bold;
+    font-size: 12px;
+    font-weight: 600;
     color: $ACCENT;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 QLabel#treeLargeWarning {
@@ -123,13 +194,34 @@ QLabel#treeLargeWarning {
     font-weight: bold;
 }
 
+QLabel[role="secondary"] {
+    color: $FG_SECONDARY;
+    font-size: 12px;
+}
+
+QLabel[role="accent"],
+QLabel#wizardAccentLabel {
+    color: $ACCENT;
+    font-weight: 600;
+}
+
+QLabel[role="warning"] {
+    color: $STATUS_WARN_FG;
+    background-color: $STATUS_WARN_BG;
+    border: 1px solid $STATUS_WARN;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-weight: 600;
+}
+
+/* v1 status selectors preserved for backward compatibility */
 QLabel[status="ok"] {
     color: $STATUS_OK;
     font-weight: bold;
 }
 
 QLabel[status="warn"] {
-    color: $STATUS_WARN;
+    color: $STATUS_WARN_FG;
     font-weight: bold;
 }
 
@@ -143,14 +235,175 @@ QLabel[status="unknown"] {
     font-weight: bold;
 }
 
-/* Phase 3.7.e (pre-1.0.0rc1): H1 — restore radio button indicator visibility.
-   The global QWidget background rule paints over the native Windows
-   indicator. Explicit ::indicator styling restores it using theme tokens
-   (works in both light and dark). */
+/* v2 severity badges, frames, and HUD traffic-light progress bar */
+QLabel[severity="ok"],
+QFrame[severity="ok"] {
+    color: $STATUS_OK;
+    background-color: $STATUS_OK_BG;
+    border: 1px solid $STATUS_OK;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-weight: 600;
+}
+
+QLabel[severity="warn"],
+QFrame[severity="warn"] {
+    color: $STATUS_WARN_FG;
+    background-color: $STATUS_WARN_BG;
+    border: 1px solid $STATUS_WARN;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-weight: 600;
+}
+
+QLabel[severity="crit"],
+QFrame[severity="crit"] {
+    color: $STATUS_CRIT;
+    background-color: $STATUS_CRIT_BG;
+    border: 1px solid $STATUS_CRIT;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-weight: 600;
+}
+
+QLabel[severity="unknown"],
+QFrame[severity="unknown"] {
+    color: $STATUS_UNKNOWN;
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-weight: 600;
+}
+
+QProgressBar {
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    text-align: center;
+    color: $FG;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background-color: $ACCENT;
+    border-radius: 3px;
+}
+
+QProgressBar:disabled {
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    color: $DISABLED;
+}
+
+QProgressBar::chunk:disabled {
+    background-color: $BORDER_STRONG;
+    border-radius: 3px;
+}
+
+QProgressBar#hudPdBar {
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    text-align: center;
+    color: $FG;
+    min-height: 14px;
+}
+
+QProgressBar#hudPdBar[severity="ok"]::chunk {
+    background-color: $STATUS_OK;
+    border-radius: 3px;
+}
+
+QProgressBar#hudPdBar[severity="warn"]::chunk {
+    background-color: $STATUS_WARN;
+    border-radius: 3px;
+}
+
+QProgressBar#hudPdBar[severity="crit"]::chunk {
+    background-color: $STATUS_CRIT;
+    border-radius: 3px;
+}
+
+QProgressBar#hudPdBar[severity="unknown"]::chunk {
+    background-color: $STATUS_UNKNOWN;
+    border-radius: 3px;
+}
+
+/* Tri-state governance mode pills (BANKING / RESEARCH / CUSTOM) */
+QLabel[governanceMode="BANKING"] {
+    background-color: $MODE_BANKING_BG;
+    color: $MODE_BANKING_FG;
+    border: 1px solid $MODE_BANKING_BORDER;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLabel[governanceMode="RESEARCH"] {
+    background-color: $MODE_RESEARCH_BG;
+    color: $MODE_RESEARCH_FG;
+    border: 1px solid $MODE_RESEARCH_BORDER;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLabel[governanceMode="CUSTOM"] {
+    background-color: $MODE_CUSTOM_BG;
+    color: $MODE_CUSTOM_FG;
+    border: 1px solid $MODE_CUSTOM_BORDER;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* Persistent non-regulatory CUSTOM banner */
+QFrame#customGovernanceBanner {
+    background-color: $MODE_CUSTOM_BG;
+    color: $MODE_CUSTOM_FG;
+    border: 1px solid $MODE_CUSTOM_BORDER;
+    border-radius: 6px;
+    min-height: 28px;
+    padding: 2px 10px;
+}
+
+QFrame#customGovernanceBanner QLabel {
+    background: transparent;
+    color: $MODE_CUSTOM_FG;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Read-only sample lock banner and chip (Testing / OOT) */
+QFrame#sampleLockBanner,
+QLabel#sampleLockBanner,
+QLabel#sampleLockChip {
+    background-color: $SAMPLE_LOCK_BG;
+    color: $SAMPLE_LOCK_FG;
+    border: 1px solid $SAMPLE_LOCK_BORDER;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QFrame#sampleLockBanner QLabel {
+    background: transparent;
+    color: $SAMPLE_LOCK_FG;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Radio buttons: explicit indicator styling preserves visibility under Fusion */
 QRadioButton {
     spacing: 8px;
     background: transparent;
 }
+
 QRadioButton::indicator {
     width: 14px;
     height: 14px;
@@ -158,41 +411,207 @@ QRadioButton::indicator {
     border: 2px solid $FG;
     background: $BG;
 }
+
 QRadioButton::indicator:checked {
     background: $ACCENT;
     border: 2px solid $ACCENT;
 }
+
 QRadioButton::indicator:hover {
-    border: 2px solid $ACCENT;
+    border: 2px solid $ACCENT_HOVER;
 }
 
+QRadioButton::indicator:disabled {
+    border: 2px solid $BORDER_STRONG;
+    background: $SURFACE_SUBTLE;
+}
+
+QRadioButton::indicator:checked:disabled {
+    background: $DISABLED;
+    border: 2px solid $DISABLED;
+}
+
+/* Scoped compact toolbars (DEC-45: 26 px height, 16x16 icons) */
 QToolBar {
-    background: $SURFACE_ELEVATED;
+    background: $SURFACE;
     border-bottom: 1px solid $BORDER;
-    spacing: 4px;
-    padding: 4px;
+    spacing: 2px;
+    padding: 1px 4px;
 }
 
-QToolBar QToolButton {
-    padding: 1px;
-    margin: 0px;
-    border-radius: 4px;
+QToolBar#projectToolbar,
+QToolBar#treeCanvasToolbar,
+QToolBar#mainToolbar {
+    background: $SURFACE;
+    border-bottom: 1px solid $BORDER;
+    min-height: 23px;
+    max-height: 23px;
+    spacing: 2px;
+    padding: 1px 4px;
 }
 
 QToolBar::separator {
     background: $BORDER;
+    width: 1px;
+    margin: 4px 2px;
 }
 
 QToolBar QToolButton {
     background: transparent;
     color: $FG;
+    padding: 2px;
+    margin: 0px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    min-width: 22px;
+    min-height: 22px;
 }
 
 QToolBar QToolButton:hover {
-    background: $BORDER;
+    background: $SURFACE_HOVER;
+    border-color: $BORDER;
 }
 
-/* Phase 3.11.a: tree canvas and scrollbars integrated with the theme */
+QToolBar QToolButton:checked {
+    background: $ACCENT_SUBTLE;
+    border-color: $ACCENT;
+}
+
+QToolBar QToolButton:focus {
+    border: 2px solid $FOCUS_RING;
+}
+
+QToolBar QToolButton:disabled {
+    color: $DISABLED;
+}
+
+QToolBar#treeCanvasToolbar QComboBox#zoomCombo {
+    min-height: 20px;
+    max-height: 20px;
+    padding: 1px 5px;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+/* Clean Empty State cards in workspace sub-views */
+QFrame#emptyStateCard {
+    background-color: $SURFACE_ELEVATED;
+    border: 1px solid $BORDER;
+    border-radius: 8px;
+    padding: 20px 28px;
+}
+
+QLabel#emptyStateBrand {
+    background: transparent;
+    color: $ACCENT;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+QLabel#emptyStateTitle {
+    background: transparent;
+    color: $FG;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+QLabel#emptyStateHint {
+    background: transparent;
+    color: $FG_SECONDARY;
+    font-size: 12.5px;
+}
+
+/* Inputs and keyboard accessibility focus rings */
+QLineEdit,
+QComboBox,
+QSpinBox,
+QDoubleSpinBox {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 4px;
+    padding: 3px 6px;
+}
+
+QLineEdit:focus,
+QComboBox:focus,
+QSpinBox:focus,
+QDoubleSpinBox:focus,
+QPushButton:focus {
+    border: 2px solid $FOCUS_RING;
+}
+
+QLineEdit:disabled,
+QComboBox:disabled,
+QSpinBox:disabled,
+QDoubleSpinBox:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
+QComboBox::drop-down:disabled,
+QSpinBox::up-button:disabled,
+QSpinBox::down-button:disabled,
+QDoubleSpinBox::up-button:disabled,
+QDoubleSpinBox::down-button:disabled {
+    background-color: $SURFACE_SUBTLE;
+    border-color: $BORDER;
+}
+
+QSlider::groove:horizontal {
+    height: 6px;
+    background: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 3px;
+}
+
+QSlider::sub-page:horizontal {
+    background: $ACCENT;
+    border-radius: 3px;
+}
+
+QSlider::handle:horizontal {
+    background: $ACCENT;
+    border: 1px solid $ACCENT_HOVER;
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+
+QSlider:disabled {
+    color: $DISABLED;
+}
+
+QSlider::groove:horizontal:disabled {
+    background: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+}
+
+QSlider::sub-page:horizontal:disabled {
+    background: $BORDER_STRONG;
+}
+
+QSlider::handle:horizontal:disabled {
+    background: $DISABLED;
+    border: 1px solid $BORDER_STRONG;
+}
+
+QListWidget {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 4px;
+}
+
+QListWidget:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
+/* Tree canvas and scrollbars */
 QGraphicsView {
     background: $BG;
     border: none;
@@ -203,12 +622,11 @@ QScrollBar:vertical, QScrollBar:horizontal {
     border: none;
 }
 
-/* Phase 3.11.a: wizard legibility — labels/checkboxes follow the theme
-   (a native bright background under Fusion left dark text unreadable) */
+/* Wizard legibility under Fusion */
 QWizardPage QLabel, QWizard QLabel {
     color: $FG;
     background: transparent;
-    font-size: 13px;
+    font-size: 12px;
 }
 
 QWizardPage QGroupBox {
@@ -224,23 +642,26 @@ QWizardPage QCheckBox, QWizardPage QRadioButton {
     color: $FG;
 }
 
-/* Wizard title banner (EnginePage): theme-aware accent, legible over
-   dark backgrounds. The ID selector outranks "QWizardPage QLabel".
-   Border + spacing turn it into a proper page header. */
+QLabel:disabled,
+QLabel[role="secondary"]:disabled,
+QWizardPage QLabel:disabled,
+QWizard QLabel:disabled,
+QCheckBox:disabled,
+QRadioButton:disabled,
+QWizardPage QCheckBox:disabled,
+QWizardPage QRadioButton:disabled {
+    color: $DISABLED;
+}
+
 QLabel#wizardTitle {
     font-size: 18px;
-    font-weight: bold;
+    font-weight: 600;
     color: $ACCENT;
     border-bottom: 2px solid $BORDER;
     padding-bottom: 8px;
     margin-bottom: 12px;
 }
 
-/* Hotfix 3.11.a.1: wizard header and button box inherit the active theme
-   (fixes dark header background in light theme and illegible text in dark
-   theme). The ID selector QLabel#wizardTitle still outranks ::title.
-   Ampliado: el área de contenido del wizard también se fuerza al tema
-   (QWizard ya quedó cubierto por la regla base "QDialog, QWizard"). */
 QWizard > QWidget {
     background-color: $BG;
 }
@@ -257,11 +678,11 @@ QWizard::header {
 QWizard::title {
     color: $ACCENT;
     font-size: 16px;
-    font-weight: bold;
+    font-weight: 600;
 }
 
 QWizard::subtitle {
-    color: $FG;
+    color: $FG_SECONDARY;
 }
 
 QDialogButtonBox {
@@ -270,44 +691,50 @@ QDialogButtonBox {
 }
 
 QDialogButtonBox QPushButton {
-    background-color: $BG;
+    background-color: $SURFACE_ELEVATED;
     color: $FG;
-    border: 1px solid $BORDER;
+    border: 1px solid $BORDER_STRONG;
     padding: 4px 12px;
     border-radius: 4px;
 }
 
 QDialogButtonBox QPushButton:hover {
-    background-color: $ACCENT;
+    background-color: $ACCENT_HOVER;
     color: $ACCENT_FG;
+    border-color: $ACCENT_HOVER;
 }
 
-/* Explicit wizard button rules: the wizard's button bar is a plain
-   QWidget (not a QDialogButtonBox), so the QDialogButtonBox rules above
-   do NOT reach the Next/Back/Finish/Cancel buttons. Without these rules
-   the native Windows style paints them unthemed. */
 QWizard QPushButton {
-    background-color: $BG;
+    background-color: $SURFACE_ELEVATED;
     color: $FG;
-    border: 1px solid $BORDER;
+    border: 1px solid $BORDER_STRONG;
     padding: 6px 16px;
     border-radius: 4px;
 }
 
 QWizard QPushButton:hover {
-    background-color: $ACCENT;
+    background-color: $ACCENT_HOVER;
     color: $ACCENT_FG;
+    border-color: $ACCENT_HOVER;
 }
 
-/* Gains/reports table: modern flat look — subtle grid, elevated headers,
-   accent selection. Alternate row colors require the widget flag
-   (setAlternatingRowColors) to be enabled in reports_panel.py. */
-QTableWidget {
+QPushButton:disabled,
+QDialogButtonBox QPushButton:disabled,
+QWizard QPushButton:disabled {
+    color: $DISABLED;
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+}
+
+/* Analytical tables (v1 QTableWidget + v2 virtualized QTableView) and project tree */
+QTableWidget,
+QTableView {
     gridline-color: $BORDER;
-    background-color: $SURFACE;
-    alternate-background-color: $SURFACE_ELEVATED;
+    background-color: $SURFACE_ELEVATED;
+    alternate-background-color: $SURFACE;
     selection-background-color: $ACCENT;
     selection-color: $ACCENT_FG;
+    border: 1px solid $BORDER;
 }
 
 QHeaderView::section {
@@ -316,21 +743,41 @@ QHeaderView::section {
     border: none;
     border-bottom: 1px solid $BORDER;
     border-right: 1px solid $BORDER;
-    padding: 6px;
-    font-weight: bold;
+    padding: 4px 6px;
+    min-height: 22px;
+    font-weight: 600;
 }
 
-QTableWidget::item {
-    padding: 4px;
+QTableWidget::item,
+QTableView::item {
+    padding: 3px 6px;
 }
 
-/* Reports summary card: theme-token card (moved out of the inline
-   stylesheet in reports_panel.py). QLabel inherits QFrame, so the
-   children are reset to transparent explicitly. Inner spacing comes
-   from the frame layout margins (15 px), not from QSS padding. */
+QTableView::item:hover,
+QTableWidget::item:hover {
+    background-color: $SURFACE_HOVER;
+}
+
+QTreeView#projectExplorer {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER;
+    selection-background-color: $ACCENT_SUBTLE;
+    selection-color: $FG;
+}
+
+QTreeView#projectExplorer::item {
+    padding: 3px 6px;
+}
+
+QTreeView#projectExplorer::item:hover {
+    background-color: $SURFACE_HOVER;
+}
+
+/* Summary card */
 QFrame#summaryCard {
     background-color: $SURFACE_ELEVATED;
-    border: 1px solid $BORDER;
+    border: 1px solid $BORDER_STRONG;
     border-radius: 6px;
 }
 

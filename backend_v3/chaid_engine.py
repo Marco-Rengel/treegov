@@ -82,6 +82,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -93,10 +94,73 @@ from .log_config import get_logger
 from .statistics import TestResult, bonferroni_adjust, kass_multiplier, pearson_chi2
 from .types import PredictorType, SplitConfig, TargetType
 
-__all__ = ["ChaidEngine", "MergeDiagnostics", "MergeStep"]
+__all__ = [
+    "ChaidEngine",
+    "MAX_INTERVALS",
+    "MergeDiagnostics",
+    "MergeStep",
+    "validate_custom_intervals",
+]
 
+MAX_INTERVALS: int = 100
 _COCHRAN_MIN_E: float = 1.0    # ninguna frecuencia esperada puede ser < 1
 _COCHRAN_FRAC_LT5: float = 0.20  # a lo sumo el 20% de celdas con E < 5
+
+
+def validate_custom_intervals(
+    intervals: Mapping[str, Sequence[float]],
+) -> dict[str, tuple[float, ...]]:
+    """Validate and normalize custom CHAID cut points per continuous predictor.
+
+    Each column must map to a non-empty, strictly increasing sequence of finite
+    float cut points defining between 2 and ``MAX_INTERVALS`` bounded intervals
+    (i.e. ``1 <= len(cuts) <= MAX_INTERVALS - 1``).
+    """
+    if not isinstance(intervals, Mapping):
+        raise TypeError("[CHAID] custom_intervals must be a Mapping")
+    normalized: dict[str, tuple[float, ...]] = {}
+    for col, raw_cuts in intervals.items():
+        if not isinstance(col, str) or not col.strip():
+            raise ValueError(
+                f"[CHAID] custom_intervals key must be a non-empty string: {col!r}"
+            )
+        if isinstance(raw_cuts, (str, bytes)) or not isinstance(raw_cuts, Sequence):
+            raise TypeError(
+                f"[CHAID] custom_intervals[{col!r}] must be a sequence of floats"
+            )
+        if len(raw_cuts) < 1:
+            raise ValueError(
+                f"[CHAID] custom_intervals[{col!r}] must define at least 1 cut "
+                f"point (2 intervals)"
+            )
+        if len(raw_cuts) + 1 > MAX_INTERVALS:
+            raise ValueError(
+                f"[CHAID] custom_intervals[{col!r}] defines {len(raw_cuts) + 1} "
+                f"intervals, exceeding MAX_INTERVALS={MAX_INTERVALS}"
+            )
+        cuts: list[float] = []
+        for idx, raw_val in enumerate(raw_cuts):
+            if isinstance(raw_val, (bool, np.bool_)) or not isinstance(
+                raw_val, (int, float, np.integer, np.floating)
+            ):
+                raise ValueError(
+                    f"[CHAID] custom_intervals[{col!r}][{idx}] must be a finite "
+                    f"float: {raw_val!r}"
+                )
+            fval = float(raw_val)
+            if not math.isfinite(fval):
+                raise ValueError(
+                    f"[CHAID] custom_intervals[{col!r}][{idx}] is not finite: "
+                    f"{raw_val!r}"
+                )
+            if cuts and fval <= cuts[-1]:
+                raise ValueError(
+                    f"[CHAID] custom_intervals[{col!r}] must be strictly "
+                    f"increasing (cut[{idx}]={fval} <= cut[{idx - 1}]={cuts[-1]})"
+                )
+            cuts.append(fval)
+        normalized[col] = tuple(cuts)
+    return normalized
 
 
 @dataclass(frozen=True)
@@ -149,6 +213,7 @@ class ChaidEngine:
         alpha_merge: float = 0.05,
         alpha_split: float = 0.05,
         exhaustive: bool = False,
+        custom_intervals: Mapping[str, Sequence[float]] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         for nombre, a in (("alpha_merge", alpha_merge), ("alpha_split", alpha_split)):
@@ -156,9 +221,19 @@ class ChaidEngine:
                 raise ValueError(f"{nombre} debe estar en (0, 1) (recibido {a!r})")
         if not isinstance(exhaustive, bool):
             raise TypeError(f"exhaustive debe ser bool (recibido {exhaustive!r})")
+        normalized_intervals: dict[str, tuple[float, ...]] | None = None
+        if custom_intervals is not None:
+            normalized_intervals = validate_custom_intervals(custom_intervals)
+            if not normalized_intervals:
+                normalized_intervals = None
         self.alpha_merge = float(alpha_merge)
         self.alpha_split = float(alpha_split)
         self.exhaustive = exhaustive
+        self._custom_intervals = normalized_intervals
+        if normalized_intervals is not None:
+            self.custom_intervals = tuple(
+                sorted(normalized_intervals.items())
+            )
         self._log = logger if logger is not None else get_logger("chaid")
         self._diagnostics: MergeDiagnostics | None = None
 
@@ -650,7 +725,13 @@ class ChaidEngine:
                 raise ValueError(f"[CHAID|{predictor!r}] y contiene no finitos")
         if float(xv.min()) == float(xv.max()):
             return None
-        edges = np.unique(np.quantile(xv, np.linspace(0.0, 1.0, 12)[1:-1]))
+        if (
+            self._custom_intervals is not None
+            and predictor in self._custom_intervals
+        ):
+            edges = np.asarray(self._custom_intervals[predictor], dtype=float)
+        else:
+            edges = np.unique(np.quantile(xv, np.linspace(0.0, 1.0, 12)[1:-1]))
         codes = np.digitize(xv, edges, right=True)           # 0..len(edges)
         c = int(edges.size) + 1
         labels = tuple(f"bin_{i}" for i in range(c))

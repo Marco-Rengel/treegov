@@ -1,0 +1,413 @@
+"""Batch scoring, IFRS 9 ECL, champion-challenger, and rule export helpers.
+
+Internal delegate module for ``backend_v3.session_state.Session`` (BR-06 / DEC-39).
+All functions are read-only with respect to ``SessionState`` (no state transitions).
+"""
+
+from __future__ import annotations
+
+import datetime
+import os
+from collections.abc import Mapping
+from dataclasses import asdict, replace
+from typing import TYPE_CHECKING, Any
+
+import pandas as pd
+
+from .chaid_engine import ChaidEngine
+from .ecl import ECLConfig, ECLSummary, calculate_ecl as run_calculate_ecl
+from .exporters import (
+    export_model_json as run_export_model_json,
+    export_model_xml as run_export_model_xml,
+    export_to_markdown as run_export_to_markdown,
+    export_to_python as run_export_to_python,
+    export_to_sql as run_export_to_sql,
+)
+from .log_config import get_logger
+from .scoring import (
+    BatchScoreSummary,
+    ChampionChallengerRequest,
+    ChampionChallengerResult,
+    ScoringBundle,
+    compare_champion_challenger as compare_models,
+    score_batch_to_csv,
+)
+from .tree_builder import TreeBuilder, classify_governance_mode
+from .types import TargetType
+
+if TYPE_CHECKING:
+    from .session_state import Session
+
+
+def score_batch(
+    session: Session,
+    csv_path: str,
+    output_path: str,
+    *,
+    unseen_policy: str = "exclude",
+    chunksize: int = 50000,
+    include_rules: bool = True,
+) -> dict[str, Any]:
+    """Score an external CSV file in chunks using the active trained model."""
+    tree = session.active_tree
+    if tree is None:
+        raise ValueError("[session] score_batch requires a trained model")
+    if session._imputer is None:
+        raise RuntimeError("[session] score_batch without cached imputer")
+
+    bundle = ScoringBundle(
+        model=tree,
+        imputation=session._imputer.spec,
+        predictor_spec=session._state.spec,
+        target_classes=session._state.target_classes,
+        target_class=session._state.target_class,
+    )
+    summary: BatchScoreSummary = score_batch_to_csv(
+        bundle,
+        csv_path,
+        output_path,
+        unseen_policy=unseen_policy,
+        chunksize=chunksize,
+        include_rules=include_rules,
+    )
+    result = asdict(summary)
+    session._log.info(
+        "[session] score_batch completed: %s",
+        f"input={os.path.basename(csv_path)}"
+        f"|output={os.path.basename(output_path)}"
+        f"|filas={result['total_rows']}"
+        f"|scored={result['scored_rows']}"
+        f"|excluded={result['excluded_rows']}"
+        f"|majority={result['majority_fallback_rows']}",
+    )
+    return result
+
+
+def _effective_governance_mode(session: Session) -> str:
+    """Derive the effective governance mode from cached training parameters."""
+    params = session._last_train_params
+    if params is None:
+        return "CUSTOM"
+    return classify_governance_mode(
+        bool(params["apply_jeffreys"]), params["pd_floor"]
+    )
+
+
+def _default_governance_metadata(
+    session: Session,
+    extra: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Assemble governance metadata for structured JSON/XML model exports."""
+    tree = session.active_tree
+    params = session._last_train_params
+    mode = _effective_governance_mode(session)
+    metadata: dict[str, object] = {
+        "governance_mode": mode,
+        "params_fingerprint": "" if tree is None else str(tree.params_fingerprint),
+        "apply_jeffreys": None if params is None else bool(params["apply_jeffreys"]),
+        "pd_floor": (
+            None
+            if params is None or params["pd_floor"] is None
+            else float(params["pd_floor"])
+        ),
+        "manual_overrides_count": len(session._state.manual_overrides),
+        "utc_timestamp": datetime.datetime.now(datetime.timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+    }
+    if extra is not None:
+        if not isinstance(extra, Mapping):
+            raise TypeError(
+                "[session] governance_context must be a Mapping or None"
+            )
+        for key, val in extra.items():
+            metadata[str(key)] = val
+    return metadata
+
+
+def calculate_ecl(
+    session: Session,
+    csv_path: str,
+    *,
+    pd_column: str = "pd_current",
+    eir: float | None = None,
+) -> dict[str, Any]:
+    """Compute an IFRS 9 ECL summary for an external CSV without mutating state."""
+    if session.active_tree is None:
+        raise ValueError("[session] calculate_ecl requires a trained model")
+    mode = _effective_governance_mode(session)
+    if mode != "BANKING":
+        raise ValueError(
+            "[session] ECL_REQUIRES_BANKING: IFRS 9 ECL calculation is "
+            f"restricted to BANKING governance mode (current mode: {mode})"
+        )
+    df = pd.read_csv(csv_path)
+    summary: ECLSummary
+    summary, _rows = run_calculate_ecl(
+        df, pd_column=pd_column, config=ECLConfig(eir=eir)
+    )
+    return asdict(summary)
+
+
+def compare_champion_challenger(
+    session: Session,
+    evaluation_csv: str,
+    *,
+    challenger_engine: str | None = None,
+    challenger_params: dict | None = None,
+    target: str | None = None,
+    weight_col: str | None = None,
+    unseen_policy: str = "exclude",
+    n_groups: int = 10,
+) -> dict[str, Any]:
+    """Compare the active champion model against an isolated challenger model."""
+    from .session_state import _ENGINE_FACTORIES
+
+    st = session._state
+    tree = session.active_tree
+    if tree is None:
+        raise ValueError(
+            "[session] compare_champion_challenger requires a trained model"
+        )
+    if session._imputer is None:
+        raise RuntimeError(
+            "[session] compare_champion_challenger without cached imputer"
+        )
+    if session._X_train is None or session._y_train is None:
+        raise RuntimeError(
+            "[session] compare_champion_challenger without cached training data"
+        )
+    if st.spec is None:
+        raise RuntimeError(
+            "[session] compare_champion_challenger without spec in SessionState"
+        )
+
+    champion = ScoringBundle(
+        model=tree,
+        imputation=session._imputer.spec,
+        predictor_spec=st.spec,
+        target_classes=st.target_classes,
+        target_class=st.target_class,
+    )
+
+    params = dict(session._last_train_params or {})
+    if challenger_params:
+        params.update(challenger_params)
+    champion_mode = _effective_governance_mode(session)
+    challenger_mode = classify_governance_mode(
+        bool(params.get("apply_jeffreys", True)),
+        params.get("pd_floor", 0.0005),
+    )
+    engine_name = challenger_engine or tree.method
+    try:
+        engine = _ENGINE_FACTORIES[engine_name]()
+    except KeyError:
+        raise ValueError(
+            f"[session] unknown engine: {engine_name!r} "
+            f"(valid: {sorted(_ENGINE_FACTORIES)})"
+        ) from None
+    if isinstance(engine, ChaidEngine) and session._custom_intervals:
+        engine = ChaidEngine(
+            alpha_merge=engine.alpha_merge,
+            alpha_split=engine.alpha_split,
+            exhaustive=engine.exhaustive,
+            custom_intervals=session._custom_intervals,
+            logger=engine._log,
+        )
+
+    builder = TreeBuilder(
+        engine,
+        target_type=params.get("target_type", TargetType.BINARY),
+        target_class=st.target_class,
+        class_labels=tree.class_labels,
+        max_depth=params.get("max_depth", 4),
+        min_child_size=params.get("min_child_size", 50),
+        min_child_weight=params.get("min_child_weight"),
+        pd_floor=params.get("pd_floor", 0.0005),
+        apply_jeffreys=params.get("apply_jeffreys", True),
+        weights=session._w_train,
+        weight_col=session._w_col,
+        population_col=st.population_col,
+        population_ok_values=st.population_ok_values,
+        seed=st.seed,
+        logger=get_logger("builder"),
+    )
+    challenger_model = builder.build(
+        session._X_train, session._y_train, dict(st.spec)
+    )
+    challenger = ScoringBundle(
+        model=challenger_model,
+        imputation=session._imputer.spec,
+        predictor_spec=st.spec,
+        target_classes=st.target_classes,
+        target_class=st.target_class,
+    )
+
+    df_eval = pd.read_csv(evaluation_csv)
+    resolved_target = st.target if target is None else target
+    request = ChampionChallengerRequest(
+        champion=champion,
+        challenger=challenger,
+        dataset=df_eval,
+        target=resolved_target,
+        weight_col=weight_col,
+        unseen_policy=unseen_policy,
+        n_groups=n_groups,
+    )
+    comparison: ChampionChallengerResult = replace(
+        compare_models(request),
+        champion_governance_mode=champion_mode,
+        challenger_governance_mode=challenger_mode,
+    )
+    result = asdict(comparison)
+    session._log.info(
+        "[session] compare_champion_challenger completed: %s",
+        f"champion={comparison.champion_fingerprint}"
+        f"|challenger={comparison.challenger_fingerprint}"
+        f"|n_common={comparison.n_common_routed}",
+    )
+    return result
+
+
+def export_to_sql(
+    session: Session,
+    *,
+    unseen_policy: str = "exclude",
+    governance_context: Mapping[str, object] | None = None,
+) -> str | None:
+    """Export the active trained model as ANSI SQL (None if no model trained)."""
+    tree = session.active_tree
+    if tree is None:
+        return None
+    if session._imputer is None:
+        raise RuntimeError(
+            "[session] export_to_sql without cached imputer "
+            "(partition() not executed)"
+        )
+    return run_export_to_sql(
+        tree,
+        session._imputer.spec,
+        unseen_policy=unseen_policy,
+        governance_context=governance_context,
+    )
+
+
+def export_to_python(
+    session: Session,
+    *,
+    unseen_policy: str = "exclude",
+    governance_context: Mapping[str, object] | None = None,
+) -> str | None:
+    """Export the active trained model as a standalone Python module."""
+    tree = session.active_tree
+    if tree is None:
+        return None
+    if session._imputer is None:
+        raise RuntimeError(
+            "[session] export_to_python without cached imputer "
+            "(partition() not executed)"
+        )
+    return run_export_to_python(
+        tree,
+        session._imputer.spec,
+        unseen_policy=unseen_policy,
+        governance_context=governance_context,
+    )
+
+
+def export_to_markdown(
+    session: Session,
+    *,
+    unseen_policy: str = "exclude",
+    governance_context: Mapping[str, object] | None = None,
+) -> str | None:
+    """Export the active trained model as a human-readable Markdown report."""
+    tree = session.active_tree
+    if tree is None:
+        return None
+    return run_export_to_markdown(
+        tree,
+        unseen_policy=unseen_policy,
+        governance_context=governance_context,
+    )
+
+
+def export_model_json(
+    session: Session,
+    *,
+    governance_context: Mapping[str, object] | None = None,
+) -> str | None:
+    """Export the active model structure and governance metadata as JSON."""
+    tree = session.active_tree
+    if tree is None:
+        return None
+    metadata = _default_governance_metadata(session, extra=governance_context)
+    return run_export_model_json(tree, governance_context=metadata)
+
+
+def export_model_xml(
+    session: Session,
+    *,
+    governance_context: Mapping[str, object] | None = None,
+) -> str | None:
+    """Export the active model structure and governance metadata as XML."""
+    tree = session.active_tree
+    if tree is None:
+        return None
+    metadata = _default_governance_metadata(session, extra=governance_context)
+    return run_export_model_xml(tree, governance_context=metadata)
+
+
+def get_rules(
+    session: Session,
+    format: str = "markdown",
+    node_id: int | None = None,
+    unseen_policy: str = "exclude",
+    *,
+    governance_context: Mapping[str, object] | None = None,
+) -> str | None:
+    """Return formatted decision rules for the active model or a subtree."""
+    tree = session.active_tree
+    if tree is None:
+        return None
+    if format == "markdown":
+        text = run_export_to_markdown(
+            tree,
+            unseen_policy=unseen_policy,
+            node_id=node_id,
+            governance_context=governance_context,
+        )
+    elif format in ("sql", "python"):
+        if session._imputer is None:
+            raise RuntimeError(
+                f"[session] get_rules({format!r}) without cached imputer "
+                "(partition() not executed)"
+            )
+        if format == "sql":
+            text = run_export_to_sql(
+                tree,
+                session._imputer.spec,
+                unseen_policy=unseen_policy,
+                node_id=node_id,
+                governance_context=governance_context,
+            )
+        else:
+            text = run_export_to_python(
+                tree,
+                session._imputer.spec,
+                unseen_policy=unseen_policy,
+                node_id=node_id,
+                governance_context=governance_context,
+            )
+    else:
+        raise ValueError(
+            f"[session] get_rules: invalid format {format!r} "
+            "(allowed: 'markdown', 'sql', 'python')"
+        )
+    session._log.info(
+        "[session] get_rules: format=%s node_id=%s n_chars=%d",
+        format,
+        node_id,
+        len(text),
+    )
+    return text

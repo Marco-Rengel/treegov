@@ -39,7 +39,7 @@ underscore) are internal and may change without notice.
 
 ## backend_v3.chaid_engine
 
-- `ChaidEngine`, `MergeDiagnostics`, `MergeStep`
+- `ChaidEngine`, `MergeDiagnostics`, `MergeStep`, `MAX_INTERVALS` (`= 100`), `validate_custom_intervals(intervals)`
   - Since Block 2E (20/11/2026): rejects non-finite `±inf` in continuous
     predictors and continuous targets, centers continuous targets before
     accumulating sufficient statistics (avoiding catastrophic cancellation),
@@ -47,6 +47,9 @@ underscore) are internal and may change without notice.
     and restricts Exhaustive CHAID final selection to Cochran-valid steps
     whenever at least one exists (while keeping the full merge history in
     `diagnostics.exhaustive_steps`).
+  - Since Phase 8.0 — Wave 1 (29/11/2026, `EXT-03`): `validate_custom_intervals(intervals)`
+    validates and normalizes per-predictor custom continuous cut points
+    (strictly increasing finite floats defining `2..MAX_INTERVALS` bounded intervals).
 
 ## backend_v3.crt_engine
 
@@ -120,17 +123,21 @@ underscore) are internal and may change without notice.
 
 ## backend_v3.exporters
 
-- `export_to_sql(model: TreeModel, imputer: ImputationSpec, *, unseen_policy: str = "exclude", node_id: int | None = None) -> str` —
+- `export_to_sql(model: TreeModel, imputer: ImputationSpec, *, unseen_policy: str = "exclude", node_id: int | None = None, governance_context: Mapping[str, object] | None = None) -> str` —
   ANSI SQL with nested `CASE WHEN` and `COALESCE` for training-time
   imputation; the fingerprint rides as a leading comment. (Phase
   4.0.a, 31/10/2026.)
-- `export_to_python(model: TreeModel, imputer: ImputationSpec, *, unseen_policy: str = "exclude", node_id: int | None = None) -> str` —
+- `export_to_python(model: TreeModel, imputer: ImputationSpec, *, unseen_policy: str = "exclude", node_id: int | None = None, governance_context: Mapping[str, object] | None = None) -> str` —
   dependency-free Python module (`predict(row: dict) -> float | None`),
   same fingerprint header. (Phase 4.0.a, 31/10/2026.)
-- `export_to_markdown(model: TreeModel, *, unseen_policy: str = "exclude", node_id: int | None = None) -> str` — human-readable
+- `export_to_markdown(model: TreeModel, *, unseen_policy: str = "exclude", node_id: int | None = None, governance_context: Mapping[str, object] | None = None) -> str` — human-readable
   Markdown report (fingerprint + method + nested decision rules).
   Takes only the model: no imputation is needed because the
   artefact is descriptive, not scoring. (Phase 4.0.b, 01/11/2026.)
+- `export_model_json(model: TreeModel, *, governance_context: Mapping[str, object] | None = None) -> str` — strict JSON (`allow_nan=False`) structural export of the model, node topology, split rules, and optional governance metadata. (Phase 8.0 — Wave 1, 29/11/2026, `EXT-05`.)
+- `export_model_xml(model: TreeModel, *, governance_context: Mapping[str, object] | None = None) -> str` — well-formed UTF-8 XML structural export of the model and optional governance metadata. (Phase 8.0 — Wave 1, 29/11/2026, `EXT-05`.)
+
+Since Phase 8.0 — Wave 1 (29/11/2026, `EXT-05`), all five exporters accept the additive keyword-only `governance_context: Mapping[str, object] | None = None`. When `None` (default), SQL, Python, and Markdown outputs remain byte-for-byte identical to the pre-Wave-1 contract (`tests/test_exporters.py` unchanged).
 
 Since Phase 3.12.a, all three accept the additive keyword-only `node_id`.
 `None` (default) preserves the previous whole-tree output. An explicit id
@@ -193,8 +200,10 @@ Phase 6.0 public scoring contracts:
   and output must be different paths.
 - `ChampionChallengerRequest` and `ChampionChallengerResult` (frozen
   dataclasses) — comparison inputs/outputs, including both bundles, common
-  routed count, coverage and six metric rows `(name, champion, challenger,
-  delta)`.
+  routed count, coverage, six metric rows `(name, champion, challenger,
+  delta)`, and since Phase 8.0 — Wave 1 (29/11/2026, `EXT-09`), additive
+  governance metadata fields `champion_governance_mode: str = ""` and
+  `challenger_governance_mode: str = ""`.
 - `compare_champion_challenger(req) -> ChampionChallengerResult` — applies each
   bundle's frozen imputation and computes AUC, Gini, KS, PR-AUC, Brier and
   Brier Skill on the intersection routed by both models. Missing metric values
@@ -234,7 +243,8 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
 
 ## backend_v3.session_state
 
-- `FlowState` (Enum), `SessionState`, `Session`
+- `FlowState` (Enum), `SessionState` (`33` exact fields), `Session`, plus re-exports `save_project`, `load_project`, `validate_project_manifest` from `backend_v3.project_io`.
+  - Since Phase 8.0 — Wave 1 (29/11/2026, `BR-06`, `docs/design_decisions.md` §34), `backend_v3/session_state.py` (`442 L`) is a backward-compatible Facade delegating to six internal modules (`_session_data.py`, `_session_modeling.py`, `_session_validation.py`, `_session_reporting.py`, `_session_interventions.py`, `_session_scoring.py`) with `46/46` pre-existing method parity, *validate-then-commit* atomicity, defensive `copy.deepcopy` in `get_cv_report()`, and `0` Qt imports.
 - `Session.active_tree -> TreeModel | None` — read-only property returning the
   active model (`state.pruned_tree` when cost-complexity pruning has been
   applied, otherwise `state.tree`; Block 2B, 20/11/2026). All downstream
@@ -259,8 +269,8 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   `describe_*` family, see `docs/design_decisions.md` §18.7. (Phase
   3.11.b.1).
 - `Session.get_rules(format="markdown", node_id=None,
-  unseen_policy="exclude") -> str | None` — read-only rules facade (Phase
-  3.12.a). `format` accepts `"markdown"`, `"sql"` or `"python"`; other
+  unseen_policy="exclude", *, governance_context=None) -> str | None` — read-only rules facade (Phase
+  3.12.a; `governance_context` added in Phase 8.0 — Wave 1, `EXT-05`). `format` accepts `"markdown"`, `"sql"` or `"python"`; other
   values raise `ValueError`. Returns `None` without a trained model.
   `node_id=None` is byte-equivalent to the corresponding exporter; an
   explicit id exports only that node and its descendants as a new root.
@@ -272,9 +282,15 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   the existing OOS/OOT and CV reports. `model.governance_mode` records the
   effective `BANKING`/`RESEARCH`/`CUSTOM` mode. In CV, `partition.n_train`
   is the population-approved row count and `partition.n_test` is 0.
-- `Session.get_node_cases(node_id, *, partition="train", n_rows=50) -> dict`
-  — read-only raw cases routed to the requested node or any descendant
-  (Phase 3.12.c). Returns the same native DTO shape as `get_data_preview`.
+- `Session.get_tree_sample_stats(partition="oos") -> dict[int, dict[str, object]]`
+  — read-only per-node sample statistics across `"train"`, `"oos"`, or `"oot"`
+  partitions computed without mutating `TreeModel` (Phase 8.0 — Wave 1,
+  29/11/2026, `EXT-01`).
+- `Session.get_node_cases(node_id=None, *, partition="train", n_rows=50, offset=0, node_ids=None) -> dict`
+  — read-only raw cases routed to the requested node (or disjoint `node_ids`)
+  and their descendants (Phase 3.12.c; paginated `offset` and multi-node
+  `node_ids` added in Phase 8.0 — Wave 1, `EXT-04`). Returns the same native
+  DTO shape as `get_data_preview`.
   `partition` accepts `"train"`, `"oos"`, `"oot"` and `"all"`. Displayed
   cells come from the raw CSV (`None` for missing values), while routing
   uses the partition's imputed matrix so missing predictors do not silently
@@ -284,18 +300,22 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   raises `ValueError`; an unknown partition also raises `ValueError`.
 - `Session.fix_spec(target, spec=None, *, predictors=None, target_class,
   class_labels, weight_col=None, population_col=None,
-  population_ok_values=None)` — optional predictor subset filter applied
+  population_ok_values=None, cost_matrix=None, intervals=None)` — optional predictor subset filter applied
   inside the backend (Phase 2.1). `target_class` and `class_labels` are
   **mandatory** as of Phase 3.1: they name the class of interest and the
   label for each target class (see `docs/3.1_design_multiclass.md` §1bis).
   `weight_col` (Phase 3.2) declares the sample-weight column;
   `population_col` + `population_ok_values` (Phase 3.3) declare the
-  opt-in population filter.
+  opt-in population filter; `intervals: Mapping[str, Sequence[float]] | None = None`
+  (Phase 8.0 — Wave 1, `EXT-03`) declares custom CHAID continuous cut points
+  validated via `chaid_engine.validate_custom_intervals` (`MAX_INTERVALS = 100`).
 - `Session.train(engine, *, target_type=None, max_depth=4, min_child_size=50,
-  min_child_weight=None, pd_floor=0.0005, apply_jeffreys=True)` —
+  min_child_weight=None, pd_floor=0.0005, apply_jeffreys=True, engine_params=None)` —
   `engine` accepts an engine instance or its name ("CHAID" |
   "CHAID_EXHAUSTIVE" | "CRT" | "QUEST"); `pd_floor=None` +
-  `apply_jeffreys=False` yields Research mode (Phase 2.1). Since Block 2D
+  `apply_jeffreys=False` yields Research mode (Phase 2.1). Since Phase 8.0 —
+  Wave 1 (29/11/2026, `EXT-02`), opt-in `engine_params: Mapping[str, object] | None = None`
+  forwards validated engine hyperparameters without breaking existing callers. Since Block 2D
   (20/11/2026), `target_type: TargetType | str | None = None` auto-resolves
   from `len(state.target_classes)` when `None` (`TargetType.BINARY` for
   `K == 2`, `TargetType.CATEGORICAL` for `K > 2`), accepts strict `"binary"`
@@ -368,40 +388,44 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   challenger with a new engine instance and the cloned training parameters plus
   explicit overrides, then evaluates champion and challenger on the common
   routed population. Returns `ChampionChallengerResult` as a plain dict with
-  both fingerprints, coverage and metric deltas. The champion, its fingerprint,
+  both fingerprints, coverage, metric deltas, and (since Phase 8.0 — Wave 1,
+  `EXT-09`) `champion_governance_mode` / `challenger_governance_mode`. The champion, its fingerprint,
   training caches and session state remain unchanged; no promotion is applied.
 - `Session.calculate_ecl(csv_path, *, pd_column="pd_current", eir=None) -> dict[str, Any]` —
-  Phase 7 facade over `backend_v3.ecl.calculate_ecl`. Requires a trained model,
+  Phase 7 facade over `backend_v3.ecl.calculate_ecl`. Requires a trained model
+  in **`BANKING`** governance mode (since Phase 8.0 — Wave 1, `EXT-07`, raises
+  `ValueError` with `ECL_REQUIRES_BANKING` under `RESEARCH` or `CUSTOM`),
   reads the exposure CSV and returns only the bounded summary with
   `total_ecl_12m`, `total_ecl_lifetime`, `stage_counts` and `total_ecl_staged`
   (Block 2C, 20/11/2026). The per-exposure detail is discarded; `FlowState`,
   the tree and the session event log remain unchanged.
-- `Session.export_to_sql(*, unseen_policy: str = "exclude") -> str | None` — wrapper of
+- `Session.export_to_sql(*, unseen_policy: str = "exclude", governance_context: Mapping[str, object] | None = None) -> str | None` — wrapper of
   `backend_v3.exporters.export_to_sql` using the trained tree and
   the training-partition imputer. `None` without a trained model;
   `RuntimeError` if the model exists but the imputer cache is empty
   (defensive guard for a broken invariant). (Phase 4.0.c,
-  01/11/2026.)
-- `Session.export_to_python(*, unseen_policy: str = "exclude") -> str | None` — wrapper of
+  01/11/2026; `governance_context` added in Phase 8.0 — Wave 1, `EXT-05`.)
+- `Session.export_to_python(*, unseen_policy: str = "exclude", governance_context: Mapping[str, object] | None = None) -> str | None` — wrapper of
   `backend_v3.exporters.export_to_python`. Same contract as
-  `export_to_sql`. (Phase 4.0.c, 01/11/2026.)
-- `Session.export_to_markdown(*, unseen_policy: str = "exclude") -> str | None` — wrapper of
+  `export_to_sql`. (Phase 4.0.c, 01/11/2026; `governance_context` added in Wave 1.)
+- `Session.export_to_markdown(*, unseen_policy: str = "exclude", governance_context: Mapping[str, object] | None = None) -> str | None` — wrapper of
   `backend_v3.exporters.export_to_markdown`. `None` without a
   trained model; does not require the imputer (the Markdown
-  artefact is descriptive, not scoring). (Phase 4.0.c,
-  01/11/2026.)
-- `Session.intervene_node(node_id, action, payload=None) -> SessionState` —
-  manual intervention entry point (Phase 3.11.d.1). Implemented action:
+  artefact is descriptive, not scoring). (Phase 4.0.c, 01/11/2026; `governance_context` added in Wave 1.)
+- `Session.export_model_json(*, governance_context: Mapping[str, object] | None = None) -> str | None` and `Session.export_model_xml(*, governance_context: Mapping[str, object] | None = None) -> str | None` — wrappers over `backend_v3.exporters.export_model_json` / `export_model_xml` for the active tree (`None` without a trained model; Phase 8.0 — Wave 1, 29/11/2026, `EXT-05`).
+- `Session.intervene_node(node_id, action, payload=None, *, strict_audit=False) -> SessionState` —
+  manual intervention entry point (Phase 3.11.d.1; hardened in Phase 8.0 — Wave 1, `EXT-08`). Implemented actions:
   `"prune_branch"` (the node becomes a leaf with `leaf_reason="podado"`,
   its descendants are dropped and the tree is BFS-reindexed via
-  `_reindex_tree`, preserving the `node_id == index` invariant). The
+  `_reindex_tree`, preserving the `node_id == index` invariant) and
+  `"revert_override"` (reverts a manual override while preserving an immutable audit trail). Timestamps are recorded in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`, `timezone.utc`), and opt-in `strict_audit=True` enforces structured justification metadata in `payload`. The
   original frozen `TreeModel` is never mutated: a new one is built with
   the fingerprint suffixed `-iN` (N = override counter; renamed from
   `-pN` on 25/10/2026 to avoid collision with the pruning suffix
   `-p{alpha}` of `pruning.py`) and the action
   is appended to the immutable `SessionState.manual_overrides` log
   `(timestamp, node_id, action, params_str, fp_before, fp_after)`
-  (see `docs/design_decisions.md` §18.9). Requires a trained model
+  (see `docs/design_decisions.md` §18.9 and §34). Requires a trained model
   (`ValueError` otherwise; also if `node_id` is a `bool`, does not exist, or
   is already a leaf). Since Block 2B (20/11/2026), operates on
   `Session.active_tree`, remaps `parent_id` during BFS re-indexing so
@@ -409,6 +433,7 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   invalidates stale artifacts (`pruned_tree=None`, `prune_alpha=None`,
   `oos_metrics=None`, `oot_report=None`, `_cv_report=None`). Unimplemented
   actions raise `NotImplementedError`.
+- `Session.get_cv_report() -> dict | None` — returns a defensive `copy.deepcopy` of the cached cross-validation report (`None` if CV has not been evaluated; `MAY-02` immutability fix in Phase 8.0 — Wave 1).
 - `Session.fix_spec(..., cost_matrix=None)` — Phase 3.11.c.3 adds the
   keyword-only `cost_matrix` parameter: an immutable N×N
   misclassification-cost matrix (rows: actual class; columns: predicted
@@ -437,6 +462,14 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   calls the binary function with the threshold; with K > 2 it calls
   `build_classification_matrix_multiclass` (argmax assignment,
   threshold ignored and recorded as NaN).
+
+## backend_v3.project_io (Phase 8.0 — Wave 1, EXT-11)
+
+Headless `.tgproj` reproducible project manifest persistence (`0` Qt imports; re-exported via `backend_v3.session_state`):
+
+- `validate_project_manifest(manifest: Mapping[str, object]) -> dict[str, object]` — validates schema version, ISO-8601 UTC timestamps, SHA-256 dataset/model hashes, tree entries, and strict finite JSON values, returning a normalized copy.
+- `save_project(manifest: Mapping[str, object], path: str | Path) -> Path` — validates `manifest` and writes UTF-8 (no BOM) JSON with `allow_nan=False` atomically via temporary file + `os.replace`.
+- `load_project(path: str | Path) -> dict[str, object]` — reads and validates a `.tgproj` manifest from disk with fail-fast error reporting on corrupt or invalid payloads.
 
 ## backend_v3.validation
 
@@ -580,14 +613,19 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
     `frontend_v3/__init__.py`, `treegov_mcp.py` and
     `scripts/validate_uci.py`.
 
-## mcp_v3 (Phase 5.0 — headless MCP layer, stable since 5.0.b)
+## mcp_v3 (Phase 5.0 — headless MCP layer, extended in Phase 8.0 — Wave 1)
 
-- `mcp_v3.tools.TOOLS` — registry of 27 frozen `ToolDescriptor`
+- `mcp_v3.tools.TOOLS` — registry of **31** frozen `ToolDescriptor`
   entries (`name`, `description`, `method_name`, `min_state`), each
   mapping 1:1 to a public `Session` method/property (Invariant I-4).
-  Intended consumer: the MCP server built in Phase 5.0.b. The three
-  entries added by Phases 6.0 and 7.0 are `score_batch`,
-  `compare_champion_challenger` and `calculate_ecl`.
+  The three entries added by Phases 6.0 and 7.0 are `score_batch`,
+  `compare_champion_challenger` and `calculate_ecl`. Phase 8.0 — Wave 1
+  (29/11/2026, `EXT-10`) adds four read-only tools: `get_rules`,
+  `get_summary`, `get_node_cases`, and `get_cv_report`.
+- `mcp_v3.tools.validate_registry_sync(registered_names: Iterable[str]) -> None`
+  — verifies exact `31 == 31` 1:1 parity between `TOOLS` and registered
+  FastMCP server tool names, raising `ValueError` on any missing or extra
+  tool (`EXT-10` / `MAY-05`).
 - `mcp_v3.dto._jsonable` — underscore prefix = internal under the
   stability rule above. Invariant I-3: `json.dumps(_jsonable(x),
   allow_nan=False)` never raises (NaN/Inf → None). Enums serialize
@@ -595,13 +633,14 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   etc.). Since Block 2C (20/11/2026), dictionary keys are also normalized
   (`np.bool_` → `bool`, `np.integer` → `int`, finite `np.floating` → `float`,
   `enum.Enum` → `.name`).
-- `mcp_v3.server` (Phase 5.0.b; hardened in Block 2C, 20/11/2026) — FastMCP
-  server exposing the exact **27** registered tools against
-  `backend_v3.Session` over stdio; SDK pinned `mcp>=1.0.0,<2.0.0` (v2 renames
-  FastMCP → MCPServer). `evaluate_oos` adapts `n_groups` to the OOS partition
-  size by default (D20 rule); all dict/list outputs go through `_jsonable`
-  (Invariant I-3) and session access is guarded by a module-level
-  `threading.RLock`. Security and validation contract (Block 2C):
+- `mcp_v3.server` (Phase 5.0.b; hardened in Block 2C, 20/11/2026; expanded in
+  Phase 8.0 — Wave 1, 29/11/2026) — FastMCP server exposing the exact **31**
+  registered tools against `backend_v3.Session` over stdio; SDK pinned
+  `mcp>=1.0.0,<2.0.0` (v2 renames FastMCP → MCPServer). `evaluate_oos`
+  adapts `n_groups` to the OOS partition size by default (D20 rule); all
+  dict/list outputs go through `_jsonable` (Invariant I-3) and session
+  access is guarded by a module-level `threading.RLock`. Security and
+  validation contract (Block 2C + Wave 1):
   - **Path confinement (`TREEGOV_MCP_ROOT`):** file-accepting tools
     (`load_dataset`, `load_oot`, `compare_champion_challenger`,
     `calculate_ecl`, `score_batch`) confine all paths strictly within the
@@ -609,13 +648,21 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
     unset), reject null bytes, symlinks/`..` escaping the root, and any
     non-`.csv` extension. `score_batch` additionally blocks
     `output_path == csv_path` and forbids overwriting existing output files.
-  - **Fail-fast parameter validation:** `train()` uses `BASEL_PD_FLOOR_MIN`
-    and accepts only `"binary"`/`"categorical"` for `target_type` and
-    `"banking"`/`"research"` for `governance_mode`; `fix_spec()` rejects
-    `population_ok_values=[]` and coerces class keys safely against observed
-    target classes (rejecting booleans and key collisions); all numeric tool
-    arguments enforce explicit bounds, finiteness (`math.isfinite`) and
-    rejection of `bool`.
+  - **Fail-fast parameter validation & Wave 1 parity (`EXT-06..10`):**
+    `train()` uses `BASEL_PD_FLOOR_MIN` and accepts opt-in
+    `governance_mode: str = "banking"`, `pd_floor: float | None = None`, and
+    `apply_jeffreys: bool | None = None` (`EXT-06`); `partition()` accepts
+    `scheme: str = "holdout"` and `k: int = 5` for k-fold CV (`EXT-10`);
+    `intervene_node()` accepts `strict_audit: bool = False` and supports
+    `action="revert_override"` with ISO-8601 UTC timestamps (`EXT-08`);
+    `calculate_ecl()` enforces `ECL_REQUIRES_BANKING` (`EXT-07`);
+    `get_rules(format="markdown", node_id=None, unseen_policy="exclude")`,
+    `get_summary()`, `get_node_cases(node_id=None, partition="train", n_rows=50, offset=0, node_ids=None)`,
+    and `get_cv_report()` expose full read-only model inspection parity (`EXT-10`).
+    `fix_spec()` rejects `population_ok_values=[]` and coerces class keys
+    safely against observed target classes (rejecting booleans and key
+    collisions); all numeric tool arguments enforce explicit bounds,
+    finiteness (`math.isfinite`) and rejection of `bool`.
   Phase 5.0.c verifies the full four-engine flow and strict JSON output
   end to end (`tests/test_mcp_parity.py`); no public symbol was added.
   Since Phase 4.0.1.a, the `export_sql`, `export_python` and
@@ -627,7 +674,60 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   (white-box guardrail) before importing `mcp_v3.server`; requires the `[mcp]`
   extra.
 
-> **Stability (Phase 5.0.b, 01/11/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `mcp_v3.tools.TOOLS` (registry of 27 frozen `ToolDescriptor` entries), `mcp_v3.dto._jsonable` (JSON-native converter, Invariant I-3), `mcp_v3.server.app` (FastMCP stdio server) and `treegov_mcp.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install treegov[mcp]`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
+> **Stability (Phase 5.0.b, 01/11/2026; updated Phase 8.0 — Wave 1, 29/11/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `mcp_v3.tools.TOOLS` (registry of 31 frozen `ToolDescriptor` entries), `mcp_v3.tools.validate_registry_sync`, `mcp_v3.dto._jsonable` (JSON-native converter, Invariant I-3), `mcp_v3.server.app` (FastMCP stdio server) and `treegov_mcp.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install treegov[mcp]`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
+
+## frontend_v3.view_models & frontend_v3.session_coordinator (Phase 8.0 — Waves 1–4, Decoupled UI Boundary)
+
+Internal presentation-layer boundary introduced in Phase 8.0 — Wave 1 (29/11/2026; `docs/design_decisions.md` §34) and extended through Wave 4 (07/12/2026; `docs/design_decisions.md` §37) to decouple all v2 GUI panels and MRM dialogs from `backend_v3`:
+
+- `frontend_v3.view_models` (`481 L`, **`0` Qt imports**, **`0` `backend_v3` imports**) — **18** frozen, slotted DTO dataclasses: `GovernanceStamp`, `ActionContext`, `ProjectTreeSummaryDTO`, `NodeViewDTO`, `TreeViewSnapshot`, `DataPageDTO`, `GainsRisksSnapshotDTO`, `SummaryDTO`, `RulesViewDTO`, `OverrideRowDTO`, `TaskProgressDTO`, `DialogBannerDTO`, `ECLSummaryDTO`, `BatchScoreSummaryDTO`, `ChampionChallengerDTO`, `OOTReportDTO`, `InterventionResultDTO`, and `ProjectManifestDTO`.
+- `frontend_v3._coordinator_dto_mappers` (`652 L`, internal, **`0` Qt imports**, **`0` `backend_v3` imports**) — pure-Python translation helpers mapping plain session payloads into immutable view-model DTOs.
+- `frontend_v3.session_coordinator` (`936 L`) — sole Qt-to-backend bridge for the v2 GUI:
+  - `SessionCoordinator(QObject)` — manages multi-tree sessions via `_sessions: dict[str, Session]`, exposes **12** Qt `Signal`s (`session_changed`, `active_tree_changed`, `tree_snapshot_ready`, `data_page_ready`, `gains_risks_ready`, `summary_ready`, `rules_ready`, `overrides_updated`, `task_started`, `task_progress`, `task_finished`, `error_occurred`), project persistence (`build_project_manifest`, `save_project`, `open_project`), multi-tree lifecycle (`create_tree_session`, `select_active_tree`, `rename_tree`, `duplicate_tree`, `delete_tree`), inspection helpers (`dataset_path`, `get_governance_stamp`, `is_stale_eval`, `get_prune_alpha`), and DTO-typed analytical methods (`run_wizard_pipeline`, `get_tree_snapshot`, `evaluate_oos`, `load_oot`, `load_and_evaluate_oot`, `get_data_page`, `get_gains_risks`, `get_summary`, `get_rules`, `get_override_rows`, `intervene_prune_branch`, `get_prune_sequence`, `prune_tree`, `get_univariate_trees`, `calculate_ecl`, `score_batch`, `compare_champion_challenger`, `compare_project_trees`).
+  - `CoordinatorTaskWorker(QObject)` — background worker synchronized via `threading.RLock` with cooperative cancellation (`threading.Event`) and signals (`started`, `progress`, `finished`, `cancelled`, `failed`).
+
+## frontend_v3 Live Module Architecture — 44 Modules Across Layers L0–L4 (Phase 8.0 Completed, Waves 1–4)
+
+Internal presentation-layer modules completing the v2 GUI architecture across Waves 1–4 (`docs/design_decisions.md` §34–§37; `14` orphan legacy v1 modules retired in Wave 4B; **`44` live modules** total in `frontend_v3/`). Strict per-file L0–L4 AST isolation (`tests/test_packaging.py::test_frontend_v3_strict_l0_l4_isolation` and `tests/test_gui_smoke.py`): zero `numpy`/`pandas`/`scipy` imports anywhere in `frontend_v3/`, zero production `assert` statements, zero inline hex colors outside `PALETTES`, and `backend_v3` imports restricted exclusively to `frontend_v3/__init__.py` (`import_guard`), `frontend_v3/app.py` (`log_config`), and `frontend_v3/session_coordinator.py` (`session_state`, `tree_builder`):
+
+- **Layer L0 — Bootstrap, Visual System, Duotone Iconography (`47` SVGs), Tri-State i18n, and Clipboard (`6` modules):**
+  - `frontend_v3.__init__` (`17 L`) — package version (`1.0.0rc9`) and automatic white-box `import_guard` installation.
+  - `frontend_v3.app` (`102 L`) — QApplication bootstrap, `treegov.gui` excepthook, CI auto-quit, and default launch of `WorkbenchShell` (v2 GUI; `--v2` accepted benignly).
+  - `frontend_v3.theme` (`325 L`) — exposes `SEMANTIC_TOKENS_V2` (`35` WCAG 2.1 AA semantic tokens across `"light"` and `"dark"` in `PALETTES`, incl. `light.STATUS_OK_BG=#EAF6ED`, `light.STATUS_CRIT_BG=#FFF7F6`, `dark.STATUS_CRIT_BG=#2D1414`), pure-Python contrast helpers `relative_luminance(hex_color: str) -> float` and `contrast_ratio(fg_hex: str, bg_hex: str) -> float`, plus `available_themes()`, `render_stylesheet()`, `apply_theme()`, and `apply_palette()`.
+  - `frontend_v3.icons` (`265 L`, `DEC-48`) — exposes `ALL_ICON_NAMES` (**`47`** exact duotone / semantic SVGs under `frontend_v3/resources/icons/`, verified by `tests/test_packaging.py::test_svg_icons_inventory_47`), HiDPI cached `load_icon(...) -> QIcon` tokenized via `PALETTES[theme]`, plus `clear_icon_cache()` and `icon_cache_size()`.
+  - `frontend_v3.i18n` (`2,634 L`) — strict tri-state `tr_term(concept: str, mode: str) -> str` (`"BANKING"` / `"RESEARCH"` / `"CUSTOM"`, `VALID_GOVERNANCE_MODES`, `DEC-33`), exact **`EN=986 == ES=986`** key parity, and idempotent `disconnect_language_bus(slot)` (`MAY-04`).
+  - `frontend_v3.clipboard_utils` (`190 L`, `DEC-08`, `REM-02`, `MAY-01`) — `sanitize_spreadsheet_cell`, `format_table_to_tsv`, `copy_table_to_tsv`, and `install_table_copy_shortcut` for locale-independent, formula-injection-safe `Ctrl+C → TSV` table copy.
+- **Layer L1 — Pure DTOs & Pure Translators (`2` modules):**
+  - `frontend_v3.view_models` (`481 L`) and `frontend_v3._coordinator_dto_mappers` (`652 L`).
+- **Layer L2 — 5-Step `ModelWizard` (`9` flat modules, `DEC-47`):**
+  - `frontend_v3.model_wizard` (`315 L`, `ModelWizard`), `frontend_v3.algorithm_step` (`128 L`, `AlgorithmStep`), `frontend_v3.data_variables_step` (`766 L`, `DataVariablesStep`), `frontend_v3.predictors_step` (`586 L`, `PredictorsStep`, `validate_algorithm_target`), `frontend_v3.validation_step` (`320 L`, `ValidationStep`), `frontend_v3.governance_step` (`526 L`, `GovernanceStep`), `frontend_v3.define_variable_dialog` (`270 L`, `DefineVariableDialog`), `frontend_v3.intervals_dialog` (`480 L`, `IntervalsDialog`, `validate_cutpoints`), and `frontend_v3.advanced_options_dialog` (`346 L`, `AdvancedOptionsDialog`) with strict visual disabling (`setEnabled(False)`) of inactive mutually exclusive selector branches.
+- **Layer L2 — Interactive Tree Canvas, Selection, Context Menu, and TreeMap (`6` modules, `DEC-46`, `DEC-49`, `DEC-51`):**
+  - `frontend_v3.node_item` (`584 L`) — `NodeItem` (`220×110` pure `QPainter` audit-sheet card, display modes `"both"` / `"table"` / `"chart"`, collapse/expand `[-]`/`[+]`) and `node_tooltip_text()`.
+  - `frontend_v3.tree_canvas` (`921 L`) — `TreeCanvas` (orientations `"TD"` / `"LR"` / `"RL"`, zoom `10%–500%`, `Find Node`, 5-group `#treeCanvasToolbar`) and `layout_snapshot()`.
+  - `frontend_v3.selection_controller` (`207 L`) — `SelectionController` enforcing symmetric disjoint multi-node selection (`REM-14`).
+  - `frontend_v3.node_context_menu` (`303 L`) — `NodeContextMenu`, `PruneBranchReasonDialog` (`DEC-31`), `build_node_context_menu()`, and `format_node_summary_tsv()`.
+  - `frontend_v3.tree_map_v2` (`543 L`) — `TreeMapV2Widget` on `QGraphicsView` consuming `TreeViewSnapshot` with `44×26` boxes, centered `8 pt` `node_id` labels (`ItemIgnoresTransformations`), orientation/collapse sync, and no blocking viewport overlay.
+  - `frontend_v3.terminal_rule_dialog` (`185 L`) — `TerminalRuleSelectionDialog` (`DEC-50`) for rule-based terminal node selection (`n >= min_n`, `rate_min..rate_max`).
+- **Layer L2 — Four Executive Analytical Panels & Safe Exporters (`6` modules, `DEC-51`):**
+  - `frontend_v3.data_viewer_v2` (`326 L`) — `DataViewerV2` + virtualized `DataTableModel(QAbstractTableModel)` preserving original column order (`REM-12`) with role badges and full-precision TSV copy.
+  - `frontend_v3.summary_panel_v2` (`703 L`) — `SummaryPanelV2` (`QTextBrowser#summaryReportView` with escaped HTML styled via `PALETTES[theme]` + `Copy Report` button), `format_summary_report()`, `format_summary_html()`, and `format_summary_markdown()`.
+  - `frontend_v3.gains_risks_panel_v2` (`1,581 L`) + `frontend_v3.gains_charts` (`620 L`) — `GainsRisksPanelV2`, `GainsFormatDialog` (`DEC-02`, contextually visible only on sub-views `0`/`1`), `GAINS_SORT_OPTIONS` (`7` sort modes over the `9` executive columns + `Copy Table (TSV)`), interactive synchronized `GainsCharts` (`4×4` grid, proportional Response Rate auto-scaling, reference labels, synchronized hover/click crosshair + halo across all 3 charts, `Copy Charts (PNG)`), executive `Risks & Classification` matrix summary, and `OOS / OOT / K-Fold CV Stability` table.
+  - `frontend_v3.rules_panel_v2` (`642 L`) — `RulesPanelV2` (executive `#rulesHeaderBand`, `_RulesSyntaxHighlighter` for SQL/Python/Markdown, active tri-state `_mode` `BR-03`) and `RulesExportPackager` (preserving `backend_v3/exporters.py` byte-for-byte).
+  - `frontend_v3.export_utils_v2` (`419 L`) — seven atomic, UTF-8 without BOM, locale-independent safe export helpers: `export_model_artifact`, `export_tree_html5`, `export_gains_table`, `export_gains_chart`, `export_risk_table`, `export_rules_file`, and `export_summary_file`.
+- **Layer L2 — Six Pure MRM Dialogs (Wave 4A, `DEC-31`, `DEC-34`):**
+  - `frontend_v3.prune_dialog_v2` (`352 L`) — `PruneDialog` for cost-complexity pruning (CCP) via `SessionCoordinator` with alpha/leaf preview, `QLocale.c()` formatting, `Copy Table (TSV)`, and reversible `_PruneTreeCommand` integration on `QUndoStack`.
+  - `frontend_v3.univariate_dialog_v2` (`339 L`) — `UnivariateDialog` for per-predictor univariate tree screening with numeric table sorting, clean integer counts, 4-decimal metrics (`.`), and `Copy Table (TSV)`.
+  - `frontend_v3.batch_scoring_dialog` (`421 L`) — `BatchScoringDialog` for batch CSV/Parquet scoring via `SessionCoordinator.score_batch(...)` with `input != output` safeguard and scored-record summary (`Copy Table (TSV)`).
+  - `frontend_v3.champion_challenger_dialog` (`689 L`, `DEC-34`) — `ChampionChallengerDialog` comparing two trained project trees (or on-the-fly challenger) with comparative metrics, TSV copy, and an explicit amber `#ccMixedGovBanner` (`mixed_governance_warning`) when governance modes differ.
+  - `frontend_v3.ecl_dialog_v2` (`484 L`, `DEC-34`) — `ECLDialog`, strictly `BANKING`-only (disabled with regulatory tooltip in `RESEARCH`/`CUSTOM` + internal defense-in-depth mode guard), displaying `GovernanceStamp`, Prudential vs. IFRS 9 PIT separation notice, LGD/EAD/EIR (`% -> decimal`) controls, and segment ECL summary (`Copy Table (TSV)`).
+  - `frontend_v3.manual_override_dialog_v2` (`304 L`, `DEC-31`) — `ManualOverrideDialog` displaying all 6 regulatory audit columns (including `Justification / Details`) with `Copy Table (TSV)`.
+- **Layer L3 — Multi-Tree Workbench Shell & Decoupled Wiring (`8` modules):**
+  - `frontend_v3.action_registry` (`659 L`) — `ActionSpec`, declarative `ActionPolicy.evaluate(...)`, and fail-fast `ActionRegistry` (unique `QKeySequence` per `ShortcutContext`, `Ctrl+S` exclusivity `REM-01`, `audit()` / `validate_all_connected()` `REM-13`).
+  - `frontend_v3.project_explorer` (`611 L`) — `ProjectExplorerWidget` (single visible column with rich tooltips, `TreeNameValidatorDelegate` `REM-03`, tri-state badges `B` / `R` / `C⚠`).
+  - `frontend_v3.properties_hud` (`693 L`) — `PropertiesHudWidget` displaying logical filename, node metrics with clean `p-value` parsing (`DEC-50`), governance stamp, and reconciled `Audit Trail` / `Edit History` action (`DEC-31`).
+  - `frontend_v3.workbench_shell` (`550 L`) — default desktop entry point `WorkbenchShell(QMainWindow)` and `ConfirmDestructiveDialog` (`Cancel` default/escape, `REM-06`), delegating menus/`#projectToolbar`/`zoomCombo` to `frontend_v3._shell_menus.ShellMenuController` (`545 L`), multi-tree tabs/split pane/5 South sub-tabs/`#treeCanvasToolbar`/StatusBar to `frontend_v3._shell_workspace.ShellWorkspace` (`494 L`), panel/wizard/export wiring to `frontend_v3._shell_wiring` (`459 L`), and all 7 MRM dialog/workflow launchers (including `open_load_oot_dialog` with auto-navigation to `OOS / OOT Stability`) to `frontend_v3._shell_mrm_wiring` (`282 L`).
+- **Layer L4 — Single Backend Coordinator Boundary (`1` module):**
+  - `frontend_v3.session_coordinator` (`936 L`, detailed above).
 
 ---
 
@@ -672,17 +772,29 @@ In particular:
   adaptive n_groups): `docs/methodology.md` §8.11 to §8.14.
 
 > **Note:** this list reflects the stable 1.x public API through Phase 7,
-> Phase 3.12, and Phase 2 MRM Audit Remediation (Blocks 2A–2I, `v1.0.0rc9`,
-> 16/16 `CRIT` + `MEN-05` closed).
-> Later phases (see `docs/roadmap.md`) will add new public modules, which
-> will be documented here once they stabilize.
+> Phase 3.12, Phase 2 MRM Audit Remediation (Blocks 2A–2I, `v1.0.0rc9`,
+> 16/16 `CRIT` + `MEN-05` closed), and **Phase 8.0 Completed (Waves 1–4)**:
+> Wave 1 (`feat/phase8-ola1`, 29/11/2026: backward-compatible `Session` Facade,
+> opt-in Tier A `EXT-01..11`, `backend_v3.project_io`, 31 MCP tools, and
+> decoupled `frontend_v3` UI boundary), Wave 2 (`feat/phase8-ola2`, 03/12/2026:
+> Visual System v2 with 35 WCAG AA tokens, tri-state `i18n.tr_term`,
+> `clipboard_utils`, and multi-tree `WorkbenchShell`), Wave 3 (`feat/phase8-ola3`,
+> 06/12/2026: 5-step `ModelWizard` in 9 flat L2 modules, interactive
+> `TreeCanvas`/`NodeItem`/`TreeMapV2Widget`, four executive analytical panels +
+> interactive synchronized `GainsCharts`, 7 safe export flows in `export_utils_v2.py`,
+> `_shell_wiring.py`, `47` duotone SVGs), and Wave 4 (`feat/phase8-ola4`, 07/12/2026:
+> 6 pure L2 MRM dialogs + `Load OOT` in `_shell_mrm_wiring.py`, default promotion of
+> `WorkbenchShell` in `treegov_gui.py`/`app.py`, retirement of 14 orphan v1 modules
+> leaving **`44` live `frontend_v3/` modules**, `EN=986 == ES=986` parity, and
+> audited test suite at **`714 passed, 0 failed`**) without breaking 1.x backend
+> compatibility.
 
 *Generated against the actual `__all__` of each module (verified at Phase
-2.1). `log_config` and `import_guard` declare no `__all__`; the listing is
-their canonical public API (only non-underscore functions). `frontend_v3`
-is the presentation layer (no analytical logic); its modules
-(`app`, `main_window`, `wizard`, `theme`, `i18n`) are internal to the GUI
-and therefore not listed here.*
+2.1 and maintained through Phase 8.0). `log_config` and `import_guard` declare no
+`__all__`; the listing is their canonical public API (only non-underscore
+functions). `frontend_v3` is the presentation layer (no analytical logic); its
+44 live modules across Layers L0–L4 are internal to the desktop GUI and
+summarized above for architectural completeness.*
 
 Nota (Fase 3.10.a): La clase `TreePanel` expone ahora los métodos públicos `zoom_in()`, `zoom_out()` y `zoom_fit()` para que la `QToolBar` de `MainWindow` pueda controlar la vista sin acceder a atributos privados.
 

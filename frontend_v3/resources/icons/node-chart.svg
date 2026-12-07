@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3" y="4" width="18" height="16" rx="2"/>
+  <rect x="6" y="7.5" width="11" height="2.6" rx="0.8" fill="$STATUS_CRIT" stroke="none"/>
+  <rect x="6" y="11.5" width="7.5" height="2.6" rx="0.8" fill="$STATUS_OK" stroke="none"/>
+  <rect x="6" y="15.5" width="12.5" height="2.6" rx="0.8" fill="$ACCENT" stroke="none"/>
+</svg>

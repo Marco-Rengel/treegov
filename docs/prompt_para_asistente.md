@@ -2,7 +2,7 @@
 
 **Propósito:** Este documento permite a un asistente IA nuevo (chat, no agente de código) entender el proyecto, el usuario y la metodología de trabajo en menos de 2 minutos. NO duplica información del repo; es un bootstrap operativo.
 
-**Última actualización:** 29/11/2026
+**Última actualización:** 07/12/2026
 
 ---
 
@@ -91,7 +91,7 @@ Estas son las reglas que **NO debes violar** en tus recomendaciones:
 
 ## 5. Estado actual del proyecto
 
-**Estado vigente (al 29/11/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)** y **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)** cerradas e integradas en **`main @ 326e73f`** (`treegov 1.0.0rc9`, tag `v1.0.0rc9`, suite **`752/752 PASSED`** en el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). Además, la **Fase `8.0` (Diseño Visual y Arquitectura UI TreeGov v2 + Gobernanza MRM Bimodal)** está en estado **`DESIGN COMPLETE — READY FOR IMPLEMENTATION`** (`docs/8.0_gui_design_system_v2.md` + `docs/8.0.a`–`8.0.f` + Ledger; `9/9 BR` cerradas en diseño, `20/20 CB`, `16/16 REM`, `43/43 DEC`, Tier A `EXT-01..11` incl. `.tgproj`, Tier B `ALG-01..07`, Clean Room `DEC-29` `TOTAL HITS = 0`). El registro `mcp_v3.tools.TOOLS` expone **27 tools** (con confinamiento estricto `TREEGOV_MCP_ROOT` solo `.csv`, bloqueo anti-sobrescritura y `RLock`). Próximo paso: ejecutar **Olas 1–4** de Fase `8.0` (empezando por Ola 1: Facade `session_state.py` + `EXT-01..11` + `view_models.py`/`session_coordinator.py`; con **Compuerta Visual Humana obligatoria tras Ola 2** en pantalla real) y coordinar el backlog residual de Fase 3 en `docs/roadmap.md`. **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
+**Estado vigente (al 07/12/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)**, **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)** y **Fase `8.0` completa (Olas 1–4)** están cerradas en **`feat/phase8-ola4`** (base `main @ 326e73f`, versión **`1.0.0rc9`** preservada conforme al protocolo PyPI) con suite **`714/714 PASSED`** (`41` archivos de test, ejecutado en `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). En **Ola 4** se completaron los 7 flujos/diálogos MRM en capa L2 (`prune_dialog_v2.py` con poda CCP reversible en `QUndoStack`, `univariate_dialog_v2.py`, `batch_scoring_dialog.py`, `champion_challenger_dialog.py` con alerta ámbar `mixed_governance_warning` `DEC-34`, `ecl_dialog_v2.py` exclusivo `BANKING` con aviso prudencial vs. IFRS 9 PIT `DEC-34`, `manual_override_dialog_v2.py` de 6 columnas `DEC-31`, y `Load OOT` con auto-navegación a `OOS / OOT Stability`, cableados en `_shell_mrm_wiring.py`), se promovió `WorkbenchShell` (GUI v2) como interfaz por defecto en `treegov_gui.py`/`frontend_v3/app.py`, se retiraron los `14` módulos legacy v1 huérfanos (**`44` módulos vivos en `frontend_v3/`**, `workbench_shell.py = 550 L`), se ejecutó el saneamiento auditado de `17` archivos de test legacy v1 (`166` casos retirados con cobertura v2 verificada, `22` tests en `test_gui_smoke.py` migrados a v2, `7` tests en `test_packaging.py` verificando **`47` SVGs exactos**, arranque GUI v2 por defecto y aislamiento estricto L0–L4), se alcanzó paridad **`EN=986 == ES=986`**, se archivó `docs/3.11_gui_design_system.md` en **`archive/legacy_docs/3.11_gui_design_system.md`**, se promovió **`docs/8.0_gui_design_system_v2.md`** a **`AS-BUILT VIGENTE — PHASE 8.0 COMPLETED (WAVES 1–4)`** y se registró **`§37`** en `docs/design_decisions.md`. El registro `mcp_v3.tools.TOOLS` mantiene **`31` tools** (`31 == 31` vía `validate_registry_sync`). **Próximo paso:** revisión humana e integración de `feat/phase8-ola4` en `main`, corte de release y priorización del backlog remanente de Fase 3 / Tier B (`ALG-01..07`). **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
 
 **Narrativa histórica de fases cerradas.** El detalle sub-fase por
 sub-fase, con sus conteos de suite y fechas de cierre, vive en
@@ -426,15 +426,19 @@ En el repo `<RUTA_LOCAL_DEL_REPO>`:
 
 ## 9. Primer mensaje sugerido al iniciar chat nuevo
 
-> "Retomamos TreeGov. Soy Marco. Estado al 29/11/2026: Fases 0 a 7.0, Fase
-> 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB) y Fase 2 (Remediación MRM
-> `2A`–`2I`, **16/16 `CRIT` + `MEN-05`** cerrados) integradas en **`main @
-> 326e73f`** (`treegov 1.0.0rc9`, suite **`752/752 PASSED`** en
-> `$env:LOCALAPPDATA\venvs\treegov-311`). La **Fase `8.0`** (Diseño Visual y
-> Arquitectura UI v2 + Gobernanza MRM Bimodal) está **`DESIGN COMPLETE`** en
-> `docs/8.0_gui_design_system_v2.md` (`8/8` docs Clean Room `DEC-29`, `43 DEC`,
-> `EXT-01..11` incl. `.tgproj`, `ALG-01..07`). Herramienta activa: **Antigravity
-> + Antigravity IDE**. Próximo paso: iniciar **Ola 1** de Fase `8.0`."
+> "Retomamos TreeGov. Soy Marco. Estado al 07/12/2026: Fases 0 a 7.0, Fase
+> 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB), Fase 2 (Remediación MRM
+> `2A`–`2I`, **16/16 `CRIT` + `MEN-05`** cerrados) y **Fase `8.0` completa
+> (Olas 1–4, `§34`–`§37`, `DEC-01..51`)** cerradas en **`feat/phase8-ola4`**
+> (versión `1.0.0rc9` preservada): `treegov_gui.py` lanza la interfaz v2
+> (`WorkbenchShell`) por defecto, `44` módulos vivos en `frontend_v3/` (`14`
+> monolitos v1 retirados), 7 flujos/diálogos MRM en L2, **`47` SVGs duotono**,
+> **`EN=986 == ES=986`**, `docs/8.0` promovido a **`AS-BUILT VIGENTE`** y
+> `docs/3.11` archivado en `archive/legacy_docs/`. Suite **`714/714 PASSED`**
+> (`41` archivos en `$env:LOCALAPPDATA\venvs\treegov-311`). Herramienta activa:
+> **Antigravity + Antigravity IDE**. Próximo paso: revisión humana e
+> integración en `main`, corte de release y priorización de Fase 3 / Tier B
+> (`ALG-01..07`)."
 
 ---
 

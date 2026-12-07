@@ -16,6 +16,10 @@ tr() performs no formatting; composed strings are assembled by the caller
 
 from __future__ import annotations
 
+import warnings
+from collections.abc import Callable
+from typing import Any
+
 from PySide6.QtCore import QObject, QLocale, Signal
 
 _STRINGS: dict[str, dict[str, str]] = {
@@ -108,7 +112,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Pick a multiclass target and at least one predictor."
         ),
         "step2_target_label": "Target (binary 0/1):",
-        "step2_target_placeholder": "— Select target column —",   # bloque "en"
+        "step2_target_placeholder": "— Select target column —",
         "step2_available": "Available predictors",
         "step2_selected": "Selected predictors",
         "step2_hint_min_one": "Select at least one predictor to continue.",
@@ -269,6 +273,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "hud_lbl_rule_cond": "Condition:",
         "hud_lbl_rule_stat": "Statistic:",
         "hud_lbl_rule_p": "p-value:",
+        "leaf_reason_rama_insuficiente": "Insufficient child size",
+        "leaf_reason_profundidad_maxima": "Maximum depth reached",
+        "leaf_reason_nodo_puro": "Pure node",
+        "leaf_reason_sin_split_significativo": "No significant split",
+        "leaf_reason_sin_predictores": "No eligible predictors",
+        "leaf_reason_podado": "Pruned branch",
+        "leaf_reason_min_child_size": "Minimum child size reached",
+        "leaf_reason_min_child_weight": "Minimum child weight reached",
         "tree_prop_empty": (
             "Train a model and select a node to see its properties."
         ),
@@ -493,20 +505,61 @@ _STRINGS: dict[str, dict[str, str]] = {
         "override_col_action": "Action",
         "override_col_fp_before": "Fingerprint Before",
         "override_col_fp_after": "Fingerprint After",
-        # --- Fase 3.6.e.1: terminología dinámica por modo de gobernanza ---
+        # --- Phase 3.6.e.1 + Phase 8.0 (DEC-33): tri-state governance terms ---
         "term_banking_pd": "PD",
         "term_research_pd": "Probability",
+        "term_custom_pd": "Probability (Non-reg.)",
         "term_banking_bad_rate": "Bad rate",
         "term_research_bad_rate": "Event rate",
+        "term_custom_bad_rate": "Event rate (Non-reg.)",
+        "term_banking_capture_rate": "Bad capture rate",
         "term_research_capture_rate": "Capture rate",
+        "term_custom_capture_rate": "Capture rate",
         "term_banking_event": "Bad",
         "term_research_event": "Event",
+        "term_custom_event": "Event",
         "term_banking_no_event": "Good",
         "term_research_no_event": "Non-event",
+        "term_custom_no_event": "Non-event",
         "term_banking_class_interest": "Class of interest",
         "term_research_class_interest": "Class of interest",
+        "term_custom_class_interest": "Class of interest",
         "term_banking_default": "Default",
         "term_research_default": "Outcome",
+        "term_custom_default": "Outcome",
+        "term_banking_menu_validation": "Validation & MRM",
+        "term_research_menu_validation": "Analysis",
+        "term_custom_menu_validation": "Analysis (Non-reg.)",
+        "term_banking_act_oot": "Load OOT Cohort...",
+        "term_research_act_oot": "Out-of-Time Evaluation...",
+        "term_custom_act_oot": "Out-of-Time Evaluation (Non-reg.)...",
+        "term_banking_act_batch": "Batch Scoring...",
+        "term_research_act_batch": "Batch Prediction...",
+        "term_custom_act_batch": "Batch Prediction (Non-reg.)...",
+        "term_banking_act_cc": "Champion-Challenger...",
+        "term_research_act_cc": "Model Comparison...",
+        "term_custom_act_cc": "Model Comparison (Non-reg.)...",
+        "term_banking_act_audit_trail": "View Audit Trail (Manual Overrides)...",
+        "term_research_act_audit_trail": "Edit History (Manual Edits)...",
+        "term_custom_act_audit_trail": "Audit Trail (Non-reg.)...",
+        "term_banking_stab_low": "STABLE",
+        "term_research_stab_low": "Low shift",
+        "term_custom_stab_low": "Low shift (Non-reg.)",
+        "term_banking_stab_mod": "MODERATE",
+        "term_research_stab_mod": "Moderate shift",
+        "term_custom_stab_mod": "Moderate shift (Non-reg.)",
+        "term_banking_stab_high": "UNSTABLE",
+        "term_research_stab_high": "High shift",
+        "term_custom_stab_high": "High shift (Non-reg.)",
+        "term_banking_stab_undet": "UNDETERMINED",
+        "term_research_stab_undet": "Undetermined",
+        "term_custom_stab_undet": "Undetermined",
+        "term_banking_gains_resp_n": "Bad: n",
+        "term_research_gains_resp_n": "Events: n",
+        "term_custom_gains_resp_n": "Events: n",
+        "term_banking_gains_resp_pct": "PD (%)",
+        "term_research_gains_resp_pct": "Event Rate (%)",
+        "term_custom_gains_resp_pct": "Rate (Custom) %",
         "menu_view_explorer": "Project Explorer",
         "menu_view_treemap": "Tree Map",
         "menu_view_dataviewer": "Data Viewer",
@@ -523,7 +576,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "export_python_default_filename": "treegov_model.py",
         "export_markdown_default_filename": "treegov_model.md",
         "reports_no_model": "Train a model to view reports.",
-        # --- Fase 3.12.d: pestana Reglas (RulesPanel) ---
+        # --- Phase 3.12.d: Rules tab (RulesPanel) ---
         "rules_title": "Classification rules",
         "rules_format_label": "Format:",
         "rules_format_markdown": "Markdown",
@@ -538,7 +591,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "rules_export_title": "Export rules",
         "rules_export_saved": "Rules saved to:\n{path}",
         "rules_export_error": "Could not save file:\n{error}",
-        # --- Fase 3.12.e: pestana Resumen (SummaryPanel) ---
+        # --- Phase 3.12.e: Summary tab (SummaryPanel) ---
         "summary_title": "Model summary",
         "summary_section_model": "Model",
         "summary_section_dataset": "Dataset",
@@ -583,7 +636,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_export_title": "Export summary",
         "summary_export_saved": "Summary saved to:\n{path}",
         "summary_export_error": "Could not save file:\n{error}",
-        # --- Fase 3.12.f: DataViewer por nodo ---
+        # --- Phase 3.12.f: Node-filtered DataViewer ---
         "data_viewer_partition_label": "Partition:",
         "data_viewer_partition_train": "Training",
         "data_viewer_partition_oos": "Test (OOS)",
@@ -593,12 +646,631 @@ _STRINGS: dict[str, dict[str, str]] = {
         "data_viewer_node_empty": (
             "No cases for the selected node and partition."
         ),
-        # --- Fase 3.12.g: curvas de ganancias ---
+        # --- Phase 3.12.g: Gains curves ---
         "gains_chart_title_cumulative": "Cumulative gains",
         "gains_chart_title_response": "Response rate",
         "gains_chart_title_lift": "Lift",
         "gains_chart_axis_percentile": "Percentile",
         "gains_chart_empty": "No gains table to plot.",
+        "gains_chart_ref_random": "Random",
+        "gains_chart_ref_mean_fmt": "Mean: {pct}",
+        "gains_chart_ref_base": "Base (1.0x)",
+        "gains_chart_tooltip_fmt": "{node}\nCum. Population: {pop}\n{metric}: {val}",
+        # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
+        "menu_file_new_project": "New Project",
+        "menu_file_open_project": "Open Project...",
+        "menu_file_save_project": "Save Project",
+        "menu_file_save_project_as": "Save Project As...",
+        "menu_file_new_tree": "New Tree...",
+        "menu_file_export": "Export",
+        "menu_file_revert_project": "Revert to Saved",
+        "menu_edit_redo": "Redo",
+        "menu_edit_copy": "Copy",
+        "menu_edit_copy_tree_image": "Copy Tree Image",
+        "menu_edit_find_node": "Find Node",
+        "menu_edit_select_terminal": "Select Terminal Nodes",
+        "menu_edit_select_terminal_all": "All Terminal Nodes",
+        "menu_edit_select_terminal_rule": "Rule-Based / Top-N...",
+        "menu_edit_clear_selection": "Clear Selection",
+        "menu_view_node": "Node",
+        "act_node_table": "Table Only",
+        "act_node_chart": "Chart Only",
+        "act_node_both": "Table & Chart",
+        "sample_combo_tooltip": "Active sample view",
+        "term_rule_title": "Select Terminal Nodes (Rule-Based)",
+        "term_rule_min_n": "Min population (n >=):",
+        "term_rule_min_rate": "Min {metric} (%):",
+        "term_rule_max_rate": "Max {metric} (%):",
+        "term_rule_preview": "Matching terminal nodes: {matched} of {total}",
+        "defvar_pick_title": "Select Variable to Define",
+        "defvar_pick_label": "Variable:",
+        "menu_view_sample": "Sample",
+        "menu_view_sample_train": "Training",
+        "menu_view_sample_test": "Testing",
+        "menu_view_sample_oot": "OOT",
+        "menu_view_orientation": "Orientation",
+        "menu_view_orient_td": "Top-Down",
+        "menu_view_orient_lr": "Left-to-Right",
+        "menu_view_orient_rl": "Right-to-Left",
+        "menu_view_zoom": "Zoom",
+        "menu_view_zoom_100": "100%",
+        "menu_view_panels": "Panels",
+        "menu_view_panel_project_map": "Project & Map",
+        "menu_view_panel_hud": "Inspector & Governance HUD",
+        "menu_view_reset_layout": "Reset Layout",
+        "menu_view_format_active": "Format Active View...",
+        "menu_tree_define_variable": "Define Variable...",
+        "menu_tree_advanced_options": "Advanced Options...",
+        "menu_window_split_side_by_side": "Split Side-by-Side",
+        "menu_window_close_active": "Close Active Tree",
+        "menu_window_close_others": "Close Other Trees",
+        "menu_window_next_tree": "Next Tree",
+        "menu_window_prev_tree": "Previous Tree",
+        "menu_help_shortcuts": "Keyboard Shortcuts Reference",
+        "menu_help_governance_guide": "Governance Modes Guide",
+        "tab_gains_risks": "Gains & Risks",
+        "tab_data_viewer": "Data Viewer",
+        "banner_custom_title": "CUSTOM Mode (Non-regulatory)",
+        "banner_custom_body": (
+            "CUSTOM — Non-regulatory mode: prudential invariants relaxed "
+            "({invariants}). Not suitable for BCBS / IFRS 9 reporting."
+        ),
+        "banner_custom_details": "View details",
+        "sample_lock_testing": "Testing (Read-only)",
+        "sample_lock_oot": "OOT (Read-only)",
+        "sample_lock_banner": (
+            "Read-only sample active ({sample}): structural tree edits are locked."
+        ),
+        "gov_badge_banking": "B",
+        "gov_badge_research": "R",
+        "gov_badge_custom": "C⚠",
+        "gov_pill_banking": "BANKING",
+        "gov_pill_research": "RESEARCH",
+        "gov_pill_custom": "CUSTOM — Non-reg.",
+        "step4_govmode_custom": "Custom (Non-regulatory)",
+        "step4_govmode_custom_short": "Custom",
+        "stab_neutral_low": "Low shift",
+        "stab_neutral_moderate": "Moderate shift",
+        "stab_neutral_high": "High shift",
+        "stab_neutral_undetermined": "Undetermined",
+        "ecl_disabled_custom_tooltip": (
+            "IFRS 9 / ECL requires BANKING mode with Jeffreys enabled and "
+            "PD floor >= 0.05% (BCBS CRE 32.4)."
+        ),
+        # --- Phase 8.0 (Ola 2C): Explorer hierarchy, empty states, zoom, dialogs ---
+        "explorer_root_project": "Project",
+        "explorer_no_project": "-- No Project",
+        "explorer_col_tree": "Tree",
+        "explorer_col_mode": "Mode",
+        "explorer_col_status": "Status",
+        "explorer_tip_new_tree": "New Tree",
+        "explorer_tip_duplicate_tree": "Duplicate Tree",
+        "explorer_tip_rename_tree": "Rename Tree (F2)",
+        "explorer_tip_delete_tree": "Delete Tree",
+        "explorer_ctx_rename": "Rename",
+        "explorer_ctx_duplicate": "Duplicate",
+        "explorer_ctx_delete": "Delete",
+        "explorer_status_draft": "Draft",
+        "explorer_status_stale": "Stale",
+        "explorer_err_empty_name": "Tree name cannot be empty or whitespace.",
+        "explorer_err_max_len": (
+            "Tree name exceeds maximum length ({max_len} characters)."
+        ),
+        "explorer_err_duplicate_name": (
+            "Duplicate tree name '{name}' already exists in the project."
+        ),
+        "status_trees_count": "Trees: {n}",
+        "status_session_fmt": "Session: {state}",
+        "empty_brand_title": "TreeGov",
+        "empty_tree_title": "No Active Decision Tree",
+        "empty_tree_hint": (
+            "Open a dataset (Ctrl+O) or create a new tree (Ctrl+N) to start modeling."
+        ),
+        "empty_summary_title": "No Model Summary Available",
+        "empty_summary_hint": (
+            "Open a dataset (Ctrl+O) and train a tree (Ctrl+N) to inspect "
+            "parameters and governance."
+        ),
+        "empty_gains_title": "No Gains or Risk Metrics Yet",
+        "empty_gains_hint": (
+            "Train a decision tree (Ctrl+N) to compute gains tables, lift, "
+            "and risk matrices."
+        ),
+        "empty_rules_title": "No Classification Rules Generated",
+        "empty_rules_hint": (
+            "Train a decision tree (Ctrl+N) to inspect and export SQL, Python, "
+            "or Markdown rules."
+        ),
+        "empty_data_title": "No Dataset Loaded",
+        "empty_data_hint": (
+            "Open a CSV dataset (Ctrl+O) to preview records and variable values."
+        ),
+        "zoom_combo_fit": "Fit",
+        "zoom_combo_tooltip": "Zoom level",
+        "hud_stale_badge": "Stale",
+        "hud_lbl_impurity": "Impurity (I_G):",
+        "hud_research_chip": "Exploratory — Non-prudential",
+        "gov_non_prudential": "Non-prudential",
+        "dlg_btn_revert": "Revert",
+        "dlg_btn_continue": "Continue",
+        "dlg_btn_delete": "Delete",
+        "dlg_btn_close_tabs": "Close",
+        "dlg_delete_tree_title": "Delete Tree",
+        "dlg_delete_tree_body": (
+            "Delete tree '{name}' from the current project? This cannot be undone."
+        ),
+        "dlg_new_project_body": (
+            "Start a new project? Unsaved trees in the active workspace will be cleared."
+        ),
+        "dlg_revert_project_body": (
+            "Revert workspace to the last saved .tgproj file? Unsaved edits will be lost."
+        ),
+        "dlg_edit_trained_body": (
+            "Editing specification on a trained tree will reset the active model. "
+            "Continue?"
+        ),
+        "dlg_close_others_body": "Close {n} other tree(s) from the project?",
+        "file_filter_tgproj": "TreeGov Project (*.tgproj)",
+        "menu_export_model": "Model (XML/JSON)...",
+        "menu_export_tree_html": "Tree (HTML5)...",
+        "menu_export_gains": "Gains Table (CSV/TSV)...",
+        "menu_export_chart": "Gains Chart (PNG/SVG)...",
+        "menu_export_risk": "Risk Table...",
+        "menu_export_rules": "Rules (SQL/Python/Decision)...",
+        "menu_export_summary": "Summary (Markdown/HTML)...",
+        "menu_cycle_focus": "Cycle Focus",
+        "split_empty_hint": "Add a second tree to compare side-by-side.",
+        "split_summary_fmt": (
+            "Engine: {engine}\nState: {state}\n"
+            "Nodes: {nodes} | Leaves: {leaves}\nFingerprint: {fp}"
+        ),
+        "tree_col_node": "Node",
+        "tree_col_depth": "Depth",
+        "tree_col_n": "N",
+        "tree_col_split_leaf": "Split / Leaf",
+        "tree_leaf_default": "Leaf",
+        "summary_col_field": "Field",
+        "summary_col_value": "Value",
+        "treemap_ready_fmt": "{name}: {n} nodes",
+        "default_tree_name_fmt": "Tree {n}",
+        "msg_project_saved": "Saved project: {name}",
+        "msg_project_save_failed": "Save failed: {error}",
+        "msg_project_opened": "Opened project: {name}",
+        "msg_project_open_failed": "Open project failed: {error}",
+        "msg_copied_tsv": "Copied table to clipboard (TSV).",
+        "msg_no_table_copy": "No active table selection to copy.",
+        "msg_copy_tree_image": "Tree image copy routed to active Tree canvas.",
+        "msg_orientation_fmt": "Orientation: {orient}",
+        "msg_zoom_fmt": "Zoom: {pct}%",
+        "msg_shortcuts_summary": (
+            "Ctrl+S: Save Project | Alt+1..5: Sub-views | F7/F8: Docks"
+        ),
+        # --- Phase 8.0 Ola 3A: Modular ModelWizard v2 ---
+        "wiz2_defvar_title": "Define Variable",
+        "wiz2_defvar_name": "Column name:",
+        "wiz2_defvar_inferred": "Inferred type:",
+        "wiz2_defvar_level": "Measurement level:",
+        "wiz2_defvar_summary_group": "Column Summary",
+        "wiz2_defvar_cardinality": "Unique values:",
+        "wiz2_defvar_missing": "Missing values:",
+        "wiz2_defvar_range": "Observed range:",
+        "wiz2_defvar_level_continuous": "Continuous",
+        "wiz2_defvar_level_ordinal": "Ordinal",
+        "wiz2_defvar_level_nominal": "Nominal",
+        "wiz2_defvar_level_ignore": "Ignore",
+        "wiz2_defvar_low_card_alert": (
+            "Low-cardinality integer ({n} unique values). "
+            "Consider setting Nominal or Ordinal."
+        ),
+        "wiz2_defvar_btn_set_ordinal": "Set Ordinal",
+        "wiz2_defvar_btn_set_nominal": "Set Nominal",
+        "wiz2_int_title": "Continuous Intervals (CHAID)",
+        "wiz2_int_column_fmt": "Predictor: {col}",
+        "wiz2_int_mode_auto": "Automatic (equal quantiles)",
+        "wiz2_int_mode_custom": "Custom cutpoints (Start | End)",
+        "wiz2_int_count_label": "Number of intervals (2-{max}):",
+        "wiz2_int_col_start": "Start",
+        "wiz2_int_col_end": "End",
+        "wiz2_int_btn_add": "Add Cutpoint",
+        "wiz2_int_btn_delete": "Delete Cutpoint",
+        "wiz2_int_btn_reset": "Reset",
+        "wiz2_int_custom_only_tip": (
+            "Select Custom cutpoints to add, delete, or reset intervals."
+        ),
+        "wiz2_int_err_empty": "Enter at least one finite cutpoint.",
+        "wiz2_int_err_range": "Interval count must be between 2 and {max}.",
+        "wiz2_int_err_numeric": (
+            "Cutpoints must be valid finite numbers using '.' as decimal separator."
+        ),
+        "wiz2_int_err_monotonic": "Cutpoints must be strictly increasing.",
+        "wiz2_adv_title": "Advanced Options — {engine}",
+        "wiz2_adv_group_stopping": "Stopping Rules (TreeBuilder)",
+        "wiz2_adv_group_engine": "Engine Parameters ({engine})",
+        "wiz2_adv_alpha_merge": "Alpha merge:",
+        "wiz2_adv_alpha_split": "Alpha split:",
+        "wiz2_adv_min_impurity": "Min impurity decrease:",
+        "wiz2_adv_max_surrogates": "Max surrogates:",
+        "wiz2_adv_quest_alpha": "Alpha (significance):",
+        "wiz2_adv_bonferroni_family": "Bonferroni family:",
+        "wiz2_adv_qda_root": "QDA root restriction",
+        "wiz2_adv_weight_disabled_tip": (
+            "Select a weight column in Step 2 to enable minimum child weight."
+        ),
+        "wiz2_s1_algo_title": "Step 1 of 5 — Growing Algorithm",
+        "wiz2_s1_title": "Step 2 of 5 — Target & Variables",
+        "wiz2_s1_subtitle": (
+            "Inspect dataset metadata, define the target, and review measurement levels."
+        ),
+        "wiz2_s1_dataset_fmt": "Dataset: {name} · {rows} rows · {cols} columns",
+        "wiz2_s1_col_name": "Column",
+        "wiz2_s1_col_role": "Role",
+        "wiz2_s1_col_level": "Level",
+        "wiz2_s1_col_info": "Cardinality / Alert",
+        "wiz2_s1_role_target": "Target",
+        "wiz2_s1_role_weight": "Weight",
+        "wiz2_s1_role_population": "Population",
+        "wiz2_s1_role_predictor": "Predictor",
+        "wiz2_s1_role_ignored": "Ignored",
+        "wiz2_s1_btn_define": "Define Variable...",
+        "wiz2_s1_low_card_banner": (
+            "Review suggested (REM-16): {cols} — low-cardinality integer column(s) "
+            "(<= 10 unique). Use Define Variable... to switch to Ordinal/Nominal."
+        ),
+        "wiz2_s1_low_card_badge": "{n} unique (review)",
+        "wiz2_s1_target_too_many_classes": (
+            "Target column is continuous or has more than 20 distinct classes. "
+            "Select a categorical/binary target or change its measurement level "
+            "with Define Variable..."
+        ),
+        "wiz2_s2_title": "Step 2 — Algorithm & Predictors",
+        "wiz2_s2_subtitle": (
+            "Select the tree engine, choose predictors, and configure options."
+        ),
+        "wiz2_s2_group_engine": "Tree Algorithm",
+        "wiz2_s2_btn_intervals": "Intervals...",
+        "wiz2_s2_intervals_tip": (
+            "Available for CHAID / Exhaustive CHAID when a Continuous predictor is selected."
+        ),
+        "wiz2_s2_err_no_target": "Select a valid target column in Step 2.",
+        "wiz2_s2_err_quest_cont": (
+            "QUEST requires a nominal or binary target (continuous targets are not supported)."
+        ),
+        "wiz2_s2_err_cont_target": (
+            "Selected engine requires a categorical or binary target with at least 2 classes."
+        ),
+        "wiz2_s2_err_no_pred": "Select at least one predictor.",
+        "wiz2_s2_err_overlap": (
+            "Predictors cannot overlap with target, weight, or population columns."
+        ),
+        "wiz2_s3_pred_title": "Step 3 of 5 — Predictors & Intervals",
+        "wiz2_s3_pred_subtitle": (
+            "Choose predictors (All others or Custom) and optional CHAID intervals."
+        ),
+        "wiz2_s3_pred_mode_label": "Predictors:",
+        "wiz2_s3_pred_all_others": "All others",
+        "wiz2_s3_pred_custom": "Custom",
+        "wiz2_s3_title": "Step 4 of 5 — Validation Scheme",
+        "wiz2_s3_subtitle": (
+            "Mandatory validation scheme (Holdout or K-Fold Cross-Validation)."
+        ),
+        "wiz2_s3_holdout_fmt": (
+            "Train: {train_pct}% (~{train_n} rows) | Test: {test_pct}% (~{test_n} rows)"
+        ),
+        "wiz2_s3_cv_err_minority": (
+            "Minority class count ({min_n}) must be at least k ({k}) for stratified K-Fold CV."
+        ),
+        "wiz2_s5_title": "Step 5 of 5 — Governance & Advanced Options",
+        "wiz2_s4_custom_toggle": "Custom (Non-regulatory) calibration options",
+        "wiz2_s4_custom_enable": "Enable custom parameters (Non-regulatory)",
+        "wiz2_s4_custom_floor_enable": "Apply PD floor:",
+        "wiz2_s4_custom_banner": (
+            "CUSTOM — Non-regulatory mode: relaxed invariants ({invariants}). "
+            "Not suitable for BCBS / IFRS 9 regulatory reporting."
+        ),
+        "wiz2_s4_custom_confirm": (
+            "I confirm that this configuration relaxes prudential invariants "
+            "(BCBS CRE 32.4 / Jeffreys) and is not suitable for regulatory reporting."
+        ),
+        "wiz2_s4_banking_lock_tip": (
+            "Locked in BANKING mode (BCBS CRE 32.4 fail-closed policy)."
+        ),
+        "wiz2_s4_summary_validation": "Validation:",
+        "wiz2_s4_summary_stopping": "Stopping:",
+        # --- Phase 8.0 Ola 3B: TreeCanvas, SelectionController, ContextMenu, TreeMap ---
+        "canvas_sel_conflict_fmt": (
+            "Cannot select Node {a} and related Node {b} simultaneously (ancestor/descendant conflict)."
+        ),
+        "canvas_find_placeholder": "Find node ID, split variable, or rule...",
+        "canvas_find_prev": "Prev",
+        "canvas_find_next": "Next",
+        "canvas_find_close": "Close",
+        "canvas_find_no_match": "0 matches",
+        "canvas_find_match_fmt": "{idx}/{total}",
+        "canvas_large_tree_warn": (
+            "Large tree ({n} nodes): full model rendered without truncation for auditability."
+        ),
+        "canvas_empty_hint": "Train or open a decision tree to inspect its structure here.",
+        "ctx_prune_branch": "Prune Branch...",
+        "ctx_prune_locked_tip": "Switch to Training sample to prune branches.",
+        "ctx_prune_leaf_tip": "Terminal leaves cannot be pruned.",
+        "ctx_inspect_cases": "Inspect Cases (Data Viewer)",
+        "ctx_view_rules": "View Rules (Subtree)",
+        "ctx_copy_summary": "Copy Node Summary",
+        "prune_dlg_title": "Prune Branch — Node {node_id}",
+        "prune_dlg_category": "MRM Category:",
+        "prune_dlg_reason": "Justification:",
+        "prune_dlg_reason_hint": "Explain the business or risk rationale for pruning this branch...",
+        "prune_dlg_counter_fmt": "{n}/{min_n} characters minimum (BANKING MRM)",
+        "prune_dlg_custom_banner": (
+            "CUSTOM — Non-regulatory mode: pruning will be recorded in the override audit log."
+        ),
+        "treemap_empty_hint": "No active tree",
+        # --- Phase 8.0 Ola 3C: Analytical Panels V2 & Safe Exports ---
+        "v2p_data_sample_fmt": "Sample: {sample} · Scope: {scope} · {total} rows",
+        "v2p_data_scope_all": "All rows",
+        "v2p_data_scope_nodes": "Nodes {ids}",
+        "v2p_data_page_fmt": "Page {page} of {pages} (rows {start}-{end})",
+        "v2p_data_prev": "Previous",
+        "v2p_data_next": "Next",
+        "v2p_data_copy_tsv": "Copy TSV",
+        "v2p_gains_sub_table": "Gains Table",
+        "v2p_gains_sub_charts": "Charts (Gains / Response / Lift)",
+        "v2p_gains_sub_risks": "Risks & Classification",
+        "v2p_gains_sub_stability": "OOS / OOT Stability",
+        "v2p_gains_btn_format": "Format...",
+        "v2p_gains_fmt_title": "Format Gains Table",
+        "v2p_gains_fmt_nodes": "Nodes (terminal leaves)",
+        "v2p_gains_fmt_percentiles": "Percentiles (equal buckets)",
+        "v2p_gains_fmt_increment": "Increment:",
+        "v2p_gains_fmt_cumulative": "Cumulative Statistics",
+        "v2p_gains_fmt_display_chart": "Display Chart",
+        "v2p_gains_fmt_target_pct": "Show Target Event % / Category",
+        "v2p_gains_research_banner": (
+            "RESEARCH — Exploratory (Non-prudential): descriptive stability metrics without Basel regulatory verdicts."
+        ),
+        "v2p_gains_custom_banner": (
+            "CUSTOM — Non-regulatory: relaxed invariants ({invariants}). Not suitable for BCBS / IFRS 9 reporting."
+        ),
+        "v2p_gains_risk_est_fmt": "Risk estimate: {est} · Standard error: {se}",
+        "v2p_gains_no_oos_oot": "Run Evaluate OOS or Load OOT to populate validation stability metrics.",
+        "v2p_gains_col_node": "Node",
+        "v2p_gains_col_node_n": "Node: n",
+        "v2p_gains_col_node_pct": "Node: %",
+        "v2p_gains_col_gain_n": "Gain: n",
+        "v2p_gains_col_gain_pct": "Gain (%)",
+        "v2p_gains_col_index_pct": "Index (%)",
+        "v2p_gains_col_cum_pop_pct": "Cum. Pop (%)",
+        "v2p_gains_btn_copy_tsv": "Copy Table (TSV)",
+        "v2p_gains_copy_charts": "Copy Charts (PNG)",
+        "v2p_gains_btn_copy": "Copy",
+        "v2p_gains_sort_desc": "PD / Rate (%) — Descending (↓)",
+        "v2p_gains_sort_asc": "PD / Rate (%) — Ascending (↑)",
+        "v2p_gains_sort_gain_desc": "Gain (%) — Descending (↓)",
+        "v2p_gains_sort_gain_asc": "Gain (%) — Ascending (↑)",
+        "v2p_gains_sort_lift_desc": "Index / Lift (%) — Descending (↓)",
+        "v2p_gains_sort_size_desc": "Node Size (n) — Descending (↓)",
+        "v2p_gains_sort_node_asc": "Node ID (A–Z)",
+        "v2p_gains_risks_title": "Misclassification Matrix",
+        "v2p_gains_risks_corner": "Actual \\ Predicted",
+        "v2p_gains_risk_summary_fmt": (
+            "Risk Estimate: {est}  ·  SE of Risk Estimate: {se}  ·  Accuracy: {acc}"
+        ),
+        "v2p_gains_stab_title": "OOS / OOT Validation & Stability",
+        "v2p_gains_stab_col_scope": "Scope",
+        "v2p_gains_stab_col_metric": "Metric",
+        "v2p_gains_stab_col_value": "Value",
+        "v2p_metric_n_test": "Test Observations (N)",
+        "v2p_metric_n_events": "Observed Events",
+        "v2p_metric_auc": "ROC AUC",
+        "v2p_metric_gini": "Gini Coefficient",
+        "v2p_metric_ks": "KS Statistic",
+        "v2p_metric_pr_auc": "PR-AUC",
+        "v2p_metric_hl_stat": "Hosmer-Lemeshow Statistic",
+        "v2p_metric_hl_df": "Hosmer-Lemeshow Degrees of Freedom",
+        "v2p_metric_hl_p": "Hosmer-Lemeshow p-value",
+        "v2p_metric_hl_groups": "Hosmer-Lemeshow Groups",
+        "v2p_metric_brier": "Brier Score",
+        "v2p_metric_brier_ref": "Brier Reference Score",
+        "v2p_metric_brier_skill": "Brier Skill Score",
+        "v2p_metric_psi": "Population Stability Index (PSI)",
+        "v2p_metric_psi_flag": "PSI Stability Status",
+        "v2p_metric_csi": "Characteristic Stability Index (CSI)",
+        "v2p_metric_csi_worst_flag": "Worst CSI Status",
+        "v2p_metric_gini_train": "Training Gini",
+        "v2p_metric_gini_oos": "OOS Gini",
+        "v2p_metric_gini_oot": "OOT Gini",
+        "v2p_metric_gini_drop": "Gini Drop",
+        "v2p_metric_drop_oos": "Gini Drop (OOS)",
+        "v2p_metric_drop_oot": "Gini Drop (OOT)",
+        "v2p_metric_alert_oos": "OOS Degradation Alert",
+        "v2p_metric_alert_oot": "OOT Degradation Alert",
+        "v2p_metric_temporal_verified": "Temporal Split Verified",
+        "v2p_metric_n_oot": "OOT Observations (N)",
+        "v2p_metric_n_excluded": "Excluded Observations",
+        "v2p_metric_n_excluded_routing": "Excluded (Unseen / Routing)",
+        "v2p_metric_n_excluded_population": "Excluded (Population Filter)",
+        "v2p_metric_accuracy": "Accuracy",
+        "v2p_metric_precision": "Precision",
+        "v2p_metric_recall": "Recall",
+        "v2p_metric_f1": "F1 Score",
+        "v2p_metric_n_folds": "Cross-Validation Folds (k)",
+        "v2p_metric_cv_mean_fmt": "{metric} (Mean)",
+        "v2p_metric_cv_std_fmt": "{metric} (Std Dev)",
+        "v2p_sum_header_banking": "MRM MODEL RECORD — BANKING (SR 11-7 / BCBS CRE 32.4 / IFRS 9)",
+        "v2p_sum_header_research": "MODEL SUMMARY — RESEARCH (Exploratory / Non-prudential)",
+        "v2p_sum_header_custom": "MODEL SUMMARY — CUSTOM (Non-regulatory)",
+        "v2p_sum_prudential_note": (
+            "Prudential vs. Accounting Separation: BCBS CRE 32.4 PD floor and Jeffreys smoothing apply to prudential PD estimation only and must not contaminate IFRS 9 Point-in-Time (PIT) accounting PD."
+        ),
+        "v2p_sum_copy_md": "Copy Markdown",
+        "v2p_sum_copy_tsv": "Copy TSV",
+        "v2p_sum_copy_report": "Copy Report",
+        "v2p_sum_sec_dataset": "Dataset",
+        "v2p_sum_sec_model": "Model Parameters",
+        "v2p_sum_sec_validation": "Validation",
+        "v2p_sum_sec_governance": "Governance & Audit",
+        "v2p_sum_rpt_sec_model": "1. MODEL & PROJECT",
+        "v2p_sum_rpt_sec_validation": "2. VALIDATION & PARTITION",
+        "v2p_sum_rpt_sec_governance": "3. GOVERNANCE & CALIBRATION",
+        "v2p_sum_rpt_sec_metrics": "4. PERFORMANCE METRICS",
+        "v2p_sum_rpt_tree": "Tree",
+        "v2p_sum_rpt_method": "Method / Engine",
+        "v2p_sum_rpt_target": "Target",
+        "v2p_sum_rpt_structure": "Nodes / Leaves / Max Depth",
+        "v2p_sum_rpt_active_sample": "Active Sample",
+        "v2p_sum_rpt_fingerprint": "Params Fingerprint",
+        "v2p_sum_rpt_utc": "Generated UTC",
+        "v2p_sum_rpt_dataset_rows": "Dataset Rows",
+        "v2p_sum_rpt_dataset_cols": "Dataset Columns",
+        "v2p_sum_rpt_predictors": "Predictors",
+        "v2p_sum_rpt_weights": "Weight Column",
+        "v2p_sum_rpt_population": "Population Filter",
+        "v2p_sum_rpt_scheme": "Validation Scheme",
+        "v2p_sum_rpt_train_frac": "Train Fraction",
+        "v2p_sum_rpt_cv_k": "CV Folds (k)",
+        "v2p_sum_rpt_seed": "Random Seed",
+        "v2p_sum_rpt_counts": "Training / Testing / OOT",
+        "v2p_sum_rpt_excluded_pop": "Excluded by Population",
+        "v2p_sum_rpt_gov_mode": "Governance Mode",
+        "v2p_sum_rpt_jeffreys": "Jeffreys Estimator",
+        "v2p_sum_rpt_pd_floor": "PD Floor",
+        "v2p_sum_rpt_relaxed": "Relaxed Invariants",
+        "v2p_sum_rpt_overrides": "Manual Overrides",
+        "v2p_sum_rpt_manual_edits": "Manual Edits",
+        "v2p_sum_rpt_min_child_size": "Min Child Size",
+        "v2p_sum_rpt_min_child_weight": "Min Child Weight",
+        "v2p_sum_rpt_max_depth_param": "Max Depth (Parameter)",
+        "v2p_sum_rpt_note": "Regulatory Note",
+        "v2p_sum_rpt_no_metrics": "No out-of-sample evaluation metrics recorded yet.",
+        "v2p_rules_format": "Format:",
+        "v2p_rules_unseen": "Unseen policy:",
+        "v2p_rules_include_audit": "Include Governance Audit Block",
+        "v2p_rules_copy": "Copy Rules",
+        "v2p_rules_export": "Export...",
+        "v2p_rules_scope_full": "All nodes",
+        "v2p_rules_scope_nodes": "Selected nodes: {ids}",
+        "v2p_rules_hdr_format": "Format",
+        "v2p_rules_hdr_fp": "Fingerprint",
+        "v2p_rules_hdr_scope": "Scope",
+        "v2p_export_saved": "Exported: {name}",
+        "v2p_export_failed": "Export failed: {error}",
+        # --- Phase 8.0 Ola 4A: 7 MRM Dialogs V2 (DEC-31, DEC-34) ---
+        "mrm2_btn_copy_tsv": "Copy Table (TSV)",
+        "mrm2_btn_close": "Close",
+        "mrm2_prune_preview_fmt": (
+            "Selected alpha: {alpha} · Terminal nodes: {leaves} · R(T): {err}"
+        ),
+        "mrm2_prune_select_hint": (
+            "Select a cost-complexity step to preview terminal nodes and apply pruning."
+        ),
+        "mrm2_prune_banking_warn": (
+            "BANKING MRM: Applying CCP pruning updates the model fingerprint (-p) "
+            "and invalidates OOS/OOT metrics until re-evaluated."
+        ),
+        "mrm2_prune_custom_warn": (
+            "CUSTOM — Non-regulatory mode: pruning updates the model fingerprint "
+            "and marks evaluations stale."
+        ),
+        "mrm2_prune_research_hint": (
+            "RESEARCH — Exploratory pruning: select any alpha step to simplify "
+            "the tree (reversible via Undo)."
+        ),
+        "mrm2_uni_depth_label": "Max depth:",
+        "mrm2_uni_btn_refresh": "Recompute",
+        "mrm2_uni_summary_fmt": "{n} predictor(s) evaluated · Governance: {mode}",
+        "mrm2_uni_no_cuts": "—",
+        "mrm2_oot_dialog_title": "Select Out-of-Time (OOT) Cohort File",
+        "mrm2_oot_file_filter": (
+            "Data Files (*.csv *.xlsx *.xls *.parquet);;"
+            "CSV (*.csv);;Excel (*.xlsx *.xls);;Parquet (*.parquet)"
+        ),
+        "mrm2_oot_loaded_fmt": (
+            "OOT cohort loaded ({n} rows, PSI={psi}, status={status})."
+        ),
+        "mrm2_oot_unverified_warn": (
+            "Temporal separation not verified (no time column provided)."
+        ),
+        "mrm2_batch_file_filter": (
+            "CSV / Parquet (*.csv *.parquet);;CSV (*.csv);;Parquet (*.parquet)"
+        ),
+        "mrm2_batch_same_path_err": (
+            "Output file path must differ from the input dataset path."
+        ),
+        "mrm2_batch_research_banner": (
+            "RESEARCH — Non-prudential batch prediction (raw empirical rates k/n, "
+            "no Jeffreys smoothing or BCBS floor)."
+        ),
+        "mrm2_batch_custom_banner": (
+            "CUSTOM — Non-regulatory: relaxed invariants ({invariants}). "
+            "Not suitable for BCBS / IFRS 9 reporting."
+        ),
+        "mrm2_batch_summary_group": "Batch Scoring Summary",
+        "mrm2_batch_col_field": "Field",
+        "mrm2_batch_col_value": "Value",
+        "mrm2_batch_row_output": "Output File",
+        "mrm2_batch_row_scored": "Scored Records",
+        "mrm2_batch_row_unseen": "Excluded / Unseen Records",
+        "mrm2_batch_row_coverage": "Coverage (%)",
+        "mrm2_batch_row_policy": "Unseen Policy",
+        "mrm2_batch_row_pd_col": "Score / Segment Columns",
+        "mrm2_batch_pd_col_val": "leaf_id, pd_1 (Event Probability / Segment)",
+        "mrm2_batch_row_fp": "Model Fingerprint",
+        "mrm2_cc_champion_tree": "Champion Tree:",
+        "mrm2_cc_challenger_tree": "Challenger Tree:",
+        "mrm2_cc_on_the_fly": "Train new challenger on-the-fly",
+        "mrm2_cc_mixed_gov_warn": (
+            "WARNING (Mixed Governance): Comparing Champion ({champ_mode}) against "
+            "Challenger ({chall_mode}). Calibration metrics (PD, Brier, Hosmer-Lemeshow) "
+            "are not prudentially comparable when Jeffreys or PD floor settings differ."
+        ),
+        "mrm2_cc_research_banner": (
+            "RESEARCH — Non-prudential model comparison (no Basel regulatory verdicts)."
+        ),
+        "mrm2_cc_custom_banner": (
+            "CUSTOM — Non-regulatory comparison: relaxed invariants ({invariants})."
+        ),
+        "mrm2_cc_col_model_a": "Model A (Baseline)",
+        "mrm2_cc_col_model_b": "Model B (Candidate)",
+        "mrm2_cc_same_tree_err": (
+            "Select two different trained trees or choose on-the-fly challenger mode."
+        ),
+        "mrm2_cc_summary_fmt": (
+            "Champion: {champ_fp} ({champ_mode}, cov {champ_cov}) · "
+            "Challenger: {chall_fp} ({chall_mode}, cov {chall_cov}) · "
+            "Common routed: {common}/{total}"
+        ),
+        "mrm2_ecl_blocked_banner": (
+            "IFRS 9 / ECL Blocked: Active tree is in {mode} mode. ECL calculation is "
+            "strictly restricted to BANKING governance mode (Jeffreys ON, PD Floor >= 0.05%, "
+            "BCBS CRE 32.4)."
+        ),
+        "mrm2_ecl_prudential_notice": (
+            "Prudential vs. IFRS 9 Point-in-Time (PIT) Separation: Accounting PD in the "
+            "selected PD column is consumed directly without applying the BCBS CRE 32.4 "
+            "prudential floor. Single-scenario simplified ECL (PD x LGD x EAD); external "
+            "PIT calibration and staging triggers (DPD > 30 / 90, PD > 2x) are documented "
+            "operational conventions."
+        ),
+        "mrm2_ecl_stamp_fmt": "Governance: {mode} · Fingerprint: {fp} · UTC: {utc}",
+        "mrm2_ecl_stale_warn": (
+            "MRM Notice: Active model has {overrides} manual override(s) or stale "
+            "OOS/OOT evaluation metrics."
+        ),
+        "mrm2_ecl_lgd_ead_label": "LGD / EAD Columns:",
+        "mrm2_ecl_lgd_ead_value": (
+            "lgd, ead (plus exposure_id, days_past_due, pd_initial in portfolio CSV)"
+        ),
+        "mrm2_ecl_col_segment": "IFRS 9 Segment / Metric",
+        "mrm2_ecl_row_accounts": "Total Portfolio Accounts",
+        "override_col_justification": "Justification / Details",
+        "mrm2_override_title_research": "Edit History (Manual Edits)",
+        "mrm2_override_title_custom": "Audit Trail — CUSTOM (Non-regulatory)",
+        "mrm2_override_stamp_fmt": (
+            "Governance: {mode} · Fingerprint: {fp} · Overrides: {count}"
+        ),
+        "mrm2_override_empty_banking": (
+            "No manual overrides recorded. Tree matches algorithmic training output."
+        ),
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -658,7 +1330,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Herramienta de segmentación de riesgo con gobernanza MRM/IFRS 9 "
             "nativa.\nVersión {version} · Licencia Apache 2.0"
         ),
-        # --- Fase 2.1: wizard transaccional ---
+        # --- Phase 2.1: transactional wizard ---
         "wizard_title": "Asistente de nuevo modelo",
         "wizard_next": "Siguiente",
         "wizard_back": "Atrás",
@@ -689,7 +1361,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Elija un objetivo multiclase y al menos un predictor."
         ),
         "step2_target_label": "Objetivo (binario 0/1):",
-        "step2_target_placeholder": "— Seleccione columna target —",  # bloque "es"
+        "step2_target_placeholder": "— Seleccione columna target —",
         "step2_available": "Predictores disponibles",
         "step2_selected": "Predictores seleccionados",
         "step2_hint_min_one": "Seleccione al menos un predictor para continuar.",
@@ -705,9 +1377,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_class_warning_majority": (
             "Aviso: la clase de interés seleccionada es la clase mayoritaria."
         ),
-        # Etiquetas por defecto humanizadas para target binario 0/1
-        # (tabla de clases del paso 2): valor 0 = Bueno, valor 1 = Malo
-        # (clase de interés).
+        # Humanized default labels for a binary 0/1 target (step 2 class
+        # table): value 0 = Bueno, value 1 = Malo (class of interest).
         "class_label_good": "Bueno",
         "class_label_bad": "Malo",
         # --- Phase 3.2.h: sample weighting in wizard ---
@@ -809,7 +1480,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_open_dataset_filter": "Archivos CSV (*.csv)",
         "msg_model_trained": "Modelo entrenado: {method} ({n} nodos)",
         "msg_error_title": "TreeGov — Error",
-        # --- Fase 2.2: visor interactivo de árbol ---
+        # --- Phase 2.2: interactive tree viewer ---
         "tab_tree": "Árbol",
         "tree_empty": "Entrene un modelo para visualizar el árbol (Ctrl+N).",
         "tree_hdr_nodes": "nodos",
@@ -856,6 +1527,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "hud_lbl_rule_cond": "Condición:",
         "hud_lbl_rule_stat": "Estadístico:",
         "hud_lbl_rule_p": "Valor p:",
+        "leaf_reason_rama_insuficiente": "Tamaño de rama insuficiente",
+        "leaf_reason_profundidad_maxima": "Profundidad máxima alcanzada",
+        "leaf_reason_nodo_puro": "Nodo puro",
+        "leaf_reason_sin_split_significativo": "Sin división significativa",
+        "leaf_reason_sin_predictores": "Sin predictores elegibles",
+        "leaf_reason_podado": "Rama podada",
+        "leaf_reason_min_child_size": "Tamaño mínimo de hijo alcanzado",
+        "leaf_reason_min_child_weight": "Peso mínimo de hijo alcanzado",
         "tree_prop_empty": (
             "Entrene un modelo y seleccione un nodo para ver sus propiedades."
         ),
@@ -893,7 +1572,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "oos_oot_no_oos": "Sin muestra OOS (partición no habilitada).",
         "oos_oot_no_oot": "Sin cohorte OOT cargada.",
         "tab_reports_title": "Reportes",
-        # --- Fase 2.4.c: panel de reportes ---
+        # --- Phase 2.4.c: reports panel ---
         "reports_partition_label": "Partición:",
         "reports_view_label": "Vista:",
         "reports_view_terminal": "Por nodo terminal",
@@ -945,7 +1624,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "reports_sum_ks": "KS",
         "reports_sum_auc": "AUC",
         "reports_sum_gini": "Gini",
-        # --- Fase 2.4.c.2.c: exportación HTML ---
+        # --- Phase 2.4.c.2.c: HTML export ---
         "reports_export_save": "Guardar como...",
         "reports_export_close": "Cerrar",
         "reports_export_saved_title": "Exportación exitosa",
@@ -976,10 +1655,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_btn_move_back_one": "Devolver seleccionado",
         "step2_btn_move_all": "Mover todos",
         "step2_btn_move_back_all": "Devolver todos",
-        # --- Fase 6: puntuación por lotes y Campeón-Retador ---
+        # --- Phase 6: batch scoring and Champion-Challenger ---
         "menu_analysis_batch": "Puntuación por Lotes...",
         "menu_analysis_cc": "Campeón-Retador...",
-        # --- Fase 7: IFRS 9 / ECL ---
+        # --- Phase 7: IFRS 9 / ECL ---
         "menu_analysis_ecl": "IFRS 9 / ECL...",
         "ecl_dlg_title": "Cálculo IFRS 9 / ECL",
         "ecl_input_csv": "CSV de scoring:",
@@ -1014,8 +1693,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_col_champion": "Campeón",
         "dlg_col_challenger": "Retador",
         "dlg_col_delta": "Delta",
-        # Alias consumidos por scoring_dialogs.py (contratos de nombres
-        # independientes para no romper menús ni diálogos).
+        # Aliases consumed by scoring_dialogs.py (kept separate from the
+        # menu contract above so both public naming schemes remain stable).
         "scoring_btn_browse": "Examinar...",
         "scoring_btn_execute": "Ejecutar",
         "scoring_csv_filter": "Archivos CSV (*.csv)",
@@ -1064,7 +1743,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "univariate_btn_copy": "Copiar TSV",
         "univariate_btn_export": "Exportar CSV",
         "univariate_empty": "No hay árboles univariados disponibles. Entrene un modelo primero.",
-        # --- Fase 3.11.d: menú contextual + Registro de Intervenciones ---
+        # --- Phase 3.11.d: context menu + Manual Override Log ---
         "menu_tree_grow": "Crecer Árbol",
         "menu_tree_prune_branch": "Podar Rama",
         "menu_tree_prune_confirm_title": "Podar Rama",
@@ -1082,20 +1761,61 @@ _STRINGS: dict[str, dict[str, str]] = {
         "override_col_action": "Acción",
         "override_col_fp_before": "Huella Antes",
         "override_col_fp_after": "Huella Después",
-        # --- Fase 3.6.e.1: terminología dinámica por modo de gobernanza ---
+        # --- Phase 3.6.e.1 + Phase 8.0 (DEC-33): tri-state governance terms ---
         "term_banking_pd": "PD",
         "term_research_pd": "Probabilidad",
+        "term_custom_pd": "Probabilidad (No reg.)",
         "term_banking_bad_rate": "Tasa de malos",
         "term_research_bad_rate": "Tasa de evento",
+        "term_custom_bad_rate": "Tasa de evento (No reg.)",
+        "term_banking_capture_rate": "Tasa de captura de malos",
         "term_research_capture_rate": "Tasa de captura",
+        "term_custom_capture_rate": "Tasa de captura",
         "term_banking_event": "Malo",
         "term_research_event": "Evento",
+        "term_custom_event": "Evento",
         "term_banking_no_event": "Bueno",
         "term_research_no_event": "No evento",
+        "term_custom_no_event": "No evento",
         "term_banking_class_interest": "Clase de interés",
         "term_research_class_interest": "Clase de interés",
+        "term_custom_class_interest": "Clase de interés",
         "term_banking_default": "Default",
         "term_research_default": "Resultado",
+        "term_custom_default": "Resultado",
+        "term_banking_menu_validation": "Validación y MRM",
+        "term_research_menu_validation": "Análisis",
+        "term_custom_menu_validation": "Análisis (No reg.)",
+        "term_banking_act_oot": "Cargar cohorte OOT...",
+        "term_research_act_oot": "Evaluación fuera de tiempo...",
+        "term_custom_act_oot": "Evaluación OOT (No reg.)...",
+        "term_banking_act_batch": "Scoring por lotes...",
+        "term_research_act_batch": "Predicción por lotes...",
+        "term_custom_act_batch": "Predicción por lotes (No reg.)...",
+        "term_banking_act_cc": "Campeón-Retador...",
+        "term_research_act_cc": "Comparación de modelos...",
+        "term_custom_act_cc": "Comparación de modelos (No reg.)...",
+        "term_banking_act_audit_trail": "Ver bitácora de auditoría (Overrides)...",
+        "term_research_act_audit_trail": "Historial de ediciones manuales...",
+        "term_custom_act_audit_trail": "Bitácora de ediciones (No reg.)...",
+        "term_banking_stab_low": "ESTABLE",
+        "term_research_stab_low": "Cambio bajo",
+        "term_custom_stab_low": "Cambio bajo (No reg.)",
+        "term_banking_stab_mod": "MODERADO",
+        "term_research_stab_mod": "Cambio moderado",
+        "term_custom_stab_mod": "Cambio moderado (No reg.)",
+        "term_banking_stab_high": "INESTABLE",
+        "term_research_stab_high": "Cambio alto",
+        "term_custom_stab_high": "Cambio alto (No reg.)",
+        "term_banking_stab_undet": "INDETERMINADO",
+        "term_research_stab_undet": "Indeterminado",
+        "term_custom_stab_undet": "Indeterminado",
+        "term_banking_gains_resp_n": "Malos: n",
+        "term_research_gains_resp_n": "Eventos: n",
+        "term_custom_gains_resp_n": "Eventos: n",
+        "term_banking_gains_resp_pct": "PD (%)",
+        "term_research_gains_resp_pct": "Tasa evento (%)",
+        "term_custom_gains_resp_pct": "Tasa (Custom) %",
         "menu_view_explorer": "Explorador del Proyecto",
         "menu_view_treemap": "Mapa del Árbol",
         "menu_view_dataviewer": "Visor de Datos",
@@ -1112,7 +1832,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "export_python_default_filename": "treegov_model.py",
         "export_markdown_default_filename": "treegov_model.md",
         "reports_no_model": "Entrene un modelo para ver los reportes.",
-        # --- Fase 3.12.d: pestaña Reglas (RulesPanel) ---
+        # --- Phase 3.12.d: Rules tab (RulesPanel) ---
         "rules_title": "Reglas de clasificación",
         "rules_format_label": "Formato:",
         "rules_format_markdown": "Markdown",
@@ -1127,7 +1847,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "rules_export_title": "Exportar reglas",
         "rules_export_saved": "Reglas guardadas en:\n{path}",
         "rules_export_error": "No se pudo guardar el archivo:\n{error}",
-        # --- Fase 3.12.e: pestaña Resumen (SummaryPanel) ---
+        # --- Phase 3.12.e: Summary tab (SummaryPanel) ---
         "summary_title": "Resumen del modelo",
         "summary_section_model": "Modelo",
         "summary_section_dataset": "Dataset",
@@ -1172,7 +1892,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_export_title": "Exportar resumen",
         "summary_export_saved": "Resumen guardado en:\n{path}",
         "summary_export_error": "No se pudo guardar el archivo:\n{error}",
-        # --- Fase 3.12.f: DataViewer por nodo ---
+        # --- Phase 3.12.f: Node-filtered DataViewer ---
         "data_viewer_partition_label": "Partición:",
         "data_viewer_partition_train": "Entrenamiento",
         "data_viewer_partition_oos": "Prueba (OOS)",
@@ -1182,16 +1902,644 @@ _STRINGS: dict[str, dict[str, str]] = {
         "data_viewer_node_empty": (
             "No hay casos para el nodo y la partición seleccionados."
         ),
-        # --- Fase 3.12.g: curvas de ganancias ---
+        # --- Phase 3.12.g: Gains curves ---
         "gains_chart_title_cumulative": "Ganancias acumuladas",
         "gains_chart_title_response": "Tasa de respuesta",
         "gains_chart_title_lift": "Elevación",
         "gains_chart_axis_percentile": "Percentil",
         "gains_chart_empty": "No hay tabla de ganancias que dibujar.",
+        "gains_chart_ref_random": "Azar",
+        "gains_chart_ref_mean_fmt": "Media: {pct}",
+        "gains_chart_ref_base": "Base (1.0x)",
+        "gains_chart_tooltip_fmt": "{node}\nPob. Acumulada: {pop}\n{metric}: {val}",
+        # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
+        "menu_file_new_project": "Nuevo proyecto",
+        "menu_file_open_project": "Abrir proyecto...",
+        "menu_file_save_project": "Guardar proyecto",
+        "menu_file_save_project_as": "Guardar proyecto como...",
+        "menu_file_new_tree": "Nuevo árbol...",
+        "menu_file_export": "Exportar",
+        "menu_file_revert_project": "Revertir a lo guardado",
+        "menu_edit_redo": "Rehacer",
+        "menu_edit_copy": "Copiar",
+        "menu_edit_copy_tree_image": "Copiar imagen del árbol",
+        "menu_edit_find_node": "Buscar nodo",
+        "menu_edit_select_terminal": "Seleccionar nodos terminales",
+        "menu_edit_select_terminal_all": "Todos los nodos terminales",
+        "menu_edit_select_terminal_rule": "Por regla / Top-N...",
+        "menu_edit_clear_selection": "Limpiar selección",
+        "menu_view_node": "Nodo",
+        "act_node_table": "Solo tabla",
+        "act_node_chart": "Solo gráfico",
+        "act_node_both": "Tabla y gráfico",
+        "sample_combo_tooltip": "Vista de muestra activa",
+        "term_rule_title": "Seleccionar nodos terminales (por regla)",
+        "term_rule_min_n": "Población mín. (n >=):",
+        "term_rule_min_rate": "{metric} mín. (%):",
+        "term_rule_max_rate": "{metric} máx. (%):",
+        "term_rule_preview": "Nodos terminales coincidentes: {matched} de {total}",
+        "defvar_pick_title": "Seleccionar variable a definir",
+        "defvar_pick_label": "Variable:",
+        "menu_view_sample": "Muestra",
+        "menu_view_sample_train": "Entrenamiento",
+        "menu_view_sample_test": "Prueba",
+        "menu_view_sample_oot": "OOT",
+        "menu_view_orientation": "Orientación",
+        "menu_view_orient_td": "Arriba hacia abajo",
+        "menu_view_orient_lr": "Izquierda a derecha",
+        "menu_view_orient_rl": "Derecha a izquierda",
+        "menu_view_zoom": "Zoom",
+        "menu_view_zoom_100": "100%",
+        "menu_view_panels": "Paneles",
+        "menu_view_panel_project_map": "Proyecto y mapa",
+        "menu_view_panel_hud": "Inspector y HUD de gobernanza",
+        "menu_view_reset_layout": "Restablecer diseño",
+        "menu_view_format_active": "Formato de vista activa...",
+        "menu_tree_define_variable": "Definir variable...",
+        "menu_tree_advanced_options": "Opciones avanzadas...",
+        "menu_window_split_side_by_side": "Dividir lado a lado",
+        "menu_window_close_active": "Cerrar árbol activo",
+        "menu_window_close_others": "Cerrar otros árboles",
+        "menu_window_next_tree": "Árbol siguiente",
+        "menu_window_prev_tree": "Árbol anterior",
+        "menu_help_shortcuts": "Referencia de atajos de teclado",
+        "menu_help_governance_guide": "Guía de modos de gobernanza",
+        "tab_gains_risks": "Ganancias y Riesgos",
+        "tab_data_viewer": "Visor de Datos",
+        "banner_custom_title": "Modo CUSTOM (No regulatorio)",
+        "banner_custom_body": (
+            "Modo CUSTOM — No regulatorio: invariantes prudenciales relajadas "
+            "({invariants}). No apto para reporte BCBS / IFRS 9."
+        ),
+        "banner_custom_details": "Ver detalles",
+        "sample_lock_testing": "Prueba (Solo lectura)",
+        "sample_lock_oot": "OOT (Solo lectura)",
+        "sample_lock_banner": (
+            "Muestra de solo lectura activa ({sample}): las ediciones "
+            "estructurales del árbol están bloqueadas."
+        ),
+        "gov_badge_banking": "B",
+        "gov_badge_research": "R",
+        "gov_badge_custom": "C⚠",
+        "gov_pill_banking": "BANKING",
+        "gov_pill_research": "RESEARCH",
+        "gov_pill_custom": "CUSTOM — No reg.",
+        "step4_govmode_custom": "Personalizado (No regulatorio)",
+        "step4_govmode_custom_short": "Personalizado",
+        "stab_neutral_low": "Cambio bajo",
+        "stab_neutral_moderate": "Cambio moderado",
+        "stab_neutral_high": "Cambio alto",
+        "stab_neutral_undetermined": "Indeterminado",
+        "ecl_disabled_custom_tooltip": (
+            "IFRS 9 / ECL requiere modo BANKING con Jeffreys activo y "
+            "PD Floor >= 0.05% (BCBS CRE 32.4)."
+        ),
+        # --- Phase 8.0 (Ola 2C): Explorer hierarchy, empty states, zoom, dialogs ---
+        "explorer_root_project": "Proyecto",
+        "explorer_no_project": "-- Sin proyecto",
+        "explorer_col_tree": "Árbol",
+        "explorer_col_mode": "Modo",
+        "explorer_col_status": "Estado",
+        "explorer_tip_new_tree": "Nuevo árbol",
+        "explorer_tip_duplicate_tree": "Duplicar árbol",
+        "explorer_tip_rename_tree": "Renombrar árbol (F2)",
+        "explorer_tip_delete_tree": "Eliminar árbol",
+        "explorer_ctx_rename": "Renombrar",
+        "explorer_ctx_duplicate": "Duplicar",
+        "explorer_ctx_delete": "Eliminar",
+        "explorer_status_draft": "Borrador",
+        "explorer_status_stale": "Desactualizado",
+        "explorer_err_empty_name": "El nombre del árbol no puede estar vacío.",
+        "explorer_err_max_len": (
+            "El nombre del árbol supera la longitud máxima ({max_len} caracteres)."
+        ),
+        "explorer_err_duplicate_name": (
+            "Ya existe un árbol con el nombre '{name}' en el proyecto."
+        ),
+        "status_trees_count": "Árboles: {n}",
+        "status_session_fmt": "Sesión: {state}",
+        "empty_brand_title": "TreeGov",
+        "empty_tree_title": "Sin árbol de decisión activo",
+        "empty_tree_hint": (
+            "Abra un dataset (Ctrl+O) o cree un nuevo árbol (Ctrl+N) para "
+            "iniciar el modelado."
+        ),
+        "empty_summary_title": "Sin resumen de modelo disponible",
+        "empty_summary_hint": (
+            "Abra un dataset (Ctrl+O) y entrene un árbol (Ctrl+N) para "
+            "inspeccionar parámetros y gobernanza."
+        ),
+        "empty_gains_title": "Sin métricas de ganancias y riesgos",
+        "empty_gains_hint": (
+            "Entrene un árbol de decisión (Ctrl+N) para calcular tablas de "
+            "ganancias, lift y matrices de riesgo."
+        ),
+        "empty_rules_title": "Sin reglas de clasificación generadas",
+        "empty_rules_hint": (
+            "Entrene un árbol de decisión (Ctrl+N) para inspeccionar y exportar "
+            "reglas en SQL, Python o Markdown."
+        ),
+        "empty_data_title": "Sin dataset cargado",
+        "empty_data_hint": (
+            "Abra un dataset CSV (Ctrl+O) para previsualizar registros y "
+            "valores de variables."
+        ),
+        "zoom_combo_fit": "Ajustar",
+        "zoom_combo_tooltip": "Nivel de zoom",
+        "hud_stale_badge": "Desactualizado",
+        "hud_lbl_impurity": "Impureza (I_G):",
+        "hud_research_chip": "Exploratorio — No prudencial",
+        "gov_non_prudential": "No prudencial",
+        "dlg_btn_revert": "Revertir",
+        "dlg_btn_continue": "Continuar",
+        "dlg_btn_delete": "Eliminar",
+        "dlg_btn_close_tabs": "Cerrar",
+        "dlg_delete_tree_title": "Eliminar árbol",
+        "dlg_delete_tree_body": (
+            "¿Eliminar el árbol '{name}' del proyecto actual? Esta acción no se "
+            "puede deshacer."
+        ),
+        "dlg_new_project_body": (
+            "¿Iniciar un nuevo proyecto? Los árboles no guardados del espacio "
+            "activo se descartarán."
+        ),
+        "dlg_revert_project_body": (
+            "¿Revertir el espacio de trabajo al último archivo .tgproj guardado? "
+            "Se perderán los cambios no guardados."
+        ),
+        "dlg_edit_trained_body": (
+            "Editar la especificación de un árbol entrenado reiniciará el "
+            "modelo activo. ¿Continuar?"
+        ),
+        "dlg_close_others_body": "¿Cerrar los otros {n} árboles del proyecto?",
+        "file_filter_tgproj": "Proyecto TreeGov (*.tgproj)",
+        "menu_export_model": "Modelo (XML/JSON)...",
+        "menu_export_tree_html": "Árbol (HTML5)...",
+        "menu_export_gains": "Tabla de ganancias (CSV/TSV)...",
+        "menu_export_chart": "Gráfico de ganancias (PNG/SVG)...",
+        "menu_export_risk": "Tabla de riesgos...",
+        "menu_export_rules": "Reglas (SQL/Python/Decisión)...",
+        "menu_export_summary": "Resumen (Markdown/HTML)...",
+        "menu_cycle_focus": "Alternar foco",
+        "split_empty_hint": "Añada un segundo árbol para comparar lado a lado.",
+        "split_summary_fmt": (
+            "Motor: {engine}\nEstado: {state}\n"
+            "Nodos: {nodes} | Hojas: {leaves}\nHuella: {fp}"
+        ),
+        "tree_col_node": "Nodo",
+        "tree_col_depth": "Profundidad",
+        "tree_col_n": "N",
+        "tree_col_split_leaf": "Corte / Hoja",
+        "tree_leaf_default": "Hoja",
+        "summary_col_field": "Campo",
+        "summary_col_value": "Valor",
+        "treemap_ready_fmt": "{name}: {n} nodos",
+        "default_tree_name_fmt": "Árbol {n}",
+        "msg_project_saved": "Proyecto guardado: {name}",
+        "msg_project_save_failed": "Error al guardar: {error}",
+        "msg_project_opened": "Proyecto abierto: {name}",
+        "msg_project_open_failed": "Error al abrir proyecto: {error}",
+        "msg_copied_tsv": "Tabla copiada al portapapeles (TSV).",
+        "msg_no_table_copy": "No hay tabla activa para copiar.",
+        "msg_copy_tree_image": "Copia de imagen dirigida al lienzo activo del árbol.",
+        "msg_orientation_fmt": "Orientación: {orient}",
+        "msg_zoom_fmt": "Zoom: {pct}%",
+        "msg_shortcuts_summary": (
+            "Ctrl+S: Guardar proyecto | Alt+1..5: Sub-vistas | F7/F8: Paneles"
+        ),
+        # --- Phase 8.0 Ola 3A: Modular ModelWizard v2 ---
+        "wiz2_defvar_title": "Definir Variable",
+        "wiz2_defvar_name": "Nombre de columna:",
+        "wiz2_defvar_inferred": "Tipo inferido:",
+        "wiz2_defvar_level": "Nivel de medición:",
+        "wiz2_defvar_summary_group": "Resumen de columna",
+        "wiz2_defvar_cardinality": "Valores únicos:",
+        "wiz2_defvar_missing": "Valores faltantes:",
+        "wiz2_defvar_range": "Rango observado:",
+        "wiz2_defvar_level_continuous": "Continua",
+        "wiz2_defvar_level_ordinal": "Ordinal",
+        "wiz2_defvar_level_nominal": "Nominal",
+        "wiz2_defvar_level_ignore": "Ignorar",
+        "wiz2_defvar_low_card_alert": (
+            "Entero de baja cardinalidad ({n} valores únicos). "
+            "Considere asignar Nominal u Ordinal."
+        ),
+        "wiz2_defvar_btn_set_ordinal": "Usar Ordinal",
+        "wiz2_defvar_btn_set_nominal": "Usar Nominal",
+        "wiz2_int_title": "Intervalos Continuos (CHAID)",
+        "wiz2_int_column_fmt": "Predictor: {col}",
+        "wiz2_int_mode_auto": "Automático (cuantiles iguales)",
+        "wiz2_int_mode_custom": "Cortes personalizados (Inicio | Fin)",
+        "wiz2_int_count_label": "Número de intervalos (2-{max}):",
+        "wiz2_int_col_start": "Inicio",
+        "wiz2_int_col_end": "Fin",
+        "wiz2_int_btn_add": "Añadir corte",
+        "wiz2_int_btn_delete": "Eliminar corte",
+        "wiz2_int_btn_reset": "Restablecer",
+        "wiz2_int_custom_only_tip": (
+            "Seleccione Cortes personalizados para agregar, eliminar o restablecer intervalos."
+        ),
+        "wiz2_int_err_empty": "Ingrese al menos un corte finito.",
+        "wiz2_int_err_range": "El número de intervalos debe estar entre 2 y {max}.",
+        "wiz2_int_err_numeric": (
+            "Los cortes deben ser números finitos válidos usando '.' como separador decimal."
+        ),
+        "wiz2_int_err_monotonic": "Los cortes deben ser estrictamente crecientes.",
+        "wiz2_adv_title": "Opciones Avanzadas — {engine}",
+        "wiz2_adv_group_stopping": "Reglas de Parada (TreeBuilder)",
+        "wiz2_adv_group_engine": "Parámetros del Motor ({engine})",
+        "wiz2_adv_alpha_merge": "Alpha de fusión:",
+        "wiz2_adv_alpha_split": "Alpha de división:",
+        "wiz2_adv_min_impurity": "Reducción mínima de impureza:",
+        "wiz2_adv_max_surrogates": "Máximo de sustitutos:",
+        "wiz2_adv_quest_alpha": "Alpha (significancia):",
+        "wiz2_adv_bonferroni_family": "Familia Bonferroni:",
+        "wiz2_adv_qda_root": "Restricción de raíz QDA",
+        "wiz2_adv_weight_disabled_tip": (
+            "Seleccione una columna de pesos en el Paso 2 para habilitar el peso mínimo de hijo."
+        ),
+        "wiz2_s1_algo_title": "Paso 1 de 5 — Algoritmo de crecimiento",
+        "wiz2_s1_title": "Paso 2 de 5 — Objetivo y Variables",
+        "wiz2_s1_subtitle": (
+            "Inspeccione metadatos del dataset, defina el objetivo y revise niveles de medición."
+        ),
+        "wiz2_s1_dataset_fmt": "Dataset: {name} · {rows} filas · {cols} columnas",
+        "wiz2_s1_col_name": "Columna",
+        "wiz2_s1_col_role": "Rol",
+        "wiz2_s1_col_level": "Nivel",
+        "wiz2_s1_col_info": "Cardinalidad / Alerta",
+        "wiz2_s1_role_target": "Objetivo",
+        "wiz2_s1_role_weight": "Peso",
+        "wiz2_s1_role_population": "Población",
+        "wiz2_s1_role_predictor": "Predictor",
+        "wiz2_s1_role_ignored": "Ignorada",
+        "wiz2_s1_btn_define": "Definir Variable...",
+        "wiz2_s1_low_card_banner": (
+            "Revisión sugerida (REM-16): {cols} — columna(s) entera(s) de baja cardinalidad "
+            "(<= 10 únicos). Use Definir Variable... para cambiar a Ordinal/Nominal."
+        ),
+        "wiz2_s1_low_card_badge": "{n} únicos (revisar)",
+        "wiz2_s1_target_too_many_classes": (
+            "La columna objetivo es continua o tiene más de 20 clases distintas. "
+            "Seleccione un objetivo categórico/binario o cambie su nivel de medición "
+            "con Definir Variable..."
+        ),
+        "wiz2_s2_title": "Paso 2 — Algoritmo y Predictores",
+        "wiz2_s2_subtitle": (
+            "Seleccione el motor del árbol, elija predictores y configure opciones."
+        ),
+        "wiz2_s2_group_engine": "Algoritmo del Árbol",
+        "wiz2_s2_btn_intervals": "Intervalos...",
+        "wiz2_s2_intervals_tip": (
+            "Disponible para CHAID / CHAID Exhaustivo cuando se selecciona un predictor Continuo."
+        ),
+        "wiz2_s2_err_no_target": "Seleccione una columna objetivo válida en el Paso 2.",
+        "wiz2_s2_err_quest_cont": (
+            "QUEST requiere un objetivo nominal o binario (no se admiten objetivos continuos)."
+        ),
+        "wiz2_s2_err_cont_target": (
+            "El motor seleccionado requiere un objetivo categórico o binario con al menos 2 clases."
+        ),
+        "wiz2_s2_err_no_pred": "Seleccione al menos un predictor.",
+        "wiz2_s2_err_overlap": (
+            "Los predictores no pueden coincidir con las columnas objetivo, peso o población."
+        ),
+        "wiz2_s3_pred_title": "Paso 3 de 5 — Predictores e Intervalos",
+        "wiz2_s3_pred_subtitle": (
+            "Elija predictores (Todos los demás o Personalizado) e intervalos opcionales para CHAID."
+        ),
+        "wiz2_s3_pred_mode_label": "Predictores:",
+        "wiz2_s3_pred_all_others": "Todos los demás",
+        "wiz2_s3_pred_custom": "Personalizado",
+        "wiz2_s3_title": "Paso 4 de 5 — Esquema de validación",
+        "wiz2_s3_subtitle": (
+            "Esquema de validación obligatorio (Holdout o Validación Cruzada K-Fold)."
+        ),
+        "wiz2_s3_holdout_fmt": (
+            "Entrenamiento: {train_pct}% (~{train_n} filas) | Prueba: {test_pct}% (~{test_n} filas)"
+        ),
+        "wiz2_s3_cv_err_minority": (
+            "La clase minoritaria ({min_n}) debe tener al menos k ({k}) observaciones para K-Fold CV estratificado."
+        ),
+        "wiz2_s5_title": "Paso 5 de 5 — Gobernanza y Opciones Avanzadas",
+        "wiz2_s4_custom_toggle": "Opciones de calibración Personalizado (No regulatorio)",
+        "wiz2_s4_custom_enable": "Habilitar parámetros personalizados (No regulatorio)",
+        "wiz2_s4_custom_floor_enable": "Aplicar piso PD:",
+        "wiz2_s4_custom_banner": (
+            "CUSTOM — Modo no regulatorio: invariantes relajadas ({invariants}). "
+            "No apto para reporte regulatorio BCBS / IFRS 9."
+        ),
+        "wiz2_s4_custom_confirm": (
+            "Confirmo que esta configuración relaja invariantes prudenciales "
+            "(BCBS CRE 32.4 / Jeffreys) y no es apta para reporte regulatorio."
+        ),
+        "wiz2_s4_banking_lock_tip": (
+            "Bloqueado en modo BANKING (política fail-closed BCBS CRE 32.4)."
+        ),
+        "wiz2_s4_summary_validation": "Validación:",
+        "wiz2_s4_summary_stopping": "Parada:",
+        # --- Phase 8.0 Ola 3B: TreeCanvas, SelectionController, ContextMenu, TreeMap ---
+        "canvas_sel_conflict_fmt": (
+            "No se puede seleccionar simultáneamente el Nodo {a} y el Nodo relacionado {b} (conflicto ancestro/descendiente)."
+        ),
+        "canvas_find_placeholder": "Buscar ID de nodo, variable de corte o regla...",
+        "canvas_find_prev": "Ant.",
+        "canvas_find_next": "Sig.",
+        "canvas_find_close": "Cerrar",
+        "canvas_find_no_match": "0 coincidencias",
+        "canvas_find_match_fmt": "{idx}/{total}",
+        "canvas_large_tree_warn": (
+            "Árbol grande ({n} nodos): modelo completo renderizado sin truncamiento por auditabilidad."
+        ),
+        "canvas_empty_hint": "Entrene o abra un árbol de decisión para inspeccionar su estructura aquí.",
+        "ctx_prune_branch": "Podar Rama...",
+        "ctx_prune_locked_tip": "Cambie a la muestra Training para podar ramas.",
+        "ctx_prune_leaf_tip": "Las hojas terminales no se pueden podar.",
+        "ctx_inspect_cases": "Inspeccionar Casos (Visor de Datos)",
+        "ctx_view_rules": "Ver Reglas (Subárbol)",
+        "ctx_copy_summary": "Copiar Resumen del Nodo",
+        "prune_dlg_title": "Podar Rama — Nodo {node_id}",
+        "prune_dlg_category": "Categoría MRM:",
+        "prune_dlg_reason": "Justificación:",
+        "prune_dlg_reason_hint": "Explique el motivo de negocio o riesgo para podar esta rama...",
+        "prune_dlg_counter_fmt": "{n}/{min_n} caracteres mínimo (MRM BANKING)",
+        "prune_dlg_custom_banner": (
+            "CUSTOM — Modo no regulatorio: la poda quedará registrada en la bitácora de overrides."
+        ),
+        "treemap_empty_hint": "Sin árbol activo",
+        # --- Phase 8.0 Ola 3C: Analytical Panels V2 & Safe Exports ---
+        "v2p_data_sample_fmt": "Muestra: {sample} · Alcance: {scope} · {total} filas",
+        "v2p_data_scope_all": "Todas las filas",
+        "v2p_data_scope_nodes": "Nodos {ids}",
+        "v2p_data_page_fmt": "Página {page} de {pages} (filas {start}-{end})",
+        "v2p_data_prev": "Anterior",
+        "v2p_data_next": "Siguiente",
+        "v2p_data_copy_tsv": "Copiar TSV",
+        "v2p_gains_sub_table": "Tabla de Ganancias",
+        "v2p_gains_sub_charts": "Gráficos (Ganancias / Respuesta / Lift)",
+        "v2p_gains_sub_risks": "Riesgos y Clasificación",
+        "v2p_gains_sub_stability": "Estabilidad OOS / OOT",
+        "v2p_gains_btn_format": "Formato...",
+        "v2p_gains_fmt_title": "Formato de Tabla de Ganancias",
+        "v2p_gains_fmt_nodes": "Nodos (hojas terminales)",
+        "v2p_gains_fmt_percentiles": "Percentiles (cubetas iguales)",
+        "v2p_gains_fmt_increment": "Incremento:",
+        "v2p_gains_fmt_cumulative": "Estadísticas acumuladas",
+        "v2p_gains_fmt_display_chart": "Mostrar gráfico",
+        "v2p_gains_fmt_target_pct": "Mostrar % de evento / categoría objetivo",
+        "v2p_gains_research_banner": (
+            "RESEARCH — Exploratorio (No prudencial): métricas descriptivas de estabilidad sin veredictos regulatorios Basilea."
+        ),
+        "v2p_gains_custom_banner": (
+            "CUSTOM — No regulatorio: invariantes relajadas ({invariants}). No apto para reporte BCBS / IFRS 9."
+        ),
+        "v2p_gains_risk_est_fmt": "Riesgo estimado: {est} · Error estándar: {se}",
+        "v2p_gains_no_oos_oot": "Ejecute Evaluar OOS o Cargar OOT para poblar métricas de estabilidad.",
+        "v2p_gains_col_node": "Nodo",
+        "v2p_gains_col_node_n": "Nodo: n",
+        "v2p_gains_col_node_pct": "Nodo: %",
+        "v2p_gains_col_gain_n": "Ganancia: n",
+        "v2p_gains_col_gain_pct": "Ganancia (%)",
+        "v2p_gains_col_index_pct": "Índice (%)",
+        "v2p_gains_col_cum_pop_pct": "Pob. acum. (%)",
+        "v2p_gains_btn_copy_tsv": "Copiar Tabla (TSV)",
+        "v2p_gains_copy_charts": "Copiar Gráficos (PNG)",
+        "v2p_gains_btn_copy": "Copiar",
+        "v2p_gains_sort_desc": "PD / Tasa (%) — Descendente (↓)",
+        "v2p_gains_sort_asc": "PD / Tasa (%) — Ascendente (↑)",
+        "v2p_gains_sort_gain_desc": "Ganancia (%) — Descendente (↓)",
+        "v2p_gains_sort_gain_asc": "Ganancia (%) — Ascendente (↑)",
+        "v2p_gains_sort_lift_desc": "Índice / Lift (%) — Descendente (↓)",
+        "v2p_gains_sort_size_desc": "Tamaño de Nodo (n) — Descendente (↓)",
+        "v2p_gains_sort_node_asc": "ID de Nodo (A–Z)",
+        "v2p_gains_risks_title": "Matriz de Clasificación Errónea",
+        "v2p_gains_risks_corner": "Real \\ Predicho",
+        "v2p_gains_risk_summary_fmt": (
+            "Riesgo Estimado: {est}  ·  Error Estándar (SE): {se}  ·  Exactitud: {acc}"
+        ),
+        "v2p_gains_stab_title": "Validación y Estabilidad OOS / OOT",
+        "v2p_gains_stab_col_scope": "Alcance",
+        "v2p_gains_stab_col_metric": "Métrica",
+        "v2p_gains_stab_col_value": "Valor",
+        "v2p_metric_n_test": "Observaciones de Prueba (N)",
+        "v2p_metric_n_events": "Eventos Observados",
+        "v2p_metric_auc": "ROC AUC",
+        "v2p_metric_gini": "Coeficiente de Gini",
+        "v2p_metric_ks": "Estadístico KS",
+        "v2p_metric_pr_auc": "PR-AUC",
+        "v2p_metric_hl_stat": "Estadístico Hosmer-Lemeshow",
+        "v2p_metric_hl_df": "Grados de Libertad (Hosmer-Lemeshow)",
+        "v2p_metric_hl_p": "Valor p Hosmer-Lemeshow",
+        "v2p_metric_hl_groups": "Grupos (Hosmer-Lemeshow)",
+        "v2p_metric_brier": "Puntaje Brier",
+        "v2p_metric_brier_ref": "Puntaje Brier de Referencia",
+        "v2p_metric_brier_skill": "Índice de Habilidad Brier",
+        "v2p_metric_psi": "Índice de Estabilidad Poblacional (PSI)",
+        "v2p_metric_psi_flag": "Estado de Estabilidad PSI",
+        "v2p_metric_csi": "Índice de Estabilidad de Características (CSI)",
+        "v2p_metric_csi_worst_flag": "Peor Estado CSI",
+        "v2p_metric_gini_train": "Gini de Entrenamiento",
+        "v2p_metric_gini_oos": "Gini OOS",
+        "v2p_metric_gini_oot": "Gini OOT",
+        "v2p_metric_gini_drop": "Caída de Gini",
+        "v2p_metric_drop_oos": "Caída de Gini (OOS)",
+        "v2p_metric_drop_oot": "Caída de Gini (OOT)",
+        "v2p_metric_alert_oos": "Alerta de Degradación OOS",
+        "v2p_metric_alert_oot": "Alerta de Degradación OOT",
+        "v2p_metric_temporal_verified": "Separación Temporal Verificada",
+        "v2p_metric_n_oot": "Observaciones OOT (N)",
+        "v2p_metric_n_excluded": "Observaciones Excluidas",
+        "v2p_metric_n_excluded_routing": "Excluidas (No Vistas / Enrutamiento)",
+        "v2p_metric_n_excluded_population": "Excluidas (Filtro de Población)",
+        "v2p_metric_accuracy": "Exactitud",
+        "v2p_metric_precision": "Precisión",
+        "v2p_metric_recall": "Sensibilidad (Recall)",
+        "v2p_metric_f1": "Puntaje F1",
+        "v2p_metric_n_folds": "Folds de Validación Cruzada (k)",
+        "v2p_metric_cv_mean_fmt": "{metric} (Media)",
+        "v2p_metric_cv_std_fmt": "{metric} (Desv. Est.)",
+        "v2p_sum_header_banking": "ACTA DE MODELO MRM — BANKING (SR 11-7 / BCBS CRE 32.4 / IFRS 9)",
+        "v2p_sum_header_research": "RESUMEN DEL MODELO — RESEARCH (Exploratorio / No prudencial)",
+        "v2p_sum_header_custom": "RESUMEN DEL MODELO — CUSTOM (No regulatorio)",
+        "v2p_sum_prudential_note": (
+            "Separación Prudencial vs. Contable: el piso PD BCBS CRE 32.4 y el suavizado de Jeffreys aplican solo a PD prudencial y no deben contaminar la PD contable Point-in-Time (PIT) IFRS 9."
+        ),
+        "v2p_sum_copy_md": "Copiar Markdown",
+        "v2p_sum_copy_tsv": "Copiar TSV",
+        "v2p_sum_copy_report": "Copiar Reporte",
+        "v2p_sum_sec_dataset": "Dataset",
+        "v2p_sum_sec_model": "Parámetros del Modelo",
+        "v2p_sum_sec_validation": "Validación",
+        "v2p_sum_sec_governance": "Gobernanza y Auditoría",
+        "v2p_sum_rpt_sec_model": "1. MODELO Y PROYECTO",
+        "v2p_sum_rpt_sec_validation": "2. VALIDACIÓN Y PARTICIÓN",
+        "v2p_sum_rpt_sec_governance": "3. GOBERNANZA Y CALIBRACIÓN",
+        "v2p_sum_rpt_sec_metrics": "4. MÉTRICAS DE DESEMPEÑO",
+        "v2p_sum_rpt_tree": "Árbol",
+        "v2p_sum_rpt_method": "Método / Motor",
+        "v2p_sum_rpt_target": "Objetivo",
+        "v2p_sum_rpt_structure": "Nodos / Hojas / Profundidad máx.",
+        "v2p_sum_rpt_active_sample": "Muestra activa",
+        "v2p_sum_rpt_fingerprint": "Huella de parámetros",
+        "v2p_sum_rpt_utc": "Generado UTC",
+        "v2p_sum_rpt_dataset_rows": "Filas del dataset",
+        "v2p_sum_rpt_dataset_cols": "Columnas del dataset",
+        "v2p_sum_rpt_predictors": "Predictores",
+        "v2p_sum_rpt_weights": "Columna de pesos",
+        "v2p_sum_rpt_population": "Filtro de población",
+        "v2p_sum_rpt_scheme": "Esquema de validación",
+        "v2p_sum_rpt_train_frac": "Fracción de entrenamiento",
+        "v2p_sum_rpt_cv_k": "Folds CV (k)",
+        "v2p_sum_rpt_seed": "Semilla aleatoria",
+        "v2p_sum_rpt_counts": "Entrenamiento / Prueba / OOT",
+        "v2p_sum_rpt_excluded_pop": "Excluidos por población",
+        "v2p_sum_rpt_gov_mode": "Modo de gobernanza",
+        "v2p_sum_rpt_jeffreys": "Estimador de Jeffreys",
+        "v2p_sum_rpt_pd_floor": "Piso PD",
+        "v2p_sum_rpt_relaxed": "Invariantes relajadas",
+        "v2p_sum_rpt_overrides": "Intervenciones manuales",
+        "v2p_sum_rpt_manual_edits": "Ediciones manuales",
+        "v2p_sum_rpt_min_child_size": "Tamaño mín. de hijo",
+        "v2p_sum_rpt_min_child_weight": "Peso mín. de hijo",
+        "v2p_sum_rpt_max_depth_param": "Profundidad máx. (Parámetro)",
+        "v2p_sum_rpt_note": "Nota regulatoria",
+        "v2p_sum_rpt_no_metrics": "Sin métricas de evaluación fuera de muestra registradas aún.",
+        "v2p_rules_format": "Formato:",
+        "v2p_rules_unseen": "Política no vistos:",
+        "v2p_rules_include_audit": "Incluir Bloque de Auditoría de Gobernanza",
+        "v2p_rules_copy": "Copiar Reglas",
+        "v2p_rules_export": "Exportar...",
+        "v2p_rules_scope_full": "Todos los nodos",
+        "v2p_rules_scope_nodes": "Nodos seleccionados: {ids}",
+        "v2p_rules_hdr_format": "Formato",
+        "v2p_rules_hdr_fp": "Huella",
+        "v2p_rules_hdr_scope": "Alcance",
+        "v2p_export_saved": "Exportado: {name}",
+        "v2p_export_failed": "Error al exportar: {error}",
+        # --- Phase 8.0 Ola 4A: 7 MRM Dialogs V2 (DEC-31, DEC-34) ---
+        "mrm2_btn_copy_tsv": "Copiar Tabla (TSV)",
+        "mrm2_btn_close": "Cerrar",
+        "mrm2_prune_preview_fmt": (
+            "Alpha seleccionado: {alpha} · Nodos terminales: {leaves} · R(T): {err}"
+        ),
+        "mrm2_prune_select_hint": (
+            "Seleccione un paso de coste-complejidad para previsualizar nodos terminales y aplicar poda."
+        ),
+        "mrm2_prune_banking_warn": (
+            "MRM BANKING: Aplicar poda CCP actualiza la huella del modelo (-p) "
+            "e invalida métricas OOS/OOT hasta reevaluar."
+        ),
+        "mrm2_prune_custom_warn": (
+            "CUSTOM — Modo no regulatorio: la poda actualiza la huella del modelo "
+            "y marca las evaluaciones como desactualizadas."
+        ),
+        "mrm2_prune_research_hint": (
+            "RESEARCH — Poda exploratoria: seleccione cualquier paso alpha para "
+            "simplificar el árbol (reversible con Deshacer)."
+        ),
+        "mrm2_uni_depth_label": "Profundidad máx.:",
+        "mrm2_uni_btn_refresh": "Recalcular",
+        "mrm2_uni_summary_fmt": "{n} predictor(es) evaluado(s) · Gobernanza: {mode}",
+        "mrm2_uni_no_cuts": "—",
+        "mrm2_oot_dialog_title": "Seleccionar archivo de cohorte Out-of-Time (OOT)",
+        "mrm2_oot_file_filter": (
+            "Archivos de datos (*.csv *.xlsx *.xls *.parquet);;"
+            "CSV (*.csv);;Excel (*.xlsx *.xls);;Parquet (*.parquet)"
+        ),
+        "mrm2_oot_loaded_fmt": (
+            "Cohorte OOT cargada ({n} filas, PSI={psi}, estado={status})."
+        ),
+        "mrm2_oot_unverified_warn": (
+            "Separación temporal no verificada (sin columna temporal)."
+        ),
+        "mrm2_batch_file_filter": (
+            "CSV / Parquet (*.csv *.parquet);;CSV (*.csv);;Parquet (*.parquet)"
+        ),
+        "mrm2_batch_same_path_err": (
+            "La ruta del archivo de salida debe ser distinta del dataset de entrada."
+        ),
+        "mrm2_batch_research_banner": (
+            "RESEARCH — Predicción por lotes no prudencial (tasas empíricas k/n, "
+            "sin suavizado Jeffreys ni piso BCBS)."
+        ),
+        "mrm2_batch_custom_banner": (
+            "CUSTOM — No regulatorio: invariantes relajadas ({invariants}). "
+            "No apto para reporte BCBS / IFRS 9."
+        ),
+        "mrm2_batch_summary_group": "Resumen de Puntuación por Lotes",
+        "mrm2_batch_col_field": "Campo",
+        "mrm2_batch_col_value": "Valor",
+        "mrm2_batch_row_output": "Archivo de Salida",
+        "mrm2_batch_row_scored": "Registros Puntuados",
+        "mrm2_batch_row_unseen": "Registros Excluidos / No Vistos",
+        "mrm2_batch_row_coverage": "Cobertura (%)",
+        "mrm2_batch_row_policy": "Política de No Vistos",
+        "mrm2_batch_row_pd_col": "Columnas PD / Segmento",
+        "mrm2_batch_pd_col_val": "leaf_id, pd_1 (Probabilidad de Evento / Segmento)",
+        "mrm2_batch_row_fp": "Huella del Modelo",
+        "mrm2_cc_champion_tree": "Árbol Campeón:",
+        "mrm2_cc_challenger_tree": "Árbol Retador:",
+        "mrm2_cc_on_the_fly": "Entrenar nuevo retador al vuelo",
+        "mrm2_cc_mixed_gov_warn": (
+            "ADVERTENCIA (Gobernanza Mixta): Comparando Campeón ({champ_mode}) contra "
+            "Retador ({chall_mode}). Las métricas de calibración (PD, Brier, Hosmer-Lemeshow) "
+            "no son comparables prudencialmente cuando difieren Jeffreys o el piso PD."
+        ),
+        "mrm2_cc_research_banner": (
+            "RESEARCH — Comparación de modelos no prudencial (sin veredictos regulatorios Basilea)."
+        ),
+        "mrm2_cc_custom_banner": (
+            "CUSTOM — Comparación no regulatoria: invariantes relajadas ({invariants})."
+        ),
+        "mrm2_cc_col_model_a": "Modelo A (Base)",
+        "mrm2_cc_col_model_b": "Modelo B (Candidato)",
+        "mrm2_cc_same_tree_err": (
+            "Seleccione dos árboles entrenados distintos o el modo de retador al vuelo."
+        ),
+        "mrm2_cc_summary_fmt": (
+            "Campeón: {champ_fp} ({champ_mode}, cob {champ_cov}) · "
+            "Retador: {chall_fp} ({chall_mode}, cob {chall_cov}) · "
+            "Enrutados comunes: {common}/{total}"
+        ),
+        "mrm2_ecl_blocked_banner": (
+            "IFRS 9 / ECL Bloqueado: El árbol activo está en modo {mode}. El cálculo ECL "
+            "está restringido estrictamente al modo de gobernanza BANKING (Jeffreys ON, "
+            "Piso PD >= 0.05%, BCBS CRE 32.4)."
+        ),
+        "mrm2_ecl_prudential_notice": (
+            "Separación Prudencial vs. IFRS 9 Point-in-Time (PIT): La PD contable en la "
+            "columna seleccionada se consume directamente sin aplicar el piso prudencial "
+            "BCBS CRE 32.4. Cálculo ECL simplificado de escenario único (PD x LGD x EAD); "
+            "la calibración PIT externa y gatillos de staging (DPD > 30 / 90, PD > 2x) son "
+            "convenciones operativas documentadas."
+        ),
+        "mrm2_ecl_stamp_fmt": "Gobernanza: {mode} · Huella: {fp} · UTC: {utc}",
+        "mrm2_ecl_stale_warn": (
+            "Aviso MRM: El modelo activo tiene {overrides} intervención(es) manual(es) "
+            "o métricas de evaluación OOS/OOT desactualizadas."
+        ),
+        "mrm2_ecl_lgd_ead_label": "Columnas LGD / EAD:",
+        "mrm2_ecl_lgd_ead_value": (
+            "lgd, ead (más exposure_id, days_past_due, pd_initial en CSV de cartera)"
+        ),
+        "mrm2_ecl_col_segment": "Segmento / Métrica IFRS 9",
+        "mrm2_ecl_row_accounts": "Total de Cuentas de Cartera",
+        "override_col_justification": "Justificación / Detalles",
+        "mrm2_override_title_research": "Historial de Ediciones Manuales",
+        "mrm2_override_title_custom": "Bitácora de Auditoría — CUSTOM (No reg.)",
+        "mrm2_override_stamp_fmt": (
+            "Gobernanza: {mode} · Huella: {fp} · Intervenciones: {count}"
+        ),
+        "mrm2_override_empty_banking": (
+            "Sin intervenciones manuales registradas. El árbol coincide con la salida algorítmica."
+        ),
     },
 }
 
 SUPPORTED: tuple[str, ...] = tuple(_STRINGS)
+VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
+    {"BANKING", "RESEARCH", "CUSTOM"}
+)
 _DEFAULT: str = "en"
 _current: str = _DEFAULT
 
@@ -1235,21 +2583,52 @@ def detect_system_language() -> str:
     return code if code in _STRINGS else _DEFAULT
 
 
-def tr_term(concept: str, mode: str) -> str:
-    """Resuelve terminología bancaria vs neutral según el modo de gobernanza."""
-    return tr(f"term_{mode.lower()}_{concept}")
+def tr_term(concept: str, mode: str, lang: str | None = None) -> str:
+    """Resolve tri-state governance terminology (BANKING / RESEARCH / CUSTOM).
+
+    Fail-fast policy (DEC-33 / CB-S2-06): ``mode`` must normalize to one of
+    ``{"BANKING", "RESEARCH", "CUSTOM"}``; any other value raises ValueError
+    without silent fallback.
+    """
+    if not isinstance(mode, str):
+        raise ValueError(
+            f"Unsupported governance mode: {mode!r} "
+            f"(valid: {sorted(VALID_GOVERNANCE_MODES)})"
+        )
+    mode_norm = mode.strip().upper()
+    if mode_norm not in VALID_GOVERNANCE_MODES:
+        raise ValueError(
+            f"Unsupported governance mode: {mode!r} "
+            f"(valid: {sorted(VALID_GOVERNANCE_MODES)})"
+        )
+    return tr(f"term_{mode_norm.lower()}_{concept}", lang=lang)
 
 
 class LanguageBus(QObject):
     """Notification channel for live language switches (Phase 2.1).
 
-    Design invariant: every language change enters through
-    MainWindow._switch_language(), which (1) calls set_language(), then
-    (2) emits this bus. Dialogs/wizards connect to the bus to retranslate
-    themselves while open. The bus never mutates the active language.
+    Design invariant: every language change enters through the shell language
+    switcher, which (1) calls set_language(), then (2) emits this bus.
+    Dialogs and widgets connect to the bus to retranslate themselves while
+    open and detach on close via disconnect_language_bus() (MAY-04).
     """
 
     language_changed = Signal(str)
 
 
 language_bus = LanguageBus()  # process-wide singleton
+
+
+def disconnect_language_bus(slot: Callable[..., Any]) -> bool:
+    """Safely detach ``slot`` from ``language_bus.language_changed`` (MAY-04).
+
+    Idempotent: returns True when a live connection was removed, and False if
+    the slot was already disconnected or its Qt receiver was destroyed.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            disconnected = language_bus.language_changed.disconnect(slot)
+        return bool(disconnected) if disconnected is not None else True
+    except (RuntimeError, TypeError):
+        return False

@@ -1,0 +1,703 @@
+"""Tri-state SummaryPanelV2 consuming SummaryDTO (Layer L2, DEC-26, DEC-51, BR-01).
+
+Architectural contract (docs/8.0.d §4.2-§4.3, DEC-26, DEC-51, BR-01, CB-S4-02, MAY-04):
+- Pure Layer L2 widget: zero backend_v3, numpy, pandas, or scipy imports.
+- Zero inline hex colors (palette resolved strictly via ``PALETTES[theme]``)
+  and zero hardcoded light icons.
+- Strict tri-state rendering derived from ``SummaryDTO.stamp.governance_mode``:
+  - ``BANKING``: formal SR 11-7 / BCBS CRE 32.4 / IFRS 9 header + explicit
+    prudential vs. PIT accounting separation note.
+  - ``RESEARCH``: clean neutral exploratory summary without Basel/PD jargon.
+  - ``CUSTOM``: amber ``#customGovernanceBanner`` enumerating ``relaxed_invariants``.
+- Presents a read-only styled executive HTML report in
+  ``QTextBrowser#summaryReportView`` (100% escaped with
+  ``html.escape(..., quote=True)``, ``REM-10``, bold block header and 4 bold
+  section headings) while retaining ``self._plain_report_text`` so the
+  ``Copy Report`` button (``#btnCopySummaryReport``) copies clean plain text
+  ready for Word/Excel/MRM validation records, and preserving
+  ``format_summary_markdown(dto)`` intact.
+"""
+
+from __future__ import annotations
+
+import ast
+import html
+import math
+
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
+
+from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
+from frontend_v3.icons import load_icon
+from frontend_v3.theme import PALETTES, available_themes
+from frontend_v3.view_models import SummaryDTO
+
+__all__ = [
+    "SummaryPanelV2",
+    "format_summary_html",
+    "format_summary_markdown",
+    "format_summary_report",
+]
+
+_DEFAULT_THEME: str = available_themes()[0]
+
+_HEADER_KEY_BY_MODE: dict[str, str] = {
+    "BANKING": "v2p_sum_header_banking",
+    "RESEARCH": "v2p_sum_header_research",
+    "CUSTOM": "v2p_sum_header_custom",
+}
+
+_METRIC_KEYS: frozenset[str] = frozenset(
+    {
+        "gini",
+        "ks",
+        "auc",
+        "pr_auc",
+        "accuracy",
+        "brier",
+        "brier_skill",
+        "risk_estimate",
+        "risk_se",
+        "hl_stat",
+        "hl_p",
+        "psi",
+        "gini_drop",
+        "oos_metrics",
+        "cv_report",
+        "oot_report",
+    }
+)
+
+_METRIC_LABELS: dict[str, str] = {
+    "gini": "Gini",
+    "ks": "KS",
+    "auc": "AUC",
+    "pr_auc": "PR-AUC",
+    "accuracy": "Accuracy",
+    "brier": "Brier",
+    "brier_skill": "Brier Skill",
+    "risk_estimate": "Risk Estimate",
+    "risk_se": "Risk SE",
+    "hl_stat": "Hosmer-Lemeshow Stat",
+    "hl_p": "Hosmer-Lemeshow p-value",
+    "psi": "PSI",
+    "gini_drop": "Gini Drop",
+}
+
+_PRUDENTIAL_KEYS: frozenset[str] = frozenset(
+    {"pd_floor", "apply_jeffreys", "prudential_disclaimer"}
+)
+
+_RULE_LINE: str = "=" * 72
+_SUB_RULE: str = "-" * 72
+
+
+def _repolish(widget: QWidget) -> None:
+    style = widget.style()
+    if style is not None:
+        style.unpolish(widget)
+        style.polish(widget)
+    widget.update()
+
+
+def _esc(val: object) -> str:
+    """Escape dynamic text for safe HTML rendering (REM-10)."""
+    return html.escape(str(val), quote=True)
+
+
+def _is_empty(val: str | None) -> bool:
+    if val is None:
+        return True
+    return val.strip() in ("", "None", "[]", "()", "{}")
+
+
+def _clean_list_str(raw: str) -> str:
+    """Format stringified Python lists/tuples cleanly without quotes/brackets."""
+    stripped = raw.strip()
+    if (stripped.startswith("[") and stripped.endswith("]")) or (
+        stripped.startswith("(") and stripped.endswith(")")
+    ):
+        try:
+            parsed = ast.literal_eval(stripped)
+            if isinstance(parsed, (list, tuple)):
+                return ", ".join(str(x) for x in parsed)
+        except (ValueError, SyntaxError):
+            pass
+    return stripped
+
+
+def _fmt_metric_value(raw: str) -> str:
+    """Format numeric metric with dot decimal (DEC-10) when finite float."""
+    stripped = raw.strip()
+    try:
+        fval = float(stripped)
+    except ValueError:
+        return stripped
+    if not math.isfinite(fval):
+        return "—"
+    if "." not in stripped and "e" not in stripped.lower():
+        return f"{int(round(fval)):,}"
+    return f"{fval:.4f}"
+
+
+def _format_kv_block(rows: list[tuple[str, str]]) -> list[str]:
+    """Render aligned key-value lines with consistent label column width."""
+    if not rows:
+        return []
+    width = max(24, min(36, max(len(k) for k, _ in rows)))
+    return [f"  {k:<{width}} : {v}" for k, v in rows]
+
+
+def _pairs_to_map(
+    pairs: tuple[tuple[str, str], ...]
+) -> dict[str, str]:
+    return {str(k).strip().lower(): str(v) for k, v in pairs}
+
+
+def _collect_metrics(dto: SummaryDTO) -> list[tuple[str, str]]:
+    """Extract available performance metrics from SummaryDTO without inventing values."""
+    collected: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for source in (dto.validation_info, dto.model_params):
+        for raw_k, raw_v in source:
+            kl = str(raw_k).strip().lower()
+            if kl not in _METRIC_KEYS or _is_empty(raw_v):
+                continue
+            if kl in ("oos_metrics", "cv_report", "oot_report"):
+                try:
+                    parsed = ast.literal_eval(raw_v)
+                except (ValueError, SyntaxError):
+                    parsed = None
+                if isinstance(parsed, dict):
+                    for mk, mv in parsed.items():
+                        mkl = str(mk).strip().lower()
+                        if mkl in _METRIC_LABELS and mv is not None and mkl not in seen:
+                            seen.add(mkl)
+                            collected.append(
+                                (_METRIC_LABELS[mkl], _fmt_metric_value(str(mv)))
+                            )
+                continue
+            if kl not in seen:
+                seen.add(kl)
+                label = _METRIC_LABELS.get(kl, str(raw_k))
+                collected.append((label, _fmt_metric_value(str(raw_v))))
+    return collected
+
+
+def _build_summary_sections(
+    dto: SummaryDTO,
+) -> tuple[str, list[tuple[str, list[tuple[str, str]], str | None]]]:
+    """Build the canonical header and 4 executive sections from SummaryDTO."""
+    stamp = dto.stamp
+    mode = stamp.governance_mode
+    ds = _pairs_to_map(dto.dataset_info)
+    mp = _pairs_to_map(dto.model_params)
+    vi = _pairs_to_map(dto.validation_info)
+    ga = _pairs_to_map(dto.governance_audit)
+
+    header_title = tr(_HEADER_KEY_BY_MODE[mode])
+
+    # --- Section 1: MODEL & PROJECT ----------------------------------------
+    sec1_rows: list[tuple[str, str]] = [(tr("v2p_sum_rpt_tree"), dto.tree_name)]
+    consumed_mp: set[str] = {"fingerprint", "governance_mode"}
+    consumed_ds: set[str] = {"path", "cost_matrix", "population_ok_values"}
+
+    method = mp.get("method") or mp.get("engine")
+    if not _is_empty(method):
+        sec1_rows.append((tr("v2p_sum_rpt_method"), str(method)))
+        consumed_mp.update({"method", "engine"})
+
+    target = ds.get("target")
+    if not _is_empty(target):
+        t_disp = str(target)
+        t_cls = mp.get("target_class")
+        if not _is_empty(t_cls):
+            t_disp = f"{t_disp} (class={t_cls})"
+            consumed_mp.add("target_class")
+        sec1_rows.append((tr("v2p_sum_rpt_target"), t_disp))
+        consumed_ds.add("target")
+    if "class_labels" in mp:
+        consumed_mp.add("class_labels")
+
+    n_nodes = mp.get("n_nodes")
+    n_leaves = mp.get("n_terminal") or mp.get("n_leaves")
+    max_depth = mp.get("max_depth")
+    if any(not _is_empty(x) for x in (n_nodes, n_leaves, max_depth)):
+        struct_str = (
+            f"{n_nodes if not _is_empty(n_nodes) else '—'} / "
+            f"{n_leaves if not _is_empty(n_leaves) else '—'} / "
+            f"{max_depth if not _is_empty(max_depth) else '—'}"
+        )
+        sec1_rows.append((tr("v2p_sum_rpt_structure"), struct_str))
+        consumed_mp.update({"n_nodes", "n_terminal", "n_leaves", "max_depth"})
+
+    active_sample = mp.get("active_sample") or vi.get("active_sample")
+    if not _is_empty(active_sample):
+        sec1_rows.append((tr("v2p_sum_rpt_active_sample"), str(active_sample)))
+        consumed_mp.add("active_sample")
+
+    n_rows = ds.get("n_rows") or ds.get("rows")
+    if not _is_empty(n_rows):
+        sec1_rows.append((tr("v2p_sum_rpt_dataset_rows"), str(n_rows)))
+        consumed_ds.update({"n_rows", "rows"})
+
+    n_cols = ds.get("n_cols")
+    if not _is_empty(n_cols):
+        sec1_rows.append((tr("v2p_sum_rpt_dataset_cols"), str(n_cols)))
+        consumed_ds.add("n_cols")
+
+    preds = ds.get("predictors")
+    if not _is_empty(preds):
+        sec1_rows.append((tr("v2p_sum_rpt_predictors"), _clean_list_str(str(preds))))
+        consumed_ds.add("predictors")
+
+    w_col = ds.get("weights_col")
+    if not _is_empty(w_col):
+        sec1_rows.append((tr("v2p_sum_rpt_weights"), str(w_col)))
+    consumed_ds.add("weights_col")
+
+    pop_col = ds.get("population_col")
+    if not _is_empty(pop_col):
+        sec1_rows.append((tr("v2p_sum_rpt_population"), str(pop_col)))
+    consumed_ds.add("population_col")
+
+    sec1_rows.append((tr("v2p_sum_rpt_fingerprint"), stamp.params_fingerprint))
+
+    for k, v in dto.model_params:
+        kl = str(k).strip().lower()
+        if kl not in consumed_mp and kl not in _METRIC_KEYS and not _is_empty(v):
+            sec1_rows.append((str(k), str(v)))
+    for k, v in dto.dataset_info:
+        kl = str(k).strip().lower()
+        if kl not in consumed_ds and kl not in _METRIC_KEYS and not _is_empty(v):
+            sec1_rows.append((str(k), str(v)))
+
+    # --- Section 2: VALIDATION & PARTITION ---------------------------------
+    sec2_rows: list[tuple[str, str]] = []
+    consumed_vi: set[str] = {"active_sample"}
+
+    scheme = vi.get("scheme")
+    if not _is_empty(scheme):
+        sec2_rows.append((tr("v2p_sum_rpt_scheme"), str(scheme)))
+        consumed_vi.add("scheme")
+
+    train_frac = vi.get("train_frac")
+    if not _is_empty(train_frac):
+        sec2_rows.append((tr("v2p_sum_rpt_train_frac"), str(train_frac)))
+        consumed_vi.add("train_frac")
+
+    cv_k = vi.get("cv_k")
+    if not _is_empty(cv_k):
+        sec2_rows.append((tr("v2p_sum_rpt_cv_k"), str(cv_k)))
+    consumed_vi.add("cv_k")
+
+    seed = vi.get("seed")
+    if not _is_empty(seed):
+        sec2_rows.append((tr("v2p_sum_rpt_seed"), str(seed)))
+        consumed_vi.add("seed")
+
+    n_train = vi.get("n_train")
+    n_test = vi.get("n_test")
+    n_oot = vi.get("n_oot")
+    if any(not _is_empty(x) for x in (n_train, n_test, n_oot)):
+        counts_str = (
+            f"{n_train if not _is_empty(n_train) else '—'} / "
+            f"{n_test if not _is_empty(n_test) else '—'} / "
+            f"{n_oot if not _is_empty(n_oot) else '—'}"
+        )
+        sec2_rows.append((tr("v2p_sum_rpt_counts"), counts_str))
+        consumed_vi.update({"n_train", "n_test", "n_oot"})
+
+    n_excl = vi.get("n_excluded_population")
+    if not _is_empty(n_excl) and str(n_excl).strip() != "0":
+        sec2_rows.append((tr("v2p_sum_rpt_excluded_pop"), str(n_excl)))
+    consumed_vi.add("n_excluded_population")
+
+    for k, v in dto.validation_info:
+        kl = str(k).strip().lower()
+        if kl not in consumed_vi and kl not in _METRIC_KEYS and not _is_empty(v):
+            sec2_rows.append((str(k), str(v)))
+
+    # --- Section 3: GOVERNANCE & CALIBRATION -------------------------------
+    sec3_rows: list[tuple[str, str]] = [
+        (tr("v2p_sum_rpt_gov_mode"), stamp.canonical_label),
+    ]
+    consumed_ga: set[str] = set(_PRUDENTIAL_KEYS)
+
+    if mode == "BANKING":
+        sec3_rows.append(
+            (
+                tr("v2p_sum_rpt_jeffreys"),
+                tr("summary_yes") if stamp.apply_jeffreys else tr("summary_no"),
+            )
+        )
+        floor_str = "—" if stamp.pd_floor is None else f"{stamp.pd_floor:g}"
+        sec3_rows.append((tr("v2p_sum_rpt_pd_floor"), floor_str))
+        sec3_rows.append(
+            (tr("v2p_sum_rpt_overrides"), str(stamp.manual_overrides_count))
+        )
+    elif mode == "CUSTOM":
+        inv = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
+        sec3_rows.append((tr("v2p_sum_rpt_relaxed"), inv))
+        sec3_rows.append(
+            (
+                tr("v2p_sum_rpt_jeffreys"),
+                tr("summary_yes") if stamp.apply_jeffreys else tr("summary_no"),
+            )
+        )
+        floor_str = "—" if stamp.pd_floor is None else f"{stamp.pd_floor:g}"
+        sec3_rows.append((tr("v2p_sum_rpt_pd_floor"), floor_str))
+        sec3_rows.append(
+            (tr("v2p_sum_rpt_overrides"), str(stamp.manual_overrides_count))
+        )
+    else:
+        # RESEARCH: strictly omit Jeffreys / PD Floor / Basel prudential rows.
+        sec3_rows.append(
+            (tr("v2p_sum_rpt_manual_edits"), str(stamp.manual_overrides_count))
+        )
+
+    for ga_key, label_key in (
+        ("min_child_size", "v2p_sum_rpt_min_child_size"),
+        ("min_child_weight", "v2p_sum_rpt_min_child_weight"),
+        ("max_depth_param", "v2p_sum_rpt_max_depth_param"),
+    ):
+        val = ga.get(ga_key)
+        if not _is_empty(val):
+            sec3_rows.append((tr(label_key), str(val)))
+        consumed_ga.add(ga_key)
+
+    for k, v in dto.governance_audit:
+        kl = str(k).strip().lower()
+        if kl in consumed_ga or _is_empty(v):
+            continue
+        if mode == "RESEARCH" and ("pd" in kl or "jeffreys" in kl or "basel" in kl):
+            continue
+        sec3_rows.append((str(k), str(v)))
+
+    if mode == "BANKING":
+        note = dto.prudential_disclaimer or tr("v2p_sum_prudential_note")
+        sec3_rows.append((tr("v2p_sum_rpt_note"), note))
+
+    # --- Section 4: PERFORMANCE METRICS ------------------------------------
+    metrics = _collect_metrics(dto)
+
+    sections: list[tuple[str, list[tuple[str, str]], str | None]] = [
+        (tr("v2p_sum_rpt_sec_model"), sec1_rows, None),
+        (tr("v2p_sum_rpt_sec_validation"), sec2_rows, "—"),
+        (tr("v2p_sum_rpt_sec_governance"), sec3_rows, None),
+        (tr("v2p_sum_rpt_sec_metrics"), metrics, tr("v2p_sum_rpt_no_metrics")),
+    ]
+    return header_title, sections
+
+
+def format_summary_report(dto: SummaryDTO) -> str:
+    """Format SummaryDTO as a clean 4-section plain-text report (DEC-26, DEC-51)."""
+    stamp = dto.stamp
+    header_title, sections = _build_summary_sections(dto)
+
+    lines: list[str] = [
+        _RULE_LINE,
+        header_title,
+        f"{tr('v2p_sum_rpt_utc'):<24} : {stamp.utc_timestamp}",
+        f"{tr('v2p_sum_rpt_fingerprint'):<24} : {stamp.params_fingerprint}",
+        _RULE_LINE,
+        "",
+    ]
+    for title, rows, empty_msg in sections:
+        lines.extend([title, _SUB_RULE])
+        if rows:
+            lines.extend(_format_kv_block(rows))
+        elif empty_msg:
+            lines.append(f"  {empty_msg}")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def format_summary_html(
+    dto: SummaryDTO, *, theme: str = _DEFAULT_THEME
+) -> str:
+    """Render SummaryDTO as escaped executive HTML using PALETTES[theme] (DEC-51, REM-10)."""
+    pal = PALETTES.get(theme, PALETTES[_DEFAULT_THEME])
+    stamp = dto.stamp
+    mode = stamp.governance_mode
+    header_title, sections = _build_summary_sections(dto)
+
+    bg = pal["SURFACE_ELEVATED"]
+    fg = pal["FG"]
+    fg_sec = pal["FG_SECONDARY"]
+    border = pal["BORDER"]
+    accent = pal["ACCENT"]
+    mode_bg = pal.get(f"MODE_{mode}_BG", pal["SURFACE"])
+    mode_fg = pal.get(f"MODE_{mode}_FG", fg)
+    mode_border = pal.get(f"MODE_{mode}_BORDER", border)
+
+    parts: list[str] = [
+        f"<div style=\"background-color:{bg}; color:{fg}; "
+        "font-family:'Segoe UI','Inter',Arial,sans-serif; font-size:9.5pt; "
+        'padding:6px 8px;">',
+        f"<table width=\"100%\" cellspacing=\"0\" cellpadding=\"6\" "
+        f"style=\"background-color:{mode_bg}; border:1px solid {mode_border}; "
+        'margin-bottom:8px;">',
+        "<tr><td>",
+        f"<div style=\"color:{mode_fg}; font-size:10.5pt;\">"
+        f"<b>{_esc(header_title)}</b></div>",
+        f"<div style=\"color:{fg_sec}; font-size:8.5pt; margin-top:3px; "
+        "font-family:'Cascadia Mono','Consolas','Courier New',monospace;\">"
+        f"{_esc(tr('v2p_sum_rpt_utc'))}: {_esc(stamp.utc_timestamp)}"
+        f" &nbsp;&middot;&nbsp; "
+        f"{_esc(tr('v2p_sum_rpt_fingerprint'))}: {_esc(stamp.params_fingerprint)}"
+        "</div>",
+        "</td></tr></table>",
+    ]
+
+    for title, rows, empty_msg in sections:
+        parts.append(
+            f"<div style=\"margin-top:10px; margin-bottom:4px; padding-bottom:3px; "
+            f"border-bottom:1px solid {border}; color:{accent}; font-size:10pt;\">"
+            f"<b>{_esc(title)}</b></div>"
+        )
+        if rows:
+            parts.append(
+                '<table width="100%" cellspacing="0" cellpadding="2" '
+                'style="border-collapse:collapse;">'
+            )
+            for key, val in rows:
+                parts.append(
+                    "<tr>"
+                    f"<td width=\"34%\" valign=\"top\" "
+                    f"style=\"color:{fg_sec}; padding:2px 8px 2px 2px;\">"
+                    f"{_esc(key)}</td>"
+                    f"<td valign=\"top\" "
+                    f"style=\"color:{fg}; padding:2px 2px;\">"
+                    f"{_esc(val)}</td>"
+                    "</tr>"
+                )
+            parts.append("</table>")
+        elif empty_msg:
+            parts.append(
+                f"<div style=\"color:{fg_sec}; padding:2px 4px;\">"
+                f"{_esc(empty_msg)}</div>"
+            )
+
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def format_summary_markdown(dto: SummaryDTO) -> str:
+    """Serialize a SummaryDTO into a tri-state Markdown audit record."""
+    stamp = dto.stamp
+    mode = stamp.governance_mode
+    lines: list[str] = [
+        f"# {tr(_HEADER_KEY_BY_MODE[mode])}",
+        "",
+        f"- **Tree:** {dto.tree_name}",
+        f"- **Governance Status:** {stamp.canonical_label}",
+        f"- **Params Fingerprint:** `{stamp.params_fingerprint}`",
+        f"- **UTC Timestamp:** `{stamp.utc_timestamp}`",
+        "",
+    ]
+    if mode == "BANKING":
+        note = dto.prudential_disclaimer or tr("v2p_sum_prudential_note")
+        lines.extend([f"> {note}", ""])
+    elif mode == "CUSTOM":
+        inv = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
+        lines.extend(
+            [f"> WARNING: CUSTOM — Non-regulatory (relaxed invariants: {inv})", ""]
+        )
+
+    sections: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+        (tr("v2p_sum_sec_dataset"), dto.dataset_info),
+        (tr("v2p_sum_sec_model"), dto.model_params),
+        (tr("v2p_sum_sec_validation"), dto.validation_info),
+        (tr("v2p_sum_sec_governance"), dto.governance_audit),
+    )
+    for title, rows in sections:
+        filtered = [
+            (k, v)
+            for k, v in rows
+            if not (mode == "RESEARCH" and str(k).lower() in _PRUDENTIAL_KEYS)
+        ]
+        if not filtered:
+            continue
+        lines.extend([f"## {title}", "", "| Field | Value |", "|---|---|"])
+        for k, v in filtered:
+            lines.append(f"| {k} | {v} |")
+        lines.append("")
+    return "\n".join(lines).strip() + "\n"
+
+
+class SummaryPanelV2(QWidget):
+    """Tri-state executive HTML summary panel consuming ``SummaryDTO`` (L2)."""
+
+    def __init__(
+        self,
+        *,
+        theme: str = _DEFAULT_THEME,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._theme: str = theme
+        self._dto: SummaryDTO | None = None
+        self._plain_report_text: str = ""
+        self._report_html: str = ""
+        self._bus_connected: bool = False
+
+        self._build_ui()
+        self._refresh_icons()
+        self.retranslate_ui()
+
+        language_bus.language_changed.connect(self._on_language_changed)
+        self._bus_connected = True
+
+    @property
+    def report_view(self) -> QTextBrowser:
+        """Return the read-only executive HTML summary report browser."""
+        return self._report_view
+
+    def report_text(self) -> str:
+        """Return the clean plain-text summary report (no HTML tags)."""
+        return self._plain_report_text
+
+    def report_html(self) -> str:
+        """Return the rendered escaped HTML report string."""
+        return self._report_html
+
+    def _build_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(6)
+
+        # Compact top bar with tri-state header + Copy Report button (DEC-51).
+        hdr_row = QHBoxLayout()
+        self._lbl_header = QLabel()
+        self._lbl_header.setObjectName("lblSummaryHeader")
+        self._lbl_header.setProperty("governanceMode", "BANKING")
+        self._btn_copy_report = QPushButton()
+        self._btn_copy_report.setObjectName("btnCopySummaryReport")
+        self._btn_copy_report.clicked.connect(self._on_copy_report)
+        hdr_row.addWidget(self._lbl_header, 1)
+        hdr_row.addWidget(self._btn_copy_report)
+        layout.addLayout(hdr_row)
+
+        # Amber CUSTOM banner (visible only in CUSTOM mode).
+        self._custom_banner = QFrame()
+        self._custom_banner.setObjectName("customGovernanceBanner")
+        self._custom_banner.setVisible(False)
+        cb_row = QHBoxLayout(self._custom_banner)
+        cb_row.setContentsMargins(8, 4, 8, 4)
+        self._lbl_custom_icon = QLabel()
+        self._lbl_custom_text = QLabel()
+        self._lbl_custom_text.setWordWrap(True)
+        cb_row.addWidget(self._lbl_custom_icon)
+        cb_row.addWidget(self._lbl_custom_text, 1)
+        layout.addWidget(self._custom_banner)
+
+        # Prudential separation note (visible only in BANKING mode).
+        self._lbl_prudential = QLabel()
+        self._lbl_prudential.setObjectName("lblSummaryPrudentialNote")
+        self._lbl_prudential.setProperty("role", "secondary")
+        self._lbl_prudential.setWordWrap(True)
+        self._lbl_prudential.setVisible(False)
+        layout.addWidget(self._lbl_prudential)
+
+        # Read-only executive HTML report view (DEC-51, REM-10).
+        self._report_view = QTextBrowser()
+        self._report_view.setObjectName("summaryReportView")
+        self._report_view.setReadOnly(True)
+        self._report_view.setOpenExternalLinks(False)
+        self._report_view.setOpenLinks(False)
+        layout.addWidget(self._report_view, 1)
+
+    def set_summary(self, dto: SummaryDTO | None) -> None:
+        """Render a SummaryDTO in strict tri-state executive HTML report mode."""
+        self._dto = dto
+        self._render()
+
+    def clear(self) -> None:
+        self.set_summary(None)
+
+    def _render(self) -> None:
+        self._report_view.clear()
+        self._plain_report_text = ""
+        self._report_html = ""
+        if self._dto is None:
+            self._lbl_header.setText("")
+            self._custom_banner.setVisible(False)
+            self._lbl_prudential.setVisible(False)
+            self._btn_copy_report.setEnabled(False)
+            return
+
+        stamp = self._dto.stamp
+        mode = stamp.governance_mode
+        self._lbl_header.setProperty("governanceMode", mode)
+        self._lbl_header.setText(
+            f"{tr(_HEADER_KEY_BY_MODE[mode])} · FP={stamp.params_fingerprint}"
+        )
+        _repolish(self._lbl_header)
+
+        if mode == "BANKING":
+            self._custom_banner.setVisible(False)
+            self._lbl_prudential.setText(
+                self._dto.prudential_disclaimer or tr("v2p_sum_prudential_note")
+            )
+            self._lbl_prudential.setVisible(True)
+        elif mode == "CUSTOM":
+            inv = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
+            self._lbl_custom_text.setText(
+                tr("v2p_gains_custom_banner").format(invariants=inv)
+            )
+            self._custom_banner.setVisible(True)
+            self._lbl_prudential.setVisible(False)
+        else:
+            self._custom_banner.setVisible(False)
+            self._lbl_prudential.setVisible(False)
+
+        self._plain_report_text = format_summary_report(self._dto)
+        self._report_html = format_summary_html(self._dto, theme=self._theme)
+        self._report_view.setHtml(self._report_html)
+        self._btn_copy_report.setEnabled(True)
+
+    def _on_copy_report(self) -> None:
+        if self._dto is None:
+            return
+        text = self._plain_report_text or format_summary_report(self._dto)
+        clip = QApplication.clipboard()
+        if clip is not None:
+            clip.setText(text)
+
+    def _refresh_icons(self) -> None:
+        self._btn_copy_report.setIcon(load_icon("copy-tsv", theme=self._theme))
+        self._lbl_custom_icon.setPixmap(
+            load_icon("gov-custom", theme=self._theme).pixmap(16, 16)
+        )
+
+    def retheme(self, theme: str) -> None:
+        self._theme = theme
+        self._refresh_icons()
+        self._render()
+
+    def retranslate_ui(self) -> None:
+        self._btn_copy_report.setText(tr("v2p_sum_copy_report"))
+        self._render()
+
+    def _on_language_changed(self, _lang: str) -> None:
+        self.retranslate_ui()
+
+    def _detach_bus(self) -> None:
+        if self._bus_connected:
+            disconnect_language_bus(self._on_language_changed)
+            self._bus_connected = False
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self._detach_bus()
+        super().closeEvent(event)

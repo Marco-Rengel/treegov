@@ -72,17 +72,21 @@ def test_load_icon_light_vs_dark():
 
 def test_svg_contains_current_color():
     svg_paths = sorted(ICONS_DIR.glob("*.svg"))
-    assert len(svg_paths) == 22
+    assert len(svg_paths) == 47
     without_current_color = [
         path.name
         for path in svg_paths
         if "currentColor" not in path.read_text(encoding="utf-8")
     ]
     assert not without_current_color, (
-        f"SVG con color horneado o sin currentColor: {without_current_color}"
+        f"SVGs missing currentColor: {without_current_color}"
     )
 
 
-def test_load_icon_missing_returns_null():
+def test_load_icon_missing_raises_fail_fast():
     _get_app()
-    assert load_icon("nonexistent").isNull() is True
+    try:
+        load_icon("nonexistent")
+    except FileNotFoundError:
+        return
+    raise AssertionError("Expected FileNotFoundError for missing icon")

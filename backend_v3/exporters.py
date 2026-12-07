@@ -29,14 +29,23 @@ Invariants (see ``docs/4.0_design_exports.md`` §3):
 
 from __future__ import annotations
 
+import json
 import math
 import numbers
+import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 
 from backend_v3.imputation import ImputationSpec
 from backend_v3.tree_builder import TreeModel
 from backend_v3.validation import select_majority_leaf
 
-__all__ = ["export_to_markdown", "export_to_python", "export_to_sql"]
+__all__ = [
+    "export_model_json",
+    "export_model_xml",
+    "export_to_markdown",
+    "export_to_python",
+    "export_to_sql",
+]
 
 
 def _ensure_unseen_policy(unseen_policy: str) -> None:
@@ -83,6 +92,44 @@ def _sql_ident(name: str) -> str:
 def _sanitize_comment(text: object) -> str:
     """Replace CR/LF with spaces so single-line comments cannot be broken."""
     return str(text).replace("\r", " ").replace("\n", " ")
+
+
+def _governance_entries(
+    governance_context: Mapping[str, object] | None,
+) -> list[tuple[str, str]]:
+    """Normalize opt-in governance metadata into sorted (key, value) pairs."""
+    if governance_context is None:
+        return []
+    if not isinstance(governance_context, Mapping):
+        raise TypeError("[exporters] governance_context must be a Mapping or None.")
+    entries: list[tuple[str, str]] = []
+    for key in sorted(governance_context.keys(), key=str):
+        val = governance_context[key]
+        entries.append((_sanitize_comment(key), _sanitize_comment(val)))
+    return entries
+
+
+def _json_safe_value(value: object, context: str) -> object:
+    """Convert a scalar or container into a strictly finite JSON-native value."""
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if type(value).__name__ == "bool_":
+        return bool(value)
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    if isinstance(value, numbers.Real):
+        return _validate_finite_float(value, context)
+    if isinstance(value, Mapping):
+        return {
+            str(k): _json_safe_value(v, f"{context}.{k}")
+            for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))
+        }
+    if isinstance(value, (list, tuple)):
+        return [
+            _json_safe_value(item, f"{context}[{idx}]")
+            for idx, item in enumerate(value)
+        ]
+    return str(value)
 
 
 def _sql_literal(value: object) -> str:
@@ -279,6 +326,7 @@ def export_to_sql(
     *,
     unseen_policy: str = "exclude",
     node_id: int | None = None,
+    governance_context: Mapping[str, object] | None = None,
 ) -> str:
     """Export ``model`` as an ANSI SQL expression against ``imputer``.
 
@@ -437,6 +485,8 @@ def export_to_sql(
             f"-- Multiclass note (K={k_classes}): exports class of interest "
             f"{label_0} (index 0); classes 1..{k_classes - 1} omitted"
         )
+    for key, val in _governance_entries(governance_context):
+        header_lines.append(f"-- Governance {key}: {val}")
     header_lines.append(f"SELECT {body} AS prediction_score;")
     return "\n".join(header_lines)
 
@@ -600,7 +650,10 @@ def _python_unseen_fallback(
         prefix_lit = repr(f"{reason} in predictor {str(predictor)!r}: ")
         return [f"{pad}raise ValueError({prefix_lit} + repr({variable}))"]
     if unseen_policy == "majority":
-        assert majority_pd is not None
+        if majority_pd is None:
+            raise ValueError(
+                "[exporters] majority_pd is required when unseen_policy='majority'."
+            )
         return [f"{pad}return {_python_number(majority_pd)}"]
     return [f"{pad}return None"]
 
@@ -830,6 +883,7 @@ def export_to_python(
     *,
     unseen_policy: str = "exclude",
     node_id: int | None = None,
+    governance_context: Mapping[str, object] | None = None,
 ) -> str:
     """Export ``model`` as a self-contained, dependency-free Python script.
 
@@ -926,6 +980,8 @@ def export_to_python(
             f"# Multiclass note (K={k_classes}): exports class of interest "
             f"{label_0} (index 0); classes 1..{k_classes - 1} omitted"
         )
+    for key, val in _governance_entries(governance_context):
+        lines.append(f"# Governance {key}: {val}")
     lines.extend([
         "",
         f"def predict(row: dict) -> {return_type}:",
@@ -962,6 +1018,7 @@ def export_to_markdown(
     *,
     unseen_policy: str = "exclude",
     node_id: int | None = None,
+    governance_context: Mapping[str, object] | None = None,
 ) -> str:
     """Export ``model`` as a human-readable Markdown report.
 
@@ -1207,8 +1264,274 @@ def export_to_markdown(
             f"class of interest {class_labels[0]!r} (index 0); full class "
             "probability vector shown per leaf."
         )
+    for key, val in _governance_entries(governance_context):
+        header_lines.append(f"**Governance {key}:** {val}")
     header_lines.extend(["", "## Decision Rules", "", ""])
     header = "\n".join(header_lines)
     return header + _md_node(
         model.root_id if node_id is None else node_id, 0, frozenset()
     )
+
+
+# --------------------------------------------------------------------------- #
+# Structured Model Exporters (JSON / XML — EXT-05)
+# --------------------------------------------------------------------------- #
+
+
+def _serialize_split(split: object | None, node_id: int) -> dict[str, object] | None:
+    """Serialize a SplitConfig into strictly finite JSON-native primitives."""
+    if split is None:
+        return None
+    branches_out: list[list[object]] | None = None
+    if split.branches is not None:
+        branches_out = [
+            [
+                _json_safe_value(v, f"node {node_id} split.branches")
+                for v in branch
+            ]
+            for branch in split.branches
+        ]
+    bin_edges_out = [
+        _validate_finite_float(edge, f"node {node_id} split.bin_edges[{idx}]")
+        for idx, edge in enumerate(split.bin_edges or ())
+    ]
+    return {
+        "predictor": str(split.predictor),
+        "method": str(split.method),
+        "statistic": _validate_finite_float(
+            split.statistic, f"node {node_id} split.statistic"
+        ),
+        "statistic_name": str(split.statistic_name),
+        "df": None if split.df is None else _json_safe_value(
+            split.df, f"node {node_id} split.df"
+        ),
+        "parent_n": int(split.parent_n),
+        "child_ns": [int(c) for c in split.child_ns],
+        "p_value": (
+            None
+            if split.p_value is None
+            else _validate_finite_float(
+                split.p_value, f"node {node_id} split.p_value"
+            )
+        ),
+        "p_value_adjusted": (
+            None
+            if split.p_value_adjusted is None
+            else _validate_finite_float(
+                split.p_value_adjusted, f"node {node_id} split.p_value_adjusted"
+            )
+        ),
+        "bonferroni_multiplier": (
+            None
+            if split.bonferroni_multiplier is None
+            else int(split.bonferroni_multiplier)
+        ),
+        "n_merges": None if split.n_merges is None else int(split.n_merges),
+        "threshold": (
+            None
+            if split.threshold is None
+            else _validate_finite_float(
+                split.threshold, f"node {node_id} split.threshold"
+            )
+        ),
+        "branches": branches_out,
+        "bin_edges": bin_edges_out,
+        "impurity_gain": (
+            None
+            if split.impurity_gain is None
+            else _validate_finite_float(
+                split.impurity_gain, f"node {node_id} split.impurity_gain"
+            )
+        ),
+    }
+
+
+def _build_model_payload(
+    model: TreeModel,
+    *,
+    governance_context: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Build a canonical, strictly finite dictionary representation of ``model``."""
+    if governance_context is not None and not isinstance(
+        governance_context, Mapping
+    ):
+        raise TypeError("[exporters] governance_context must be a Mapping or None.")
+    governance_dict: dict[str, object] = (
+        {
+            str(k): _json_safe_value(v, f"governance_context.{k}")
+            for k, v in sorted(governance_context.items(), key=lambda kv: str(kv[0]))
+        }
+        if governance_context is not None
+        else {}
+    )
+    nodes_payload: list[dict[str, object]] = []
+    for nd in model.nodes:
+        nid = int(nd.node_id)
+        nodes_payload.append(
+            {
+                "node_id": nid,
+                "parent_id": None if nd.parent_id is None else int(nd.parent_id),
+                "depth": int(nd.depth),
+                "n": int(nd.n),
+                "n_events": [int(c) for c in nd.n_events],
+                "w_events": [
+                    _validate_finite_float(w, f"node {nid} w_events[{idx}]")
+                    for idx, w in enumerate(nd.w_events)
+                ],
+                "pd_jeffreys": [
+                    _validate_finite_float(p, f"node {nid} pd_jeffreys[{idx}]")
+                    for idx, p in enumerate(nd.pd_jeffreys)
+                ],
+                "pd_final": [
+                    _validate_finite_float(p, f"node {nid} pd_final[{idx}]")
+                    for idx, p in enumerate(nd.pd_final)
+                ],
+                "gini_impurity": _validate_finite_float(
+                    nd.gini_impurity, f"node {nid} gini_impurity"
+                ),
+                "is_leaf": bool(nd.is_leaf),
+                "leaf_reason": (
+                    None if nd.leaf_reason is None else str(nd.leaf_reason)
+                ),
+                "child_ids": [int(cid) for cid in nd.child_ids],
+                "split": _serialize_split(nd.split, nid),
+            }
+        )
+    return {
+        "schema_version": "1.0",
+        "method": str(model.method),
+        "params_fingerprint": str(model.params_fingerprint),
+        "root_id": int(model.root_id),
+        "target_class": _json_safe_value(model.target_class, "target_class"),
+        "target_class_index": int(model.target_class_index),
+        "class_labels": [str(lbl) for lbl in model.class_labels],
+        "governance": governance_dict,
+        "nodes": nodes_payload,
+    }
+
+
+def export_model_json(
+    model: TreeModel,
+    *,
+    governance_context: Mapping[str, object] | None = None,
+) -> str:
+    """Export ``model`` and governance metadata as strict UTF-8 JSON (no NaN)."""
+    payload = _build_model_payload(
+        model, governance_context=governance_context
+    )
+    return json.dumps(payload, allow_nan=False, ensure_ascii=False, indent=2)
+
+
+def export_model_xml(
+    model: TreeModel,
+    *,
+    governance_context: Mapping[str, object] | None = None,
+) -> str:
+    """Export ``model`` and governance metadata as well-formed UTF-8 XML."""
+    payload = _build_model_payload(
+        model, governance_context=governance_context
+    )
+    root = ET.Element(
+        "TreeGovModel",
+        {
+            "schema_version": str(payload["schema_version"]),
+            "method": str(payload["method"]),
+            "params_fingerprint": str(payload["params_fingerprint"]),
+            "root_id": str(payload["root_id"]),
+            "target_class": str(payload["target_class"]),
+            "target_class_index": str(payload["target_class_index"]),
+        },
+    )
+
+    labels_el = ET.SubElement(root, "ClassLabels")
+    class_labels: list[str] = payload["class_labels"]  # type: ignore[assignment]
+    for idx, label in enumerate(class_labels):
+        cls_el = ET.SubElement(labels_el, "Class", {"index": str(idx)})
+        cls_el.text = label
+
+    gov_el = ET.SubElement(root, "Governance")
+    gov_map: dict[str, object] = payload["governance"]  # type: ignore[assignment]
+    for key, val in gov_map.items():
+        entry_el = ET.SubElement(gov_el, "Entry", {"key": str(key)})
+        entry_el.text = "" if val is None else str(val)
+
+    nodes_el = ET.SubElement(root, "Nodes")
+    nodes_list: list[dict[str, object]] = payload["nodes"]  # type: ignore[assignment]
+    for nd in nodes_list:
+        attrs = {
+            "node_id": str(nd["node_id"]),
+            "parent_id": "" if nd["parent_id"] is None else str(nd["parent_id"]),
+            "depth": str(nd["depth"]),
+            "n": str(nd["n"]),
+            "is_leaf": "true" if nd["is_leaf"] else "false",
+            "gini_impurity": repr(nd["gini_impurity"]),
+        }
+        if nd["leaf_reason"] is not None:
+            attrs["leaf_reason"] = str(nd["leaf_reason"])
+        nd_el = ET.SubElement(nodes_el, "Node", attrs)
+
+        stats_el = ET.SubElement(nd_el, "ClassStats")
+        n_events: list[int] = nd["n_events"]  # type: ignore[assignment]
+        w_events: list[float] = nd["w_events"]  # type: ignore[assignment]
+        pd_j: list[float] = nd["pd_jeffreys"]  # type: ignore[assignment]
+        pd_f: list[float] = nd["pd_final"]  # type: ignore[assignment]
+        for idx, label in enumerate(class_labels):
+            stat_attrs = {
+                "index": str(idx),
+                "label": label,
+                "n_events": str(n_events[idx]),
+                "pd_jeffreys": repr(pd_j[idx]),
+                "pd_final": repr(pd_f[idx]),
+            }
+            if idx < len(w_events):
+                stat_attrs["w_events"] = repr(w_events[idx])
+            ET.SubElement(stats_el, "Class", stat_attrs)
+
+        children_el = ET.SubElement(nd_el, "Children")
+        child_ids: list[int] = nd["child_ids"]  # type: ignore[assignment]
+        for cid in child_ids:
+            ET.SubElement(children_el, "Child", {"node_id": str(cid)})
+
+        split_data = nd["split"]
+        if isinstance(split_data, dict):
+            split_attrs = {
+                "predictor": str(split_data["predictor"]),
+                "method": str(split_data["method"]),
+                "statistic": repr(split_data["statistic"]),
+                "statistic_name": str(split_data["statistic_name"]),
+                "parent_n": str(split_data["parent_n"]),
+            }
+            if split_data["n_merges"] is not None:
+                split_attrs["n_merges"] = str(split_data["n_merges"])
+            if split_data["threshold"] is not None:
+                split_attrs["threshold"] = repr(split_data["threshold"])
+            if split_data["p_value"] is not None:
+                split_attrs["p_value"] = repr(split_data["p_value"])
+            if split_data["p_value_adjusted"] is not None:
+                split_attrs["p_value_adjusted"] = repr(
+                    split_data["p_value_adjusted"]
+                )
+            if split_data["impurity_gain"] is not None:
+                split_attrs["impurity_gain"] = repr(split_data["impurity_gain"])
+            split_el = ET.SubElement(nd_el, "Split", split_attrs)
+
+            bin_edges: list[float] = split_data["bin_edges"]  # type: ignore[assignment]
+            if bin_edges:
+                edges_el = ET.SubElement(split_el, "BinEdges")
+                for idx, edge in enumerate(bin_edges):
+                    edge_el = ET.SubElement(edges_el, "Edge", {"index": str(idx)})
+                    edge_el.text = repr(edge)
+
+            branches = split_data["branches"]
+            if isinstance(branches, list):
+                branches_el = ET.SubElement(split_el, "Branches")
+                for b_idx, branch_vals in enumerate(branches):
+                    b_el = ET.SubElement(
+                        branches_el, "Branch", {"index": str(b_idx)}
+                    )
+                    for val in branch_vals:
+                        v_el = ET.SubElement(b_el, "Value")
+                        v_el.text = str(val)
+
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"

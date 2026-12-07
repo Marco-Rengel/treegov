@@ -11,7 +11,7 @@ import logging
 import math
 import os
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,7 @@ import numpy as np
 from mcp.server.fastmcp import FastMCP
 
 from backend_v3.session_state import Session
-from backend_v3.tree_builder import BASEL_PD_FLOOR_MIN
+from backend_v3.tree_builder import BASEL_PD_FLOOR_MIN, classify_governance_mode
 from backend_v3.types import TargetType
 from mcp_v3.dto import _jsonable
 
@@ -341,19 +341,42 @@ def fix_spec(
 
 
 @app.tool()
-def partition(train_frac: float = 0.7, seed: int = 42) -> dict:
-    """Stratified holdout partition."""
-    train_frac = _validate_float(
-        "train_frac",
-        train_frac,
-        min_val=0.0,
-        max_val=1.0,
-        strict_min=True,
-        strict_max=True,
-    )
+def partition(
+    train_frac: float = 0.7,
+    seed: int = 42,
+    scheme: str = "holdout",
+    k: int = 5,
+) -> dict:
+    """Stratified holdout or K-fold cross-validation partition."""
+    if not isinstance(scheme, str):
+        raise ValueError(
+            f"[mcp] invalid partition scheme: {scheme!r} "
+            "(valid: 'holdout', 'cv')"
+        )
+    scheme_norm = scheme.strip().lower()
+    if scheme_norm not in ("holdout", "cv"):
+        raise ValueError(
+            f"[mcp] invalid partition scheme: {scheme!r} "
+            "(valid: 'holdout', 'cv')"
+        )
     seed = _validate_int("seed", seed)
+    if scheme_norm == "holdout":
+        train_frac = _validate_float(
+            "train_frac",
+            train_frac,
+            min_val=0.0,
+            max_val=1.0,
+            strict_min=True,
+            strict_max=True,
+        )
+    else:
+        k = _validate_int("k", k, min_val=2, max_val=50)
     with _session_lock:
-        return _jsonable(_get_session().partition(train_frac, seed))
+        return _jsonable(
+            _get_session().partition(
+                train_frac, seed, scheme=scheme_norm, k=k
+            )
+        )
 
 
 @app.tool()
@@ -374,12 +397,14 @@ def train(
     min_child_size: int = 50,
     min_child_weight: float | None = None,
     governance_mode: str = "banking",
+    pd_floor: float | None = None,
+    apply_jeffreys: bool | None = None,
 ) -> dict:
-    """Train the tree using a named engine. governance_mode: banking/research."""
+    """Train the tree using a named engine under banking, research, or custom mode."""
     if not isinstance(target_type, str):
         raise ValueError(
-            f"[mcp] target_type inválido: {target_type!r} "
-            "(válidos: 'binary', 'categorical')"
+            f"[mcp] invalid target_type: {target_type!r} "
+            "(valid: 'binary', 'categorical')"
         )
     tt_norm = target_type.strip().lower()
     if tt_norm == "binary":
@@ -388,26 +413,70 @@ def train(
         tt = TargetType.CATEGORICAL
     else:
         raise ValueError(
-            f"[mcp] target_type inválido: {target_type!r} "
-            "(válidos: 'binary', 'categorical')"
+            f"[mcp] invalid target_type: {target_type!r} "
+            "(valid: 'binary', 'categorical')"
         )
 
     if not isinstance(governance_mode, str):
         raise ValueError(
-            f"[mcp] governance_mode inválido: {governance_mode!r} "
-            "(válidos: 'banking', 'research')"
+            f"[mcp] invalid governance_mode: {governance_mode!r} "
+            "(valid: 'banking', 'research', 'custom')"
         )
+    if apply_jeffreys is not None and not isinstance(apply_jeffreys, bool):
+        raise ValueError(
+            f"[mcp] apply_jeffreys must be a boolean or None (received: {apply_jeffreys!r})"
+        )
+    if pd_floor is not None:
+        pd_floor = _validate_float(
+            "pd_floor",
+            pd_floor,
+            min_val=0.0,
+            max_val=0.5,
+            strict_max=True,
+        )
+
     gov_norm = governance_mode.strip().lower()
     if gov_norm == "banking":
-        pd_floor = BASEL_PD_FLOOR_MIN
-        jeffreys = True
+        if apply_jeffreys is False:
+            raise ValueError(
+                "[mcp] BANKING governance_mode requires apply_jeffreys=True "
+                "(fail-closed BCBS CRE 32.4)"
+            )
+        if pd_floor is not None and pd_floor < BASEL_PD_FLOOR_MIN:
+            raise ValueError(
+                f"[mcp] BANKING governance_mode requires pd_floor >= "
+                f"{BASEL_PD_FLOOR_MIN} (received: {pd_floor})"
+            )
+        resolved_pd_floor: float | None = (
+            BASEL_PD_FLOOR_MIN if pd_floor is None else float(pd_floor)
+        )
+        resolved_jeffreys = True
     elif gov_norm == "research":
-        pd_floor = None
-        jeffreys = False
+        if apply_jeffreys is True or pd_floor is not None:
+            raise ValueError(
+                "[mcp] RESEARCH governance_mode requires apply_jeffreys=False "
+                "and pd_floor=None; use governance_mode='custom' for overrides"
+            )
+        resolved_pd_floor = None
+        resolved_jeffreys = False
+    elif gov_norm == "custom":
+        if apply_jeffreys is None:
+            raise ValueError(
+                "[mcp] CUSTOM governance_mode requires explicit apply_jeffreys"
+            )
+        resolved_mode = classify_governance_mode(apply_jeffreys, pd_floor)
+        if resolved_mode != "CUSTOM":
+            raise ValueError(
+                f"[mcp] CUSTOM governance_mode parameters resolve to "
+                f"{resolved_mode}; pass governance_mode={resolved_mode.lower()!r} "
+                "explicitly"
+            )
+        resolved_pd_floor = pd_floor
+        resolved_jeffreys = apply_jeffreys
     else:
         raise ValueError(
-            f"[mcp] governance_mode inválido: {governance_mode!r} "
-            "(válidos: 'banking', 'research')"
+            f"[mcp] invalid governance_mode: {governance_mode!r} "
+            "(valid: 'banking', 'research', 'custom')"
         )
 
     max_depth = _validate_int("max_depth", max_depth, min_val=1, max_val=20)
@@ -430,8 +499,8 @@ def train(
                 max_depth=max_depth,
                 min_child_size=min_child_size,
                 min_child_weight=min_child_weight,
-                pd_floor=pd_floor,
-                apply_jeffreys=jeffreys,
+                pd_floor=resolved_pd_floor,
+                apply_jeffreys=resolved_jeffreys,
             )
         )
 
@@ -524,13 +593,22 @@ def prune(alpha: float) -> dict:
 
 @app.tool()
 def intervene_node(
-    node_id: int, action: str, payload: dict | None = None
+    node_id: int,
+    action: str,
+    payload: dict | None = None,
+    strict_audit: bool = False,
 ) -> dict:
-    """Manual intervention on a node (prune_branch)."""
+    """Manual intervention on a node (prune_branch or revert_override)."""
     node_id = _validate_int("node_id", node_id, min_val=0)
+    if not isinstance(strict_audit, bool):
+        raise ValueError(
+            f"[mcp] strict_audit must be a boolean (received: {strict_audit!r})"
+        )
     with _session_lock:
         return _jsonable(
-            _get_session().intervene_node(node_id, action, payload)
+            _get_session().intervene_node(
+                node_id, action, payload, strict_audit=strict_audit
+            )
         )
 
 
@@ -671,17 +749,107 @@ def calculate_ecl(
     pd_column: str = "pd_current",
     eir: float | None = None,
 ) -> dict:
-    """Calculate Expected Credit Loss (ECL) per IFRS 9."""
+    """Calculate Expected Credit Loss (ECL) per IFRS 9 (BANKING mode only)."""
     if not isinstance(pd_column, str) or not pd_column.strip():
-        raise ValueError("[mcp] pd_column no puede estar vacío")
+        raise ValueError("[mcp] pd_column must be a non-empty string")
     if eir is not None:
         eir = _validate_float("eir", eir, min_val=0.0)
     resolved = _resolve_csv_path(csv_path, must_exist=True)
     with _session_lock:
+        session = _get_session()
+        if session.active_tree is None:
+            raise ValueError("[mcp] calculate_ecl requires a trained model")
+        params = session._last_train_params
+        mode = (
+            "CUSTOM"
+            if params is None
+            else classify_governance_mode(
+                bool(params["apply_jeffreys"]), params["pd_floor"]
+            )
+        )
+        if mode != "BANKING":
+            raise ValueError(
+                "[mcp] ECL_REQUIRES_BANKING: IFRS 9 ECL calculation is "
+                f"restricted to BANKING governance mode (current mode: {mode})"
+            )
         return _jsonable(
-            _get_session().calculate_ecl(
+            session.calculate_ecl(
                 csv_path=str(resolved),
                 pd_column=pd_column,
                 eir=eir,
             )
         )
+
+
+# --- Tier A Read-Only Parity Endpoints (EXT-10 / MAY-05) ---
+
+
+@app.tool()
+def get_rules(
+    format: str = "markdown",
+    node_id: int | None = None,
+    unseen_policy: str = "exclude",
+) -> str | None:
+    """Return formatted decision rules for the active model or a subtree."""
+    if not isinstance(format, str):
+        raise ValueError(
+            f"[mcp] format must be a string (received: {format!r})"
+        )
+    if node_id is not None:
+        node_id = _validate_int("node_id", node_id, min_val=0)
+    with _session_lock:
+        return _jsonable(
+            _get_session().get_rules(
+                format=format,
+                node_id=node_id,
+                unseen_policy=unseen_policy,
+            )
+        )
+
+
+@app.tool()
+def get_summary() -> dict | None:
+    """Return the plain-Python model summary DTO for the active session."""
+    with _session_lock:
+        return _jsonable(_get_session().get_summary())
+
+
+@app.tool()
+def get_node_cases(
+    node_id: int | None = None,
+    partition: str = "train",
+    n_rows: int = 50,
+    offset: int = 0,
+    node_ids: list[int] | None = None,
+) -> dict:
+    """Return paginated raw CSV rows routed to one node or disjoint nodes."""
+    n_rows = _validate_int("n_rows", n_rows, min_val=0, max_val=5000)
+    offset = _validate_int("offset", offset, min_val=0)
+    if node_id is not None:
+        node_id = _validate_int("node_id", node_id, min_val=0)
+    validated_ids: list[int] | None = None
+    if node_ids is not None:
+        if isinstance(node_ids, (str, bytes)) or not isinstance(
+            node_ids, Sequence
+        ):
+            raise ValueError("[mcp] node_ids must be a sequence of integers")
+        validated_ids = [
+            _validate_int("node_ids[]", nid, min_val=0) for nid in node_ids
+        ]
+    with _session_lock:
+        return _jsonable(
+            _get_session().get_node_cases(
+                node_id,
+                partition=partition,
+                n_rows=n_rows,
+                offset=offset,
+                node_ids=validated_ids,
+            )
+        )
+
+
+@app.tool()
+def get_cv_report() -> dict | None:
+    """Return the cross-validation report DTO if CV evaluation was run."""
+    with _session_lock:
+        return _jsonable(_get_session().get_cv_report())

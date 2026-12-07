@@ -2875,6 +2875,158 @@ comportamiento. La suite final es 660/660.
 
 **Referencias.** `audit_reports/F1_Informe_Ejecutivo_Final.md` (`CRIT-13`, `CRIT-14`); Breiman et al. (1984, §4.3); `docs/methodology.md`; `docs/3.10.b_design_chaid_binning.md`; `docs/api.md`; `docs/audit_log.md` (cierre del Bloque 2G, 20/11/2026).
 
+---
+
+## §34. Phase 8.0 — Wave 1 (Ola 1): `Session` Facade, Tier A Extensions (`EXT-01..11`), 31 MCP Tools, and Decoupled UI Boundary (29/11/2026)
+
+**Context.** Under the Phase 8.0 v2 architecture specification (`docs/8.0_gui_design_system_v2.md` and `docs/8.0.f_design_contracts_decomposition_and_backlog.md`), Wave 1 (`1A + 1B + 1C` on branch `feat/phase8-ola1`) establishes the backend contracts, modular `Session` facade, full MCP parity, reproducible `.tgproj` persistence, and decoupled UI coordinator/DTO boundary required before migrating visual panels in Waves 2–4, while keeping all `752` legacy tests green without breaking any existing 1.x public contract or touching `docs/3.11_gui_design_system.md` or `tests/test_exporters.py`.
+
+**Decisions.**
+
+1. **Backward-compatible Facade decomposition of `backend_v3/session_state.py` (`BR-06`, `DEC-39`, partial `MAY-01`/`MAY-02`).**
+   - `backend_v3/session_state.py` is reduced from `2,601 L` to **`442 L`** by delegating domain logic to six cohesive internal helper modules under `backend_v3/`:
+     - `_session_data.py` (`482 L`): dataset loading, profiling, preview, `fix_spec`, and custom CHAID intervals validation.
+     - `_session_modeling.py` (`549 L`): `partition`, `train` (including opt-in `engine_params`), and `get_univariate_trees`.
+     - `_session_validation.py` (`521 L`): `evaluate_oos`, CV fold evaluation, `get_cv_report`, `load_oot`, `evaluate_oot`, and `get_oos_oot_report`.
+     - `_session_reporting.py` (`602 L`): `get_gains_table`, `get_classification_matrix`, `get_summary`, `get_tree_sample_stats`, and `get_node_cases`.
+     - `_session_interventions.py` (`241 L`): `prune`, `get_prune_sequence`, `_reindex_tree`, and `intervene_node` (including `strict_audit` and `revert_override`).
+     - `_session_scoring.py` (`413 L`): `score_batch`, `calculate_ecl`, `compare_champion_challenger`, exporters, and `get_rules`.
+   - **Strict structural invariants:** AST-verified `46/46` method parity on all pre-existing `Session` methods (plus `3` additive Tier A methods = `49` total); exact `33` fields preserved in `SessionState` (zero silent schema drift); *validate-then-commit* atomicity across state transitions so failed operations never leave partial mutations; defensive `copy.deepcopy` in `get_cv_report()` (`MAY-02`) to prevent caller mutation of cached CV reports; **`0` `assert`** statements across production code; **`0` Qt imports** in `backend_v3/`.
+
+2. **100% opt-in additive Tier A extensions (`EXT-01..11`).**
+   - **`EXT-01` (`Session.get_tree_sample_stats`):** on-demand per-node statistics across `"train"`, `"oos"`, or `"oot"` partitions returned as a plain `dict[int, dict[str, object]]`, allowing multi-sample UI overlays without mutating `TreeModel`.
+   - **`EXT-02` (`engine_params` in `Session.train`):** opt-in `engine_params: Mapping[str, object] | None = None` validated before commit and forwarded safely to engine construction/configuration.
+   - **`EXT-03` (`intervals` in `Session.fix_spec` & `ChaidEngine`):** opt-in `intervals: Mapping[str, Sequence[float]] | None = None` backed by `validate_custom_intervals` and `MAX_INTERVALS = 100` in `backend_v3/chaid_engine.py`, enforcing non-empty strictly increasing finite float cut points defining `2..100` intervals per continuous predictor.
+   - **`EXT-04` (paginated/multi-node `Session.get_node_cases`):** additive `offset: int = 0` and `node_ids: Sequence[int] | None = None` (with `node_id: int | None = None`) supporting paginated reads and disjoint multi-node case retrieval while keeping legacy single-node calls byte-identical.
+   - **`EXT-05` (`export_model_json` / `export_model_xml` & `governance_context=None`):** adds JSON and XML model serialization in `backend_v3/exporters.py` (with corresponding `Session.export_model_json` and `Session.export_model_xml` wrappers) and additive keyword-only `governance_context: Mapping[str, object] | None = None` across all exporters and `Session.get_rules`. When `governance_context is None`, legacy SQL/Python/Markdown output remains byte-for-byte unchanged (`tests/test_exporters.py` 100% untouched).
+   - **`EXT-06` (`P-1` MCP `train` parity):** `mcp_v3/server.py::train` accepts opt-in `governance_mode`, `pd_floor`, and `apply_jeffreys` with fail-fast validation matching `Session.train`.
+   - **`EXT-07` (`P-2` `ECL_REQUIRES_BANKING` guard):** both `Session.calculate_ecl` and MCP `calculate_ecl` verify the active governance mode and raise `ValueError` carrying the `ECL_REQUIRES_BANKING` diagnostic whenever the model is not in `BANKING` mode.
+   - **`EXT-08` (`P-3` intervention audit hardening):** `intervene_node` records deterministic ISO-8601 UTC timestamps (`%Y-%m-%dT%H:%M:%SZ`, `timezone.utc`), supports opt-in `strict_audit: bool = False` (both in `Session` and MCP), and adds `action="revert_override"` to roll back an override while preserving an immutable audit trail.
+   - **`EXT-09` (`P-4` Champion-Challenger governance transparency):** `ChampionChallengerResult` adds default-empty fields `champion_governance_mode: str = ""` and `challenger_governance_mode: str = ""`, populated by `Session.compare_champion_challenger`.
+   - **`EXT-10` (`P-5` + `MAY-05` MCP parity & registry sync):** `mcp_v3/server.py::partition` adds `scheme: str = "holdout"` and `k: int = 5`; four read-only MCP tools (`get_rules`, `get_summary`, `get_node_cases`, `get_cv_report`) expand the active MCP tool surface from `27` to **`31` tools**; `mcp_v3/tools.py::validate_registry_sync(registered_names)` enforces exact `31 == 31` 1:1 parity between `TOOLS` and registered FastMCP server tools.
+   - **`EXT-11` (`DEC-43` reproducible `.tgproj` persistence):** new headless module `backend_v3/project_io.py` (`458 L`, `0` Qt, re-exported via `backend_v3/session_state.py`) provides `validate_project_manifest`, `save_project`, and `load_project` with atomic `os.replace` writes, strict JSON (`allow_nan=False`), UTF-8 without BOM, ISO-8601 UTC timestamp validation, and SHA-256 integrity checks.
+
+3. **Decoupled UI boundary (`frontend_v3/view_models.py`, `_coordinator_dto_mappers.py`, `session_coordinator.py`).**
+   - `frontend_v3/view_models.py` (`481 L`): defines **`18` frozen, slotted dataclasses** (`GovernanceStamp`, `ActionContext`, `ProjectTreeSummaryDTO`, `NodeViewDTO`, `TreeViewSnapshot`, `DataPageDTO`, `GainsRisksSnapshotDTO`, `SummaryDTO`, `RulesViewDTO`, `OverrideRowDTO`, `TaskProgressDTO`, `DialogBannerDTO`, `ECLSummaryDTO`, `BatchScoreSummaryDTO`, `ChampionChallengerDTO`, `OOTReportDTO`, `InterventionResultDTO`, `ProjectManifestDTO`) with **`0` Qt imports** and **`0` `backend_v3` imports**.
+   - `frontend_v3/_coordinator_dto_mappers.py` (`464 L`): isolates pure-Python payload-to-DTO translation (`0` Qt imports, `0` `backend_v3` imports) to keep the coordinator focused on lifecycle and concurrency.
+   - `frontend_v3/session_coordinator.py` (`842 L`): establishes the single authorized Qt-to-backend bridge for v2 panels, managing multi-tree sessions via `_sessions: dict[str, Session]`, exposing **`12` typed Qt `Signal`s** (`session_changed`, `active_tree_changed`, `tree_snapshot_ready`, `data_page_ready`, `gains_risks_ready`, `summary_ready`, `rules_ready`, `overrides_updated`, `task_started`, `task_progress`, `task_finished`, `error_occurred`), and executing background jobs through `CoordinatorTaskWorker` serialized with `threading.RLock` and cooperative cancellation (`threading.Event`).
+
+**Consequences.** The full Wave 1 contract layer is verified at **`781/781 PASSED`** (`+29` new tests across 5 test files; all `752` legacy tests untouched except `27 → 31` registry assertions in `test_mcp_server.py` and `test_mcp_tools.py`), with `0` `# TODO(zona_gris)`, `0` `assert` statements in Wave 1 production modules, `0` Qt imports in `backend_v3/`/`mcp_v3/`/`view_models.py`/`_coordinator_dto_mappers.py`, and `docs/3.11_gui_design_system.md` preserved as the active v1 *as-built* contract until Wave 4 closure.
+
+**References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.f_design_contracts_decomposition_and_backlog.md` (`BR-06`, `DEC-39`, `DEC-43`, `EXT-01..11`); `docs/api.md`; `docs/audit_log.md` (Wave 1 closure, 29/11/2026).
+
+---
+
+## §35. Phase 8.0 — Wave 2 (Ola 2): Visual System v2 (35 WCAG AA Tokens, 40 SVGs), Tri-State i18n, Clipboard TSV, and Multi-Tree WorkbenchShell (03/12/2026)
+
+**Context.** Building on the Wave 1 decoupled backend/coordinator boundary (`§34`), Wave 2 (`2A + 2B + 2C + 2D` on branch `feat/phase8-ola2`) delivers the v2 visual token system, HiDPI SVG icon inventory, strict tri-state governance localization, formula-safe TSV clipboard utilities, and the parallel multi-tree `WorkbenchShell` (`--v2` / `TREEGOV_UI_V2=1`), while leaving v1 `main_window.py`, `wizard.py`, `tree_view.py`, `backend_v3/`, `mcp_v3/`, `docs/3.11_gui_design_system.md`, and `pyproject.toml` (`1.0.0rc9`) completely untouched.
+
+**Decisions.**
+
+1. **Visual System v2 (`frontend_v3/theme.py`, `frontend_v3/resources/styles.qss`, `frontend_v3/icons.py`).**
+   - `frontend_v3/theme.py` (`325 L`): expands `PALETTES` to **`35` semantic tokens** (`SEMANTIC_TOKENS_V2`) across `"light"` and `"dark"` themes while preserving all v1 keys, and adds pure-Python WCAG 2.1 AA contrast helpers (`relative_luminance`, `contrast_ratio`). Three semantic background tokens were mathematically adjusted to guarantee `>= 4.5:1` AA contrast against their paired foreground tokens: `light.STATUS_OK_BG = "#EAF6ED"`, `light.STATUS_CRIT_BG = "#FFF7F6"`, and `dark.STATUS_CRIT_BG = "#2D1414"`.
+   - `frontend_v3/resources/styles.qss` (`646 L`): normalized to strict UTF-8 without BOM and LF (`MEN-02`), cleaned of duplicate selectors and stale `TODO` markers (`MEN-04`), and extended with v2 shell/dock/HUD/banner/pill/zoomCombo selectors with zero residual unreplaced tokens.
+   - `frontend_v3/icons.py` (`182 L`): upgrades SVG rendering to HiDPI pixmap generation with theme/token caching and expands `ALL_ICON_NAMES` from `22` to **`40` `currentColor` SVGs** (`+18` new icons under `frontend_v3/resources/icons/`), protected by `tests/test_packaging.py::test_svg_icons_inventory_40`.
+
+2. **Strict Tri-State i18n and Formula-Safe TSV Clipboard (`frontend_v3/i18n.py`, `frontend_v3/clipboard_utils.py`).**
+   - `frontend_v3/i18n.py` (`1,722 L`): implements strict tri-state `tr_term(concept, mode)` (`DEC-33`, `MAY-04`) accepting `"BANKING"`, `"RESEARCH"`, and `"CUSTOM"` (raising `ValueError` on invalid modes and `KeyError` on unknown concepts, preserving `BANKING` strings bit-for-bit), achieves exact **`655/655` EN=ES key parity** with zero duplicate AST keys (`MEN-07`), and adds idempotent `disconnect_language_bus(slot)` (`MAY-04`) to prevent signal leaks on widget teardown.
+   - `frontend_v3/clipboard_utils.py` (`190 L`, `DEC-08`, `REM-02`, `MEN-06`): centralizes locale-independent `Ctrl+C → TSV` table copying (`sanitize_spreadsheet_cell`, `format_table_to_tsv`, `copy_table_to_tsv`, `install_table_copy_shortcut`) with spreadsheet formula-injection defense (`=`, `+`, `-`, `@`, `\t`, `\r`, preserving negative numbers, `MAY-01`).
+
+3. **Parallel Multi-Tree `WorkbenchShell` and Declarative Chrome (`BR-04`, `REM-01/03/06/13/15`, `CB-S2-04..08`).**
+   - Implemented in six flat Layer L3 modules with **`0` `backend_v3`/`numpy`/`pandas`/`scipy` imports**, **`0` inline hex colors**, **`0` production `assert` statements**, and **`0` `# TODO(zona_gris)`**:
+     - `frontend_v3/workbench_shell.py` (`549 L <= 550 L`): lean `QMainWindow` orchestrator and `ConfirmDestructiveDialog` (`Cancel` default/escape, `REM-06`), layout persistence (`QSettings` schema v2), and `language_bus` cleanup.
+     - `frontend_v3/_shell_menus.py` (`499 L <= 500 L`): `ShellMenuController` managing the `7` live top-level menus, dynamic `Window` `1..N` tree switcher, `30px` `mainToolbar`, and bidirectional `QComboBox#zoomCombo`.
+     - `frontend_v3/_shell_workspace.py` (`500 L <= 500 L`): `ShellWorkspace` managing multi-tree tabs, side-by-side split pane, `5` South analytical sub-tabs (`Alt+1..5`) with clean `Page 0` empty states (zero phantom tables), `CUSTOM`/sample-lock banners, and `5`-slot `StatusBar`.
+     - `frontend_v3/action_registry.py` (`654 L`): fail-fast `ActionRegistry` (`QKeySequence` collision check per `ShortcutContext`, `Ctrl+S` exclusivity `REM-01`, `audit()` zero-orphan check `REM-13`) and declarative `ActionPolicy` (`REM-15`, `DEC-12`, `DEC-31`). Menu texts escape literal `& → &&` while tooltips preserve clean single `&`.
+     - `frontend_v3/project_explorer.py` (`590 L`): `ProjectExplorerWidget` with inline `TreeNameValidatorDelegate` (`REM-03`) and tri-state badges (`B` / `R` / `C⚠`).
+     - `frontend_v3/properties_hud.py` (`661 L`): `PropertiesHudWidget` displaying logical filename only, node metrics, governance stamp, and reconciled `Audit Trail` / `Edit History` button (`DEC-31`).
+   - `frontend_v3/app.py` (`105 L`): adds opt-in `--v2` CLI flag and `TREEGOV_UI_V2=1` environment selector routing to `WorkbenchShell`, while preserving `MainWindow` v1 as default.
+   - **Human Visual Gate resolutions (`CB-S2-07`, `2C/2D`):** in initial `EMPTY` state (no active governance mode or trained model), governance pills and the right HUD dock stay hidden, `Menu 5` renders neutrally (`Analysis`), and `act_toggle_dock_hud` (`F8`) is disabled (`setEnabled(False)`) until governance becomes active (`BANKING`/`RESEARCH`/`CUSTOM` or `TRAINED`/`OOT_READY`); `QDockWidget` titles use single `&` so both docked and floating native title bars render cleanly without `&&`.
+
+**Consequences.** The full Wave 2 suite is verified at **`834/834 PASSED`** (`+53` new tests across `4` new test files + `test_svg_icons_inventory_40` in `tests/test_packaging.py`) in `treegov-311` (`offscreen`), with the Human Visual Gate passed on real screen and `docs/3.11_gui_design_system.md` preserved as the active v1 *as-built* contract until Wave 4 closure.
+
+**References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.a`–`8.0.f`; `docs/api.md`; `docs/audit_log.md` (Wave 2 closure, 03/12/2026).
+
+---
+
+## §36. Phase 8.0 — Wave 3 (Ola 3): 5-Step ModelWizard, Interactive TreeCanvas/TreeMap, Executive Analytical Panels & Exports (06/12/2026)
+
+**Context.** Building on Wave 1's decoupled `SessionCoordinator` / DTO boundary (`§34`) and Wave 2's Visual System v2 + multi-tree `WorkbenchShell` (`§35`), Wave 3 (branch `feat/phase8-ola3`) delivers the complete Layer L2 interactive analytical workbench in flat `frontend_v3/` modules under Amendments `8.0-A1`, `8.0-A2`, and `8.0-A3` (`DEC-44`..`DEC-51`), while keeping `backend_v3/`, `mcp_v3/`, legacy v1 `main_window.py`/`wizard.py`/`tree_view.py`, `docs/3.11_gui_design_system.md`, `tests/test_exporters.py`, and package version `1.0.0rc9` intact.
+
+**Decisions.**
+
+1. **Modular 5-Step `ModelWizard` (`9` flat Layer L2 modules, `BR-05`, `DEC-47`).**
+   - Replaces the monolithic v1 wizard architecture with nine focused, theme-aware L2 modules (zero `backend_v3` imports, zero inline hex colors, `QLocale.c()` `.` decimal spinboxes):
+     - `frontend_v3/model_wizard.py` (`315 L`): lightweight 5-step `QWizard` orchestrator emitting a clean configuration dictionary for `SessionCoordinator`.
+     - `frontend_v3/algorithm_step.py` (`128 L`): Step 1 engine selection (`CHAID`, `Exhaustive CHAID`, `C&RT`, `QUEST`) with duotone engine icons.
+     - `frontend_v3/data_variables_step.py` (`766 L`): Step 2 dataset profiling (`n_unique`, `n_missing`, `min`/`max`, `is_integer`, `REM-16` low-cardinality integer advisory), `Target` pinned at row 1, minority-class default with strict-majority warning, `CONTINUOUS` / `> 20` class guard, and `Weight` / `Population` mirror rules with `<NaN>` warning.
+     - `frontend_v3/predictors_step.py` (`586 L`): Step 3 predictor selection (`Custom` default vs. `All others`), dual-list `ExtendedSelection` with double-click transfer, `validate_algorithm_target` (`DEC-02`), and CHAID custom `Intervals...` trigger.
+     - `frontend_v3/validation_step.py` (`320 L`): Step 4 mandatory validation (`Holdout 50%–90%` or `K-Fold CV` `k ∈ [2, 20]` with minority count `>= k`, `CB-S3-06` / `DEC-32`).
+     - `frontend_v3/governance_step.py` (`526 L`): Step 5 fail-closed tri-state governance (`BANKING` / `RESEARCH` / explicit auditable `CUSTOM`), prominent `Advanced Options...` button (`EXT-02`), and live configuration summary card.
+     - Three dedicated reusable dialogs: `frontend_v3/define_variable_dialog.py` (`270 L`, zero phantom hidden controls `DEC-02`), `frontend_v3/intervals_dialog.py` (`480 L`, `validate_cutpoints`, `[2, MAX_INTERVALS]` real quantile intervals), and `frontend_v3/advanced_options_dialog.py` (`346 L`, strict zero-simulation 1-to-1 engine parameter passthrough `DEC-20`).
+   - **Strict visual disabling of inactive branches:** across all mutually exclusive selectors (`Custom` vs. `All others` in `PredictorsStep`, `Holdout` vs. `K-Fold CV` in `ValidationStep`, and standard `BANKING`/`RESEARCH` vs. `CUSTOM` plus locked fail-closed `BANKING` controls in `GovernanceStep`), inactive containers and child widgets are explicitly disabled (`setEnabled(False)`) and rendered via the explicit QSS `QPushButton:disabled` / disabled-palette styling (`DEC-44`).
+
+2. **Interactive `TreeCanvas`, `NodeItem`, `SelectionController`, `NodeContextMenu`, and `TreeMapV2Widget` (`DEC-45`, `DEC-46`, `DEC-49`, `DEC-51`).**
+   - `frontend_v3/node_item.py` (`584 L`): pure `QPainter` white audit-sheet node (`NODE_W = 220`, `NODE_H = 110`, `HEADER_H = 22`, `BAR_H = 7`), supporting three interactive display modes (`NODE_DISPLAY_MODES = ("both", "table", "chart")`), visual collapse/expand toggle `[-]`/`[+]` on internal nodes, centered `Node N` header (with `[P]`/`⚠` badges and no inline `Impurity (I_G)` cell — moved to `PropertiesHudWidget` and `node_tooltip_text`), `Category | % | n` class rows with color swatches, `Total (pct) n` row, and compact stacked bar.
+   - `frontend_v3/tree_canvas.py` (`921 L`): `TreeCanvas` + `_TreeGraphicsView` + deterministic `layout_snapshot`, supporting live tree orientations **`TD` (Top-Down)**, **`LR` (Left-to-Right)**, and **`RL` (Right-to-Left)** without altering `node_id` or logical child order, centered exterior `target (Class) — Sample` root banner and split feature/statistic annotations with opaque `pal["BG"]` mask (`REM-10`), `10%–500%` zoom, `Find Node` (`Ctrl+F`), and scoped 5-group `#treeCanvasToolbar` inside the `Tree` sub-tab (`DEC-45`, `DEC-49`).
+   - `frontend_v3/selection_controller.py` (`207 L`): symmetric disjoint multi-node selection (`is_ancestor(a, b) or is_ancestor(b, a)`, `REM-14`), terminal-node selection, and rule-based selection sync.
+   - `frontend_v3/node_context_menu.py` (`303 L`): `NodeContextMenu` + `PruneBranchReasonDialog` (mandatory MRM category and `>= 10`-character justification in `BANKING`, `DEC-31`) + `format_node_summary_tsv`, respecting read-only `$SAMPLE_LOCK_*` in `Testing` and `OOT`.
+   - `frontend_v3/tree_map_v2.py` (`543 L`): `TreeMapV2Widget` rebuilt on `QGraphicsView` consuming pure L1 `TreeViewSnapshot` (`44×26` node boxes, orthogonal connectors, `8 pt` centered `node_id` labels with `ItemIgnoresTransformations`, `TD`/`LR`/`RL` orientation and collapse sync), removing any blocking translucent blue viewport overlay so direct clicks navigate cleanly to `TreeCanvas` (`DEC-49`, `DEC-51`).
+
+3. **Four Executive Analytical Panels, 7 Safe Export Flows, Terminal Rule Dialog, and Decoupled Wiring (`DEC-48`, `DEC-50`, `DEC-51`).**
+   - `frontend_v3/data_viewer_v2.py` (`326 L`): virtualized `QTableView` + `DataTableModel(QAbstractTableModel)` preserving original column order (`REM-12`), compact role badges (`Target`/`Weight`/`Freq`/`Pop`/`OOT`), paginated/multi-node inspection via `DataPageDTO`, and full-precision locale-independent `Ctrl+C → TSV` (`clipboard_utils`).
+   - `frontend_v3/summary_panel_v2.py` (`703 L`): tri-state (`BANKING` / `RESEARCH` / `CUSTOM`) executive record rendered in read-only `QTextBrowser#summaryReportView` (`setOpenExternalLinks(False)`, `html.escape(..., quote=True)` `REM-10`, `PALETTES[theme]` styling, four structured blocks: *Model & Project*, *Validation & Partition*, *Governance & Calibration*, *Performance Metrics*) with `Copy Report` copying clean plain/Markdown text (`format_summary_report` / `format_summary_markdown`) preserving `params_fingerprint` and zero fabricated sections (`DEC-26`, `DEC-51`).
+   - `frontend_v3/gains_risks_panel_v2.py` (`1,581 L`) + `frontend_v3/gains_charts.py` (`620 L`):
+     - Unified 4-subview panel (`Gains Table` | `Charts` | `Risks & Classification` | `OOS / OOT Stability`) with deterministic OOS/OOT auto-navigation (`DEC-25`).
+     - **Executive Gains Table (`DEC-51`):** strictly **9 readable executive columns** (`Node`, `Node: n`, `Node: %`, `Resp: n`, `Resp: %`, `Gain: n`, `Gain (%)`, `Index (%)`, `Cum. Pop (%)`) with `ResizeToContents` + horizontal scroll, right-aligned monospace `.` decimals (`DEC-10`), **7 sort modes** (`GAINS_SORT_OPTIONS`: `rate_desc`, `rate_asc`, `gain_desc`, `gain_asc`, `lift_desc`, `size_desc`, `node_asc`) recalculating cumulative columns cleanly, and `Copy Table (TSV)` with spreadsheet formula-injection sanitization.
+     - **Contextual `Format...` visibility:** `#btnGainsFormat` (`GainsFormatDialog`, `DEC-02`) is shown only on sub-views `0` (`Gains Table`) and `1` (`Charts`), and hidden on sub-views `2` and `3`.
+     - **Interactive executive `GainsCharts` (`620 L`):** soft `4×4` grid (`0/25/50/75/100%`), proportional auto-scaling on the Response Rate Y-axis with clean percentage ticks, explicit reference labels (`Random`, `Avg. XX.X%`, `1.0x`), synchronized vertical dotted crosshair + circular halo on hover across all 3 charts with click-to-pin selection, and `Copy Charts (PNG)` (`#btnCopyChartsImage`) to clipboard.
+     - **`Risks & Classification` & `OOS / OOT / K-Fold CV Stability`:** executive `Misclassification Matrix` header (`Risk Estimate`, `SE of Risk Estimate`, `Accuracy`), localized EN/ES metric names (zero raw `snake_case`), pure integer formatting without `.0000`, integrated **K-Fold CV summary table** (`dto.cv_folds_summary`), and per-table TSV copy.
+   - `frontend_v3/rules_panel_v2.py` (`642 L`): active tri-state `_mode` (`BR-03`), compact executive header band (`#rulesHeaderBand`), custom `_RulesSyntaxHighlighter` for SQL/Python/Markdown, `RulesExportPackager` stamping `GovernanceStamp` without altering `backend_v3/exporters.py` (`tests/test_exporters.py` 100% untouched), and real `unseen_policy` / selection scope controls.
+   - `frontend_v3/export_utils_v2.py` (`419 L`): implements all **7 safe export flows** (`export_model_artifact`, `export_tree_html5`, `export_gains_table`, `export_gains_chart`, `export_risk_table`, `export_rules_file`, `export_summary_file`) with atomic writes (`os.replace`), UTF-8 without BOM (`REM-04`), `.` decimal + ISO-8601 UTC (`REM-05`/`DEC-10`), `html.escape(..., quote=True)` (`REM-10`), and tri-state `GovernanceStamp`.
+   - `frontend_v3/terminal_rule_dialog.py` (`185 L`) & `frontend_v3/_shell_wiring.py` (`452 L`): rule-based terminal node selection (`n >= min_n`, `rate_min..rate_max`, `DEC-50`) and decoupled wiring of all L2 panels, wizard, post-training `Define Variable...`/`Advanced Options...` (`ConfirmDestructiveDialog`, `REM-06`), and 7 export destinations into `WorkbenchShell` (`550 L`), keeping `WorkbenchShell` lean and `ProjectExplorerWidget` single-column clean with `PropertiesHudWidget` parsing `p-value` cleanly (`DEC-50`).
+
+4. **Duotone Semantic Icon System (`47` SVGs, `DEC-48`) and Localization Parity (`EN=933 == ES=933`).**
+   - `frontend_v3/icons.py` (`265 L`): upgrades icon rendering to theme-tokenized duotone / semantic colors resolved against `PALETTES[theme]` (5 semantic color groups, zero hardcoded theme-less hex, `currentColor` fallback preserved) and expands the packaged inventory from `40` to **`47` exact SVGs** (`+7`: `node-both.svg`, `node-chart.svg`, `node-table.svg`, `orient-lr.svg`, `orient-rl.svg`, `orient-td.svg`, `select-terminals.svg`), verified by `tests/test_packaging.py::test_svg_icons_inventory_47`.
+   - `frontend_v3/i18n.py` (`2,400 L`): expands bilingual coverage to **`EN=933 == ES=933`** exact key parity with zero AST duplicate keys and strict tri-state `tr_term`.
+
+**Consequences.** The complete Wave 3 analytical workbench is verified at **`869 passed, 0 failed`** (`+35` new tests: `12` in `test_model_wizard_v2.py`, `8` in `test_tree_canvas_v2.py`, `12` in `test_panels_and_workbench_v2.py`, and `+3` in `test_workbench_shell_v2.py`), with `47` packaged SVGs, `EN=933 == ES=933`, `workbench_shell.py = 550 L`, `0` Clean Room violations (`DEC-29`), and `docs/3.11_gui_design_system.md` preserved as the active v1 *as-built* contract until Wave 4 closure.
+
+**References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.b`–`8.0.d`; `docs/8.0_design_session_ledger.md` (`DEC-44`..`DEC-51`); `docs/api.md`; `docs/audit_log.md` (Wave 3 closure, 06/12/2026).
+
+---
+
+## §37. Phase 8.0 — Wave 4 (Ola 4): MRM Dialogs in L2, v2 Default Promotion, Legacy v1 Retirement & Audited Test Sanitization
+
+**Date:** 07/12/2026 (`feat/phase8-ola4`, version preserved at `1.0.0rc9` per PyPI Rule #6b).
+
+**Context.** After Waves 1–3 established the decoupled `SessionCoordinator` boundary (`§34`), the Visual System v2 and multi-tree `WorkbenchShell` (`§35`), and the 5-step `ModelWizard`, interactive `TreeCanvas`/`TreeMapV2Widget`, and four executive analytical panels (`§36`), Wave 4 completes Phase 8.0 by migrating all seven MRM dialogs and workflows to pure Layer L2, promoting the v2 GUI (`WorkbenchShell`) as the default desktop entry point, retiring the 14 orphan legacy v1 modules in `frontend_v3/`, performing an audited sanitization of obsolete v1 GUI tests, archiving `docs/3.11_gui_design_system.md` to `archive/legacy_docs/`, and promoting `docs/8.0_gui_design_system_v2.md` to `AS-BUILT VIGENTE`.
+
+**Decision.**
+
+1. **Seven Pure Layer L2 MRM Dialogs & Workflows (`DEC-31`, `DEC-34`, `0` `backend_v3`/scientific imports in L0–L3).**
+   - `frontend_v3/prune_dialog_v2.py` (`352 L`): cost-complexity pruning (`PruneDialog`) consuming `SessionCoordinator.get_prune_sequence()` and `prune_tree(...)`, showing alpha / leaf preview with `QLocale.c()` numeric formatting and `Copy Table (TSV)`, and applying pruning reversibly via `_PruneTreeCommand` on `QUndoStack` with automatic tree/panel/HUD refresh and `is_stale_eval` marking.
+   - `frontend_v3/univariate_dialog_v2.py` (`339 L`): per-predictor univariate tree screening (`UnivariateDialog`) via `SessionCoordinator.get_univariate_trees(...)`, with numeric table sorting, clean integer counts (no `.0000`), 4-decimal real metrics using `.` (`DEC-10`), and `Copy Table (TSV)`.
+   - **Load OOT workflow (`frontend_v3/_shell_mrm_wiring.py` `282 L`):** CSV/Excel/Parquet file selection, `SessionCoordinator.load_oot(...)` execution, tree/HUD/panel refresh, and deterministic auto-navigation to `Gains & Risks > OOS / OOT Stability` (`DEC-25`).
+   - `frontend_v3/batch_scoring_dialog.py` (`421 L`): batch scoring (`BatchScoringDialog`) via `SessionCoordinator.score_batch(...)` with `input != output` safeguard, CSV/Parquet output selection, summary metrics (scored records, PD/segment columns), and `Copy Table (TSV)`.
+   - `frontend_v3/champion_challenger_dialog.py` (`689 L`, `DEC-34`): compares two trained project trees via `SessionCoordinator.compare_project_trees(...)` (with on-the-fly challenger fallback), presenting comparative metrics, TSV export, and an explicit amber warning banner (`#ccMixedGovBanner`, `mixed_governance_warning`) whenever compared trees have heterogeneous `governance_mode` values (e.g., `BANKING` vs. `RESEARCH` or `CUSTOM`).
+   - `frontend_v3/ecl_dialog_v2.py` (`484 L`, `DEC-34`): **strictly `BANKING`-only** (`ECLDialog`, disabled with regulatory tooltip in `RESEARCH`/`CUSTOM` plus internal defense-in-depth mode guard), rendering `GovernanceStamp`, an explicit Prudential vs. IFRS 9 Point-in-Time (PIT) separation notice, LGD/EAD/EIR (`% -> decimal`) inputs, and per-segment ECL summary with `Copy Table (TSV)`.
+   - `frontend_v3/manual_override_dialog_v2.py` (`304 L`, `DEC-31`): manual intervention audit trail (`ManualOverrideDialog`) displaying all **6 regulatory columns** — including the 6th column `Justification / Details` — wired from both the Properties HUD and `Validation & MRM` menu with `Copy Table (TSV)`.
+   - `frontend_v3/_shell_mrm_wiring.py` (`282 L`) & `frontend_v3/session_coordinator.py` (`936 L`): decouple all seven MRM dialog launchers from `WorkbenchShell` (keeping `frontend_v3/workbench_shell.py` at `550 L <= 550 L`) and expose `dataset_path`, `get_governance_stamp`, `is_stale_eval`, `get_prune_alpha`, `load_oot`, and `compare_project_trees` through `SessionCoordinator`, while expanding `frontend_v3/i18n.py` (`2,634 L`) to exact **`EN=986 == ES=986`** key parity. All six L2 dialogs enforce `0` inline hex colors, `0` production `assert` statements, `retranslate_ui()`, `retheme()`, and idempotent `_detach_bus()` teardown (`MAY-04`).
+
+2. **Promotion of v2 GUI (`WorkbenchShell`) as Default Entry Point & Legacy v1 Retirement.**
+   - `treegov_gui.py` and `frontend_v3/app.py` (`102 L`) launch `WorkbenchShell` (v2 GUI) directly by default (accepting `--v2` benignly for backward CLI compatibility; v1 `MainWindow` is retired).
+   - AST reachability analysis from `treegov_gui.py`, `frontend_v3/app.py`, and `frontend_v3/workbench_shell.py` verified **14** legacy v1 modules in `frontend_v3/` as 100% orphan (`0` live callers) and retired them cleanly: `data_viewer.py`, `ecl_dialog.py`, `main_window.py`, `manual_override_dialog.py`, `metrics_panel.py`, `prune_dialog.py`, `reports_panel.py`, `rules_panel.py`, `scoring_dialogs.py`, `summary_panel.py`, `tree_map.py`, `tree_view.py`, `univariate_dialog.py`, and `wizard.py`. Exactly **44** live modules remain in `frontend_v3/`.
+   - Strict per-file L0–L4 AST isolation is enforced in both `tests/test_packaging.py` (`test_treegov_gui_launches_workbench_shell_by_default`, `test_frontend_v3_strict_l0_l4_isolation`) and `tests/test_gui_smoke.py` (`22` tests migrated to v2): `backend_v3` imports are permitted only in `frontend_v3/__init__.py` (`import_guard`), `frontend_v3/app.py` (`log_config`), and `frontend_v3/session_coordinator.py` (`session_state`, `tree_builder`); `0` `numpy`/`pandas`/`scipy` imports and `0` production `assert` statements exist anywhere in `frontend_v3/`.
+
+3. **Audited Sanitization of Obsolete Legacy v1 GUI Tests (`.treegovrules` Rule #5).**
+   - Every legacy GUI test file importing the retired v1 modules was audited for unique MRM, packaging, AST, or E2E invariants before removal. Unique invariants were preserved or migrated into v2 suites (`tests/test_gui_smoke.py` `22` tests migrated to v2; `tests/test_mrm_dialogs_v2.py` gained `test_workbench_e2e_weighted_population_cv_and_multiclass`, empty-PD guard, and retranslation checks; `tests/test_packaging.py` expanded from `5` to `7` tests).
+   - Seventeen obsolete v1-only GUI test files (`166` collected test cases) whose assertions were 100% superseded by v2 suites were removed (full mapping documented in `docs/audit_log.md`, 07/12/2026), yielding an audited balance of `877 - 166 + 3 = 714 passed, 0 failed` across `41` test files.
+
+**Consequences.** Phase 8.0 (Waves 1–4) is fully closed: TreeGov (`1.0.0rc9`) launches the decoupled multi-tree v2 GUI (`WorkbenchShell`) by default with `44` live `frontend_v3/` modules, `47` exact duotone SVGs, `EN=986 == ES=986` i18n parity, `31` MCP tools, **`714 passed, 0 failed`**, `0` Clean Room violations (`DEC-29`), `archive/legacy_docs/3.11_gui_design_system.md` archived with an explicit historical banner, and `docs/8.0_gui_design_system_v2.md` promoted to `AS-BUILT VIGENTE`.
+
+**References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.c` §5; `docs/8.0.e` §5; `docs/8.0.f` §3; `docs/8.0_design_session_ledger.md` (`DEC-01`..`DEC-51`); `docs/api.md`; `docs/audit_log.md` (Phase 8.0 Wave 4 & full Phase 8.0 closure, 07/12/2026).
+
 ## Maintenance
 
 This document is authoritative for any decision that affects:
@@ -2948,6 +3100,43 @@ Block 2G remediation: full SR 11-7 methodology alignment (`docs/methodology.md`,
 `TreeNode.gini_impurity` with `Impurity (I_G)` UI label, backend-precomputed
 `GainsRow.pop_cum_pct`/`bad_cum_pct` and `oot["csi_worst_flag"]`, expanded
 white-box `import_guard` with package auto-install, bidirectional clean-room
-AST guardrails, and pure manual mathematical oracle in `tests/test_statistics.py`.)
+AST guardrails, and pure manual mathematical oracle in `tests/test_statistics.py`;
+on 29/11/2026 to add §34 — Phase 8.0 Wave 1 (`feat/phase8-ola1`): backward-compatible
+`Session` Facade (`2,601 L → 442 L` + 6 internal `_session_*.py` modules, `46/46`
+pre-existing method parity, `33` `SessionState` fields, `deepcopy` in `get_cv_report()`),
+opt-in Tier A extensions `EXT-01..11` (incl. `MAX_INTERVALS=100`, JSON/XML exporters +
+`governance_context`, `ECL_REQUIRES_BANKING`, ISO-8601 UTC + `strict_audit`/`revert_override`,
+`31` active MCP tools with `validate_registry_sync`, and atomic `.tgproj` persistence in
+`backend_v3/project_io.py`), and decoupled UI boundary `frontend_v3/view_models.py` (18 DTOs),
+`_coordinator_dto_mappers.py`, and `session_coordinator.py` (`_sessions`, 12 signals,
+`CoordinatorTaskWorker` with `RLock`); on 03/12/2026 to add §35 — Phase 8.0 Wave 2
+(`feat/phase8-ola2`): Visual System v2 (`35` WCAG AA tokens with `light.STATUS_OK_BG=#EAF6ED`,
+`light.STATUS_CRIT_BG=#FFF7F6`, `dark.STATUS_CRIT_BG=#2D1414`, `styles.qss` LF, `40` HiDPI
+`currentColor` SVGs), strict tri-state `i18n.tr_term` (`655/655` EN=ES, `disconnect_language_bus`),
+formula-safe `clipboard_utils.py`, and parallel multi-tree `WorkbenchShell` (`--v2` /
+`TREEGOV_UI_V2=1`, `ActionRegistry`/`ActionPolicy`, `ProjectExplorerWidget`,
+`PropertiesHudWidget`, declarative HUD/pill visibility in `EMPTY` with `act_toggle_dock_hud`
+disabled, and clean `&` handling across menus, docks, and tooltips); on 06/12/2026 to add §36 —
+Phase 8.0 Wave 3 (`feat/phase8-ola3`): 5-step `ModelWizard` (`9` flat L2 modules with strict visual
+disabling of inactive branches), interactive `TreeCanvas` (`TD`/`LR`/`RL`), `NodeItem` (`220×110`,
+`both`/`table`/`chart`, `[-]`/`[+]`), `SelectionController`, `NodeContextMenu`, `TreeMapV2Widget`
+(clean `QGraphicsView` without blocking overlay), four executive analytical panels (`DataViewerV2`,
+`SummaryPanelV2` with `QTextBrowser` + `Copy Report`, `GainsRisksPanelV2` with 9 executive columns +
+7 sort modes + contextual `Format...` on sub-views `0`/`1` + interactive synchronized `GainsCharts` +
+`Copy Charts (PNG)` + K-Fold CV stability table, `RulesPanelV2` with executive header band + syntax
+highlighting + `RulesExportPackager`), 7 safe export flows (`export_utils_v2.py`),
+`TerminalRuleSelectionDialog`, `_shell_wiring.py`, duotone semantic iconography (`47` exact SVGs,
+`DEC-48`), Amendments `8.0-A1..A3` (`DEC-44..51`), `EN=933 == ES=933`, and `869/869 PASSED`;
+on 07/12/2026 to add §37 — Phase 8.0 Wave 4 & full Phase 8.0 closure (`feat/phase8-ola4`):
+seven pure L2 MRM dialogs/workflows (`prune_dialog_v2.py` with reversible `QUndoStack` pruning,
+`univariate_dialog_v2.py`, `batch_scoring_dialog.py`, `champion_challenger_dialog.py` with amber
+`mixed_governance_warning` `DEC-34`, `ecl_dialog_v2.py` `BANKING`-only with Prudential vs. IFRS 9
+PIT notice `DEC-34`, `manual_override_dialog_v2.py` with 6 regulatory columns `DEC-31`, `Load OOT`
+auto-navigation, `_shell_mrm_wiring.py`), default promotion of `WorkbenchShell` (v2 GUI) in
+`treegov_gui.py`/`app.py`, retirement of `14` orphan legacy v1 modules (`44` live `frontend_v3/`
+modules), audited sanitization of `17` legacy v1 test files (`166` cases retired, `22` tests in
+`test_gui_smoke.py` migrated to v2, `+3` new v2/packaging tests, final balance **`714 passed, 0 failed`**),
+`47` exact SVGs, `EN=986 == ES=986`, archival of `docs/3.11_gui_design_system.md` to
+`archive/legacy_docs/`, and promotion of `docs/8.0_gui_design_system_v2.md` to `AS-BUILT VIGENTE`.)
 
 ---
