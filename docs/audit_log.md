@@ -8836,4 +8836,31 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Referencias cruzadas**: `docs/design_decisions.md` (§35); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `README.md`; `README.es.md`; `AGENTS.md`.
 
+---
+
+### 06/12/2026 — Phase 8.0 — Wave 3 Closure (`feat/phase8-ola3`): 5-Step ModelWizard, Interactive TreeCanvas/TreeMap, Executive Analytical Panels, 7 Exports & 47 Duotone SVGs
+
+**Status**: ✅ Completed on branch **`feat/phase8-ola3`** (formal Wave 3 documentation closure; zero changes to `backend_v3/`, `mcp_v3/`, legacy v1 `main_window.py`/`wizard.py`/`tree_view.py`, `docs/3.11_gui_design_system.md`, `tests/test_exporters.py`, or `pyproject.toml` version `1.0.0rc9`; no automatic `git add`/`commit`/`push`).
+
+**Deliverables and Touched Artifacts (Exact Paths)**:
+
+- *Layer L0 — Duotone Semantic Iconography (`47` SVGs) & Tri-State i18n (`EN=933 == ES=933`):* `frontend_v3/icons.py` (`265 L`), `frontend_v3/resources/styles.qss`, `frontend_v3/i18n.py` (`2,400 L`), `24` updated duotone SVGs + `7` new SVGs under `frontend_v3/resources/icons/` (`node-both.svg`, `node-chart.svg`, `node-table.svg`, `orient-lr.svg`, `orient-rl.svg`, `orient-td.svg`, `select-terminals.svg`), totaling **`47` exact SVGs** (`DEC-48`).
+- *Layer L2 — 5-Step `ModelWizard` (`9` flat modules, `DEC-47`):* `frontend_v3/model_wizard.py` (`315 L`), `frontend_v3/algorithm_step.py` (`128 L`), `frontend_v3/data_variables_step.py` (`766 L`), `frontend_v3/predictors_step.py` (`586 L`), `frontend_v3/validation_step.py` (`320 L`), `frontend_v3/governance_step.py` (`526 L`), `frontend_v3/define_variable_dialog.py` (`270 L`), `frontend_v3/intervals_dialog.py` (`480 L`), `frontend_v3/advanced_options_dialog.py` (`346 L`).
+- *Layer L2 — Interactive Tree Canvas & Clean TreeMap (`5` modules, `DEC-46`, `DEC-49`, `DEC-51`):* `frontend_v3/node_item.py` (`584 L`, `220×110`, `both`/`table`/`chart`, `[-]`/`[+]`), `frontend_v3/tree_canvas.py` (`921 L`, `TD`/`LR`/`RL` orientations), `frontend_v3/selection_controller.py` (`207 L`), `frontend_v3/node_context_menu.py` (`303 L`), `frontend_v3/tree_map_v2.py` (`543 L`, `QGraphicsView` without blocking viewport overlay and centered `node_id` labels).
+- *Layer L2 — Executive Analytical Panels, Interactive `GainsCharts`, 7 Exports & Terminal Rule Selection (`7` modules, `DEC-50`, `DEC-51`):* `frontend_v3/data_viewer_v2.py` (`326 L`), `frontend_v3/summary_panel_v2.py` (`703 L`, `QTextBrowser` + `Copy Report`), `frontend_v3/gains_risks_panel_v2.py` (`1,581 L`, 9 executive columns + 7 sort modes + `Copy Table (TSV)` + contextual `Format...` on sub-views `0`/`1` + `Copy Charts (PNG)` + `Risks & Classification` + `OOS / OOT / K-Fold CV Stability`), `frontend_v3/gains_charts.py` (`620 L`, 4×4 grid, proportional response auto-scaling, reference labels, synchronized hover/click crosshair across all 3 charts), `frontend_v3/rules_panel_v2.py` (`642 L`, executive header band + syntax highlighting + `RulesExportPackager`), `frontend_v3/export_utils_v2.py` (`419 L`, 7 safe export flows), `frontend_v3/terminal_rule_dialog.py` (`185 L`).
+- *Layer L3/L4 — Shell Calibration & Decoupled Wiring (`9` modules):* `frontend_v3/_shell_wiring.py` (`452 L`), `frontend_v3/workbench_shell.py` (`550 L`), `frontend_v3/_shell_menus.py` (`542 L`), `frontend_v3/_shell_workspace.py` (`494 L`), `frontend_v3/action_registry.py` (`659 L`), `frontend_v3/project_explorer.py` (`611 L`, single visible column), `frontend_v3/properties_hud.py` (`693 L`, clean `p-value` parsing), `frontend_v3/_coordinator_dto_mappers.py` (`652 L`), `frontend_v3/session_coordinator.py` (`866 L`).
+- *Tests (`7` files — `3` new + `4` updated):* `tests/test_model_wizard_v2.py` (`12` tests), `tests/test_tree_canvas_v2.py` (`8` tests), `tests/test_panels_and_workbench_v2.py` (`12` tests), `tests/test_workbench_shell_v2.py` (`17 → 20` tests), `tests/test_packaging.py` (`test_svg_icons_inventory_47`), `tests/test_visual_system_v2.py`, `tests/test_icons.py`.
+- *Documentation Closure (`12` files):* `docs/8.0.d_design_tables_data_rules_and_exports.md`, `docs/8.0_design_session_ledger.md`, `docs/design_decisions.md` (§36), `docs/audit_log.md`, `docs/api.md`, `docs/roadmap.md`, `docs/estado_proyecto.md`, `docs/contexto_para_nueva_sesion.md`, `docs/prompt_para_asistente.md`, `README.md`, `README.es.md`, `AGENTS.md`.
+
+**Verified Invariants and Findings**:
+
+1. **Test Suite Parity:** **`869 passed, 0 failed`** (`+35` tests over Wave 2's `834`: `+12` wizard, `+8` canvas/treemap, `+12` executive panels/exports, `+3` shell wiring/toolbar; `tests/test_exporters.py` 100% untouched).
+2. **Packaging & Duotone Iconography (`DEC-48`):** exact **`47` SVGs** verified in `frontend_v3/resources/icons/` and `tests/test_packaging.py::test_svg_icons_inventory_47`, tokenized via `PALETTES[theme]` across 5 semantic color groups.
+3. **Localization & Shell Budget:** exact **`EN=933 == ES=933`** key parity in `frontend_v3/i18n.py`; `frontend_v3/workbench_shell.py = 550` lines (within architectural budget); strict visual disabling of inactive controls across mutually exclusive wizard selectors (`DEC-47`).
+4. **Amendments `8.0-A1..A3` (`DEC-44..51`) & Clean Room (`DEC-29`):** desktop density calibration, strict toolbar scoping (`#projectToolbar` vs. 5-group `#treeCanvasToolbar`), clean `220×110` node anatomy, executive 9-column gains table + 7 sort modes + interactive synchronized `GainsCharts` + K-Fold CV stability table + `QTextBrowser` `SummaryPanelV2` + clean `TreeMapV2Widget`; Clean Room scan verified **`0` hits** across all modified documentation diffs, UTF-8 without BOM, and LF line endings. Version remains **`1.0.0rc9`** until Wave 4 release closure (PyPI Rule #6b).
+
+**Tests**: **`869 passed, 0 failed`** (`$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+
+**Cross-References**: `docs/design_decisions.md` (§36); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0.d_design_tables_data_rules_and_exports.md`; `docs/8.0_design_session_ledger.md`; `README.md`; `README.es.md`; `AGENTS.md`.
+
 

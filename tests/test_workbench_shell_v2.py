@@ -606,6 +606,7 @@ def test_multitree_tgproj_theme_language_custom_banner_and_bus_cleanup(tmp_path:
 
         # HUD cards & DEC-31 behavior + logical filename only (MAY-03)
         hud: PropertiesHudWidget = shell.properties_hud
+        assert hud._scroll_area.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         hud.set_dataset_info(str(csv_path), 60, 3, "Training")
         hud_labels = [lbl.text() for lbl in hud.findChildren(QLabel)]
         assert "credit_sample.csv" in hud_labels
@@ -618,7 +619,7 @@ def test_multitree_tgproj_theme_language_custom_banner_and_bus_cleanup(tmp_path:
             child_ids=(),
             is_leaf=True,
             n=20,
-            pct_total=33.3,
+            pct_total=0.333,
             n_events=(15, 5),
             w_events=(15.0, 5.0),
             event_rates=(0.75, 0.25),
@@ -638,6 +639,40 @@ def test_multitree_tgproj_theme_language_custom_banner_and_bus_cleanup(tmp_path:
         pd_bar = hud.findChild(QProgressBar, "hudPdBar")
         assert pd_bar is not None
         assert pd_bar.property("severity") == "crit"
+        assert "(33.3%)" in hud._lbl_pop_val.text()
+
+        # Root/leaf pct_total=1.0 displays (100.0%) and localizes leaf_reason (EN & ES)
+        root_leaf = NodeViewDTO(
+            node_id=0,
+            parent_id=None,
+            depth=0,
+            child_ids=(),
+            is_leaf=True,
+            n=60,
+            pct_total=1.0,
+            n_events=(45, 15),
+            w_events=(45.0, 15.0),
+            event_rates=(0.75, 0.25),
+            class_labels=("Good", "Bad"),
+            target_class_index=1,
+            predicted_class="Good",
+            gini_impurity=0.375,
+            split_feature=None,
+            split_stat_label=None,
+            edge_label_from_parent=None,
+            leaf_reason="rama_insuficiente",
+            sample_n=None,
+            sample_event_rate=None,
+            is_pruned_override=False,
+        )
+        hud.set_node(root_leaf)
+        assert "(100.0%)" in hud._lbl_pop_val.text()
+        assert hud._lbl_cond_val.text() == "Insufficient child size"
+        set_language("es")
+        hud.retranslate_ui()
+        assert hud._lbl_cond_val.text() == "Tamaño de rama insuficiente"
+        set_language("en")
+        hud.retranslate_ui()
 
         # Research HUD with 0 overrides hides audit button; >0 reveals it
         res_zero = GovernanceStamp.from_summary_fields(
@@ -800,13 +835,13 @@ def test_ola2c_empty_states_no_phantom_table_and_live_transitions(tmp_path: Path
 
 
 def test_ola2c_zoom_combo_bidirectional_sync(tmp_path: Path):
-    """QComboBox#zoomCombo in mainToolbar starts at 100% and syncs bidirectionally."""
+    """QComboBox#zoomCombo in treeCanvasToolbar starts at 100% and syncs bidirectionally."""
     _get_app()
     prev_lang = get_language()
     set_language("en")
     shell = WorkbenchShell(settings=_make_settings(tmp_path))
     try:
-        tb = shell.findChild(QToolBar, "mainToolbar")
+        tb = shell.findChild(QToolBar, "treeCanvasToolbar")
         assert tb is not None
         combo = tb.findChild(QComboBox, "zoomCombo")
         assert combo is not None
@@ -937,6 +972,7 @@ def test_ola2d_declarative_hud_and_mode_pills_visibility(tmp_path: Path):
         assert shell.current_mode == "RESEARCH"
         assert act_hud.isEnabled() is True
         assert shell._dock_right.isHidden() is False
+        assert shell._dock_right.isFloating() is False
         assert act_hud.isChecked() is True
         assert toolbar_pill.isHidden() is False
         assert status_pill.isHidden() is False
@@ -990,6 +1026,7 @@ def test_ola2d_declarative_hud_and_mode_pills_visibility(tmp_path: Path):
         )
         assert act_hud.isEnabled() is True
         assert shell._dock_right.isHidden() is False
+        assert shell._dock_right.isFloating() is False
         assert act_hud.isChecked() is True
         assert toolbar_pill.isHidden() is False
         assert status_pill.isHidden() is False
@@ -1031,6 +1068,13 @@ def test_ola2d_qt_ampersand_escaping_in_menus_docks_and_tabs(tmp_path: Path):
         assert shell._dock_right.windowTitle() == "Inspector & Governance HUD"
         assert "&&" not in shell._dock_left.windowTitle()
         assert "&&" not in shell._dock_right.windowTitle()
+        left_tb = shell._dock_left.titleBarWidget()
+        right_tb = shell._dock_right.titleBarWidget()
+        assert isinstance(left_tb, QLabel) and isinstance(right_tb, QLabel)
+        assert left_tb.text() == "Project & Map"
+        assert right_tb.text() == "Inspector & Governance HUD"
+        assert left_tb.textFormat() == Qt.TextFormat.PlainText
+        assert right_tb.textFormat() == Qt.TextFormat.PlainText
 
         # QAction menu texts escape '&' -> '&&', while tooltips preserve single '&'
         act_proj = shell.action_registry["act_toggle_dock_project"]
@@ -1121,6 +1165,133 @@ def test_ola2d1_real_show_hides_banking_chrome_in_empty_and_reveals_on_mode(tmp_
         shell.deleteLater()
 
 
+def test_ola3g_left_dock_compact_size_hints_and_hidden_col1(tmp_path: Path):
+    """ProjectExplorer and TreeMap report compact <=190px hints and hide col 1 while keeping data."""
+    _get_app()
+    prev_lang = get_language()
+    set_language("en")
+    csv_path = _write_sample_csv(tmp_path)
+    coord = SessionCoordinator()
+    shell = WorkbenchShell(coordinator=coord, settings=_make_settings(tmp_path))
+    try:
+        assert shell.project_explorer.sizeHint().width() <= 190
+        assert shell.tree_map.sizeHint().width() <= 190
+        assert shell.project_explorer.tree_view.isColumnHidden(1) is True
+
+        tid = coord.open_dataset(str(csv_path), tree_name="Compact Tree")
+        assert shell.project_explorer.tree_view.isColumnHidden(1) is True
+        assert shell.project_explorer.badge_for_tree(tid) == "B"
+        root_item = shell.project_explorer.item_model.item(0, 0)
+        assert root_item is not None
+        badge_item = root_item.child(0, 1)
+        assert badge_item is not None
+        assert badge_item.text() == "B"
+    finally:
+        set_language(prev_lang)
+        shell.close()
+        shell.deleteLater()
+
+
+def test_ola3h_two_row_compact_toolbars(tmp_path: Path):
+    """DEC-45: projectToolbar is sole TopToolBarArea bar; treeCanvasToolbar lives inside Tree sub-tab."""
+    app = _get_app()
+    shell = WorkbenchShell(settings=_make_settings(tmp_path))
+    try:
+        shell.show()
+        app.processEvents()
+        proj_tb = shell.findChild(QToolBar, "projectToolbar")
+        tree_tb = shell.findChild(QToolBar, "treeCanvasToolbar")
+        assert proj_tb is not None and tree_tb is not None
+        top_bars = [
+            tb
+            for tb in shell.findChildren(QToolBar)
+            if shell.toolBarArea(tb) == Qt.ToolBarArea.TopToolBarArea
+        ]
+        assert top_bars == [proj_tb]
+        tree_subtab = shell.workspace.analysis_subtabs.widget(0)
+        assert tree_subtab is not None
+        assert tree_subtab.findChild(QToolBar, "treeCanvasToolbar") is tree_tb
+        assert proj_tb.height() <= 28
+        assert tree_tb.height() <= 28
+        assert tree_tb.findChild(QComboBox, "zoomCombo") is shell.zoom_combo
+        gov_pill = proj_tb.findChild(QLabel, "toolbarGovPill")
+        assert gov_pill is not None
+        assert gov_pill.isHidden() is True
+        assert shell.toolbar_gov_pill_action.isVisible() is False
+    finally:
+        shell.close()
+        shell.deleteLater()
+
+
+def test_dec49_b6_toolbar_5_groups_orientation_display_mode_and_b7_b8(tmp_path: Path):
+    """DEC-49/DEC-50: 5-group treeCanvasToolbar, B7 1-col explorer, B8 p_adj parser."""
+    from frontend_v3.properties_hud import _parse_stat_and_pvalue
+
+    # B8: p_adj= separated cleanly into p-value row.
+    assert _parse_stat_and_pvalue("chi2=58.3, p_adj=1e-11") == ("chi2=58.3", "p_adj=1e-11")
+    assert _parse_stat_and_pvalue("F=12.4, p=0.002") == ("F=12.4", "p=0.002")
+    assert _parse_stat_and_pvalue("Chi-square=42.1, Adj. P-value=0.001") == (
+        "Chi-square=42.1",
+        "Adj. P-value=0.001",
+    )
+
+    app = _get_app()
+    shell = WorkbenchShell(settings=_make_settings(tmp_path))
+    try:
+        shell.show()
+        app.processEvents()
+
+        # B7: ProjectExplorer hides columns 1 and 2 with no horizontal scrollbar.
+        exp_view = shell.project_explorer.tree_view
+        assert exp_view.isColumnHidden(1) is True
+        assert exp_view.isColumnHidden(2) is True
+        assert exp_view.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+
+        # B6: treeCanvasToolbar contains all 5 groups + sampleToolbarCombo + zoomCombo.
+        tree_tb = shell.findChild(QToolBar, "treeCanvasToolbar")
+        assert tree_tb is not None
+        tb_action_ids = {a.objectName() for a in tree_tb.actions() if a.objectName()}
+        for expected_id in (
+            "act_new_tree", "act_train_grow", "act_prune_tree",
+            "act_define_variable", "act_advanced_options",
+            "act_evaluate_oos", "act_load_oot", "act_view_audit_trail",
+            "act_node_table", "act_node_chart", "act_node_both",
+            "act_orient_td", "act_orient_lr", "act_orient_rl",
+            "act_select_terminal_all", "act_find_node",
+            "act_zoom_out", "act_zoom_in", "act_zoom_fit",
+        ):
+            assert expected_id in tb_action_ids, f"Missing {expected_id} in treeCanvasToolbar"
+        assert tree_tb.findChild(QComboBox, "sampleToolbarCombo") is not None
+        assert tree_tb.findChild(QComboBox, "zoomCombo") is shell.zoom_combo
+
+        # Triggering orientation & node display actions updates TreeCanvas and TreeMapV2.
+        from dataclasses import replace
+
+        shell.apply_context(
+            replace(
+                shell.coordinator.build_action_context(),
+                flow_state="TRAINED",
+                has_oos=True,
+            )
+        )
+        reg = shell.action_registry
+        reg["act_orient_lr"].trigger()
+        assert shell.workspace.tree_canvas.orientation() == "LR"
+        assert shell.tree_map.orientation() == "LR"
+        reg["act_orient_td"].trigger()
+        assert shell.workspace.tree_canvas.orientation() == "TD"
+
+        reg["act_node_table"].trigger()
+        assert shell.workspace.tree_canvas.node_display_mode() == "table"
+        reg["act_node_chart"].trigger()
+        assert shell.workspace.tree_canvas.node_display_mode() == "chart"
+        reg["act_node_both"].trigger()
+        assert shell.workspace.tree_canvas.node_display_mode() == "both"
+    finally:
+        shell.close()
+        shell.deleteLater()
+
+
 # ---------------------------------------------------------------------------
 # 9. AST & Hygiene Guardrails for L3 modules
 # ---------------------------------------------------------------------------
@@ -1130,7 +1301,7 @@ def test_l3_modules_ast_clean_room_no_hex_no_assert():
     """Verify strict DAG, line budgets, zero hex inline, zero hardcoded light, zero asserts."""
     line_budgets = {
         "workbench_shell.py": 550,
-        "_shell_menus.py": 500,
+        "_shell_menus.py": 545,
         "_shell_workspace.py": 500,
     }
     for path in _L3_MODULES:

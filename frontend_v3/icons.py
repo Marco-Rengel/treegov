@@ -1,12 +1,14 @@
-"""Theme-aware SVG icon loader with HiDPI multi-resolution caching (L0).
+"""Theme-aware duotone SVG icon loader with HiDPI multi-resolution caching (L0).
 
 All icons live directly under frontend_v3/resources/icons/ (flat packaging,
-DEC-43) and use ``currentColor`` so they recolor dynamically against
-``PALETTES[theme]`` with zero hardcoded colors.
+DEC-43, DEC-48) and use ``currentColor`` plus ``$TOKEN`` semantic placeholders
+so they recolor dynamically against ``PALETTES[theme]`` with zero hardcoded hex
+colors.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
@@ -16,6 +18,7 @@ from PySide6.QtSvg import QSvgRenderer
 from frontend_v3.theme import PALETTES, available_themes
 
 ICONS_DIR: Path = Path(__file__).resolve().parent / "resources" / "icons"
+_TOKEN_RE = re.compile(r"\$([A-Z_]+)")
 
 ICON_NAMES_V1: tuple[str, ...] = (
     "open-dataset",
@@ -61,15 +64,59 @@ ICON_NAMES_V2_NEW: tuple[str, ...] = (
     "split-view",
     "define-variable",
     "define-split",
+    "node-table",
+    "node-chart",
+    "node-both",
+    "orient-td",
+    "orient-lr",
+    "orient-rl",
+    "select-terminals",
 )
 
 ALL_ICON_NAMES: tuple[str, ...] = ICON_NAMES_V1 + ICON_NAMES_V2_NEW
 
+# Default semantic palette token used for ``currentColor`` when the caller leaves
+# ``color_token="FG"`` and ``color_override=None`` (DEC-48).
+ICON_SEMANTIC_ACCENT: dict[str, str] = {
+    "train": "STATUS_OK",
+    "evaluate-oos": "STATUS_OK",
+    "audit-shield": "STATUS_OK",
+    "engine-chaid": "STATUS_OK",
+    "prune": "STATUS_CRIT",
+    "warning-amber": "STATUS_WARN",
+    "type-ordinal": "STATUS_WARN",
+    "open-dataset": "ACCENT",
+    "new-model": "ACCENT",
+    "define-variable": "ACCENT",
+    "define-split": "ACCENT",
+    "dock-left": "ACCENT",
+    "dock-right": "ACCENT",
+    "split-view": "ACCENT",
+    "type-continuous": "ACCENT",
+    "engine-crt": "ACCENT",
+    "node-table": "FG",
+    "node-chart": "FG",
+    "node-both": "FG",
+    "orient-td": "FG",
+    "orient-lr": "FG",
+    "orient-rl": "FG",
+    "select-terminals": "FG",
+    "gov-banking": "MODE_BANKING_FG",
+    "engine-quest": "MODE_BANKING_FG",
+    "gov-research": "MODE_RESEARCH_FG",
+    "type-nominal": "MODE_RESEARCH_FG",
+    "engine-chaid-exhaustive": "MODE_RESEARCH_FG",
+    "gov-custom": "MODE_CUSTOM_BORDER",
+    "sample-lock": "SAMPLE_LOCK_FG",
+    "load-oot": "SAMPLE_LOCK_FG",
+}
+
 _HIDPI_SCALES: tuple[float, ...] = (1.0, 2.0)
-_ICON_CACHE: dict[tuple[str, str, str, int], QIcon] = {}
+_ICON_CACHE: dict[tuple[str, str, str, str, int], QIcon] = {}
 
 
 def _resolve_color(
+    name: str,
     theme: str,
     color_token: str,
     color_override: str | None,
@@ -86,11 +133,42 @@ def _resolve_color(
             )
         return color_override.strip()
     palette = PALETTES[theme]
-    if color_token not in palette:
+    effective_token = (
+        ICON_SEMANTIC_ACCENT.get(name, color_token)
+        if color_token == "FG"
+        else color_token
+    )
+    if effective_token not in palette:
         raise ValueError(
-            f"Unknown color token {color_token!r} for theme {theme!r}"
+            f"Unknown color token {effective_token!r} for theme {theme!r}"
         )
-    return palette[color_token]
+    return palette[effective_token]
+
+
+def _substitute_svg_tokens(
+    svg_text: str,
+    theme: str,
+    resolved_current_color: str,
+    color_override: str | None,
+) -> str:
+    """Replace ``$TOKEN`` placeholders and ``currentColor`` in an SVG payload."""
+    palette = PALETTES[theme]
+
+    def _replace_token(match: re.Match[str]) -> str:
+        token = match.group(1)
+        if color_override is not None:
+            return resolved_current_color
+        if token not in palette:
+            raise ValueError(
+                f"Unknown SVG palette token ${token} for theme {theme!r}"
+            )
+        return palette[token]
+
+    substituted = _TOKEN_RE.sub(_replace_token, svg_text)
+    residual = _TOKEN_RE.findall(substituted)
+    if residual:
+        raise ValueError(f"Unresolved SVG tokens: {residual}")
+    return substituted.replace("currentColor", resolved_current_color)
 
 
 def _render_hidpi_icon(svg_bytes: bytes, size: int) -> QIcon:
@@ -119,7 +197,7 @@ def clear_icon_cache() -> None:
 
 
 def icon_cache_size() -> int:
-    """Return the number of cached (name, theme, color, size) icon entries."""
+    """Return the number of cached (name, theme, color, override, size) icon entries."""
     return len(_ICON_CACHE)
 
 
@@ -141,9 +219,12 @@ def load_icon(
         Palette theme name (``"light"`` or ``"dark"``).
     color_token:
         Semantic token name in ``PALETTES[theme]`` used to replace
-        ``currentColor`` when ``color_override`` is not supplied.
+        ``currentColor`` when ``color_override`` is not supplied. When left at
+        the default ``"FG"``, ``ICON_SEMANTIC_ACCENT`` supplies the semantic
+        default token for the icon if registered.
     color_override:
-        Optional explicit color string overriding ``color_token``.
+        Optional explicit color string overriding ``color_token`` and ``$TOKEN``
+        duotone fills.
     size:
         Logical square icon size in pixels (rendered at 1x and 2x DPR).
     """
@@ -152,8 +233,9 @@ def load_icon(
     if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
         raise ValueError(f"Icon size must be a positive integer, got: {size!r}")
 
-    color = _resolve_color(theme, color_token, color_override)
-    cache_key = (name, theme, color, size)
+    color = _resolve_color(name, theme, color_token, color_override)
+    override_key = color if color_override is not None else ""
+    cache_key = (name, theme, color, override_key, size)
     cached = _ICON_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -165,7 +247,7 @@ def load_icon(
         )
 
     svg_text = svg_path.read_text(encoding="utf-8")
-    colored_svg = svg_text.replace("currentColor", color)
+    colored_svg = _substitute_svg_tokens(svg_text, theme, color, color_override)
     icon = _render_hidpi_icon(colored_svg.encode("utf-8"), size)
     _ICON_CACHE[cache_key] = icon
     return icon
@@ -176,6 +258,7 @@ __all__ = [
     "ICONS_DIR",
     "ICON_NAMES_V1",
     "ICON_NAMES_V2_NEW",
+    "ICON_SEMANTIC_ACCENT",
     "clear_icon_cache",
     "icon_cache_size",
     "load_icon",

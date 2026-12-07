@@ -32,12 +32,14 @@ from backend_v3.tree_builder import classify_governance_mode
 from ._coordinator_dto_mappers import (
     build_batch_summary_dto,
     build_cc_dto,
+    build_column_profiles,
     build_data_page_dto,
     build_ecl_summary_dto,
     build_gains_risks_dto,
     build_oot_report_dto,
     build_summary_dto,
     build_tree_snapshot_dto,
+    compute_quantile_cutpoints,
     parse_override_row,
     sanitize_error_message,
     utc_now,
@@ -525,6 +527,19 @@ class SessionCoordinator(QObject):
     def describe_dataset(self, tree_id: str | None = None) -> tuple[tuple[str, ...], dict[str, str]]:
         return self._sessions[self._resolve_tree_id(tree_id)].describe_dataset()
 
+    def describe_column_profiles(
+        self, tree_id: str | None = None
+    ) -> dict[str, dict[str, object]]:
+        session = self._sessions[self._resolve_tree_id(tree_id)]
+        _cols, types_map = session.describe_dataset()
+        return build_column_profiles(session._df, types_map)
+
+    def compute_variable_intervals(
+        self, col: str, n_intervals: int = 10, *, tree_id: str | None = None
+    ) -> list[float]:
+        session = self._sessions[self._resolve_tree_id(tree_id)]
+        return compute_quantile_cutpoints(session._df, col, n_intervals)
+
     def describe_variable(
         self, col: str, *, role: str = "target", tree_id: str | None = None
     ) -> dict[str, object]:
@@ -621,6 +636,11 @@ class SessionCoordinator(QObject):
         _publish(snap)
         return snap
 
+    def get_tree_config(self, tree_id: str | None = None) -> dict[str, object]:
+        """Return a shallow copy of the stored wizard configuration for ``tree_id``."""
+        tid = self._resolve_tree_id(tree_id)
+        return dict(self._tree_configs.get(tid, {}))
+
     def get_tree_snapshot(
         self, tree_id: str | None = None, *, sample: SampleLiteral | None = None
     ) -> TreeViewSnapshot:
@@ -631,10 +651,14 @@ class SessionCoordinator(QObject):
 
     def evaluate_oos(self, tree_id: str | None = None, *, n_groups: int = 10) -> GainsRisksSnapshotDTO:
         tid = self._resolve_tree_id(tree_id)
-        self._sessions[tid].evaluate_oos(n_groups=n_groups)
+        session = self._sessions[tid]
+        session.evaluate_oos(n_groups=n_groups)
         self._tree_stale_eval[tid] = False
         self._emit_session_context(tid)
-        return self.get_gains_risks(tid, sample="Testing")
+        target_sample: SampleLiteral = (
+            "Training" if session.state.validation_scheme == "cv" else "Testing"
+        )
+        return self.get_gains_risks(tid, sample=target_sample)
 
     def load_and_evaluate_oot(
         self, csv_path: str, *, tree_id: str | None = None,

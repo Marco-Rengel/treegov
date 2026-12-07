@@ -174,15 +174,22 @@ def test_apply_palette_syncs_extended_roles():
     apply_palette("light", app)
 
 
-def test_all_40_svg_icons_load_hidpi_and_cache():
-    """All 40 SVGs load in light and dark themes with HiDPI caching."""
+def test_all_47_svg_icons_load_hidpi_and_cache():
+    """All 47 duotone SVGs load in light and dark themes with HiDPI caching."""
     _get_app()
     clear_icon_cache()
 
     svg_files = sorted(ICONS_DIR.glob("*.svg"))
-    assert len(svg_files) == 40
-    assert len(ALL_ICON_NAMES) == 40
+    assert len(svg_files) == 47
+    assert len(ALL_ICON_NAMES) == 47
     assert {p.stem for p in svg_files} == set(ALL_ICON_NAMES)
+
+    hex_re = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
+    for svg_path in svg_files:
+        text = svg_path.read_text(encoding="utf-8")
+        assert not hex_re.search(text), f"Hardcoded hex in {svg_path.name}"
+        for tok in _TOKEN_RE.findall(text):
+            assert tok[1:] in PALETTES["light"], f"Unknown token {tok} in {svg_path.name}"
 
     for theme in ("light", "dark"):
         for name in ALL_ICON_NAMES:
@@ -194,8 +201,8 @@ def test_all_40_svg_icons_load_hidpi_and_cache():
             assert not pixmap_2x.isNull()
             assert pixmap_2x.devicePixelRatio() == 2.0
 
-    # 40 icons * 2 themes = 80 cached entries
-    assert icon_cache_size() == 80
+    # 47 icons * 2 themes = 94 cached entries
+    assert icon_cache_size() == 94
 
     # Cache hit returns identical QIcon instance
     first = load_icon("gov-custom", theme="light")
@@ -211,7 +218,7 @@ def test_all_40_svg_icons_load_hidpi_and_cache():
     )
     assert not amber.isNull()
     assert amber is not first
-    assert icon_cache_size() == 81
+    assert icon_cache_size() == 95
 
 
 def test_load_icon_fail_fast_errors():

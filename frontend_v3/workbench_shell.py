@@ -15,7 +15,7 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QPoint, QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDockWidget, QFileDialog, QFrame, QLabel,
@@ -23,6 +23,9 @@ from PySide6.QtWidgets import (
 )
 
 from frontend_v3._shell_menus import ShellMenuController
+from frontend_v3._shell_wiring import (
+    apply_wizard_spec, export_destination, launch_model_wizard, open_advanced_options_dialog, open_define_variable_dialog, open_select_terminal_rule_dialog, refresh_all_panels, show_cv_results, wire_v2_panels,
+)
 from frontend_v3._shell_workspace import ShellWorkspace
 from frontend_v3.action_registry import ActionRegistry
 from frontend_v3.i18n import disconnect_language_bus, language_bus, set_language, tr, tr_term
@@ -30,6 +33,7 @@ from frontend_v3.project_explorer import ProjectExplorerWidget
 from frontend_v3.properties_hud import PropertiesHudWidget
 from frontend_v3.session_coordinator import SessionCoordinator
 from frontend_v3.theme import apply_palette, apply_theme, available_themes
+from frontend_v3.tree_map_v2 import TreeMapV2Widget
 from frontend_v3.view_models import (
     ActionContext, DataPageDTO, GainsRisksSnapshotDTO, GovernanceStamp,
     ProjectTreeSummaryDTO, RulesViewDTO, SampleLiteral, SummaryDTO, TreeViewSnapshot,
@@ -38,7 +42,7 @@ from frontend_v3.view_models import (
 __all__ = ["ConfirmDestructiveDialog", "WorkbenchShell"]
 
 _DEFAULT_THEME: str = available_themes()[0]
-_LAYOUT_SCHEMA_VERSION: int = 2
+_LAYOUT_SCHEMA_VERSION: int = 6
 _SETTINGS_ORG: str = "TreeGov"
 _SETTINGS_APP: str = "TreeGovV2"
 
@@ -46,18 +50,12 @@ _SETTINGS_APP: str = "TreeGovV2"
 class _RenameTreeCommand(QUndoCommand):
     """Reversible QUndoCommand for ProjectExplorer inline tree renames."""
 
-    def __init__(
-        self, coordinator: SessionCoordinator, tree_id: str,
-        old_name: str, new_name: str, on_applied: object,
-    ) -> None:
+    def __init__(self, coordinator: SessionCoordinator, tree_id: str, old_name: str, new_name: str, on_applied: object) -> None:
         super().__init__(f"Rename tree {old_name!r} -> {new_name!r}")
-        self._coord, self._tid = coordinator, tree_id
-        self._old, self._new, self._cb = old_name, new_name, on_applied
-
+        self._coord, self._tid, self._old, self._new, self._cb = coordinator, tree_id, old_name, new_name, on_applied
     def redo(self) -> None:
         self._coord.rename_tree(self._tid, self._new)
         if callable(self._cb): self._cb()
-
     def undo(self) -> None:
         self._coord.rename_tree(self._tid, self._old)
         if callable(self._cb): self._cb()
@@ -66,19 +64,15 @@ class _RenameTreeCommand(QUndoCommand):
 class ConfirmDestructiveDialog(QMessageBox):
     """Themed confirmation dialog with Cancel fixed as default button (REM-06)."""
 
-    def __init__(
-        self, title: str, body: str, parent: QWidget | None = None, *, confirm_label: str | None = None
-    ) -> None:
+    def __init__(self, title: str, body: str, parent: QWidget | None = None, *, confirm_label: str | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("confirmDestructiveDialog")
         self.setIcon(QMessageBox.Icon.Warning)
         self.setWindowTitle(title)
         self.setText(body)
         self.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
-        if (ok_btn := self.button(QMessageBox.StandardButton.Ok)) is not None:
-            ok_btn.setText(confirm_label or tr("dlg_btn_continue"))
-        if (cancel_btn := self.button(QMessageBox.StandardButton.Cancel)) is not None:
-            cancel_btn.setText(tr("dlg_btn_cancel"))
+        if (ok_btn := self.button(QMessageBox.StandardButton.Ok)) is not None: ok_btn.setText(confirm_label or tr("dlg_btn_continue"))
+        if (cancel_btn := self.button(QMessageBox.StandardButton.Cancel)) is not None: cancel_btn.setText(tr("dlg_btn_cancel"))
         self.setDefaultButton(QMessageBox.StandardButton.Cancel)
         self.setEscapeButton(QMessageBox.StandardButton.Cancel)
 
@@ -107,6 +101,7 @@ class WorkbenchShell(QMainWindow):
         self._hud_user_override: bool | None = None
         self._last_stamp: GovernanceStamp | None = None
         self._last_ctx: ActionContext | None = None
+        self._active_wizard: object | None = None
 
         self._undo_stack = QUndoStack(self)
         self._undo_stack.canUndoChanged.connect(lambda _f: self._sync_from_coordinator())
@@ -119,7 +114,8 @@ class WorkbenchShell(QMainWindow):
 
         self._menus = ShellMenuController(self, self._registry, initial_theme=self._theme, initial_mode=self._mode)
         self._workspace = ShellWorkspace(
-            self, initial_mode=self._mode,
+            self, initial_mode=self._mode, initial_theme=self._theme,
+            tree_toolbar=self._menus.tree_toolbar,
             on_governance_guide=self._menus.show_governance_guide,
             on_tree_selected=self._select_tree,
             on_tree_close_requested=self._on_explorer_tree_delete,
@@ -127,6 +123,7 @@ class WorkbenchShell(QMainWindow):
             on_cancel_task=self._coordinator.cancel_task,
         )
         self._build_docks()
+        wire_v2_panels(self)
         self._wire_coordinator()
         self.retheme(self._theme)
         self.retranslate_ui()
@@ -143,6 +140,10 @@ class WorkbenchShell(QMainWindow):
     def project_explorer(self) -> ProjectExplorerWidget: return self._project_explorer
     @property
     def properties_hud(self) -> PropertiesHudWidget: return self._properties_hud
+    @property
+    def tree_map(self) -> TreeMapV2Widget: return self._tree_map
+    @property
+    def workspace(self) -> ShellWorkspace: return self._workspace
     @property
     def undo_stack(self) -> QUndoStack: return self._undo_stack
     @property
@@ -163,51 +164,42 @@ class WorkbenchShell(QMainWindow):
     def focus_regions(self) -> tuple[QWidget, ...]:
         return (self._project_explorer.tree_view, self._workspace.analysis_subtabs, self._properties_hud, self.menuBar())
 
+    def _make_dock_title(self, dock: QDockWidget) -> QLabel:
+        lbl = QLabel(dock); lbl.setObjectName("dockHeaderTitle"); lbl.setTextFormat(Qt.TextFormat.PlainText)
+        dock.setTitleBarWidget(lbl); return lbl
+
     def _build_docks(self) -> None:
         areas = Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
-        self._dock_left = QDockWidget(self)
-        self._dock_left.setObjectName("dockProjectMap")
-        self._dock_left.setAllowedAreas(areas)
+        self._dock_left = QDockWidget(self); self._dock_left.setObjectName("dockProjectMap")
+        self._dock_left.setAllowedAreas(areas); self._dock_left.setMinimumWidth(150)
+        self._dock_left_title = self._make_dock_title(self._dock_left)
         left_splitter = QSplitter(Qt.Orientation.Vertical, self._dock_left)
         left_splitter.setObjectName("leftDockSplitter")
 
         exp = ProjectExplorerWidget(theme=self._theme, parent=left_splitter)
-        exp.tree_selected.connect(self._select_tree)
-        exp.tree_rename_requested.connect(self._on_explorer_tree_rename)
-        exp.tree_duplicate_requested.connect(self._on_explorer_tree_duplicate)
-        exp.tree_delete_requested.connect(self._on_explorer_tree_delete)
-        exp.new_tree_requested.connect(self._on_new_tree)
-        exp.validation_error.connect(self._show_status_message)
-        self._project_explorer = exp
-        left_splitter.addWidget(exp)
+        exp.tree_selected.connect(self._select_tree); exp.tree_rename_requested.connect(self._on_explorer_tree_rename)
+        exp.tree_duplicate_requested.connect(self._on_explorer_tree_duplicate); exp.tree_delete_requested.connect(self._on_explorer_tree_delete)
+        exp.new_tree_requested.connect(self._on_new_tree); exp.validation_error.connect(self._show_status_message)
+        self._project_explorer = exp; left_splitter.addWidget(exp)
 
-        self._treemap_container = QFrame(left_splitter)
-        self._treemap_container.setObjectName("treeMapContainer")
-        tm_lay = QVBoxLayout(self._treemap_container)
-        tm_lay.setContentsMargins(6, 6, 6, 6)
-        self._lbl_treemap_title, self._lbl_treemap_hint = QLabel(), QLabel()
-        self._lbl_treemap_title.setObjectName("panelTitle")
-        self._lbl_treemap_hint.setProperty("role", "secondary")
-        self._lbl_treemap_hint.setWordWrap(True)
-        tm_lay.addWidget(self._lbl_treemap_title)
-        tm_lay.addWidget(self._lbl_treemap_hint, 1)
-        left_splitter.addWidget(self._treemap_container)
-        left_splitter.setSizes([280, 220])
-        self._dock_left.setWidget(left_splitter)
-        self._dock_left.visibilityChanged.connect(self._sync_dock_toggles)
+        self._treemap_container = QFrame(left_splitter); self._treemap_container.setObjectName("treeMapContainer")
+        tm_lay = QVBoxLayout(self._treemap_container); tm_lay.setContentsMargins(6, 6, 6, 6)
+        self._lbl_treemap_title = QLabel(); self._lbl_treemap_title.setObjectName("panelTitle")
+        self._tree_map = TreeMapV2Widget(theme=self._theme, parent=self._treemap_container)
+        tm_lay.addWidget(self._lbl_treemap_title); tm_lay.addWidget(self._tree_map, 1)
+        left_splitter.addWidget(self._treemap_container); left_splitter.setSizes([280, 220])
+        self._dock_left.setWidget(left_splitter); self._dock_left.visibilityChanged.connect(self._sync_dock_toggles)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self._dock_left)
 
-        self._dock_right = QDockWidget(self)
-        self._dock_right.setObjectName("dockPropertiesHud")
-        self._dock_right.setAllowedAreas(areas)
+        self._dock_right = QDockWidget(self); self._dock_right.setObjectName("dockPropertiesHud")
+        self._dock_right.setAllowedAreas(areas); self._dock_right.setMinimumWidth(210)
+        self._dock_right_title = self._make_dock_title(self._dock_right)
         self._properties_hud = PropertiesHudWidget(theme=self._theme, parent=self._dock_right)
         self._properties_hud.audit_trail_requested.connect(lambda: self._show_status_message(tr_term("act_audit_trail", self._mode)))
-        self._dock_right.setWidget(self._properties_hud)
-        self._dock_right.visibilityChanged.connect(self._on_right_dock_visibility_changed)
+        self._dock_right.setWidget(self._properties_hud); self._dock_right.visibilityChanged.connect(self._on_right_dock_visibility_changed)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_right)
-        self.resizeDocks([self._dock_left, self._dock_right], [240, 270], Qt.Orientation.Horizontal)
-        self._registry["act_toggle_dock_project"].setChecked(True)
-        self._registry["act_toggle_dock_hud"].setChecked(False)
+        self.resizeDocks([self._dock_left, self._dock_right], [180, 235], Qt.Orientation.Horizontal)
+        self._registry["act_toggle_dock_project"].setChecked(True); self._registry["act_toggle_dock_hud"].setChecked(False)
 
     def _wire_coordinator(self) -> None:
         c, ws = self._coordinator, self._workspace
@@ -234,8 +226,13 @@ class WorkbenchShell(QMainWindow):
 
     def _set_hud_dock_visible(self, visible: bool) -> None:
         self._syncing_hud = True
-        try: self._dock_right.setVisible(visible)
-        finally: self._syncing_hud = False
+        try:
+            if visible and self._hud_user_override is None:
+                self._dock_right.setFloating(False)
+                self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_right)
+            self._dock_right.setVisible(visible)
+        finally:
+            self._syncing_hud = False
         self._sync_dock_toggles(visible)
 
     def set_governance_mode(self, mode: str, *, stamp: GovernanceStamp | None = None) -> None:
@@ -278,7 +275,7 @@ class WorkbenchShell(QMainWindow):
         )
         if active_summary is None or active_summary.flow_state not in {"TRAINED", "OOT_READY"}:
             self._workspace.clear_model_views()
-            self._lbl_treemap_hint.setText(tr("tree_empty"))
+            self._tree_map.set_snapshot(None)
         if active_summary is None or active_summary.flow_state == "EMPTY":
             self._workspace.clear_data_view()
 
@@ -322,16 +319,15 @@ class WorkbenchShell(QMainWindow):
     def _on_tree_snapshot_ready(self, snap: object) -> None:
         if isinstance(snap, TreeViewSnapshot):
             if (first := self._workspace.render_tree_snapshot(snap)) is not None: self._properties_hud.set_node(first)
-            self._lbl_treemap_hint.setText(tr("treemap_ready_fmt").format(name=snap.tree_name, n=len(snap.nodes)))
-
+            self._tree_map.set_snapshot(snap)
     def _on_coordinator_error(self, _task_id: str, exc_type: str, message: str) -> None:
         self._workspace.on_task_finished()
         self._show_status_message(f"{exc_type}: {message}")
-
     def _show_status_message(self, message: str, timeout_ms: int = 5000) -> None: self.statusBar().showMessage(message, timeout_ms)
-
     def _select_tree(self, tree_id: str) -> None:
-        try: self._coordinator.select_active_tree(tree_id)
+        try:
+            self._coordinator.select_active_tree(tree_id)
+            refresh_all_panels(self, tree_id)
         except KeyError as exc: self._show_status_message(str(exc))
 
     def _on_explorer_tree_rename(self, tree_id: str, new_name: str) -> None:
@@ -425,27 +421,27 @@ class WorkbenchShell(QMainWindow):
     def set_active_sample(self, sample: SampleLiteral) -> None:
         self._coordinator.set_active_sample(sample)
         self._sync_from_coordinator()
+        refresh_all_panels(self)
 
     def _on_toggle_left_dock(self, checked: bool) -> None:
         self._dock_left.setVisible(bool(checked))
         self._sync_dock_toggles(bool(checked))
-
     def _on_toggle_right_dock(self, checked: bool) -> None:
         if not self._registry["act_toggle_dock_hud"].isEnabled(): return self._set_hud_dock_visible(False)
         self._hud_user_override = bool(checked)
         self._set_hud_dock_visible(bool(checked))
-
     def _on_right_dock_visibility_changed(self, visible: bool) -> None:
-        if not self._syncing_hud and self.isVisible() and self._dock_right.isHidden():
-            self._hud_user_override = False
+        if not self._syncing_hud and self.isVisible() and self._dock_right.isHidden(): self._hud_user_override = False
         self._sync_dock_toggles(visible)
-
     def _sync_dock_toggles(self, _visible: bool) -> None:
         self._registry["act_toggle_dock_project"].setChecked(not self._dock_left.isHidden())
         self._registry["act_toggle_dock_hud"].setChecked(not self._dock_right.isHidden())
-
     def _reset_layout(self) -> None:
         self._hud_user_override = None
+        for dock, area in ((self._dock_left, Qt.DockWidgetArea.LeftDockWidgetArea), (self._dock_right, Qt.DockWidgetArea.RightDockWidgetArea)):
+            dock.setFloating(False)
+            self.addDockWidget(area, dock)
+        self.resizeDocks([self._dock_left, self._dock_right], [180, 235], Qt.Orientation.Horizontal)
         self._dock_left.setVisible(True)
         self._split_enabled = False
         self._workspace.split_pane.setVisible(False)
@@ -453,19 +449,28 @@ class WorkbenchShell(QMainWindow):
         self._sync_governance_chrome(self._last_ctx or self._coordinator.build_action_context())
         self._sync_dock_toggles(True)
 
-    def _guarded_spec_action(self, title_key: str) -> None:
-        title = tr(title_key)
-        if self._coordinator.build_action_context().flow_state in {"TRAINED", "OOT_READY"}:
-            if not ConfirmDestructiveDialog.confirm(self, title, tr("dlg_edit_trained_body"), confirm_label=tr("dlg_btn_continue")):
-                return
-        self._show_status_message(title)
+    def _confirm_destructive(self, title: str, body: str) -> bool: return ConfirmDestructiveDialog.confirm(self, title, body, confirm_label=tr("dlg_btn_continue"))
+    def _on_define_variable(self) -> None: open_define_variable_dialog(self)
+    def _on_advanced_options(self) -> None: open_advanced_options_dialog(self)
+    def _on_select_terminal_rule(self) -> None: open_select_terminal_rule_dialog(self)
 
     def _on_evaluate_oos(self) -> None:
         try:
             self._coordinator.evaluate_oos()
             self._workspace.select_subtab(2)
+            self._workspace.gains_risks_panel.select_subview("oos_oot")
         except (KeyError, ValueError, RuntimeError) as exc:
             self._show_status_message(str(exc))
+    def _on_view_cv(self) -> None: show_cv_results(self)
+
+    def open_model_wizard(self): return launch_model_wizard(self)
+    def run_wizard_spec(self, tree_id: str, spec: dict[str, object]) -> None: apply_wizard_spec(self, tree_id, spec)
+    def _on_launch_wizard(self, _checked: bool = False) -> None: launch_model_wizard(self)
+    def _on_export(self, action_id: str, path: str | Path | None = None) -> Path | None: return export_destination(self, action_id, path=path)
+
+    def _copy_tree_image_to_clipboard(self) -> None:
+        if (clip := QApplication.clipboard()) is not None: clip.setImage(self._workspace.tree_canvas.render_to_image(scale=2.0))
+        self._show_status_message(tr("msg_copy_tree_image"))
 
     def _on_toggle_split_view(self, checked: bool) -> None:
         self._split_enabled = bool(checked)
@@ -493,10 +498,8 @@ class WorkbenchShell(QMainWindow):
 
     def retheme(self, theme: str) -> None:
         self._theme = theme
-        self._menus.retheme(theme)
-        self._workspace.retheme(theme)
-        self._project_explorer.retheme(theme)
-        self._properties_hud.retheme(theme)
+        self._menus.retheme(theme); self._workspace.retheme(theme); self._project_explorer.retheme(theme)
+        self._tree_map.retheme(theme); self._properties_hud.retheme(theme)
 
     def set_language_code(self, lang: str) -> None:
         set_language(lang)
@@ -505,23 +508,27 @@ class WorkbenchShell(QMainWindow):
 
     def retranslate_ui(self, _lang: str | None = None) -> None:
         self.setWindowTitle(tr("window_title"))
-        self._dock_left.setWindowTitle(tr("menu_view_panel_project_map"))
-        self._dock_right.setWindowTitle(tr("menu_view_panel_hud"))
+        left_title, right_title = tr("menu_view_panel_project_map"), tr("menu_view_panel_hud")
+        self._dock_left.setWindowTitle(left_title); self._dock_left_title.setText(left_title)
+        self._dock_right.setWindowTitle(right_title); self._dock_right_title.setText(right_title)
         self._lbl_treemap_title.setText(tr("panel_tree_map"))
-        self._lbl_treemap_hint.setText(tr("tree_empty"))
-        self._menus.retranslate(self._mode)
-        self._workspace.retranslate(self._mode)
-        self._sync_from_coordinator()
+        self._menus.retranslate(self._mode); self._workspace.retranslate(self._mode); self._sync_from_coordinator()
 
     def _on_language_changed(self, lang: str) -> None: self.retranslate_ui(lang)
 
+    def _apply_default_dock_sizes(self) -> None:
+        self.resizeDocks([self._dock_left, self._dock_right], [180, 235], Qt.Orientation.Horizontal)
+
     def _restore_layout_settings(self) -> None:
-        if str(self._settings.value("ui/v2/layout_schema_version")) != str(_LAYOUT_SCHEMA_VERSION): return
-        if (geom := self._settings.value("ui/v2/geometry")) is not None:
-            self.restoreGeometry(geom)
-            self._ensure_visible_on_screen()
-        if (state := self._settings.value("ui/v2/window_state")) is not None:
-            self.restoreState(state, _LAYOUT_SCHEMA_VERSION)
+        restored = False
+        if str(self._settings.value("ui/v2/layout_schema_version")) == str(_LAYOUT_SCHEMA_VERSION):
+            if (geom := self._settings.value("ui/v2/geometry")) is not None:
+                self.restoreGeometry(geom)
+                self._ensure_visible_on_screen()
+            if (state := self._settings.value("ui/v2/window_state")) is not None:
+                restored = bool(self.restoreState(state, _LAYOUT_SCHEMA_VERSION))
+        if not restored:
+            QTimer.singleShot(0, self._apply_default_dock_sizes)
 
     def _ensure_visible_on_screen(self) -> None:
         screens = QGuiApplication.screens()
@@ -534,16 +541,10 @@ class WorkbenchShell(QMainWindow):
         self._settings.setValue("ui/v2/layout_schema_version", _LAYOUT_SCHEMA_VERSION)
         self._settings.setValue("ui/v2/geometry", self.saveGeometry())
         self._settings.setValue("ui/v2/window_state", self.saveState(_LAYOUT_SCHEMA_VERSION))
-
     def _detach_bus(self) -> None:
         if self._bus_connected:
             disconnect_language_bus(self._on_language_changed)
             self._bus_connected = False
-        self._project_explorer._detach_bus()
-        self._properties_hud._detach_bus()
-
+        for w in (self._project_explorer, self._tree_map, self._properties_hud, self._workspace): w._detach_bus()
     def closeEvent(self, event: QCloseEvent) -> None:
-        self._save_layout_settings()
-        self._detach_bus()
-        self._coordinator.wait_for_tasks(2000)
-        super().closeEvent(event)
+        self._save_layout_settings(); self._detach_bus(); self._coordinator.wait_for_tasks(2000); super().closeEvent(event)

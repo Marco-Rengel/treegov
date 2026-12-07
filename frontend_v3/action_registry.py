@@ -171,7 +171,7 @@ class ActionPolicy:
 
         # Evaluation & diagnostics
         if action_id == "act_evaluate_oos":
-            return True, is_trained and ctx.has_oos and not busy, None
+            return True, is_trained and (ctx.has_oos or ctx.has_cv) and not busy, None
         if action_id == "act_view_cv":
             return True, is_trained and ctx.has_cv and not busy, None
         if action_id == "act_univariate":
@@ -206,6 +206,8 @@ class ActionPolicy:
             return True, is_trained and ctx.has_oos, None
         if action_id == "act_sample_oot":
             return True, ctx.flow_state == "OOT_READY" or ctx.has_oot, None
+        if action_id in {"act_node_table", "act_node_chart", "act_node_both"}:
+            return True, is_trained and not busy, None
         if action_id in {
             "act_orient_td",
             "act_orient_lr",
@@ -598,16 +600,19 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_copy", text_key="menu_edit_copy", icon_name="copy-tsv", shortcut="Ctrl+C", shortcut_context=Qt.ShortcutContext.WidgetWithChildrenShortcut),
     ActionSpec("act_copy_tree_image", text_key="menu_edit_copy_tree_image", shortcut="Ctrl+Shift+C"),
     ActionSpec("act_find_node", text_key="menu_edit_find_node", icon_name="find-node", shortcut="Ctrl+F", in_toolbar=True),
-    ActionSpec("act_select_terminal_all", text_key="menu_edit_select_terminal_all", shortcut="Ctrl+Shift+T"),
+    ActionSpec("act_select_terminal_all", text_key="menu_edit_select_terminal_all", icon_name="select-terminals", shortcut="Ctrl+Shift+T", in_toolbar=True),
     ActionSpec("act_select_terminal_rule", text_key="menu_edit_select_terminal_rule", shortcut="Ctrl+Shift+R"),
     ActionSpec("act_clear_selection", text_key="menu_edit_clear_selection", shortcut="Esc", shortcut_context=Qt.ShortcutContext.WidgetWithChildrenShortcut),
-    # View: Sample, Orientation, Zoom, Panels, Theme, Language
+    # View: Node Display, Sample, Orientation, Zoom, Panels, Theme, Language
+    ActionSpec("act_node_table", text_key="act_node_table", icon_name="node-table", checkable=True, in_toolbar=True),
+    ActionSpec("act_node_chart", text_key="act_node_chart", icon_name="node-chart", checkable=True, in_toolbar=True),
+    ActionSpec("act_node_both", text_key="act_node_both", icon_name="node-both", checkable=True, in_toolbar=True),
     ActionSpec("act_sample_train", text_key="menu_view_sample_train", checkable=True),
     ActionSpec("act_sample_test", text_key="menu_view_sample_test", checkable=True),
     ActionSpec("act_sample_oot", text_key="menu_view_sample_oot", checkable=True),
-    ActionSpec("act_orient_td", text_key="menu_view_orient_td", checkable=True),
-    ActionSpec("act_orient_lr", text_key="menu_view_orient_lr", checkable=True),
-    ActionSpec("act_orient_rl", text_key="menu_view_orient_rl", checkable=True),
+    ActionSpec("act_orient_td", text_key="menu_view_orient_td", icon_name="orient-td", checkable=True, in_toolbar=True),
+    ActionSpec("act_orient_lr", text_key="menu_view_orient_lr", icon_name="orient-lr", checkable=True, in_toolbar=True),
+    ActionSpec("act_orient_rl", text_key="menu_view_orient_rl", icon_name="orient-rl", checkable=True, in_toolbar=True),
     ActionSpec("act_zoom_in", text_key="tree_zoom_in", icon_name="zoom-in", shortcut=("Ctrl++", "Ctrl+="), in_toolbar=True),
     ActionSpec("act_zoom_out", text_key="tree_zoom_out", icon_name="zoom-out", shortcut="Ctrl+-", in_toolbar=True),
     ActionSpec("act_zoom_fit", text_key="tree_zoom_fit", icon_name="zoom-fit", shortcut="Ctrl+0", in_toolbar=True),

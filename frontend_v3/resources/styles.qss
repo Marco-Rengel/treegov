@@ -4,7 +4,7 @@ QWidget {
     background: $BG;
     color: $FG;
     font-family: "Segoe UI", "Inter", Arial, sans-serif;
-    font-size: 13px;
+    font-size: 12px;
 }
 
 QDialog, QWizard {
@@ -17,7 +17,7 @@ QLabel#hudFingerprint,
 QPlainTextEdit#rulesCodeView,
 QTextEdit#rulesCodeView {
     font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
-    font-size: 12.5px;
+    font-size: 11.5px;
 }
 
 QFrame#hudPanel {
@@ -45,13 +45,14 @@ QDockWidget {
     titlebar-normal-icon: none;
 }
 
-QDockWidget::title {
+QDockWidget::title,
+QLabel#dockHeaderTitle {
     background: $SURFACE;
     color: $FG_SECONDARY;
     border-bottom: 1px solid $BORDER;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 4px 8px;
+    padding: 2px 6px;
     min-height: 18px;
     text-align: left;
 }
@@ -60,14 +61,14 @@ QDockWidget::title {
 QMenuBar {
     background: $SURFACE;
     border-bottom: 1px solid $BORDER;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
 }
 
 QMenuBar::item {
     background: transparent;
     color: $FG;
-    padding: 5px 10px;
+    padding: 3px 8px;
 }
 
 QMenuBar::item:selected {
@@ -82,7 +83,8 @@ QMenu {
 }
 
 QMenu::item {
-    padding: 5px 20px 5px 12px;
+    padding: 4px 18px 4px 10px;
+    font-size: 12px;
     color: $FG;
 }
 
@@ -110,10 +112,23 @@ QTabWidget::pane {
 QTabBar::tab {
     background: $SURFACE_SUBTLE;
     color: $FG_SECONDARY;
-    font-size: 13px;
+    font-size: 11.5px;
     font-weight: 500;
-    padding: 6px 14px;
+    padding: 3px 10px;
+    min-height: 20px;
     border: 1px solid $BORDER;
+}
+
+QTabWidget#analysisSubTabs QTabBar::tab {
+    font-size: 11px;
+    padding: 2px 10px;
+    min-height: 19px;
+}
+
+QTabBar#treeTabBar::tab {
+    font-size: 11.5px;
+    padding: 3px 10px;
+    min-height: 20px;
 }
 
 QTabBar::tab:hover {
@@ -128,12 +143,12 @@ QTabBar::tab:selected {
     border-top: 2px solid $ACCENT;
 }
 
-/* Status bar (24 px compact technical density) */
+/* Status bar (22 px compact technical density) */
 QStatusBar {
     background: $SURFACE;
     color: $FG_SECONDARY;
     border-top: 1px solid $BORDER;
-    min-height: 24px;
+    min-height: 22px;
     font-size: 11px;
 }
 
@@ -154,10 +169,10 @@ QToolTip {
 QGroupBox {
     border: 1px solid $BORDER;
     border-radius: 4px;
-    font-size: 13px;
+    font-size: 11.5px;
     font-weight: bold;
-    margin-top: 12px;
-    padding-top: 8px;
+    margin-top: 8px;
+    padding-top: 6px;
 }
 
 QGroupBox::title {
@@ -168,10 +183,10 @@ QGroupBox::title {
 }
 
 QLabel#panelTitle {
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 600;
     color: $ACCENT;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 QLabel#treeLargeWarning {
@@ -259,6 +274,31 @@ QFrame[severity="unknown"] {
     border-radius: 4px;
     padding: 2px 6px;
     font-weight: 600;
+}
+
+QProgressBar {
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    text-align: center;
+    color: $FG;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background-color: $ACCENT;
+    border-radius: 3px;
+}
+
+QProgressBar:disabled {
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    color: $DISABLED;
+}
+
+QProgressBar::chunk:disabled {
+    background-color: $BORDER_STRONG;
+    border-radius: 3px;
 }
 
 QProgressBar#hudPdBar {
@@ -381,21 +421,33 @@ QRadioButton::indicator:hover {
     border: 2px solid $ACCENT_HOVER;
 }
 
-/* Main toolbar (30 px height target, 26x26 icon buttons) */
+QRadioButton::indicator:disabled {
+    border: 2px solid $BORDER_STRONG;
+    background: $SURFACE_SUBTLE;
+}
+
+QRadioButton::indicator:checked:disabled {
+    background: $DISABLED;
+    border: 2px solid $DISABLED;
+}
+
+/* Scoped compact toolbars (DEC-45: 26 px height, 16x16 icons) */
 QToolBar {
     background: $SURFACE;
     border-bottom: 1px solid $BORDER;
-    spacing: 4px;
-    padding: 2px 4px;
+    spacing: 2px;
+    padding: 1px 4px;
 }
 
+QToolBar#projectToolbar,
+QToolBar#treeCanvasToolbar,
 QToolBar#mainToolbar {
     background: $SURFACE;
     border-bottom: 1px solid $BORDER;
-    min-height: 30px;
-    max-height: 30px;
-    spacing: 4px;
-    padding: 2px 6px;
+    min-height: 23px;
+    max-height: 23px;
+    spacing: 2px;
+    padding: 1px 4px;
 }
 
 QToolBar::separator {
@@ -411,8 +463,8 @@ QToolBar QToolButton {
     margin: 0px;
     border: 1px solid transparent;
     border-radius: 4px;
-    min-width: 24px;
-    min-height: 24px;
+    min-width: 22px;
+    min-height: 22px;
 }
 
 QToolBar QToolButton:hover {
@@ -433,11 +485,11 @@ QToolBar QToolButton:disabled {
     color: $DISABLED;
 }
 
-QToolBar#mainToolbar QComboBox#zoomCombo {
-    min-height: 22px;
-    max-height: 22px;
-    padding: 1px 6px;
-    font-size: 12px;
+QToolBar#treeCanvasToolbar QComboBox#zoomCombo {
+    min-height: 20px;
+    max-height: 20px;
+    padding: 1px 5px;
+    font-size: 11.5px;
     font-weight: 500;
 }
 
@@ -489,6 +541,76 @@ QPushButton:focus {
     border: 2px solid $FOCUS_RING;
 }
 
+QLineEdit:disabled,
+QComboBox:disabled,
+QSpinBox:disabled,
+QDoubleSpinBox:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
+QComboBox::drop-down:disabled,
+QSpinBox::up-button:disabled,
+QSpinBox::down-button:disabled,
+QDoubleSpinBox::up-button:disabled,
+QDoubleSpinBox::down-button:disabled {
+    background-color: $SURFACE_SUBTLE;
+    border-color: $BORDER;
+}
+
+QSlider::groove:horizontal {
+    height: 6px;
+    background: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 3px;
+}
+
+QSlider::sub-page:horizontal {
+    background: $ACCENT;
+    border-radius: 3px;
+}
+
+QSlider::handle:horizontal {
+    background: $ACCENT;
+    border: 1px solid $ACCENT_HOVER;
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+
+QSlider:disabled {
+    color: $DISABLED;
+}
+
+QSlider::groove:horizontal:disabled {
+    background: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+}
+
+QSlider::sub-page:horizontal:disabled {
+    background: $BORDER_STRONG;
+}
+
+QSlider::handle:horizontal:disabled {
+    background: $DISABLED;
+    border: 1px solid $BORDER_STRONG;
+}
+
+QListWidget {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 4px;
+}
+
+QListWidget:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
 /* Tree canvas and scrollbars */
 QGraphicsView {
     background: $BG;
@@ -504,7 +626,7 @@ QScrollBar:vertical, QScrollBar:horizontal {
 QWizardPage QLabel, QWizard QLabel {
     color: $FG;
     background: transparent;
-    font-size: 13px;
+    font-size: 12px;
 }
 
 QWizardPage QGroupBox {
@@ -518,6 +640,17 @@ QWizardPage QGroupBox::title {
 
 QWizardPage QCheckBox, QWizardPage QRadioButton {
     color: $FG;
+}
+
+QLabel:disabled,
+QLabel[role="secondary"]:disabled,
+QWizardPage QLabel:disabled,
+QWizard QLabel:disabled,
+QCheckBox:disabled,
+QRadioButton:disabled,
+QWizardPage QCheckBox:disabled,
+QWizardPage QRadioButton:disabled {
+    color: $DISABLED;
 }
 
 QLabel#wizardTitle {
@@ -583,6 +716,14 @@ QWizard QPushButton:hover {
     background-color: $ACCENT_HOVER;
     color: $ACCENT_FG;
     border-color: $ACCENT_HOVER;
+}
+
+QPushButton:disabled,
+QDialogButtonBox QPushButton:disabled,
+QWizard QPushButton:disabled {
+    color: $DISABLED;
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
 }
 
 /* Analytical tables (v1 QTableWidget + v2 virtualized QTableView) and project tree */

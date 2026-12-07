@@ -72,7 +72,7 @@ def test_load_icon_light_vs_dark():
 
 def test_svg_contains_current_color():
     svg_paths = sorted(ICONS_DIR.glob("*.svg"))
-    assert len(svg_paths) == 40
+    assert len(svg_paths) == 47
     without_current_color = [
         path.name
         for path in svg_paths

@@ -1,6 +1,6 @@
 # TreeGov — Estado del Proyecto y Contexto para Auditoría
 
-**Fecha de última actualización:** 03/12/2026 (cierre de **Fase 8.0 — Ola 2 (`2A + 2B + 2C + 2D`)** en rama `feat/phase8-ola2`: Sistema Visual v2 con `35` tokens WCAG AA y `40` SVGs HiDPI, `tr_term` tri-estado `655/655` EN=ES, `clipboard_utils.py` TSV anti-fórmulas y Shell multi-árbol `WorkbenchShell` `--v2` con Compuerta Visual Humana superada; suite **`834/834 PASSED`**; versión en `pyproject.toml` mantenida en **`1.0.0rc9`** conforme al protocolo PyPI).
+**Fecha de última actualización:** 06/12/2026 (cierre formal de **Fase 8.0 — Ola 3** en rama `feat/phase8-ola3`: `ModelWizard` modular de 5 pasos en `9` módulos L2 con deshabilitación visual estricta, `TreeCanvas`/`NodeItem` `220×110`/`TreeMapV2Widget` limpio, 4 paneles analíticos ejecutivos con `GainsCharts` interactivo sincronizado y tabla K-Fold CV, `7` flujos de exportación segura en `export_utils_v2.py`, `_shell_wiring.py`, `47` SVGs duotono, `EN=933 == ES=933` y Enmiendas `8.0-A1..A3` [`DEC-44..51`]; suite **`869/869 PASSED`**; versión en `pyproject.toml` mantenida en **`1.0.0rc9`** conforme al protocolo PyPI).
 **Autor:** Marco Rengel
 **Propósito:** Resumen ejecutivo del estado técnico, decisiones arquitectónicas
 y trazabilidad del proyecto, apto para:
@@ -564,7 +564,8 @@ Cerrados los tres cosméticos del ReportsPanel diferidos a H4 en el cierre 3.5.d
 - **Fase 1 (Limpieza de Repositorio)** — Reducción en disco de 3.49 GB → 6.12 MB (entorno limpio externo `%LOCALAPPDATA%\venvs\treegov-311`), compactación `.git/`, `.gitignore`/`.aiderignore` endurecidos, des-rastreo de `archive/legacy_docs/` y anonimización de rutas en `AGENTS.md`. Completada (20/11/2026, commit `3516939`).
 - **Fase 2 (Remediación Integral MRM `2A`–`2I`, `v1.0.0rc9`)** — Cierre **16/16** hallazgos críticos (`CRIT-01`–`CRIT-16`) + **`MEN-05`** (saneamiento bibliográfico total con 24 referencias académicas simétricas y cero zonas grises) de `audit_reports/F1_Informe_Ejecutivo_Final.md`. Completada (20/11/2026), suite histórica 752/752 PASSED.
 - **Fase 8.0 — Ola 1 (`1A + 1B + 1C`, `feat/phase8-ola1`)** — Facade `Session` (`442 L` + `6` `_session_*.py`), extensiones opt-in Tier A `EXT-01..11` (incl. `backend_v3/project_io.py` `.tgproj`), **`31` tools MCP** verificados `31 == 31` (`validate_registry_sync`) y frontera UI pura `frontend_v3/view_models.py` (`18` DTOs) + `_coordinator_dto_mappers.py` + `session_coordinator.py` (`842 L`). Completada (29/11/2026), suite histórica `781/781 PASSED`.
-- **Fase 8.0 — Ola 2 (`2A + 2B + 2C + 2D`, `feat/phase8-ola2`)** — Sistema Visual v2 (`35` tokens WCAG AA en `theme.py`, `styles.qss` LF, **`40` SVGs** HiDPI en `icons.py` + `test_svg_icons_inventory_40`), `i18n.tr_term` tri-estado (`655/655` EN=ES, `disconnect_language_bus`), `clipboard_utils.py` (TSV anti-fórmulas) y `WorkbenchShell` multi-árbol paralelo (`--v2` / `TREEGOV_UI_V2=1`, Compuerta Visual Humana superada). Completada (03/12/2026), suite **`834/834 PASSED`**.
+- **Fase 8.0 — Ola 2 (`2A + 2B + 2C + 2D`, `feat/phase8-ola2`)** — Sistema Visual v2 (`35` tokens WCAG AA en `theme.py`, `styles.qss` LF, `40` SVGs HiDPI en `icons.py`), `i18n.tr_term` tri-estado (`655/655` EN=ES, `disconnect_language_bus`), `clipboard_utils.py` (TSV anti-fórmulas) y `WorkbenchShell` multi-árbol paralelo (`--v2` / `TREEGOV_UI_V2=1`, Compuerta Visual Humana superada). Completada (03/12/2026), suite histórica `834/834 PASSED`.
+- **Fase 8.0 — Ola 3 (`feat/phase8-ola3`)** — `ModelWizard` de 5 pasos (`9` módulos L2 con deshabilitación visual estricta de ramas inactivas), lienzo interactivo `TreeCanvas` (`TD`/`LR`/`RL`) + `NodeItem` (`220×110`, `both`/`table`/`chart`, `[-]`/`[+]`) + `SelectionController` + `NodeContextMenu` + `TreeMapV2Widget` limpio sobre `QGraphicsView`, 4 paneles analíticos ejecutivos (`DataViewerV2`, `SummaryPanelV2` con `QTextBrowser` + `Copy Report`, `GainsRisksPanelV2` con 9 columnas + 7 ordenamientos + `Formato...` contextual `0`/`1` + `GainsCharts` interactivo sincronizado + `Copiar Gráficos (PNG)` + K-Fold CV, `RulesPanelV2` con banda ejecutiva + resaltado de sintaxis + `RulesExportPackager`), `7` flujos de exportación segura (`export_utils_v2.py`), `TerminalRuleSelectionDialog`, `_shell_wiring.py`, iconografía duotono (**`47` SVGs exactos**, `DEC-48`), **`EN=933 == ES=933`** y Enmiendas `8.0-A1..A3` (`DEC-44..51`). Completada (06/12/2026), suite **`869/869 PASSED`**.
 
 ### Verificación manual de la GUI (13/10/2026)
 
@@ -730,6 +731,14 @@ Ejecutada en la rama **`feat/phase8-ola2`** bajo `docs/8.0_gui_design_system_v2.
 - **Sub-ola 2A — Capa L0 (`theme.py`, `styles.qss`, `icons.py`, `i18n.py`, `clipboard_utils.py`):** `35` tokens semánticos WCAG 2.1 AA (`SEMANTIC_TOKENS_V2`, con `3` ajustes matemáticos `>= 4.5:1`: `light.STATUS_OK_BG=#EAF6ED`, `light.STATUS_CRIT_BG=#FFF7F6`, `dark.STATUS_CRIT_BG=#2D1414`), `styles.qss` normalizado a LF sin BOM (`MEN-02`/`MEN-04`), **`40` SVGs** HiDPI `currentColor` verificados en `test_svg_icons_inventory_40`, `tr_term` tri-estado estricto (`655/655` EN=ES, `disconnect_language_bus`, `DEC-33`, `MAY-04`) y `clipboard_utils.py` TSV anti-fórmulas (`DEC-08`, `REM-02`, `MAY-01`).
 - **Sub-olas 2B + 2C + 2D — Shell Multi-Árbol paralelo y Compuerta Visual Humana (§35):** `workbench_shell.py` (`549 L <= 550 L`), `_shell_menus.py` (`499 L <= 500 L`), `_shell_workspace.py` (`500 L <= 500 L`), `action_registry.py` (`654 L`), `project_explorer.py` (`590 L`), `properties_hud.py` (`661 L`) y selector opt-in `--v2` / `TREEGOV_UI_V2=1` en `app.py`; `0` `backend_v3` en L3, `0` hex inline, `0` `assert` prod, `0` `TODO(zona_gris)`; empty states `Page 0` sin tablas fantasma, `zoomCombo` bidireccional, 100% ES, ocultación declarativa de HUD/pills y deshabilitación de `act_toggle_dock_hud` (`F8`) en `EMPTY` (`CB-S2-07`), y escape limpio de `&` en menús vs. `&` único en `QDockWidget` y tooltips de `QAction`. Ver `docs/design_decisions.md` §35.
 
+### Fase 8.0 — Ola 3: `ModelWizard` de 5 Pasos, `TreeCanvas`/`TreeMap` Interactivos, Paneles Ejecutivos, 7 Exportaciones y 47 SVGs Duotono ✅ Completada (06/12/2026)
+
+Ejecutada en la rama **`feat/phase8-ola3`** bajo `docs/8.0_gui_design_system_v2.md` y las Enmiendas `8.0-A1..A3` (`DEC-44..51`), preservando intactos `backend_v3/`, `mcp_v3/`, los módulos v1 legados (`main_window.py`, `wizard.py`, `tree_view.py`), `docs/3.11_gui_design_system.md`, `tests/test_exporters.py` y `pyproject.toml` (`1.0.0rc9`) (**`869/869 PASSED`**, `+35` tests nuevos):
+- **Wizard modular de 5 pasos (`9` módulos planos L2, `DEC-47`):** `model_wizard.py`, `algorithm_step.py`, `data_variables_step.py`, `predictors_step.py`, `validation_step.py`, `governance_step.py`, `define_variable_dialog.py`, `intervals_dialog.py` y `advanced_options_dialog.py`, con deshabilitación visual estricta (`setEnabled(False)`) de las ramas inactivas en todos los selectores mutuamente excluyentes.
+- **Lienzo interactivo y minimapa limpio (`5` módulos L2, `DEC-46`, `DEC-49`, `DEC-51`):** `node_item.py` (`220×110`, modos `both`/`table`/`chart`, colapso `[-]`/`[+]`), `tree_canvas.py` (orientaciones `TD`/`LR`/`RL`, `#treeCanvasToolbar` de 5 grupos), `selection_controller.py`, `node_context_menu.py` y `tree_map_v2.py` sobre `QGraphicsView` sin overlay bloqueante e IDs centrados.
+- **4 paneles analíticos ejecutivos, 7 exportaciones y cableado (`DEC-50`, `DEC-51`):** `data_viewer_v2.py`, `summary_panel_v2.py` (`QTextBrowser` + `Copy Report`), `gains_risks_panel_v2.py` (`9` columnas ejecutivas + `7` ordenamientos + `Copy Table (TSV)` + visibilidad contextual de `Formato...` en `0`/`1` + `Risks & Classification` + `OOS / OOT / K-Fold CV Stability`), `gains_charts.py` (grilla 4×4, auto-escala de respuesta, etiquetas de referencia, crosshair + hover/click sincronizado en los 3 gráficos + `Copiar Gráficos (PNG)`), `rules_panel_v2.py` (banda ejecutiva + resaltado de sintaxis + `RulesExportPackager`), `export_utils_v2.py` (`7` flujos atómicos UTF-8 sin BOM), `terminal_rule_dialog.py` y `_shell_wiring.py` (manteniendo `workbench_shell.py = 550 L`).
+- **Iconografía duotono y paridad i18n (`DEC-48`):** `icons.py` (`265 L`) con **`47` SVGs exactos** (`test_svg_icons_inventory_47`) y `i18n.py` con **`EN=933 == ES=933`**. Ver `docs/design_decisions.md` §36.
+
 ---
 
 ## 4. Arquitectura
@@ -745,21 +754,26 @@ Ejecutada en la rama **`feat/phase8-ola2`** bajo `docs/8.0_gui_design_system_v2.
 ```
 TreeGov/
 ├── backend_v3/ # Capa analítica pura (Facade session_state.py + 6 _session_*.py + project_io.py)
-├── frontend_v3/ # Capa de presentación PySide6
-│ # (app, main_window, wizard, tree_view, tree_map,
-│ # data_viewer, metrics_panel, reports_panel, prune_dialog,
-│ # univariate_dialog, manual_override_dialog, rules_panel,
-│ # summary_panel, gains_charts, scoring_dialogs, ecl_dialog,
-│ # icons, theme, i18n, clipboard_utils, view_models, _coordinator_dto_mappers,
-│ # session_coordinator, action_registry, project_explorer, properties_hud,
-│ # _shell_menus, _shell_workspace, workbench_shell)
+├── frontend_v3/ # Capa de presentación PySide6 (47 SVGs duotono, EN=933 == ES=933)
+│ # v1 legado: main_window, wizard, tree_view, tree_map, data_viewer, metrics_panel,
+│ #   reports_panel, prune_dialog, univariate_dialog, manual_override_dialog,
+│ #   rules_panel, summary_panel, scoring_dialogs, ecl_dialog
+│ # v2 L0/L1/L3/L4: app, icons, theme, i18n, clipboard_utils, view_models,
+│ #   _coordinator_dto_mappers, session_coordinator, action_registry, project_explorer,
+│ #   properties_hud, _shell_menus, _shell_workspace, _shell_wiring, workbench_shell
+│ # v2 L2 (Ola 3): model_wizard, algorithm_step, data_variables_step, predictors_step,
+│ #   validation_step, governance_step, define_variable_dialog, intervals_dialog,
+│ #   advanced_options_dialog, node_item, tree_canvas, selection_controller,
+│ #   node_context_menu, tree_map_v2, data_viewer_v2, summary_panel_v2,
+│ #   gains_risks_panel_v2, gains_charts, rules_panel_v2, export_utils_v2,
+│ #   terminal_rule_dialog
 ├── mcp_v3/ # Capa MCP headless (31 tools, Fase 5 + Bloque 2C + Fase 8.0 Ola 1)
 ├── scripts/ # Herramientas operativas del repo (NO van en el wheel)
 │ ├── fetch_datasets.py # Descarga UCI + verificación SHA256 → data/uci
 │ ├── fetch_icons.py # Bootstrap Icons (MIT) → frontend_v3/resources/icons
 │ ├── update_readme_date.py # Sincroniza la fecha de los README (--check)
 │ └── validate_uci.py # Benchmark de 14 pares (dataset, motor) → informe
-├── tests/ # Suite de tests (834 tests)
+├── tests/ # Suite de tests (869 tests)
 ├── docs/ # Documentación bilingüe
 │ ├── methodology.md
 │ ├── design_decisions.md
@@ -956,10 +970,13 @@ Todos los bugs están registrados en `docs/audit_log.md` con trazabilidad numér
 | test_visual_system_v2.py (frontend L0 — Ola 2) | 8 |
 | test_i18n_tristate.py (frontend L0 — Ola 2) | 20 |
 | test_clipboard_utils.py (frontend L0 — Ola 2) | 7 |
-| test_workbench_shell_v2.py (frontend L3 — Ola 2) | 17 |
-| **Total** | **834** |
+| test_workbench_shell_v2.py (frontend L3 — Olas 2–3) | 20 |
+| test_model_wizard_v2.py (frontend L2 — Ola 3) | 12 |
+| test_tree_canvas_v2.py (frontend L2 — Ola 3) | 8 |
+| test_panels_and_workbench_v2.py (frontend L2/L3 — Ola 3) | 12 |
+| **Total** | **869** |
 
-**Ejecución (entorno limpio externo Python 3.11.9):** `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q` → **834/834 PASSED**
+**Ejecución (entorno limpio externo Python 3.11.9):** `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q` → **869/869 PASSED**
 
 **Filosofía de tests:** valores de referencia verificados a mano, con cita bibliográfica. No se aceptan tests de autoreferencia.
 
@@ -992,9 +1009,9 @@ Todos los bugs están registrados en `docs/audit_log.md` con trazabilidad numér
 
 ## 10. Pendientes y decisiones abiertas
 
-**Fase 1 (Higiene), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 `CRIT` + `MEN-05`, `v1.0.0rc9` en `main @ 326e73f`), Fase 8.0 — Ola 1 (`feat/phase8-ola1`, `§34`) y Fase 8.0 — Ola 2 (`2A + 2B + 2C + 2D` en `feat/phase8-ola2`, Compuerta Visual Humana superada, `§35`) cerradas (03/12/2026).**
-Suite **`834/834 PASSED`** (`40` SVGs, `31` tools MCP activos; verificado en `$env:LOCALAPPDATA\venvs\treegov-311`).
-**Próximo paso:** (1) ejecutar **Ola 3** de Fase `8.0` (`ModelWizard` `8` módulos, `TreeCanvas` `4` módulos + `TreeMap`, `DataViewer` virtualizado, `GainsRisksPanel`, `SummaryPanel`, `RulesPanel` + `RulesExportPackager` cableados al Shell v2); (2) continuar **Ola 4** (diálogos MRM, migración atómica de `20` test files GUI, retiro de shims y archivado de `docs/3.11_gui_design_system.md`); (3) coordinar backlog residual de Fase 3 (`docs/roadmap.md`), decisión de distribución (C1) y protocolo de release PyPI al completar las olas objetivo de v2.0.
+**Fase 1 (Higiene), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 `CRIT` + `MEN-05`, `v1.0.0rc9` en `main @ 326e73f`), Fase 8.0 — Ola 1 (`feat/phase8-ola1`, `§34`), Fase 8.0 — Ola 2 (`feat/phase8-ola2`, Compuerta Visual Humana superada, `§35`) y Fase 8.0 — Ola 3 (`feat/phase8-ola3`, Enmiendas `8.0-A1..A3`, `DEC-44..51`, `§36`) cerradas (06/12/2026).**
+Suite **`869/869 PASSED`** (`47` SVGs duotono, `EN=933 == ES=933`, `31` tools MCP activos, `workbench_shell.py = 550 L`; verificado en `$env:LOCALAPPDATA\venvs\treegov-311`).
+**Próximo paso:** (1) ejecutar **Ola 4** (siguiente y última ola de Fase `8.0`): migrar diálogos MRM a L2 (`ECLDialog` `BANKING`-only, `batch_scoring_dialog.py`, `champion_challenger_dialog.py`, `ManualOverrideDialog` 6 cols), cambiar el arranque por defecto de v1 → v2, limpieza auditada de tests legacy v1 (Regla #5 `.treegovrules`), archivar `docs/3.11_gui_design_system.md` en `archive/legacy_docs/` y promover `docs/8.0_gui_design_system_v2.md` a `AS-BUILT VIGENTE`; (2) ejecutar bump final de versión (`1.0.0rc9` → `1.0.0` / `2.0.0`) y protocolo de release PyPI con verificación de wheel (`47` SVGs) junto al backlog residual de Fase 3 (`docs/roadmap.md`) y decisión de distribución (C1).
 
 ### Sesión documental — ✅ Bloque completo (24/09/2026)
 
@@ -1069,7 +1086,7 @@ python -m pytest tests -q
 
 3. Primer mensaje sugerido al agente:
 
-> "Retomamos TreeGov. Fases 0 a 7, Fase 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 hallazgos críticos + `MEN-05` cerrados, `v1.0.0rc9` en `main @ 326e73f`), **Fase 8.0 — Ola 1** (`§34`) y **Fase 8.0 — Ola 2** (`feat/phase8-ola2`: Sistema Visual v2 con `35` tokens WCAG AA y `40` SVGs, `tr_term` tri-estado `655/655`, `clipboard_utils.py`, `WorkbenchShell` `--v2`, Compuerta Visual Humana superada y `§35`) completadas. Suite **`834/834 PASSED`** en `$env:LOCALAPPDATA\venvs\treegov-311`. Próximo paso: iniciar **Ola 3** de Fase `8.0` (`ModelWizard` `8` módulos, `TreeCanvas` `4` módulos + `TreeMap`, `DataViewer`, `GainsRisksPanel`, `SummaryPanel`, `RulesPanel` cableados al Shell v2)."
+> "Retomamos TreeGov. Fases 0 a 7, Fase 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 hallazgos críticos + `MEN-05` cerrados, `v1.0.0rc9` en `main @ 326e73f`), **Fase 8.0 — Ola 1** (`§34`), **Fase 8.0 — Ola 2** (`§35`) y **Fase 8.0 — Ola 3** (`feat/phase8-ola3`: `ModelWizard` de 5 pasos en `9` módulos L2, `TreeCanvas`/`NodeItem`/`TreeMapV2Widget`, 4 paneles analíticos ejecutivos con `GainsCharts` interactivo sincronizado y K-Fold CV, `7` exportaciones en `export_utils_v2.py`, `_shell_wiring.py`, `47` SVGs duotono, `EN=933 == ES=933`, `DEC-44..51`, `§36`) completadas. Suite **`869/869 PASSED`** en `$env:LOCALAPPDATA\venvs\treegov-311`. Próximo paso: iniciar **Ola 4** (última ola de Fase `8.0`: diálogos MRM en L2, switch por defecto v1 → v2, limpieza auditada de tests legacy v1, archivo de `docs/3.11` y promoción de `docs/8.0` a `AS-BUILT VIGENTE`)."
 
 ---
 

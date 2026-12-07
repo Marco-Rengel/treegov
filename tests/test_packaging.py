@@ -63,8 +63,8 @@ def test_version_matches_between_pyproject_and_frontend():
     )
 
 
-def test_svg_icons_inventory_40():
-    """Verify flat icon packaging declaration and 40 currentColor SVGs (DEC-43)."""
+def test_svg_icons_inventory_47():
+    """Verify flat icon packaging declaration and 47 tokenized duotone SVGs (DEC-43, DEC-48)."""
     import re
 
     data = _load_pyproject()
@@ -79,7 +79,7 @@ def test_svg_icons_inventory_40():
 
     icons_dir = _ROOT / "frontend_v3" / "resources" / "icons"
     svg_paths = sorted(icons_dir.glob("*.svg"))
-    assert len(svg_paths) == 40, f"Expected 40 SVG icons, found {len(svg_paths)}"
+    assert len(svg_paths) == 47, f"Expected 47 SVG icons, found {len(svg_paths)}"
 
     hex_color_re = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
     missing_current_color: list[str] = []

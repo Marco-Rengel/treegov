@@ -4,7 +4,7 @@ Instrucciones para agentes de IA que trabajen en este repositorio.
 
 ## Comandos esenciales (Windows PowerShell — entorno externo `treegov-311`)
 
-> **REGLA DURA (desde Fase 1 Higiene, 20/11/2026):** **PROHIBIDO** recrear `.venv/` dentro del repositorio o instalar paquetes con `pip` en el Python global del sistema. El repositorio se mantiene liviano (~6 MB) y usa exclusivamente el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311` (Python 3.11.9, verificado `834/834 tests`).
+> **REGLA DURA (desde Fase 1 Higiene, 20/11/2026):** **PROHIBIDO** recrear `.venv/` dentro del repositorio o instalar paquetes con `pip` en el Python global del sistema. El repositorio se mantiene liviano (~6 MB) y usa exclusivamente el entorno limpio externo `$env:LOCALAPPDATA\venvs\treegov-311` (Python 3.11.9, verified `869/869 tests`, `47` SVGs, `EN=933 == ES=933`).
 
 - **Forma activada (comandos cortos en terminal humana):**
 
@@ -146,7 +146,7 @@ El flujo de trabajo está estandarizado en `docs/playbook.md`. Es de lectura obl
 
 Antes de cada `twine upload`, verificar que el wheel contiene los tres
 archivos raíz (`treegov.py`, `treegov_gui.py`, `treegov_mcp.py`) y que
-`frontend_v3.resources/icons/` incluye los 40 SVG. Motivación: de
+`frontend_v3.resources/icons/` incluye los 47 SVG (`test_svg_icons_inventory_47`). Motivación: de
 `1.0.0rc1` a `1.0.0rc5` el wheel no incluía esos tres archivos (faltaba
 `py-modules` en `pyproject.toml`), y `pip install treegov` producía un
 paquete donde el entry point `treegov-mcp` fallaba con
@@ -164,7 +164,7 @@ Los tres deben imprimir `OK`. Cualquier `MISS` bloquea el upload.
 ## Entorno
 
 - **Plataforma principal:** Windows nativo.
-- **Python de desarrollo y tests:** 3.11.9 (verificado `03/12/2026` en `feat/phase8-ola2`, `treegov 1.0.0rc9`: **`834/834` tests PASSED**).
+- **Python de desarrollo y tests:** 3.11.9 (verified `06/12/2026` on `feat/phase8-ola3`, `treegov 1.0.0rc9`, Phase 8.0 Wave 3 completed: **`869/869` tests PASSED**, **`47` SVGs**, **`EN=933 == ES=933`**).
 - **Compatibilidad declarada:** 3.11+ (ver `pyproject.toml`).
 - **Entorno virtual limpio externo:** `$env:LOCALAPPDATA\venvs\treegov-311` (creado fuera del repo en Fase 1 Higiene). Activar con `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"` o invocar directamente `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe"`. **PROHIBIDO** recrear `.venv/` dentro del repo o usar `pip install` en el Python global del sistema.
 - **Respaldo:** WSL2 (Ubuntu) con Python 3.14.4 fuera del árbol del repositorio. Se mantiene operativo por si Windows vuelve a bloquear librerías (política WDAC).
@@ -180,7 +180,7 @@ Verificación fiable (una de dos):
 
 ## Herramienta activa: Antigravity + Antigravity IDE (desde 28/11/2026)
 
-- **Flujo vigente:** **Orquestador + Chats limpios por sesión/ola** en **Antigravity + Antigravity IDE** sobre `main @ 326e73f` / `feat/phase8-ola2` (`treegov 1.0.0rc9`, `834/834` tests). Cada sesión o ola arranca con un prompt quirúrgico auto-contenido sobre la especificación `docs/8.0_*` sin arrastrar ruido de sesiones previas.
+- **Flujo vigente:** **Orquestador + Chats limpios por sesión/ola** en **Antigravity + Antigravity IDE** sobre `main @ 326e73f` / `feat/phase8-ola3` (`treegov 1.0.0rc9`, Phase 8.0 Waves 1–3 completed, **`869/869` tests**, **`47` SVGs**, **`EN=933 == ES=933`**, `DEC-44..51`). Cada sesión o ola arranca con un prompt quirúrgico auto-contenido sobre la especificación `docs/8.0_*` sin arrastrar ruido de sesiones previas.
 - **Sandbox y ejecución de pruebas:** las inspecciones `ast`, de codificación UTF-8 y de escáner Clean Room se ejecutan en memoria vía `@' ... '@ | python -` dentro del sandbox (sin crear archivos temporales); para `pytest` o `treegov_gui.py` se utiliza el entorno externo `$env:LOCALAPPDATA\venvs\treegov-311` fuera del sandbox con aprobación humana o directamente desde la terminal PowerShell del propietario.
 - **Control humano de Git:** ningún agente ejecuta `git add`, `git commit` ni `git push` sin autorización explícita; cada commit es decisión humana.
 - **Clean Room Documental (`DEC-29`):** toda documentación activa y la serie `docs/8.0*.md` deben ser 100% autónomas, portables (solo rutas relativas `docs/...`, `backend_v3/...`, `frontend_v3/...`, `mcp_v3/...`, `tests/...`) y libres de referencias a software propietario de terceros o rutas personales locales.
@@ -314,4 +314,4 @@ Ver .treegovrules para principios completos. SplitConfig frozen, params_fingerpr
 
 **Design System GUI (actualizado 29/11/2026):**
 - **`docs/3.11_gui_design_system.md`** sigue vigente como contrato normativo *as-built* de TreeGov v1 (tokens, tipografía, layout, REGLA CRÍTICA 4.1.1 `Ctrl+C → TSV`, tarjetas, diálogos, nodos y aristas) hasta completar la Ola 4.
-- **`docs/8.0_gui_design_system_v2.md`** (y sus módulos `docs/8.0.a`–`8.0.f`) rige como **especificación normativa objetivo (`TARGET v2.0 — DESIGN COMPLETE / READY FOR IMPLEMENTATION`)** para las Olas 1–5+. Al cerrar Ola 4 con `>= 834` pruebas verdes, `3.11` pasará a `archive/legacy_docs/` y `8.0_gui_design_system_v2.md` pasará a `AS-BUILT VIGENTE` junto con `§34` en `docs/design_decisions.md`.
+- **`docs/8.0_gui_design_system_v2.md`** (y sus módulos `docs/8.0.a`–`8.0.f`) rige como **especificación normativa objetivo (`TARGET v2.0 — WAVES 1–3 COMPLETED`, `DEC-44..51`)** para las Olas 1–5+. At Wave 4 closure (`>= 869` passing tests, MRM dialogs in L2, default v1 → v2 switch, audited v1 legacy test cleanup), `docs/3.11_gui_design_system.md` will be archived to `archive/legacy_docs/` and `docs/8.0_gui_design_system_v2.md` promoted to `AS-BUILT VIGENTE` alongside the final release version bump (`1.0.0rc9` → `1.0.0` / `2.0.0`).

@@ -60,6 +60,17 @@ _PILL_KEY_BY_MODE: dict[str, str] = {
     "CUSTOM": "gov_pill_custom",
 }
 
+_LEAF_REASON_I18N: dict[str, str] = {
+    "rama_insuficiente": "leaf_reason_rama_insuficiente",
+    "profundidad_maxima": "leaf_reason_profundidad_maxima",
+    "nodo_puro": "leaf_reason_nodo_puro",
+    "sin_split_significativo": "leaf_reason_sin_split_significativo",
+    "sin_predictores": "leaf_reason_sin_predictores",
+    "podado": "leaf_reason_podado",
+    "min_child_size": "leaf_reason_min_child_size",
+    "min_child_weight": "leaf_reason_min_child_weight",
+}
+
 
 def _repolish(widget: QWidget) -> None:
     """Re-evaluate QSS rules after mutating a dynamic property."""
@@ -90,7 +101,12 @@ def _parse_stat_and_pvalue(stat_label: str | None) -> tuple[str, str]:
     p_parts: list[str] = []
     for part in parts:
         lower = part.lower()
-        if lower.startswith("p=") or lower.startswith("p =") or "p-val" in lower:
+        if (
+            lower.startswith(("p_adj", "p=", "p =", "p-val"))
+            or "p-val" in lower
+            or "p_adj" in lower
+            or "adj. p" in lower
+        ):
             p_parts.append(part)
         else:
             stat_parts.append(part)
@@ -103,8 +119,8 @@ def _make_kv_grid(parent: QWidget | None = None) -> QGridLayout:
     """Create a compact two-column key-value grid with tight caption column."""
     grid = QGridLayout(parent) if parent is not None else QGridLayout()
     grid.setContentsMargins(6, 4, 6, 6)
-    grid.setHorizontalSpacing(8)
-    grid.setVerticalSpacing(4)
+    grid.setHorizontalSpacing(6)
+    grid.setVerticalSpacing(3)
     grid.setColumnStretch(0, 0)
     grid.setColumnStretch(1, 1)
     return grid
@@ -153,6 +169,7 @@ class PropertiesHudWidget(QFrame):
         self._dataset_cols: int | None = None
         self._active_sample: SampleLiteral = "Training"
         self._node: NodeViewDTO | None = None
+        self._full_fingerprint: str = ""
         self._bus_connected: bool = False
 
         self.setObjectName("hudPanel")
@@ -175,18 +192,20 @@ class PropertiesHudWidget(QFrame):
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll_area = scroll
 
         content = QWidget(scroll)
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(6, 4, 6, 6)
+        layout.setSpacing(4)
 
         # 1. MRM Governance Card
         self._grp_gov = QGroupBox(content)
         self._grp_gov.setObjectName("hudGovCard")
         gov_lay = QVBoxLayout(self._grp_gov)
-        gov_lay.setContentsMargins(8, 6, 8, 8)
-        gov_lay.setSpacing(6)
+        gov_lay.setContentsMargins(6, 4, 6, 6)
+        gov_lay.setSpacing(3)
 
         pill_row = QHBoxLayout()
         pill_row.setContentsMargins(0, 0, 0, 0)
@@ -284,8 +303,8 @@ class PropertiesHudWidget(QFrame):
         self._grp_node = QGroupBox(content)
         self._grp_node.setObjectName("hudNodeCard")
         node_lay = QVBoxLayout(self._grp_node)
-        node_lay.setContentsMargins(8, 6, 8, 8)
-        node_lay.setSpacing(6)
+        node_lay.setContentsMargins(6, 4, 6, 6)
+        node_lay.setSpacing(3)
         node_grid = _make_kv_grid()
         node_grid.setContentsMargins(0, 0, 0, 0)
         self._lbl_pop_cap, self._lbl_pop_val = _make_pair(numeric=True)
@@ -316,8 +335,8 @@ class PropertiesHudWidget(QFrame):
         self._grp_rule = QGroupBox(content)
         self._grp_rule.setObjectName("hudRuleCard")
         rule_lay = QVBoxLayout(self._grp_rule)
-        rule_lay.setContentsMargins(8, 6, 8, 8)
-        rule_lay.setSpacing(4)
+        rule_lay.setContentsMargins(6, 4, 6, 6)
+        rule_lay.setSpacing(3)
         self._lbl_rule_empty = QLabel()
         self._lbl_rule_empty.setProperty("role", "secondary")
         self._lbl_rule_empty.setWordWrap(True)
@@ -441,7 +460,7 @@ class PropertiesHudWidget(QFrame):
         self._render_all()
 
     def _copy_fingerprint(self) -> None:
-        text = self._lbl_fp_val.text().strip()
+        text = self._full_fingerprint or self._lbl_fp_val.text().strip()
         if not text or text == tr("summary_none"):
             return
         clipboard = QApplication.clipboard()
@@ -462,7 +481,9 @@ class PropertiesHudWidget(QFrame):
             self._lbl_research_chip.setVisible(False)
             self._custom_warn_card.setVisible(False)
             self._set_prudential_rows_visible(True)
+            self._full_fingerprint = ""
             self._lbl_fp_val.setText(none_txt)
+            self._lbl_fp_val.setToolTip("")
             self._lbl_jeffreys_val.setText(none_txt)
             self._lbl_floor_val.setText(none_txt)
             self._lbl_overrides_val.setText("0")
@@ -482,7 +503,9 @@ class PropertiesHudWidget(QFrame):
         self._lbl_stale.setVisible(self._is_stale_eval and self._has_model)
 
         if self._stamp is None:
+            self._full_fingerprint = ""
             self._lbl_fp_val.setText(none_txt)
+            self._lbl_fp_val.setToolTip("")
             self._lbl_jeffreys_val.setText(none_txt)
             self._lbl_floor_val.setText(none_txt)
             self._lbl_overrides_val.setText("0")
@@ -495,8 +518,15 @@ class PropertiesHudWidget(QFrame):
             return
 
         stamp = self._stamp
-        fp_text = stamp.params_fingerprint or none_txt
-        self._lbl_fp_val.setText(fp_text)
+        full_fp = stamp.params_fingerprint or ""
+        self._full_fingerprint = full_fp
+        if full_fp:
+            short_fp = full_fp[:12] if len(full_fp) > 12 else full_fp
+            self._lbl_fp_val.setText(short_fp)
+            self._lbl_fp_val.setToolTip(full_fp)
+        else:
+            self._lbl_fp_val.setText(none_txt)
+            self._lbl_fp_val.setToolTip("")
         self._lbl_overrides_val.setText(str(stamp.manual_overrides_count))
 
         if mode == "RESEARCH":
@@ -581,7 +611,7 @@ class PropertiesHudWidget(QFrame):
         )
         n_display = node.sample_n if node.sample_n is not None else node.n
 
-        self._lbl_pop_val.setText(f"{n_display:,} ({node.pct_total:.1f}%)")
+        self._lbl_pop_val.setText(f"{n_display:,} ({node.pct_total * 100.0:.1f}%)")
         self._lbl_events_val.setText(f"{events:,}")
         self._lbl_rate_val.setText(f"{rate * 100.0:.2f}%")
         self._lbl_imp_val.setText(f"{node.gini_impurity:.4f}")
@@ -603,7 +633,9 @@ class PropertiesHudWidget(QFrame):
         self._rule_form_host.setVisible(True)
         stat_txt, p_txt = _parse_stat_and_pvalue(node.split_stat_label)
         self._lbl_var_val.setText(node.split_feature or none_txt)
-        cond_text = node.edge_label_from_parent or node.leaf_reason or none_txt
+        reason_key = _LEAF_REASON_I18N.get(node.leaf_reason or "")
+        reason_text = tr(reason_key) if reason_key else node.leaf_reason
+        cond_text = node.edge_label_from_parent or reason_text or none_txt
         self._lbl_cond_val.setText(cond_text)
         self._lbl_stat_val.setText(stat_txt or none_txt)
         self._lbl_p_val.setText(p_txt or none_txt)

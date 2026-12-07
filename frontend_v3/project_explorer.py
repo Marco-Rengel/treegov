@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from PySide6.QtCore import QModelIndex, QPoint, Qt, Signal
+from PySide6.QtCore import QModelIndex, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -218,7 +218,7 @@ class ProjectExplorerWidget(QWidget):
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(4)
+        header.setSpacing(2)
 
         self._lbl_title = QLabel()
         self._lbl_title.setObjectName("panelTitle")
@@ -227,24 +227,32 @@ class ProjectExplorerWidget(QWidget):
         self._btn_new = QToolButton()
         self._btn_new.setObjectName("btnExplorerNewTree")
         self._btn_new.setAutoRaise(True)
+        self._btn_new.setIconSize(QSize(14, 14))
+        self._btn_new.setFixedSize(20, 20)
         self._btn_new.clicked.connect(self.new_tree_requested.emit)
         header.addWidget(self._btn_new)
 
         self._btn_duplicate = QToolButton()
         self._btn_duplicate.setObjectName("btnExplorerDuplicateTree")
         self._btn_duplicate.setAutoRaise(True)
+        self._btn_duplicate.setIconSize(QSize(14, 14))
+        self._btn_duplicate.setFixedSize(20, 20)
         self._btn_duplicate.clicked.connect(self._on_duplicate_clicked)
         header.addWidget(self._btn_duplicate)
 
         self._btn_rename = QToolButton()
         self._btn_rename.setObjectName("btnExplorerRenameTree")
         self._btn_rename.setAutoRaise(True)
+        self._btn_rename.setIconSize(QSize(14, 14))
+        self._btn_rename.setFixedSize(20, 20)
         self._btn_rename.clicked.connect(self._on_rename_clicked)
         header.addWidget(self._btn_rename)
 
         self._btn_delete = QToolButton()
         self._btn_delete.setObjectName("btnExplorerDeleteTree")
         self._btn_delete.setAutoRaise(True)
+        self._btn_delete.setIconSize(QSize(14, 14))
+        self._btn_delete.setFixedSize(20, 20)
         self._btn_delete.clicked.connect(self._on_delete_clicked)
         header.addWidget(self._btn_delete)
 
@@ -279,7 +287,9 @@ class ProjectExplorerWidget(QWidget):
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self._view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._view.setColumnHidden(1, True)
+        self._view.setColumnHidden(2, True)
 
         self._view.selectionModel().currentChanged.connect(self._on_current_changed)
         root.addWidget(self._view, 1)
@@ -293,6 +303,14 @@ class ProjectExplorerWidget(QWidget):
         self._view.addAction(self._act_rename_shortcut)
 
         self._update_header_buttons()
+
+    def sizeHint(self) -> QSize:
+        """Return compact preferred size to keep the left dock slender."""
+        return QSize(180, 240)
+
+    def minimumSizeHint(self) -> QSize:
+        """Return compact minimum size hint for left dock layout."""
+        return QSize(145, 120)
 
     @property
     def tree_view(self) -> QTreeView:
@@ -372,6 +390,7 @@ class ProjectExplorerWidget(QWidget):
                 blank_2.setSelectable(False)
                 self._model.appendRow([empty_item, blank_1, blank_2])
                 self._view.setColumnHidden(1, True)
+                self._view.setColumnHidden(2, True)
                 return
 
             proj_word = tr("explorer_root_project")
@@ -429,6 +448,7 @@ class ProjectExplorerWidget(QWidget):
                     active_index = name_item.index()
 
             self._view.setColumnHidden(1, True)
+            self._view.setColumnHidden(2, True)
             self._view.expandAll()
             if active_index is not None and active_index.isValid():
                 self._view.setCurrentIndex(active_index)
@@ -570,6 +590,7 @@ class ProjectExplorerWidget(QWidget):
             ]
         )
         self._view.setColumnHidden(1, True)
+        self._view.setColumnHidden(2, True)
         self._btn_new.setToolTip(tr("explorer_tip_new_tree"))
         self._btn_duplicate.setToolTip(tr("explorer_tip_duplicate_tree"))
         self._btn_rename.setToolTip(tr("explorer_tip_rename_tree"))

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import datetime
+import math
 from collections.abc import Mapping
 
 from .view_models import (
@@ -30,16 +31,168 @@ from .view_models import (
 __all__ = [
     "build_batch_summary_dto",
     "build_cc_dto",
+    "build_column_profiles",
     "build_data_page_dto",
     "build_ecl_summary_dto",
     "build_gains_risks_dto",
     "build_oot_report_dto",
     "build_summary_dto",
     "build_tree_snapshot_dto",
+    "compute_quantile_cutpoints",
     "parse_override_row",
     "sanitize_error_message",
     "utc_now",
 ]
+
+
+def _to_native_scalar(raw: object) -> int | float | str | None:
+    """Convert a scalar (including duck-typed numpy scalars) to a Python native."""
+    if raw is None:
+        return None
+    val = raw.item() if hasattr(raw, "item") and callable(raw.item) else raw
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        return bool(val)
+    if isinstance(val, int):
+        return int(val)
+    if isinstance(val, float):
+        return float(val) if math.isfinite(val) else None
+    return str(val)
+
+
+def _series_is_integer(series: object, dropna: object) -> bool:
+    """Detect integer columns by dtype name or finite integer values via duck-typing."""
+    dtype_str = str(getattr(series, "dtype", ""))
+    if dtype_str.startswith(("int", "uint", "Int", "UInt")):
+        return True
+    if not dtype_str.startswith(("float", "Float")):
+        return False
+    try:
+        vals = dropna.tolist() if hasattr(dropna, "tolist") else list(dropna)  # type: ignore[call-overload]
+    except TypeError:
+        return False
+    if not vals:
+        return False
+    for raw in vals:
+        val = _to_native_scalar(raw)
+        if isinstance(val, bool):
+            return False
+        if isinstance(val, int):
+            continue
+        if isinstance(val, float) and math.isfinite(val) and val.is_integer():
+            continue
+        return False
+    return True
+
+
+def build_column_profiles(
+    df: object, types_map: Mapping[str, str]
+) -> dict[str, dict[str, object]]:
+    """Inspect each column of a duck-typed DataFrame into plain Python profiles."""
+    if df is None:
+        return {}
+    raw_cols = getattr(df, "columns", None)
+    if raw_cols is None:
+        return {}
+
+    profiles: dict[str, dict[str, object]] = {}
+    for raw_col in raw_cols:
+        col = str(raw_col)
+        series = df[raw_col]  # type: ignore[index]
+        n_total = len(series)
+        try:
+            n_missing = int(series.isna().sum())
+        except (AttributeError, TypeError, ValueError):
+            n_missing = 0
+        try:
+            n_unique = int(series.nunique(dropna=True))
+        except (AttributeError, TypeError, ValueError):
+            n_unique = 0
+
+        dropna = series.dropna() if hasattr(series, "dropna") else ()
+        is_integer = _series_is_integer(series, dropna)
+        min_val: int | float | str | None = None
+        max_val: int | float | str | None = None
+        if len(dropna) > 0:
+            try:
+                min_val = _to_native_scalar(dropna.min())
+                max_val = _to_native_scalar(dropna.max())
+            except (AttributeError, TypeError, ValueError):
+                min_val, max_val = None, None
+
+        inferred = str(types_map.get(col, "CONTINUOUS")).strip().upper()
+        profiles[col] = {
+            "name": col,
+            "inferred_type": inferred,
+            "n_unique": n_unique,
+            "n_missing": n_missing,
+            "n_total": n_total,
+            "is_integer": is_integer,
+            "min_val": min_val,
+            "max_val": max_val,
+        }
+    return profiles
+
+
+def compute_quantile_cutpoints(
+    df: object, col: str, n_intervals: int
+) -> list[float]:
+    """Compute strictly increasing interior quantile cutpoints via duck-typing."""
+    k = int(n_intervals)
+    if k < 2:
+        raise ValueError(f"n_intervals must be >= 2, got {n_intervals!r}")
+    if df is None:
+        return []
+    try:
+        series = df[col]  # type: ignore[index]
+    except (KeyError, TypeError, IndexError):
+        return []
+    dropna = series.dropna() if hasattr(series, "dropna") else series
+    try:
+        raw_vals = dropna.tolist() if hasattr(dropna, "tolist") else list(dropna)  # type: ignore[call-overload]
+    except TypeError:
+        return []
+
+    numeric_vals: list[float] = []
+    for raw in raw_vals:
+        val = _to_native_scalar(raw)
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            continue
+        fval = float(val)
+        if math.isfinite(fval):
+            numeric_vals.append(fval)
+    if len(set(numeric_vals)) < 2:
+        return []
+
+    probs = [i / k for i in range(1, k)]
+    raw_cuts: list[object] = []
+    quantile_fn = getattr(dropna, "quantile", None)
+    if callable(quantile_fn):
+        try:
+            q_res = quantile_fn(probs)
+            raw_cuts = q_res.tolist() if hasattr(q_res, "tolist") else list(q_res)
+        except (TypeError, ValueError):
+            raw_cuts = []
+    if not raw_cuts:
+        ordered = sorted(numeric_vals)
+        n_obs = len(ordered)
+        for prob in probs:
+            pos = prob * (n_obs - 1)
+            lo = int(math.floor(pos))
+            hi = int(math.ceil(pos))
+            frac = pos - lo
+            raw_cuts.append(ordered[lo] + frac * (ordered[hi] - ordered[lo]))
+
+    cleaned: set[float] = set()
+    for raw in raw_cuts:
+        val = _to_native_scalar(raw)
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            continue
+        fval = float(val)
+        if math.isfinite(fval):
+            cleaned.add(fval)
+    return sorted(cleaned)
 
 
 def utc_now() -> str:
@@ -280,12 +433,47 @@ def build_gains_risks_dto(
         if isinstance(oos_map, Mapping)
         else ()
     )
-    cv_mean = cv_raw.get("metrics_mean") if isinstance(cv_raw, Mapping) else None
-    cv_pairs = (
-        tuple((str(k), float(v)) for k, v in cv_mean.items())
-        if isinstance(cv_mean, Mapping)
-        else ()
-    )
+    cv_pairs_list: list[tuple[str, float | None]] = []
+    if isinstance(cv_raw, Mapping):
+        skip_std_keys = frozenset({"n_test", "n_events", "hl_df", "hl_groups"})
+        raw_k = cv_raw.get("k")
+        if raw_k is None:
+            raw_k = cv_raw.get("n_folds", cv_raw.get("cv_k"))
+        if isinstance(raw_k, (int, float)) and not isinstance(raw_k, bool):
+            cv_pairs_list.append(("n_folds", float(int(raw_k))))
+
+        cv_mean = cv_raw.get("metrics_mean")
+        cv_std = cv_raw.get("metrics_std")
+        if isinstance(cv_mean, Mapping):
+            for k, v in cv_mean.items():
+                key_s = str(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    cv_pairs_list.append((key_s, float(v)))
+                elif v is None:
+                    cv_pairs_list.append((key_s, None))
+                if (
+                    isinstance(cv_std, Mapping)
+                    and key_s not in skip_std_keys
+                    and key_s in cv_std
+                ):
+                    sv = cv_std[key_s]
+                    if isinstance(sv, (int, float)) and not isinstance(sv, bool):
+                        cv_pairs_list.append((f"{key_s}_std", float(sv)))
+        elif isinstance(cv_std, Mapping):
+            for k, v in cv_std.items():
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    cv_pairs_list.append((f"{k}_std", float(v)))
+        else:
+            meta_keys = frozenset({"k", "n_folds", "cv_k", "scheme", "metrics_per_fold"})
+            for k, v in cv_raw.items():
+                key_s = str(k)
+                if key_s in meta_keys:
+                    continue
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    cv_pairs_list.append((key_s, float(v)))
+                elif v is None:
+                    cv_pairs_list.append((key_s, None))
+    cv_pairs = tuple(cv_pairs_list)
     oot_map = oos_oot.get("oot")
     oot_pairs = (
         tuple((str(k), v) for k, v in oot_map.items())

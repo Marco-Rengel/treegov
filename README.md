@@ -5,7 +5,7 @@
 **License**: Apache 2.0
 **Graphics engine**: PySide6
 **Analytical engine**: Python (NumPy, pandas, scipy.stats)
-**Test suite**: 834/834 passing
+**Test suite**: 869/869 passing
 
 > ⚠️ **Regulatory notice.** TreeGov is under technical validation (Model Risk Management - MRM). **Restricted use: technical MRM validation. Not fit for banking production without regulatory approval.** Any use in a regulated production environment (banking or otherwise) requires independent validation, formal approval, and integration with the institution's model governance framework.
 
@@ -56,7 +56,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 7 + 3.12 · 16/16 MRM + Phase 8.0 Waves 1–2<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 834 / 834 tests PASSED · 40 SVGs · 31 MCP tools<br/>📅 Dec 03, 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 7 + 3.12 · 16/16 MRM + Phase 8.0 Waves 1–3<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 869 / 869 tests PASSED · 47 SVGs · 31 MCP tools<br/>📅 Dec 06, 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -80,7 +80,7 @@ The core feature of TreeGov is radical auditability. Absolutely every stage of t
 *   The code: every statistical formula is written explicitly and cited to its original publication.
 *   The decisions: the architecture and *trade-offs* are documented to justify every choice.
 *   The model: every training run generates a unique *fingerprint* that acts as an immutable seal.
-*   The evidence: a transactional log records every step, and a suite of 834 tests (including validated public *datasets*) guarantees reproducibility.
+*   The evidence: a transactional log records every step, and a suite of 869 tests (including validated public *datasets*) guarantees reproducibility.
 
 ---
 
@@ -274,9 +274,10 @@ TreeGov/
 | **Repo Hygiene (Phase 1)** | Workspace cleanup from 3.49 GB → ~6 MB (external clean venv), hardened `.gitignore`/`.aiderignore`, untracking of `archive/legacy_docs/`, path sanitization in `AGENTS.md` | Completed |
 | **MRM Audit Remediation (`2A`–`2I`, `v1.0.0rc9`)** | 16/16 critical audit findings (`CRIT-01`–`CRIT-16`) + `MEN-05` bibliographic parity closed (24 academic + 4 regulatory references, zero attribution gray zones): exporter parity & majority leaf, strict Basel III governance, active pruning (`active_tree`), IFRS 9 staged ECL/EIR, `TREEGOV_MCP_ROOT` MCP security, end-to-end multiclass K ≥ 3 & hardened Wizard, engine numerical stability, OOS Hosmer-Lemeshow & PSI/CSI, SR 11-7 methodology alignment, and bidirectional Clean-Room/White-Box guardrails | Completed |
 | **Phase 8.0 — Wave 1 (Contracts, Facade & Tier A)** | Backward-compatible `Session` Facade (`442 L` + 6 internal `_session_*.py` modules, `46/46` AST parity, `33` `SessionState` fields, `deepcopy` in `get_cv_report`), opt-in Tier A extensions (`EXT-01..11`: sample stats, `engine_params`, custom CHAID `intervals` `MAX_INTERVALS=100`, paginated/multi-node `get_node_cases`, JSON/XML exporters + `governance_context`, `ECL_REQUIRES_BANKING`, ISO-8601 UTC + `strict_audit`/`revert_override`, Champion-Challenger governance modes, **31 active MCP tools** with `validate_registry_sync`, atomic `.tgproj` persistence in `project_io.py`), and decoupled UI boundary (`view_models.py` 18 DTOs, `_coordinator_dto_mappers.py`, `session_coordinator.py`) | Completed |
-| **Phase 8.0 — Wave 2 (Visual System v2 & Multi-Tree Shell)** | Visual System v2 (`35` WCAG 2.1 AA tokens in `theme.py`, `styles.qss` LF, **`40` HiDPI `currentColor` SVGs** in `icons.py` + `test_svg_icons_inventory_40`), strict tri-state `i18n.tr_term` (`655/655` EN=ES, `disconnect_language_bus`), formula-safe TSV `clipboard_utils.py`, and parallel multi-tree `WorkbenchShell` (`--v2` / `TREEGOV_UI_V2=1`, `ActionRegistry`/`ActionPolicy`, `ProjectExplorerWidget`, `PropertiesHudWidget`, declarative HUD/pill visibility in `EMPTY`, Human Visual Gate passed) | Completed |
+| **Phase 8.0 — Wave 2 (Visual System v2 & Multi-Tree Shell)** | Visual System v2 (`35` WCAG 2.1 AA tokens in `theme.py`, `styles.qss` LF, HiDPI SVGs in `icons.py`), strict tri-state `i18n.tr_term` (`disconnect_language_bus`), formula-safe TSV `clipboard_utils.py`, and parallel multi-tree `WorkbenchShell` (`--v2` / `TREEGOV_UI_V2=1`, `ActionRegistry`/`ActionPolicy`, `ProjectExplorerWidget`, `PropertiesHudWidget`, declarative HUD/pill visibility in `EMPTY`, Human Visual Gate passed) | Completed |
+| **Phase 8.0 — Wave 3 (5-Step Wizard, Interactive Canvas & Executive Panels)** | Modular 5-step `ModelWizard` (`9` flat L2 modules with strict visual disabling of inactive branches), interactive `TreeCanvas` (`TD`/`LR`/`RL`) + `NodeItem` (`220×110`, `both`/`table`/`chart`, `[-]`/`[+]`) + `SelectionController` + `NodeContextMenu` + clean `TreeMapV2Widget` (`QGraphicsView`), four executive analytical panels (`DataViewerV2`, `SummaryPanelV2` with `QTextBrowser` + `Copy Report`, `GainsRisksPanelV2` with 9 executive columns + 7 sort modes + contextual `Format...` on sub-views `0`/`1` + interactive synchronized `GainsCharts` + `Copy Charts (PNG)` + K-Fold CV stability table, `RulesPanelV2` with executive header band + syntax highlighting + `RulesExportPackager`), `7` safe export flows (`export_utils_v2.py`), `TerminalRuleSelectionDialog`, `_shell_wiring.py`, **`47` duotone semantic SVGs** (`DEC-48`, `test_svg_icons_inventory_47`), **`EN=933 == ES=933`** parity, and Amendments `8.0-A1..A3` (`DEC-44..51`) | Completed |
 
-**Test suite: 834/834 passing.**
+**Test suite: 869/869 passing.**
 
 ---
 
