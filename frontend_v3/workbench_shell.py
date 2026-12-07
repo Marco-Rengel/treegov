@@ -254,7 +254,7 @@ class WorkbenchShell(QMainWindow):
         self._workspace.sync_context(ctx, stamp=stamp, tree_count=eff, theme=self._theme)
         if stamp is not None:
             self._last_stamp = stamp
-            self._properties_hud.set_governance(stamp, has_model=ctx.flow_state in {"TRAINED", "OOT_READY"})
+            self._properties_hud.set_governance(stamp, has_model=ctx.flow_state in {"TRAINED", "OOT_READY"}, validation_scheme=ctx.validation_scheme)
         self._sync_governance_chrome(ctx)
 
     def _sync_from_coordinator(self) -> None:
@@ -286,7 +286,7 @@ class WorkbenchShell(QMainWindow):
         if active_summary is not None and stamp is not None:
             self._properties_hud.set_governance(
                 stamp, is_stale_eval=active_summary.is_stale_eval,
-                has_model=active_summary.flow_state in {"TRAINED", "OOT_READY"},
+                has_model=active_summary.flow_state in {"TRAINED", "OOT_READY"}, validation_scheme=active_summary.validation_scheme,
             )
         elif active_summary is None and not self._governance_active:
             self._properties_hud.clear()

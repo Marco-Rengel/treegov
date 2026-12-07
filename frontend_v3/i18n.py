@@ -163,7 +163,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wizard_population_ok_col_ok": "OK",
         "step3_title": "Step 3 — Validation scheme",
         "step3_subtitle": "Stratified holdout partition (Hamilton-Hare).",
-        "step3_scheme_none": "Do not validate",
+        "step3_scheme_none": "No validation (100% training)",
         "step3_scheme_partition": "Partition (Holdout)",
         "step3_scheme_cv": "Cross-validation",
         "step3_cv_notice": (
@@ -951,7 +951,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s3_pred_custom": "Custom",
         "wiz2_s3_title": "Step 4 of 5 — Validation Scheme",
         "wiz2_s3_subtitle": (
-            "Mandatory validation scheme (Holdout or K-Fold Cross-Validation)."
+            "Select Stratified Holdout, Stratified K-Fold CV, or No validation (100% training)."
         ),
         "wiz2_s3_holdout_fmt": (
             "Train: {train_pct}% (~{train_n} rows) | Test: {test_pct}% (~{test_n} rows)"
@@ -1271,6 +1271,91 @@ _STRINGS: dict[str, dict[str, str]] = {
         "mrm2_override_empty_banking": (
             "No manual overrides recorded. Tree matches algorithmic training output."
         ),
+        # --- Phase 9.1B: DEC-52, DEC-53, DEC-54, DEC-55 ---
+        "defvar_list_title": "Variables",
+        "defvar_role_label": "Role:",
+        "defvar_tag_target": "[Target]",
+        "defvar_tag_weight": "[Weight]",
+        "defvar_tag_population": "[Population]",
+        "defvar_tag_ignored": "[Ignored]",
+        "defvar_values_group": "Observed Values",
+        "defvar_valid_header": "Valid Values",
+        "defvar_col_value": "Value",
+        "defvar_col_count": "Count",
+        "defvar_col_pct": "%",
+        "defvar_observed_range_fmt": "Observed: {min_val} to {max_val}",
+        "defvar_observed_empty": "Observed: —",
+        "defvar_valid_count_fmt": "Valid: {n_valid} ({pct:.1f}%) · Distinct: {n_unique}",
+        "defvar_missing_panel_fmt": "Missing (<NaN>): {n_missing} ({pct:.1f}%)",
+        "defvar_truncated_fmt": "Showing top {shown} of {total} distinct values.",
+        "defvar_target_no_ignore": "Target column cannot be set to Ignore.",
+        "defvar_metadata_locked": (
+            "Measurement level is locked for active Weight / Population role columns."
+        ),
+        "defvar_btn_intervals": "Intervals...",
+        "defvar_intervals_enabled_tip": (
+            "Configure custom CHAID continuous binning cutpoints."
+        ),
+        "defvar_intervals_disabled_tip": (
+            "Available only for CHAID / Exhaustive CHAID on Continuous predictor variables."
+        ),
+        "defvar_intervals_badge_auto": "Intervals: Automatic",
+        "defvar_intervals_badge_custom": "Intervals: {n} custom cutpoint(s)",
+        "v2p_rules_fmt_sql": "SQL (CASE WHEN)",
+        "v2p_rules_fmt_sql_select": "SQL — Selecting cases",
+        "v2p_rules_fmt_sql_assign": "SQL — Assigning values",
+        "v2p_rules_fmt_python": "Python",
+        "v2p_rules_fmt_decision": "Decision (IF…THEN)",
+        "v2p_rules_fmt_markdown": "Markdown",
+        "v2p_rules_use_labels": "Use labels",
+        "v2p_rules_use_labels_tip": (
+            "Display human-readable variable and class labels (available only in Decision format)."
+        ),
+        "v2p_rules_include_surrogates": "Include surrogates",
+        "v2p_rules_surrogates_enabled_tip": (
+            "Emit surrogate split fallback cascade when primary predictors are missing."
+        ),
+        "v2p_rules_surrogates_no_model_tip": (
+            "Surrogate splits are not available for this engine or trained tree."
+        ),
+        "v2p_rules_surrogates_fmt_tip": (
+            "Include surrogates is available only for SQL and Python formats."
+        ),
+        "v2p_rules_table_name": "Table:",
+        "v2p_gains_fmt_hold_training": "Hold sort order constant based on Training Data",
+        "v2p_gains_fmt_hold_training_tip": (
+            "Lock Testing and OOT rows and charts to the Training ranking to expose "
+            "rank-order reversals without re-sorting."
+        ),
+        "v2p_gains_order_locked_chip": "Training order held",
+        "v2p_gains_sort_locked_tip": (
+            "Disabled while 'Hold sort order constant based on Training Data' is active "
+            "on Testing or OOT."
+        ),
+        "wiz2_s3_none_warning": (
+            "UNVALIDATED — 100% Training: No internal OOS or CV split will be created "
+            "(n_test = 0). Evaluate OOS will be disabled; load an external OOT cohort "
+            "for independent MRM validation."
+        ),
+        "unvalidated_badge": "UNVALIDATED — 100% Training",
+        "unvalidated_hud_tip": (
+            "Model trained on 100% Training (n_test = 0). Evaluate OOS is disabled; "
+            "Load OOT remains available for external validation."
+        ),
+        "unvalidated_summary_banner": (
+            "UNVALIDATED — 100% Training (n_test = 0): No internal OOS/CV validation "
+            "split was performed. Load an external OOT cohort before regulatory sign-off."
+        ),
+        "unvalidated_summary_status_lbl": "Validation Status",
+        "unvalidated_summary_status_val": "UNVALIDATED — 100% Training (n_test = 0)",
+        "unvalidated_stability_banner": (
+            "UNVALIDATED — 100% Training: No internal OOS or CV split is available. "
+            "You can still load an external OOT cohort to evaluate stability and discrimination."
+        ),
+        "act_evaluate_oos_unvalidated_tip": (
+            "Disabled: model trained without internal validation (100% Training). "
+            "Use Load OOT for external validation."
+        ),
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -1415,7 +1500,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wizard_population_ok_col_ok": "OK",
         "step3_title": "Paso 3 — Esquema de validación",
         "step3_subtitle": "Partición holdout estratificada (Hamilton-Hare).",
-        "step3_scheme_none": "No validar",
+        "step3_scheme_none": "Sin validación (100% entrenamiento)",
         "step3_scheme_partition": "Partición (Holdout)",
         "step3_scheme_cv": "Validación cruzada",
         "step3_cv_notice": (
@@ -2213,7 +2298,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s3_pred_custom": "Personalizado",
         "wiz2_s3_title": "Paso 4 de 5 — Esquema de validación",
         "wiz2_s3_subtitle": (
-            "Esquema de validación obligatorio (Holdout o Validación Cruzada K-Fold)."
+            "Seleccione Holdout estratificado, K-Fold CV estratificado o Sin validación (100% entrenamiento)."
         ),
         "wiz2_s3_holdout_fmt": (
             "Entrenamiento: {train_pct}% (~{train_n} filas) | Prueba: {test_pct}% (~{test_n} filas)"
@@ -2532,6 +2617,91 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "mrm2_override_empty_banking": (
             "Sin intervenciones manuales registradas. El árbol coincide con la salida algorítmica."
+        ),
+        # --- Phase 9.1B: DEC-52, DEC-53, DEC-54, DEC-55 ---
+        "defvar_list_title": "Variables",
+        "defvar_role_label": "Rol:",
+        "defvar_tag_target": "[Objetivo]",
+        "defvar_tag_weight": "[Peso]",
+        "defvar_tag_population": "[Población]",
+        "defvar_tag_ignored": "[Ignorada]",
+        "defvar_values_group": "Valores observados",
+        "defvar_valid_header": "Valores válidos",
+        "defvar_col_value": "Valor",
+        "defvar_col_count": "Conteo",
+        "defvar_col_pct": "%",
+        "defvar_observed_range_fmt": "Observado: {min_val} a {max_val}",
+        "defvar_observed_empty": "Observado: —",
+        "defvar_valid_count_fmt": "Válidos: {n_valid} ({pct:.1f}%) · Únicos: {n_unique}",
+        "defvar_missing_panel_fmt": "Faltantes (<NaN>): {n_missing} ({pct:.1f}%)",
+        "defvar_truncated_fmt": "Mostrando los {shown} valores principales de {total} distintos.",
+        "defvar_target_no_ignore": "La columna objetivo no puede marcarse como Ignorar.",
+        "defvar_metadata_locked": (
+            "El nivel de medición está bloqueado para columnas activas de Peso / Población."
+        ),
+        "defvar_btn_intervals": "Intervalos...",
+        "defvar_intervals_enabled_tip": (
+            "Configurar cortes personalizados de discretización continua para CHAID."
+        ),
+        "defvar_intervals_disabled_tip": (
+            "Disponible solo para CHAID / CHAID Exhaustivo en variables predictoras Continuas."
+        ),
+        "defvar_intervals_badge_auto": "Intervalos: Automáticos",
+        "defvar_intervals_badge_custom": "Intervalos: {n} corte(s) personalizado(s)",
+        "v2p_rules_fmt_sql": "SQL (CASE WHEN)",
+        "v2p_rules_fmt_sql_select": "SQL — Seleccionar casos",
+        "v2p_rules_fmt_sql_assign": "SQL — Asignar valores",
+        "v2p_rules_fmt_python": "Python",
+        "v2p_rules_fmt_decision": "Decisión (IF…THEN)",
+        "v2p_rules_fmt_markdown": "Markdown",
+        "v2p_rules_use_labels": "Usar etiquetas",
+        "v2p_rules_use_labels_tip": (
+            "Mostrar etiquetas legibles de variables y clases (disponible solo en formato Decisión)."
+        ),
+        "v2p_rules_include_surrogates": "Incluir subrogados",
+        "v2p_rules_surrogates_enabled_tip": (
+            "Emitir cascada de cortes subrogados cuando faltan predictores primarios."
+        ),
+        "v2p_rules_surrogates_no_model_tip": (
+            "Los cortes subrogados no están disponibles para este motor o árbol entrenado."
+        ),
+        "v2p_rules_surrogates_fmt_tip": (
+            "Incluir subrogados está disponible solo para formatos SQL y Python."
+        ),
+        "v2p_rules_table_name": "Tabla:",
+        "v2p_gains_fmt_hold_training": "Mantener orden constante según Datos de Entrenamiento",
+        "v2p_gains_fmt_hold_training_tip": (
+            "Fija el orden de filas y gráficos en Prueba y OOT al ranking de Entrenamiento "
+            "para exponer inversiones de orden sin reordenar."
+        ),
+        "v2p_gains_order_locked_chip": "Orden de Entrenamiento fijado",
+        "v2p_gains_sort_locked_tip": (
+            "Deshabilitado mientras 'Mantener orden constante según Datos de Entrenamiento' "
+            "está activo en Prueba u OOT."
+        ),
+        "wiz2_s3_none_warning": (
+            "SIN VALIDAR — 100% Entrenamiento: No se creará partición interna OOS ni CV "
+            "(n_test = 0). Evaluar OOS quedará deshabilitado; cargue una cohorte OOT "
+            "externa para validación MRM independiente."
+        ),
+        "unvalidated_badge": "SIN VALIDAR — 100% Entrenamiento",
+        "unvalidated_hud_tip": (
+            "Modelo entrenado con 100% Entrenamiento (n_test = 0). Evaluar OOS está "
+            "deshabilitado; Cargar OOT permanece disponible para validación externa."
+        ),
+        "unvalidated_summary_banner": (
+            "SIN VALIDAR — 100% Entrenamiento (n_test = 0): No se realizó partición interna "
+            "OOS/CV. Cargue una cohorte OOT externa antes de la aprobación regulatoria."
+        ),
+        "unvalidated_summary_status_lbl": "Estado de Validación",
+        "unvalidated_summary_status_val": "SIN VALIDAR — 100% Entrenamiento (n_test = 0)",
+        "unvalidated_stability_banner": (
+            "SIN VALIDAR — 100% Entrenamiento: No existe partición interna OOS ni CV. "
+            "Aún puede cargar una cohorte OOT externa para evaluar estabilidad y discriminación."
+        ),
+        "act_evaluate_oos_unvalidated_tip": (
+            "Deshabilitado: modelo entrenado sin validación interna (100% Entrenamiento). "
+            "Use Cargar OOT para validación externa."
         ),
     },
 }

@@ -214,6 +214,16 @@ QLabel[role="warning"] {
     font-weight: 600;
 }
 
+QLabel[role="info"] {
+    color: $ACCENT;
+    background-color: $ACCENT_SUBTLE;
+    border: 1px solid $ACCENT;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
 /* v1 status selectors preserved for backward compatibility */
 QLabel[status="ok"] {
     color: $STATUS_OK;
@@ -253,6 +263,13 @@ QFrame[severity="warn"] {
     border: 1px solid $STATUS_WARN;
     border-radius: 4px;
     padding: 2px 6px;
+    font-weight: 600;
+}
+
+QFrame[severity="warn"] QLabel {
+    background: transparent;
+    border: none;
+    color: $STATUS_WARN_FG;
     font-weight: 600;
 }
 

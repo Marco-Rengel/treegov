@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 import datetime
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from .view_models import (
     BatchScoreSummaryDTO,
@@ -20,12 +20,17 @@ from .view_models import (
     GainsRisksSnapshotDTO,
     GovernanceModeLiteral,
     GovernanceStamp,
+    InferredTypeLiteral,
+    MeasurementLevelLiteral,
     NodeViewDTO,
     OOTReportDTO,
     OverrideRowDTO,
     SampleLiteral,
     SummaryDTO,
     TreeViewSnapshot,
+    ValidationSchemeLiteral,
+    VariableProfileDTO,
+    VariableRoleLiteral,
 )
 
 __all__ = [
@@ -38,6 +43,8 @@ __all__ = [
     "build_oot_report_dto",
     "build_summary_dto",
     "build_tree_snapshot_dto",
+    "build_variable_profile_dto",
+    "build_variable_profiles",
     "compute_quantile_cutpoints",
     "parse_override_row",
     "sanitize_error_message",
@@ -133,6 +140,161 @@ def build_column_profiles(
             "max_val": max_val,
         }
     return profiles
+
+
+def _norm_scheme(raw: object) -> ValidationSchemeLiteral:
+    norm = str(raw or "holdout").strip().lower()
+    if norm in ("holdout", "cv", "none"):
+        return norm  # type: ignore[return-value]
+    return "holdout"
+
+
+def _norm_inferred_type(raw: object) -> InferredTypeLiteral:
+    norm = str(raw or "CONTINUOUS").strip().upper()
+    if norm in ("CONTINUOUS", "ORDINAL", "NOMINAL"):
+        return norm  # type: ignore[return-value]
+    return "CONTINUOUS"
+
+
+def _norm_level(raw: object, fallback: InferredTypeLiteral) -> MeasurementLevelLiteral:
+    norm = str(raw or fallback).strip().upper()
+    if norm in ("CONTINUOUS", "ORDINAL", "NOMINAL", "IGNORE"):
+        return norm  # type: ignore[return-value]
+    return fallback
+
+
+def _norm_role(raw: object) -> VariableRoleLiteral:
+    norm = str(raw or "predictor").strip().lower()
+    if norm in ("target", "predictor", "weight", "population", "ignored"):
+        return norm  # type: ignore[return-value]
+    return "predictor"
+
+
+def build_variable_profile_dto(
+    raw: Mapping[str, object],
+    *,
+    role_override: str | None = None,
+    level_override: str | None = None,
+    custom_intervals: Sequence[float] | None = None,
+) -> VariableProfileDTO:
+    """Convert a ``Session.describe_all_variables`` entry into VariableProfileDTO."""
+    name = str(raw["name"])
+    inferred = _norm_inferred_type(raw.get("inferred_type"))
+    role = _norm_role(role_override if role_override is not None else raw.get("role"))
+    current_level = _norm_level(
+        level_override if level_override is not None else raw.get("current_level"),
+        inferred,
+    )
+    if role == "ignored":
+        current_level = "IGNORE"
+
+    n_total = int(raw.get("n_total", 0))  # type: ignore[arg-type]
+    n_missing = int(raw.get("n_missing", 0))  # type: ignore[arg-type]
+    n_valid = int(raw.get("n_valid", max(0, n_total - n_missing)))  # type: ignore[arg-type]
+    n_unique = int(raw.get("n_unique", 0))  # type: ignore[arg-type]
+    is_integer = bool(raw.get("is_integer", False))
+    min_val = _to_native_scalar(raw.get("min_val"))
+    max_val = _to_native_scalar(raw.get("max_val"))
+
+    raw_vals = raw.get("valid_values", ())
+    valid_values: list[tuple[str, int]] = []
+    if isinstance(raw_vals, (list, tuple)):
+        for pair in raw_vals:
+            if isinstance(pair, (list, tuple)) and len(pair) >= 2:
+                valid_values.append((str(pair[0]), int(pair[1])))
+
+    cuts_tuple: tuple[float, ...] | None = None
+    if custom_intervals is not None:
+        cleaned_cuts = tuple(
+            float(x)
+            for x in custom_intervals
+            if isinstance(x, (int, float))
+            and not isinstance(x, bool)
+            and math.isfinite(float(x))
+        )
+        if cleaned_cuts:
+            cuts_tuple = cleaned_cuts
+
+    return VariableProfileDTO(
+        name=name,
+        role=role,
+        inferred_type=inferred,
+        current_level=current_level,
+        n_total=n_total,
+        n_valid=n_valid,
+        n_missing=n_missing,
+        n_unique=n_unique,
+        is_integer=is_integer,
+        min_val=min_val,
+        max_val=max_val,
+        valid_values=tuple(valid_values),
+        values_truncated=bool(raw.get("values_truncated", False)),
+        custom_intervals=cuts_tuple,
+    )
+
+
+def build_variable_profiles(
+    raw_list: Sequence[Mapping[str, object]],
+    *,
+    config: Mapping[str, object] | None = None,
+    promote_target: bool = False,
+) -> tuple[VariableProfileDTO, ...]:
+    """Map ``Session.describe_all_variables`` rows into frozen VariableProfileDTOs."""
+    cfg = config if isinstance(config, Mapping) else {}
+    cfg_target = str(cfg["target"]) if cfg.get("target") else None
+    cfg_weight = str(cfg["weight_col"]) if cfg.get("weight_col") else None
+    cfg_pop = str(cfg["population_col"]) if cfg.get("population_col") else None
+    raw_spec = cfg.get("spec")
+    spec_map = (
+        {str(k): str(v).strip().upper() for k, v in raw_spec.items()}
+        if isinstance(raw_spec, Mapping)
+        else None
+    )
+    raw_intervals = cfg.get("intervals")
+    intervals_map = (
+        {str(k): v for k, v in raw_intervals.items() if isinstance(v, (list, tuple))}
+        if isinstance(raw_intervals, Mapping)
+        else {}
+    )
+
+    dtos: list[VariableProfileDTO] = []
+    for entry in raw_list:
+        col = str(entry["name"])
+        role_ovr: str | None = None
+        level_ovr: str | None = None
+
+        raw_role = str(entry.get("role", "predictor")).strip().lower()
+        if raw_role in ("target", "weight", "population"):
+            role_ovr = raw_role
+        elif cfg_target and col == cfg_target:
+            role_ovr = "target"
+        elif cfg_weight and col == cfg_weight:
+            role_ovr = "weight"
+        elif cfg_pop and col == cfg_pop:
+            role_ovr = "population"
+        elif spec_map is not None:
+            if col in spec_map:
+                role_ovr = "predictor"
+                level_ovr = spec_map[col]
+            elif raw_role == "ignored":
+                role_ovr = "ignored"
+                level_ovr = "IGNORE"
+
+        cuts = intervals_map.get(col)
+        dtos.append(
+            build_variable_profile_dto(
+                entry,
+                role_override=role_ovr,
+                level_override=level_ovr,
+                custom_intervals=cuts,  # type: ignore[arg-type]
+            )
+        )
+
+    if promote_target:
+        targets = [d for d in dtos if d.role == "target"]
+        others = [d for d in dtos if d.role != "target"]
+        dtos = targets + others
+    return tuple(dtos)
 
 
 def compute_quantile_cutpoints(
@@ -399,6 +561,8 @@ def build_gains_risks_dto(
     cv_raw: Mapping[str, object] | None,
     stale_eval: bool,
     stamp: GovernanceStamp,
+    hold_training_order: bool = False,
+    validation_scheme: str = "holdout",
 ) -> GainsRisksSnapshotDTO:
     """Convert backend gains, confusion matrix, CV, and OOT dicts into a DTO."""
     gains_cols: tuple[str, ...] = ()
@@ -481,6 +645,22 @@ def build_gains_risks_dto(
         else ()
     )
 
+    eff_hold = bool(
+        gains_raw.get("hold_training_order", hold_training_order)
+        if isinstance(gains_raw, Mapping)
+        else hold_training_order
+    )
+    raw_order = (
+        gains_raw.get("training_label_order", ())
+        if isinstance(gains_raw, Mapping)
+        else ()
+    )
+    training_label_order = (
+        tuple(str(x) for x in raw_order)
+        if isinstance(raw_order, (list, tuple))
+        else ()
+    )
+
     return GainsRisksSnapshotDTO(
         tree_id=tree_id,
         active_sample=eff_sample,
@@ -499,6 +679,9 @@ def build_gains_risks_dto(
         oot_stability=oot_pairs,
         stale_eval=stale_eval,
         stamp=stamp,
+        hold_training_order=eff_hold,
+        training_label_order=training_label_order,
+        validation_scheme=_norm_scheme(validation_scheme),
     )
 
 
@@ -518,6 +701,12 @@ def build_summary_dto(
             "Non-regulatory custom governance: "
             f"{', '.join(stamp.relaxed_invariants)}."
         )
+    part_raw = raw.get("partition")
+    scheme = (
+        _norm_scheme(part_raw.get("scheme"))
+        if isinstance(part_raw, Mapping)
+        else "holdout"
+    )
     return SummaryDTO(
         tree_id=tree_id,
         tree_name=tree_name,
@@ -535,6 +724,7 @@ def build_summary_dto(
         ),
         prudential_disclaimer=disclaimer,
         stamp=stamp,
+        validation_scheme=scheme,
     )
 
 

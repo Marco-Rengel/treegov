@@ -90,6 +90,7 @@ class ModelWizard(QWizard):
             weight_validator=weight_validator,
             population_profiles=population_profiles,
             population_provider=population_provider,
+            quantile_provider=quantile_provider,
             theme=self._theme,
             parent=self,
         )
@@ -131,6 +132,7 @@ class ModelWizard(QWizard):
     # --- Synchronization ---------------------------------------------------
 
     def _on_engine_changed(self, engine: str) -> None:
+        self.page_data.set_engine(engine)
         self.page_predictors.set_engine(engine)
         self.page_governance.set_engine_context(
             engine, self.page_data.weight_col() is not None
@@ -142,6 +144,7 @@ class ModelWizard(QWizard):
             col: self.page_data.column_profile(col)
             for col in self.page_data.columns()
         }
+        self.page_predictors.merge_custom_intervals(self.page_data.custom_intervals())
         self.page_predictors.sync_from_step2(
             columns=self.page_data.columns(),
             effective_types=self.page_data.effective_types(),

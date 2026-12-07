@@ -39,6 +39,7 @@ from ._coordinator_dto_mappers import (
     build_oot_report_dto,
     build_summary_dto,
     build_tree_snapshot_dto,
+    build_variable_profiles,
     compute_quantile_cutpoints,
     parse_override_row,
     sanitize_error_message,
@@ -62,6 +63,8 @@ from .view_models import (
     SummaryDTO,
     TaskProgressDTO,
     TreeViewSnapshot,
+    ValidationSchemeLiteral,
+    VariableProfileDTO,
 )
 
 __all__ = ["CoordinatorTaskWorker", "SessionCoordinator"]
@@ -413,6 +416,10 @@ class SessionCoordinator(QObject):
         out: list[ProjectTreeSummaryDTO] = []
         for tid, session in self._sessions.items():
             tree, stamp = session.active_tree, self._stamp_for(tid)
+            raw_scheme = str(session.state.validation_scheme or "holdout").strip().lower()
+            scheme: ValidationSchemeLiteral = (
+                raw_scheme if raw_scheme in ("holdout", "cv", "none") else "holdout"
+            )  # type: ignore[assignment]
             out.append(ProjectTreeSummaryDTO(
                 tree_id=tid, name=self._tree_names[tid],
                 engine="" if tree is None else str(tree.method),
@@ -424,6 +431,7 @@ class SessionCoordinator(QObject):
                 params_fingerprint=stamp.params_fingerprint,
                 is_dirty=self._tree_dirty[tid], is_stale_eval=self._tree_stale_eval[tid],
                 manual_overrides_count=stamp.manual_overrides_count,
+                validation_scheme=scheme,
             ))
         return tuple(out)
 
@@ -438,9 +446,15 @@ class SessionCoordinator(QObject):
                 busy=bool(self._active_tasks), has_oos=False, has_cv=False,
                 has_oot=False, is_dirty=False, has_saved_path=self._saved_path is not None,
                 can_undo=False, can_redo=False, manual_overrides_count=0, target_type="unknown",
+                validation_scheme="holdout",
             )
         session = self._sessions[tid]
         st, tree, stamp = session.state, session.active_tree, self._stamp_for(tid)
+        vstat = session.get_validation_status()
+        raw_scheme = str(vstat.get("scheme") or st.validation_scheme or "holdout").strip().lower()
+        scheme: ValidationSchemeLiteral = (
+            raw_scheme if raw_scheme in ("holdout", "cv", "none") else "holdout"
+        )  # type: ignore[assignment]
         target_type = (
             "unknown" if tree is None
             else ("binary" if len(tree.class_labels) == 2 else "multiclass")
@@ -450,14 +464,15 @@ class SessionCoordinator(QObject):
             active_sample=self._active_sample, governance_mode=stamp.governance_mode,
             selection_state=selection_state,  # type: ignore[arg-type]
             busy=bool(self._active_tasks),
-            has_oos=st.test_idx is not None and len(st.test_idx) > 0,
-            has_cv=st.validation_scheme == "cv",
+            has_oos=bool(vstat.get("has_oos", False)),
+            has_cv=bool(vstat.get("has_cv", False)),
             has_oot=st.state in (FlowState.OOT_LOADED, FlowState.OOT_EVALUATED),
             is_dirty=any(self._tree_dirty.values()),
             has_saved_path=self._saved_path is not None,
             can_undo=bool(session._override_tree_history), can_redo=False,
             manual_overrides_count=stamp.manual_overrides_count,
             target_type=target_type,  # type: ignore[arg-type]
+            validation_scheme=scheme,
         )
 
     def build_project_manifest(self) -> ProjectManifestDTO:
@@ -478,7 +493,9 @@ class SessionCoordinator(QObject):
                 "name": self._tree_names[tid],
                 "engine": tree.method if tree is not None else "UNSET",
                 "train_params": serial_params, "spec": spec_map,
-                "seed": session.state.seed, "governance_mode": stamp.governance_mode,
+                "seed": session.state.seed,
+                "validation_scheme": session.state.validation_scheme,
+                "governance_mode": stamp.governance_mode,
                 "apply_jeffreys": stamp.apply_jeffreys, "pd_floor": stamp.pd_floor,
                 "params_fingerprint": stamp.params_fingerprint or "untrained",
                 "manual_overrides": [list(row) for row in session.state.manual_overrides],
@@ -543,6 +560,31 @@ class SessionCoordinator(QObject):
 
     def describe_dataset(self, tree_id: str | None = None) -> tuple[tuple[str, ...], dict[str, str]]:
         return self._sessions[self._resolve_tree_id(tree_id)].describe_dataset()
+
+    def describe_all_variables(
+        self,
+        tree_id: str | None = None,
+        *,
+        max_categories: int = 200,
+        promote_target: bool = False,
+    ) -> tuple[VariableProfileDTO, ...]:
+        """Return immutable VariableProfileDTOs via ``Session.describe_all_variables``."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        raw_profiles = session.describe_all_variables(
+            max_categories=max_categories,
+            promote_target=promote_target,
+        )
+        return build_variable_profiles(
+            raw_profiles,
+            config=self._tree_configs.get(tid),
+            promote_target=promote_target,
+        )
+
+    def get_validation_status(self, tree_id: str | None = None) -> dict[str, object]:
+        """Return read-only validation status snapshot via ``Session.get_validation_status``."""
+        tid = self._resolve_tree_id(tree_id)
+        return dict(self._sessions[tid].get_validation_status())
 
     def describe_column_profiles(
         self, tree_id: str | None = None
@@ -619,10 +661,11 @@ class SessionCoordinator(QObject):
                 cost_matrix=wizard_spec.get("cost_matrix"),  # type: ignore[arg-type]
                 intervals=wizard_spec.get("intervals"),  # type: ignore[arg-type]
             )
+            scheme = str(wizard_spec.get("scheme", "holdout")).strip().lower()
             session.partition(
                 train_frac=float(wizard_spec.get("train_frac", 0.7)),
                 seed=int(wizard_spec.get("seed", 42)),
-                scheme=str(wizard_spec.get("scheme", "holdout")),
+                scheme=scheme,
                 k=int(wizard_spec.get("k", 5)),
             )
             session.train(
@@ -637,7 +680,9 @@ class SessionCoordinator(QObject):
             )
             self._tree_configs[tid] = dict(wizard_spec)
             self._tree_dirty[tid] = True
-            self._tree_stale_eval[tid] = True
+            self._tree_stale_eval[tid] = scheme != "none"
+            if scheme == "none" and self._active_sample == "Testing":
+                self._active_sample = "Training"
             return self._snapshot_for(tid, "Training")
 
         def _publish(snap: object) -> None:
@@ -669,6 +714,11 @@ class SessionCoordinator(QObject):
     def evaluate_oos(self, tree_id: str | None = None, *, n_groups: int = 10) -> GainsRisksSnapshotDTO:
         tid = self._resolve_tree_id(tree_id)
         session = self._sessions[tid]
+        if session.state.validation_scheme == "none":
+            raise ValueError(
+                "[coordinator] evaluate_oos is disabled for validation_scheme='none' "
+                "(UNVALIDATED — 100% Training; load an external OOT cohort instead)"
+            )
         session.evaluate_oos(n_groups=n_groups)
         self._tree_stale_eval[tid] = False
         self._emit_session_context(tid)
@@ -784,20 +834,37 @@ class SessionCoordinator(QObject):
         return page
 
     def get_gains_risks(
-        self, tree_id: str | None = None, *, sample: SampleLiteral | None = None,
-        gains_by: str = "leaf", n_buckets: int = 10,
+        self,
+        tree_id: str | None = None,
+        *,
+        sample: SampleLiteral | None = None,
+        gains_by: str = "leaf",
+        n_buckets: int = 10,
+        hold_training_order: bool = False,
     ) -> GainsRisksSnapshotDTO:
         tid = self._resolve_tree_id(tree_id)
         session = self._sessions[tid]
         eff_sample: SampleLiteral = self._active_sample if sample is None else sample
         part = _SAMPLE_TO_PARTITION[eff_sample]
+        by_param = "bucket" if gains_by in ("percentile", "bucket") else "leaf"
+        vstat = session.get_validation_status()
         dto = build_gains_risks_dto(
-            tree_id=tid, eff_sample=eff_sample, gains_by=gains_by,
-            gains_raw=session.get_gains_table(partition=part, by=gains_by, n_buckets=n_buckets),
+            tree_id=tid,
+            eff_sample=eff_sample,
+            gains_by=gains_by,
+            gains_raw=session.get_gains_table(
+                partition=part,
+                by=by_param,
+                n_buckets=n_buckets,
+                hold_training_order=bool(hold_training_order),
+            ),
             cm_raw=session.get_classification_matrix(partition=part),
             oos_oot=session.get_oos_oot_report() or {},
             cv_raw=session.get_cv_report(),
-            stale_eval=self._tree_stale_eval[tid], stamp=self._stamp_for(tid),
+            stale_eval=self._tree_stale_eval[tid],
+            stamp=self._stamp_for(tid),
+            hold_training_order=bool(hold_training_order),
+            validation_scheme=str(vstat.get("scheme") or "holdout"),
         )
         self.gains_risks_ready.emit(dto)
         return dto
@@ -815,26 +882,54 @@ class SessionCoordinator(QObject):
         return dto
 
     def get_rules(
-        self, tree_id: str | None = None, *, fmt: str = "markdown",
-        node_ids: Sequence[int] | None = None, unseen_policy: str = "exclude",
+        self,
+        tree_id: str | None = None,
+        *,
+        fmt: str = "markdown",
+        node_ids: Sequence[int] | None = None,
+        unseen_policy: str = "exclude",
+        include_surrogates: bool = False,
+        table_name: str = "scoring_table",
+        use_labels: bool = True,
     ) -> RulesViewDTO:
         tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
         stamp = self._stamp_for(tid)
+        tree = session.active_tree
+        has_surrogates = bool(getattr(tree, "has_surrogates", False)) if tree is not None else False
         selected = tuple(int(n) for n in node_ids) if node_ids else ()
-        raw_code = self._sessions[tid].get_rules(
-            format=fmt,
-            node_id=selected[0] if len(selected) == 1 else None,
+        norm_fmt = str(fmt).strip().lower()
+        single_nid = selected[0] if len(selected) == 1 else None
+        multi_nids = (
+            selected
+            if len(selected) > 1 and norm_fmt in ("sql_select", "decision")
+            else None
+        )
+        raw_code = session.get_rules(
+            format=norm_fmt,
+            node_id=single_nid,
+            node_ids=multi_nids,
             unseen_policy=unseen_policy,
+            include_surrogates=bool(include_surrogates),
+            table_name=table_name,
+            use_labels=bool(use_labels),
         )
         if raw_code is None:
             raise ValueError("[coordinator] get_rules requires a trained model")
         dto = RulesViewDTO(
-            tree_id=tid, tree_name=self._tree_names[tid],
-            format=fmt,  # type: ignore[arg-type]
+            tree_id=tid,
+            tree_name=self._tree_names[tid],
+            format=norm_fmt,  # type: ignore[arg-type]
             unseen_policy=unseen_policy,  # type: ignore[arg-type]
-            selected_node_ids=selected, raw_code=raw_code,
+            selected_node_ids=selected,
+            raw_code=raw_code,
             include_audit_block=stamp.governance_mode != "RESEARCH",
-            audit_block_locked=stamp.governance_mode == "BANKING", stamp=stamp,
+            audit_block_locked=stamp.governance_mode == "BANKING",
+            stamp=stamp,
+            include_surrogates=bool(include_surrogates),
+            has_surrogates=has_surrogates,
+            use_labels=bool(use_labels),
+            table_name=str(table_name),
         )
         self.rules_ready.emit(dto)
         return dto
