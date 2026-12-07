@@ -47,6 +47,12 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         min_state=FlowState.DATA_LOADED,
     ),
     ToolDescriptor(
+        name="describe_all_variables",
+        description="Return read-only profiling metadata for every column in the loaded dataset.",
+        method_name="describe_all_variables",
+        min_state=FlowState.DATA_LOADED,
+    ),
+    ToolDescriptor(
         name="get_data_preview",
         description="Raw JSON-native preview of the CSV.",
         method_name="get_data_preview",
@@ -80,7 +86,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
     ),
     ToolDescriptor(
         name="partition",
-        description="Stratified holdout partition.",
+        description="Stratified holdout, K-fold CV, or full-dataset (none) partition.",
         method_name="partition",
         min_state=FlowState.SPEC_FIXED,
     ),

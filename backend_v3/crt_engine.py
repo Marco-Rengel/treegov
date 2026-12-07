@@ -943,7 +943,10 @@ class CrtEngine:
             agr = max(same, flip)
             if mejor is None or agr > mejor[0]:
                 mejor = (agr, b, flip > same)
-        assert mejor is not None
+        if mejor is None:
+            raise RuntimeError(
+                "[CRT] nominal surrogate agreement produced no candidate split"
+            )
         agr, b, flipped = mejor
         mask = np.zeros(k_cats, dtype=bool)
         mask[orden[: b + 1]] = True

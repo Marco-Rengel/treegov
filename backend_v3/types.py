@@ -23,6 +23,7 @@ __all__ = [
     "MethodName",
     "StatisticName",
     "SplitConfig",
+    "SurrogateRule",
     "GovernanceMode",
 ]
 
@@ -281,3 +282,51 @@ class SplitConfig:
         partes.append(f"n={self.parent_n}")
         partes.append(f"children={self.child_ns}")
         return " ".join(partes)
+
+
+@dataclass(frozen=True)
+class SurrogateRule:
+    """Immutable surrogate split rule persisted on an internal TreeNode (DEC-53).
+
+    Captures a backup binary split replicating the primary split assignment per
+    Breiman, Friedman, Olshen & Stone (1984, section 5.3). Stored additively on
+    ``TreeNode.surrogates`` without altering ``TreeModel.params_fingerprint``.
+    """
+
+    split: SplitConfig
+    agreement: float
+    majority_agreement: float
+    n_used: int
+    invert: bool
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.split, SplitConfig):
+            raise ValueError(
+                f"[SurrogateRule] split must be a SplitConfig "
+                f"(got {type(self.split).__name__})"
+            )
+        for field_name, val in (
+            ("agreement", self.agreement),
+            ("majority_agreement", self.majority_agreement),
+        ):
+            if isinstance(val, bool) or not isinstance(val, Real):
+                raise ValueError(
+                    f"[SurrogateRule] {field_name} must be a finite real in [0, 1]: {val!r}"
+                )
+            fval = float(val)
+            if not math.isfinite(fval) or not (-_EPS <= fval <= 1.0 + _EPS):
+                raise ValueError(
+                    f"[SurrogateRule] {field_name} out of [0, 1]: {val!r}"
+                )
+        if (
+            isinstance(self.n_used, bool)
+            or not isinstance(self.n_used, Integral)
+            or int(self.n_used) <= 0
+        ):
+            raise ValueError(
+                f"[SurrogateRule] n_used must be an integer > 0: {self.n_used!r}"
+            )
+        if not isinstance(self.invert, bool):
+            raise ValueError(
+                f"[SurrogateRule] invert must be a boolean: {self.invert!r}"
+            )

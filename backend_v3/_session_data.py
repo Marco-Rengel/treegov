@@ -57,6 +57,149 @@ def describe_dataset(session: Session) -> tuple[tuple[str, ...], dict[str, str]]
     return cols, types
 
 
+def describe_all_variables(
+    session: Session,
+    *,
+    max_categories: int = 200,
+    promote_target: bool = False,
+) -> list[dict[str, object]]:
+    """Return read-only JSON-safe profiling metadata for every dataset column.
+
+    Preserves original column names (REM-04), avoids NumPy/Pandas scalar types,
+    and never mutates SessionState or internal caches.
+    """
+    if session._df is None:
+        raise RuntimeError(
+            "[session] describe_all_variables called without a loaded dataset"
+        )
+    if (
+        isinstance(max_categories, (bool, np.bool_))
+        or not isinstance(max_categories, (int, np.integer))
+        or int(max_categories) < 1
+    ):
+        raise ValueError(
+            f"[session] max_categories must be an integer >= 1 "
+            f"(received: {max_categories!r})"
+        )
+    if not isinstance(promote_target, bool):
+        raise ValueError(
+            f"[session] promote_target must be a boolean "
+            f"(received: {promote_target!r})"
+        )
+
+    limit = int(max_categories)
+    df = session._df
+    st = session._state
+    spec_map = dict(st.spec) if st.spec is not None else None
+    profiles: list[dict[str, object]] = []
+
+    for col_raw in df.columns:
+        col = str(col_raw)
+        series = df[col_raw]
+        inferred_type = _infer_column(series).name
+        is_target = bool(st.target is not None and col == st.target)
+
+        if is_target:
+            role = "target"
+            current_level = inferred_type
+        elif session._w_col is not None and col == session._w_col:
+            role = "weight"
+            current_level = inferred_type
+        elif st.population_col is not None and col == st.population_col:
+            role = "population"
+            current_level = inferred_type
+        elif spec_map is not None:
+            if col in spec_map:
+                role = "predictor"
+                current_level = spec_map[col].name
+            else:
+                role = "ignored"
+                current_level = "IGNORE"
+        else:
+            role = "predictor"
+            current_level = inferred_type
+
+        n_total = int(len(series))
+        n_missing = int(series.isna().sum())
+        n_valid = n_total - n_missing
+        non_null = series.dropna()
+        n_unique = int(non_null.nunique(dropna=True))
+
+        is_bool_col = bool(pd.api.types.is_bool_dtype(series))
+        is_num_col = bool(pd.api.types.is_numeric_dtype(series)) and not is_bool_col
+        is_integer = False
+        min_val: int | float | str | None = None
+        max_val: int | float | str | None = None
+        observed_min: int | float | None = None
+        observed_max: int | float | None = None
+
+        if is_num_col:
+            num_vals = non_null.to_numpy(dtype=float)
+            finite_mask = np.isfinite(num_vals)
+            finite_vals = num_vals[finite_mask]
+            if finite_vals.size > 0:
+                is_integer = bool(
+                    finite_mask.all()
+                    and np.all(np.floor(finite_vals) == finite_vals)
+                )
+                raw_min = float(np.min(finite_vals))
+                raw_max = float(np.max(finite_vals))
+                min_val = int(raw_min) if is_integer else raw_min
+                max_val = int(raw_max) if is_integer else raw_max
+                observed_min = min_val
+                observed_max = max_val
+        elif len(non_null) > 0:
+            str_uniques = [str(v) for v in non_null.unique()]
+            min_val = min(str_uniques)
+            max_val = max(str_uniques)
+
+        if n_unique == 0:
+            valid_values: list[tuple[str, int]] = []
+            values_truncated = False
+        elif inferred_type == "CONTINUOUS" and n_unique > limit:
+            valid_values = []
+            values_truncated = True
+        else:
+            vc = non_null.value_counts(dropna=True)
+            pairs = [(str(v), int(c)) for v, c in vc.items()]
+            pairs.sort(key=lambda kv: (-kv[1], kv[0]))
+            valid_values = pairs[:limit]
+            values_truncated = n_unique > len(valid_values)
+
+        profiles.append(
+            {
+                "name": col,
+                "role": role,
+                "is_target": is_target,
+                "inferred_type": inferred_type,
+                "current_level": current_level,
+                "n_total": n_total,
+                "n_valid": n_valid,
+                "n_missing": n_missing,
+                "n_unique": n_unique,
+                "is_integer": is_integer,
+                "min_val": min_val,
+                "max_val": max_val,
+                "observed_min": observed_min,
+                "observed_max": observed_max,
+                "valid_values": valid_values,
+                "values_truncated": values_truncated,
+            }
+        )
+
+    if promote_target and st.target is not None:
+        target_entries = [p for p in profiles if p["is_target"]]
+        other_entries = [p for p in profiles if not p["is_target"]]
+        profiles = target_entries + other_entries
+
+    session._log.info(
+        "[session] describe_all_variables: %d columns (promote_target=%s)",
+        len(profiles),
+        promote_target,
+    )
+    return profiles
+
+
 def describe_target(session: Session, target: str) -> dict:
     """Return observed value counts for the target column, sorted ascending."""
     if session._df is None:

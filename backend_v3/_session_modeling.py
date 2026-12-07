@@ -36,7 +36,7 @@ def partition(
     scheme: str = "holdout",
     k: int = 5,
 ) -> SessionState:
-    """Transition SPEC_FIXED -> PARTITIONED (holdout or stratified K-fold CV)."""
+    """Transition SPEC_FIXED -> PARTITIONED (holdout, stratified K-fold CV, or none)."""
     from .session_state import FlowState
 
     session._require(FlowState.SPEC_FIXED, "partition")
@@ -48,8 +48,13 @@ def partition(
         )
     if scheme == "cv":
         return session._partition_cv(seed=seed, k=k)
+    if scheme == "none":
+        return session._partition_none(seed=seed)
     if scheme != "holdout":
-        raise ValueError(f"[session] unknown validation scheme: {scheme!r}")
+        raise ValueError(
+            f"[session] unknown validation scheme: {scheme!r} "
+            "(valid: 'holdout', 'cv', 'none')"
+        )
 
     spec_d = dict(st.spec)
     if session._pop_col is not None:
@@ -225,6 +230,96 @@ def _partition_cv(session: Session, *, seed: int, k: int) -> SessionState:
         validation_scheme="cv",
         cv_k=int(k),
         cv_folds=cv_folds,
+    )
+
+
+def _partition_none(session: Session, *, seed: int) -> SessionState:
+    """Assign 100% of population-eligible rows to training (n_test = 0, UNVALIDATED)."""
+    from .session_state import FlowState
+
+    df = session._df
+    st = session._state
+    if df is None or st.target is None or st.spec is None:
+        raise RuntimeError(
+            "[session] _partition_none called without dataset, target, or spec"
+        )
+    spec_d = dict(st.spec)
+
+    if session._pop_col is not None:
+        ok_mask = (
+            df[session._pop_col]
+            .isin(session._pop_ok_values or ())
+            .to_numpy()
+        )
+        n_excluded = int((~ok_mask).sum())
+        non_ok = df.loc[~ok_mask, session._pop_col]
+        vc = non_ok.value_counts()
+        breakdown = tuple(
+            (str(v), int(c))
+            for v, c in sorted(
+                vc.items(), key=lambda kv: (-int(kv[1]), str(kv[0]))
+            )
+        )
+    else:
+        ok_mask = np.ones(len(df), dtype=bool)
+        n_excluded = 0
+        breakdown = ()
+    ok_indices = np.flatnonzero(ok_mask)
+    if len(ok_indices) == 0:
+        raise ValueError(
+            "[session] no rows pass the population filter for validation_scheme='none'"
+        )
+
+    new_w_train: np.ndarray | None = None
+    if session._w_col is not None:
+        w_ok = df[session._w_col].to_numpy(dtype=float)[ok_indices]
+        if not np.isfinite(w_ok).all() or not (w_ok > 0.0).all():
+            raise ValueError(
+                "[session] weights must be finite and strictly positive"
+            )
+        new_w_train = w_ok
+
+    X = df[[c for c in df.columns if c != st.target]]
+    X_train_raw = X.iloc[ok_indices].reset_index(drop=True)
+    y_train = session._coerce_target_series(
+        df[st.target].iloc[ok_indices]
+    ).reset_index(drop=True)
+
+    imp = TrainOnlyImputer(logger=get_logger("imputation"))
+    imp.fit(X_train_raw, spec_d)
+    X_train_imp = imp.transform(X_train_raw)
+
+    evento = (
+        f"partition:scheme=none|seed={int(seed)}"
+        f"|train={len(ok_indices)}|test=0|unvalidated=true"
+    )
+    if session._w_col is not None:
+        evento += "|weighted=true"
+    if session._pop_col is not None:
+        evento += f"|population_col={session._pop_col}|excluded={n_excluded}"
+
+    # Atomic cache commit after all validations and transforms succeeded.
+    session._X_train = X_train_imp
+    session._X_test = None
+    session._y_train = y_train
+    session._y_test = None
+    session._imputer = imp
+    session._w_train = new_w_train
+    session._w_test = None
+    session._cv_report = None
+    session._cv_engine = None
+    return session._commit(
+        FlowState.PARTITIONED,
+        evento=evento,
+        train_idx=tuple(int(i) for i in ok_indices),
+        test_idx=(),
+        train_frac=1.0,
+        seed=int(seed),
+        n_excluded_population=n_excluded,
+        population_breakdown=breakdown,
+        validation_scheme="none",
+        cv_k=None,
+        cv_folds=(),
     )
 
 
@@ -471,6 +566,11 @@ def get_univariate_trees(session: Session, max_depth: int = 3) -> list[dict]:
             "[session] get_univariate_trees requires a trained model"
         )
     st = session._state
+    if st.validation_scheme == "none":
+        raise ValueError(
+            "[session] get_univariate_trees requires an OOS test split; "
+            "unavailable under validation_scheme='none'"
+        )
     if st.spec is None:
         raise RuntimeError("[session] get_univariate_trees without spec")
     if session._X_train is None or session._y_train is None:

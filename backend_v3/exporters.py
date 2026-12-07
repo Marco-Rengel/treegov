@@ -33,7 +33,7 @@ import json
 import math
 import numbers
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from backend_v3.imputation import ImputationSpec
 from backend_v3.tree_builder import TreeModel
@@ -42,9 +42,12 @@ from backend_v3.validation import select_majority_leaf
 __all__ = [
     "export_model_json",
     "export_model_xml",
+    "export_to_decision",
     "export_to_markdown",
     "export_to_python",
     "export_to_sql",
+    "export_to_sql_assign",
+    "export_to_sql_select",
 ]
 
 
@@ -87,6 +90,31 @@ def _is_numeric_scalar(value: object) -> bool:
 def _sql_ident(name: str) -> str:
     """Quote a column identifier using ANSI SQL double quotes."""
     return '"' + str(name).replace('"', '""') + '"'
+
+
+def _validate_sql_identifier(value: object, param_name: str) -> str:
+    """Validate a SQL table or column identifier against control characters."""
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or "\r" in value
+        or "\n" in value
+        or "\x00" in value
+    ):
+        raise ValueError(
+            f"[exporters] {param_name} must be a non-empty string without "
+            f"control characters (received: {value!r})"
+        )
+    return value
+
+
+def _validate_bool_flag(value: object, param_name: str) -> bool:
+    """Validate an explicit boolean flag."""
+    if not isinstance(value, bool):
+        raise ValueError(
+            f"[exporters] {param_name} must be a boolean (received: {value!r})"
+        )
+    return value
 
 
 def _sanitize_comment(text: object) -> str:
@@ -249,25 +277,14 @@ def _majority_leaf_pd(model: "TreeModel") -> float:
     )
 
 
-def _sql_condition(split: object, index: int, imputer: object) -> str:
-    """Build the ``WHEN`` predicate for the branch ``index`` of a split.
-
-    Three split encodings are supported, in this priority order:
-
-    * ``threshold``: binary numeric split, branch 0 is ``<=``, branch 1 is ``>``.
-    * ``bin_edges``: CHAID continuous split. With consolidated ``branches``
-      (the general case; only adjacent bins merge, design_decisions.md
-      §16.1) each branch is rendered from its own bin interval —
-      ``<= edge[hi]``, or ``> edge[lo-1]`` for the top branch — mirroring
-      the branch-based routing of ``tree_builder._partition`` (§16.3).
-      Without ``branches`` (legacy encoding) one predicate per bin is
-      emitted: branch 0 is ``<= edge[0]``, the last one is ``> edge[-1]``
-      and the intermediate ones are ``> edge[i-1] AND <= edge[i]``.
-    * ``branches``: categorical split, rendered as ``IN (...)`` preserving
-      numeric vs. text scalar types.
-    """
-    expression = _imputed_predictor(split, imputer)
-
+def _sql_condition_for_expr(
+    split: object,
+    index: int,
+    expression: str,
+    *,
+    standalone: bool = False,
+) -> str:
+    """Build a SQL branch predicate for ``split`` against ``expression``."""
     if split.threshold is not None:
         threshold = _sql_literal(split.threshold)
         if index == 0:
@@ -283,8 +300,6 @@ def _sql_condition(split: object, index: int, imputer: object) -> str:
         edges = tuple(split.bin_edges)
         merged = _merged_bin_branches(split)
         if merged is not None:
-            # CHAID continuo con ramas fusionadas (H-5.0.c-1): una condicion
-            # por RAMA consolidada, no por bin individual.
             lo, hi = merged[index]
             if hi == len(edges):
                 if lo == 0:
@@ -292,9 +307,11 @@ def _sql_condition(split: object, index: int, imputer: object) -> str:
                         f"CHAID split on {split.predictor!r}: merged top "
                         "branch starts at bin 0 and has no lower boundary."
                     )
-                # Rama superior (sin corte por encima): predicado explicito >
-                # para que NULL/faltantes sin imputacion caigan en ELSE.
                 return f"{expression} > {_sql_literal(edges[lo - 1])}"
+            if standalone and lo > 0:
+                lower = _sql_literal(edges[lo - 1])
+                upper = _sql_literal(edges[hi])
+                return f"({expression} > {lower} AND {expression} <= {upper})"
             return f"{expression} <= {_sql_literal(edges[hi])}"
         if index == 0:
             return f"{expression} <= {_sql_literal(edges[0])}"
@@ -320,108 +337,62 @@ def _sql_condition(split: object, index: int, imputer: object) -> str:
     )
 
 
-def export_to_sql(
+def _sql_condition(split: object, index: int, imputer: object) -> str:
+    """Build the ``WHEN`` predicate for the branch ``index`` of a split."""
+    expression = _imputed_predictor(split, imputer)
+    return _sql_condition_for_expr(split, index, expression, standalone=False)
+
+
+def _sql_render_case_tree(
     model: TreeModel,
     imputer: ImputationSpec,
     *,
-    unseen_policy: str = "exclude",
-    node_id: int | None = None,
-    governance_context: Mapping[str, object] | None = None,
+    root_node_id: int,
+    unseen_policy: str,
+    majority_value_sql: str | None,
+    leaf_renderer,
+    include_surrogates: bool,
 ) -> str:
-    """Export ``model`` as an ANSI SQL expression against ``imputer``.
-
-    The returned statement is a single ``SELECT`` whose projection is a nested
-    ``CASE WHEN`` expression ending in ``AS prediction_score``. It is pure ANSI
-    SQL: no vendor-specific functions, no CTEs, no temporary tables. The
-    ``COALESCE`` calls that wrap every predictor embed the training-time
-    imputation statistics, which is what keeps the exported rule free of
-    leakage and prediction-parity preserving.
-
-    The first line of the output is a comment carrying
-    ``model.params_fingerprint``, so the artefact can be traced back to the
-    exact model that generated it (MRM requirement). The following lines
-    declare the ``unseen_policy`` in force and, for ``"error"``, its database
-    portability warning. Under ``"exclude"``, an unseen category returns
-    ``NULL``; under ``"majority"``, it receives the majority leaf's PD.
-
-    In SQL mode ``"error"``, ``ELSE 1/0`` makes PostgreSQL, SQL Server and
-    Oracle abort the query. MySQL and SQLite instead return ``NULL`` with a
-    warning, so the receiver must filter those rows explicitly.
-
-    Node traversal reads ``node.child_ids`` directly instead of iterating over
-    a pre-declared attribute list: a node missing that attribute raises
-    ``AttributeError`` at export time. This is deliberate (fail-loud): an
-    incomplete node must abort the export rather than silently emitting an
-    empty ``CASE`` block that would mis-score rows at scoring time.
-
-    Args:
-        model: Trained decision tree. Only ``root_id``, ``nodes`` and
-            ``params_fingerprint`` are read; the model is never mutated.
-        imputer: Imputation specification fitted on the training partition.
-            ``means`` is used for numeric predictors and ``modes`` for
-            categorical ones.
-        unseen_policy: Behavior for rows carrying unseen categorical values.
-            ``"exclude"`` (default) falls through to ``ELSE NULL`` and leaves
-            the row unscored. ``"error"`` uses ``ELSE 1/0`` to abort scoring
-            on strict databases, subject to the portability caveat above.
-            ``"majority"`` returns the PD of the leaf with maximum physical
-            ``n``, breaking ties by minimum ``node_id``.
-        node_id: Node that becomes the root of the exported rule. ``None``
-            (default) exports the whole tree from ``model.root_id``, keeping
-            the Phase 4.0 output byte-for-byte. Any other value exports only
-            that node and its descendants. The emitted ``CASE`` block does
-            **not** carry the path condition that reaches the node, so the
-            caller is responsible for applying that filter upstream.
-
-    Returns:
-        A ready-to-paste SQL statement terminated with a semicolon.
-
-    Raises:
-        ValueError: if a split cannot be expressed in ANSI SQL or the tree is
-            structurally inconsistent.
-        KeyError: if a child references a ``node_id`` absent from
-            ``model.nodes``, or if ``node_id`` itself is not present.
-    """
-    _ensure_unseen_policy(unseen_policy)
-    majority_pd = _majority_leaf_pd(model) if unseen_policy == "majority" else None
+    """Render a nested ANSI SQL ``CASE`` expression rooted at ``root_node_id``."""
     nodes_by_id = _index_nodes(model)
 
-    def _sql_node(node_id: int, indent: int, visiting: frozenset[int]) -> str:
-        """Render one node as a SQL fragment, padded by ``indent`` spaces.
+    def _sql_fallback_lines(pad: str, predictor: str) -> list[str]:
+        if unseen_policy == "error":
+            return [
+                (
+                    f"{pad}-- WARNING: unseen category in predictor "
+                    f"{_sanitize_comment(repr(predictor))} -> division by zero"
+                ),
+                f"{pad}ELSE 1/0",
+            ]
+        if unseen_policy == "majority":
+            return [f"{pad}ELSE {majority_value_sql}"]
+        return [f"{pad}ELSE NULL"]
 
-        Leaves render as the class-of-interest probability (index 0 of
-        ``pd_final``). Internal nodes render as a self-contained ``CASE`` block
-        whose branches recurse into the children. The residual branch returns
-        ``NULL``, raises via division by zero, or returns the majority-leaf PD
-        according to ``unseen_policy``; it never routes to an arbitrary child.
-        """
-        if node_id in visiting:
+    def _sql_node(cur_id: int, indent: int, visiting: frozenset[int]) -> str:
+        if cur_id in visiting:
             raise ValueError(
-                f"[exporters] cycle detected in SQL export at node_id {node_id}."
+                f"[exporters] cycle detected in SQL export at node_id {cur_id}."
             )
         try:
-            node = nodes_by_id[node_id]
+            node = nodes_by_id[cur_id]
         except KeyError as exc:
             raise KeyError(
-                f"node_id {node_id} is not present in model.nodes."
+                f"node_id {cur_id} is not present in model.nodes."
             ) from exc
 
         pad = " " * indent
 
         if node.is_leaf:
-            return _sql_literal(node.pd_final[0])
+            return leaf_renderer(node)
 
         split = node.split
         if split is None:
             raise ValueError(
-                f"Internal node {node_id} has no SplitConfig; it cannot be exported."
+                f"Internal node {cur_id} has no SplitConfig; it cannot be exported."
             )
 
         child_ids = tuple(node.child_ids)
-        # Design D4 (docs/4.0.1_design_categorical_exporters.md): one branch
-        # value set per child. A split-tuple geometry mismatch must abort the
-        # export with a clear ValueError here rather than surface later as an
-        # uninformative IndexError inside _sql_condition.
         if split.branches is not None and len(split.branches) != len(child_ids):
             raise ValueError(
                 f"Categorical split on {split.predictor!r} needs exactly one "
@@ -436,43 +407,111 @@ def export_to_sql(
                 f"consolidated branches, got {len(child_ids)} children."
             )
 
-        next_visiting = visiting | {node_id}
+        next_visiting = visiting | {cur_id}
+        surrogates = tuple(getattr(node, "surrogates", ()) or ())
+        if include_surrogates and surrogates and len(child_ids) == 2:
+            left_sql = _sql_node(child_ids[0], indent + 1, next_visiting)
+            right_sql = _sql_node(child_ids[1], indent + 1, next_visiting)
+            p_ident = _sql_ident(split.predictor)
+            inner_pad = " " * (indent + 1)
+            lines = ["CASE"]
+            lines.append(f"{pad}WHEN {p_ident} IS NOT NULL THEN")
+            lines.append(f"{pad} CASE")
+            cond_0_raw = _sql_condition_for_expr(split, 0, p_ident)
+            cond_1_raw = _sql_condition_for_expr(split, 1, p_ident)
+            lines.append(f"{inner_pad}WHEN {cond_0_raw} THEN")
+            lines.append(f"{inner_pad} {left_sql}")
+            lines.append(f"{inner_pad}WHEN {cond_1_raw} THEN")
+            lines.append(f"{inner_pad} {right_sql}")
+            lines.extend(_sql_fallback_lines(inner_pad, split.predictor))
+            lines.append(f"{inner_pad}END")
+            for sr in surrogates:
+                s_ident = _sql_ident(sr.split.predictor)
+                s_cond_0 = _sql_condition_for_expr(sr.split, 0, s_ident)
+                s_cond_1 = _sql_condition_for_expr(sr.split, 1, s_ident)
+                target_0 = right_sql if sr.invert else left_sql
+                target_1 = left_sql if sr.invert else right_sql
+                lines.append(f"{pad}WHEN {s_ident} IS NOT NULL AND {s_cond_0} THEN")
+                lines.append(f"{pad} {target_0}")
+                lines.append(f"{pad}WHEN {s_ident} IS NOT NULL AND {s_cond_1} THEN")
+                lines.append(f"{pad} {target_1}")
+            cond_0_imp = _sql_condition(split, 0, imputer)
+            cond_1_imp = _sql_condition(split, 1, imputer)
+            lines.append(f"{pad}WHEN {cond_0_imp} THEN")
+            lines.append(f"{pad} {left_sql}")
+            lines.append(f"{pad}WHEN {cond_1_imp} THEN")
+            lines.append(f"{pad} {right_sql}")
+            lines.extend(_sql_fallback_lines(pad, split.predictor))
+            lines.append(f"{pad}END")
+            return "\n".join(lines)
+
         lines = ["CASE"]
         for index, child_id in enumerate(child_ids):
             child_sql = _sql_node(child_id, indent + 1, next_visiting)
             condition = _sql_condition(split, index, imputer)
             lines.append(f"{pad}WHEN {condition} THEN")
             lines.append(f"{pad} {child_sql}")
-        if unseen_policy == "error":
-            lines.append(
-                f"{pad}-- WARNING: unseen category in predictor "
-                f"{_sanitize_comment(repr(split.predictor))} -> division by zero"
-            )
-            lines.append(f"{pad}ELSE 1/0")
-        elif unseen_policy == "majority":
-            lines.append(f"{pad}ELSE {_sql_literal(majority_pd)}")
-        else:
-            lines.append(f"{pad}ELSE NULL")
+        lines.extend(_sql_fallback_lines(pad, split.predictor))
         lines.append(f"{pad}END")
         return "\n".join(lines)
 
-    body = _sql_node(model.root_id if node_id is None else node_id, 0, frozenset())
+    return _sql_node(root_node_id, 0, frozenset())
+
+
+def _sql_policy_header(unseen_policy: str, majority_pd: float | None) -> str:
+    """Build the standardized ANSI SQL unseen-policy header comment."""
     if unseen_policy == "error":
-        policy_header = (
+        return (
             "-- Unseen policy: error (unseen categories abort the scoring)\n"
             "-- WARNING: one or more predictors below use ELSE 1/0; query MUST "
             "fail on strict DBs (PostgreSQL/Oracle/SQL Server) and returns NULL "
             "with warning on permissive DBs (MySQL/SQLite)"
         )
-    elif unseen_policy == "majority":
-        policy_header = (
+    if unseen_policy == "majority":
+        return (
             "-- Unseen policy: majority (unseen categories route to the majority "
             f"leaf, pd={majority_pd:.4f})"
         )
-    else:
-        policy_header = (
-            "-- Unseen policy: exclude (unseen categories return NULL; caller must filter)"
-        )
+    return (
+        "-- Unseen policy: exclude (unseen categories return NULL; caller must filter)"
+    )
+
+
+def export_to_sql(
+    model: TreeModel,
+    imputer: ImputationSpec,
+    *,
+    unseen_policy: str = "exclude",
+    node_id: int | None = None,
+    governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
+) -> str:
+    """Export ``model`` as an ANSI SQL expression against ``imputer``.
+
+    Preserves byte-for-byte Phase 4.0/8.0 output when ``include_surrogates`` is
+    ``False``. When ``include_surrogates`` is ``True`` and the model stores
+    surrogate rules, missing primary values cascade through stored surrogates
+    before falling back to training-fitted ``COALESCE`` imputation. If the model
+    has no stored surrogates, surrogates are cleanly omitted without simulation.
+    """
+    _ensure_unseen_policy(unseen_policy)
+    _validate_bool_flag(include_surrogates, "include_surrogates")
+    use_surrogates = bool(
+        include_surrogates and getattr(model, "has_surrogates", False)
+    )
+    majority_pd = _majority_leaf_pd(model) if unseen_policy == "majority" else None
+    majority_sql = _sql_literal(majority_pd) if majority_pd is not None else None
+
+    body = _sql_render_case_tree(
+        model,
+        imputer,
+        root_node_id=model.root_id if node_id is None else node_id,
+        unseen_policy=unseen_policy,
+        majority_value_sql=majority_sql,
+        leaf_renderer=lambda nd: _sql_literal(nd.pd_final[0]),
+        include_surrogates=use_surrogates,
+    )
+    policy_header = _sql_policy_header(unseen_policy, majority_pd)
     class_labels = tuple(getattr(model, "class_labels", ()))
     header_lines = [
         f"-- TreeGov Model Fingerprint: {_sanitize_comment(model.params_fingerprint)}",
@@ -485,9 +524,348 @@ def export_to_sql(
             f"-- Multiclass note (K={k_classes}): exports class of interest "
             f"{label_0} (index 0); classes 1..{k_classes - 1} omitted"
         )
+    if use_surrogates:
+        header_lines.append(
+            "-- Surrogates: enabled (primary NULL values cascade through stored surrogate splits)"
+        )
     for key, val in _governance_entries(governance_context):
         header_lines.append(f"-- Governance {key}: {val}")
     header_lines.append(f"SELECT {body} AS prediction_score;")
+    return "\n".join(header_lines)
+
+
+def _resolve_selected_node_ids(
+    model: TreeModel,
+    nodes_by_id: dict,
+    *,
+    node_id: int | None,
+    node_ids: Sequence[int] | None,
+    default_all_leaves: bool,
+) -> list[int]:
+    """Validate and resolve target node IDs for multi-node rule exporters."""
+    if node_id is not None and node_ids is not None:
+        raise ValueError(
+            "[exporters] specify either node_id or node_ids, not both."
+        )
+    if node_ids is not None:
+        if isinstance(node_ids, (str, bytes)) or not isinstance(node_ids, Sequence):
+            raise TypeError("[exporters] node_ids must be a sequence of integers.")
+        if len(node_ids) == 0:
+            raise ValueError("[exporters] node_ids must be non-empty.")
+        resolved: list[int] = []
+        seen: set[int] = set()
+        for raw_nid in node_ids:
+            if isinstance(raw_nid, bool) or not isinstance(raw_nid, numbers.Integral):
+                raise ValueError(
+                    f"[exporters] node_ids entries must be integers (got {raw_nid!r})."
+                )
+            nid = int(raw_nid)
+            if nid not in nodes_by_id:
+                raise KeyError(f"node_id {nid} is not present in model.nodes.")
+            if nid in seen:
+                raise ValueError(
+                    f"[exporters] duplicate node_id {nid} in node_ids."
+                )
+            seen.add(nid)
+            resolved.append(nid)
+        return resolved
+    if node_id is not None:
+        if isinstance(node_id, bool) or not isinstance(node_id, numbers.Integral):
+            raise ValueError(
+                f"[exporters] node_id must be an integer (got {node_id!r})."
+            )
+        nid = int(node_id)
+        if nid not in nodes_by_id:
+            raise KeyError(f"node_id {nid} is not present in model.nodes.")
+        return [nid]
+    if default_all_leaves:
+        return sorted(
+            int(nid) for nid, nd in nodes_by_id.items() if nd.is_leaf
+        )
+    return [int(model.root_id)]
+
+
+def _path_from_root(
+    model: TreeModel,
+    nodes_by_id: dict,
+    target_id: int,
+) -> list[tuple[object, int]]:
+    """Return [(parent_node, branch_index), ...] from root down to ``target_id``."""
+    steps: list[tuple[object, int]] = []
+    cur_id = target_id
+    visited: set[int] = set()
+    while cur_id != model.root_id:
+        if cur_id in visited:
+            raise ValueError(
+                f"[exporters] cycle detected tracing path to node_id {target_id}."
+            )
+        visited.add(cur_id)
+        node = nodes_by_id[cur_id]
+        pid = node.parent_id
+        if pid is None or pid not in nodes_by_id:
+            raise ValueError(
+                f"[exporters] node_id {cur_id} has invalid parent_id {pid!r}."
+            )
+        parent = nodes_by_id[pid]
+        child_ids = tuple(parent.child_ids)
+        if cur_id not in child_ids:
+            raise ValueError(
+                f"[exporters] parent {pid} does not list child {cur_id}."
+            )
+        branch_idx = child_ids.index(cur_id)
+        steps.append((parent, branch_idx))
+        cur_id = pid
+    steps.reverse()
+    return steps
+
+
+def _sql_step_predicate(
+    parent: object,
+    branch_idx: int,
+    imputer: ImputationSpec,
+    *,
+    include_surrogates: bool,
+) -> str:
+    """Build a standalone ANSI SQL predicate for one edge (parent -> branch_idx)."""
+    split = parent.split
+    if split is None:
+        raise ValueError(
+            f"Internal node {parent.node_id} has no SplitConfig; it cannot be exported."
+        )
+    surrogates = tuple(getattr(parent, "surrogates", ()) or ())
+    if include_surrogates and surrogates and len(tuple(parent.child_ids)) == 2:
+        p_ident = _sql_ident(split.predictor)
+        primary_raw = _sql_condition_for_expr(
+            split, branch_idx, p_ident, standalone=True
+        )
+        disjuncts: list[str] = [f"({p_ident} IS NOT NULL AND {primary_raw})"]
+        null_guards: list[str] = [f"{p_ident} IS NULL"]
+        for sr in surrogates:
+            s_ident = _sql_ident(sr.split.predictor)
+            s_branch = (1 - branch_idx) if sr.invert else branch_idx
+            s_raw = _sql_condition_for_expr(
+                sr.split, s_branch, s_ident, standalone=True
+            )
+            prefix = " AND ".join(null_guards)
+            disjuncts.append(f"({prefix} AND {s_ident} IS NOT NULL AND {s_raw})")
+            null_guards.append(f"{s_ident} IS NULL")
+        imp_cond = _sql_condition_for_expr(
+            split, branch_idx, _imputed_predictor(split, imputer), standalone=True
+        )
+        disjuncts.append(f"({' AND '.join(null_guards)} AND {imp_cond})")
+        return "(" + " OR ".join(disjuncts) + ")"
+
+    return _sql_condition_for_expr(
+        split, branch_idx, _imputed_predictor(split, imputer), standalone=True
+    )
+
+
+def _subtree_leaf_ids(nodes_by_id: dict, root_id: int) -> list[int]:
+    """Return sorted terminal leaf node IDs reachable from ``root_id``."""
+    leaves: list[int] = []
+    stack = [root_id]
+    visited: set[int] = set()
+    while stack:
+        nid = stack.pop()
+        if nid in visited:
+            raise ValueError(
+                f"[exporters] cycle detected traversing subtree at node_id {nid}."
+            )
+        visited.add(nid)
+        nd = nodes_by_id[nid]
+        if nd.is_leaf:
+            leaves.append(int(nid))
+        else:
+            stack.extend(reversed(tuple(nd.child_ids)))
+    return sorted(leaves)
+
+
+def export_to_sql_select(
+    model: TreeModel,
+    imputer: ImputationSpec,
+    *,
+    table_name: str = "scoring_table",
+    unseen_policy: str = "exclude",
+    node_id: int | None = None,
+    node_ids: Sequence[int] | None = None,
+    governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
+) -> str:
+    """Export an ANSI SQL ``SELECT * FROM <table> WHERE ...`` case-selection query.
+
+    Uses training-fitted ``COALESCE`` imputation predicates and ANSI double-quoted
+    identifiers. When ``include_surrogates=True`` and the model stores surrogate
+    splits, path predicates incorporate the exact surrogate fallback cascade.
+    """
+    _ensure_unseen_policy(unseen_policy)
+    _validate_sql_identifier(table_name, "table_name")
+    _validate_bool_flag(include_surrogates, "include_surrogates")
+    use_surrogates = bool(
+        include_surrogates and getattr(model, "has_surrogates", False)
+    )
+    nodes_by_id = _index_nodes(model)
+    target_ids = _resolve_selected_node_ids(
+        model,
+        nodes_by_id,
+        node_id=node_id,
+        node_ids=node_ids,
+        default_all_leaves=True,
+    )
+    majority_leaf = (
+        select_majority_leaf(model) if unseen_policy == "majority" else None
+    )
+    majority_pd = (
+        _validate_finite_float(
+            majority_leaf.pd_final[0],
+            f"majority leaf {majority_leaf.node_id} pd_final[0]",
+        )
+        if majority_leaf is not None
+        else None
+    )
+
+    path_clauses: list[str] = []
+    for tid in target_ids:
+        steps = _path_from_root(model, nodes_by_id, tid)
+        if not steps:
+            path_clauses = ["1 = 1"]
+            break
+        conjuncts = [
+            _sql_step_predicate(
+                parent, b_idx, imputer, include_surrogates=use_surrogates
+            )
+            for parent, b_idx in steps
+        ]
+        path_clauses.append("(" + " AND ".join(conjuncts) + ")")
+
+    # Under unseen_policy="majority", unseen categorical values route to the
+    # majority leaf; include those rows whenever the majority leaf is selected.
+    if (
+        unseen_policy == "majority"
+        and majority_leaf is not None
+        and path_clauses != ["1 = 1"]
+    ):
+        covered_leaves: set[int] = set()
+        for tid in target_ids:
+            covered_leaves.update(_subtree_leaf_ids(nodes_by_id, tid))
+        if int(majority_leaf.node_id) in covered_leaves:
+            for nid in sorted(nodes_by_id):
+                nd = nodes_by_id[nid]
+                if nd.is_leaf or nd.split is None:
+                    continue
+                sp = nd.split
+                if sp.threshold is None and not sp.bin_edges and sp.branches:
+                    all_vals = [v for grp in sp.branches for v in grp]
+                    literals = ", ".join(_sql_value(v) for v in all_vals)
+                    expr = _imputed_predictor(sp, imputer)
+                    unseen_pred = f"({expr} IS NULL OR {expr} NOT IN ({literals}))"
+                    anc_steps = _path_from_root(model, nodes_by_id, nid)
+                    if anc_steps:
+                        anc_sql = " AND ".join(
+                            _sql_step_predicate(
+                                parent,
+                                b_idx,
+                                imputer,
+                                include_surrogates=use_surrogates,
+                            )
+                            for parent, b_idx in anc_steps
+                        )
+                        path_clauses.append(f"({anc_sql} AND {unseen_pred})")
+                    else:
+                        path_clauses.append(unseen_pred)
+
+    where_sql = "\n   OR ".join(path_clauses)
+    header_lines = [
+        f"-- TreeGov Model Fingerprint: {_sanitize_comment(model.params_fingerprint)}",
+        _sql_policy_header(unseen_policy, majority_pd),
+        f"-- Target nodes: {', '.join(str(tid) for tid in target_ids)}",
+    ]
+    if use_surrogates:
+        header_lines.append(
+            "-- Surrogates: enabled (primary NULL values cascade through stored surrogate splits)"
+        )
+    for key, val in _governance_entries(governance_context):
+        header_lines.append(f"-- Governance {key}: {val}")
+    header_lines.append(f"SELECT * FROM {_sql_ident(table_name)}")
+    header_lines.append(f"WHERE {where_sql};")
+    return "\n".join(header_lines)
+
+
+def export_to_sql_assign(
+    model: TreeModel,
+    imputer: ImputationSpec,
+    *,
+    table_name: str = "scoring_table",
+    score_col: str = "prediction_score",
+    node_col: str = "predicted_node_id",
+    unseen_policy: str = "exclude",
+    node_id: int | None = None,
+    governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
+) -> str:
+    """Export an ANSI SQL ``UPDATE <table> SET ...`` statement assigning PD and node ID."""
+    _ensure_unseen_policy(unseen_policy)
+    _validate_sql_identifier(table_name, "table_name")
+    _validate_sql_identifier(score_col, "score_col")
+    _validate_sql_identifier(node_col, "node_col")
+    _validate_bool_flag(include_surrogates, "include_surrogates")
+    use_surrogates = bool(
+        include_surrogates and getattr(model, "has_surrogates", False)
+    )
+    majority_leaf = (
+        select_majority_leaf(model) if unseen_policy == "majority" else None
+    )
+    majority_pd = (
+        _validate_finite_float(
+            majority_leaf.pd_final[0],
+            f"majority leaf {majority_leaf.node_id} pd_final[0]",
+        )
+        if majority_leaf is not None
+        else None
+    )
+    root = model.root_id if node_id is None else node_id
+
+    score_case = _sql_render_case_tree(
+        model,
+        imputer,
+        root_node_id=root,
+        unseen_policy=unseen_policy,
+        majority_value_sql=_sql_literal(majority_pd) if majority_pd is not None else None,
+        leaf_renderer=lambda nd: _sql_literal(nd.pd_final[0]),
+        include_surrogates=use_surrogates,
+    )
+    node_case = _sql_render_case_tree(
+        model,
+        imputer,
+        root_node_id=root,
+        unseen_policy=unseen_policy,
+        majority_value_sql=(
+            str(int(majority_leaf.node_id)) if majority_leaf is not None else None
+        ),
+        leaf_renderer=lambda nd: str(int(nd.node_id)),
+        include_surrogates=use_surrogates,
+    )
+
+    class_labels = tuple(getattr(model, "class_labels", ()))
+    header_lines = [
+        f"-- TreeGov Model Fingerprint: {_sanitize_comment(model.params_fingerprint)}",
+        _sql_policy_header(unseen_policy, majority_pd),
+    ]
+    if len(class_labels) > 2:
+        k_classes = len(class_labels)
+        label_0 = _sanitize_comment(repr(class_labels[0]))
+        header_lines.append(
+            f"-- Multiclass note (K={k_classes}): exports class of interest "
+            f"{label_0} (index 0); classes 1..{k_classes - 1} omitted"
+        )
+    if use_surrogates:
+        header_lines.append(
+            "-- Surrogates: enabled (primary NULL values cascade through stored surrogate splits)"
+        )
+    for key, val in _governance_entries(governance_context):
+        header_lines.append(f"-- Governance {key}: {val}")
+    header_lines.append(f"UPDATE {_sql_ident(table_name)}")
+    header_lines.append(f"SET {_sql_ident(score_col)} = {score_case},")
+    header_lines.append(f"    {_sql_ident(node_col)} = {node_case};")
     return "\n".join(header_lines)
 
 
@@ -592,12 +970,21 @@ def _python_imputation(predictor: str, variable: str, imputer: object) -> list:
     ]
 
 
-def _python_predictors(root_id: int, nodes_by_id: dict) -> list:
+def _python_raw_variable(predictor: str) -> str:
+    """Derive a deterministic raw (unimputed) Python variable name for a predictor."""
+    return "raw_" + _python_variable(predictor)[4:]
+
+
+def _python_predictors(
+    root_id: int,
+    nodes_by_id: dict,
+    *,
+    include_surrogates: bool = False,
+) -> list:
     """List the predictors used by the tree, in depth-first appearance order.
 
-    Only columns that actually appear in a split are collected, so the exported
-    script never contains dead imputation lines. The traversal is iterative and
-    left-to-right, which makes the emitted order deterministic.
+    Only columns that actually appear in a split (or surrogate split when
+    ``include_surrogates=True``) are collected.
     """
     ordered = []
     seen = set()
@@ -630,6 +1017,13 @@ def _python_predictors(root_id: int, nodes_by_id: dict) -> list:
         if split.predictor not in seen:
             seen.add(split.predictor)
             ordered.append(split.predictor)
+
+        if include_surrogates:
+            for sr in tuple(getattr(node, "surrogates", ()) or ()):
+                sp_name = sr.split.predictor
+                if sp_name not in seen:
+                    seen.add(sp_name)
+                    ordered.append(sp_name)
 
         stack.extend(reversed(tuple(node.child_ids)))
 
@@ -666,6 +1060,8 @@ def _python_node(
     unseen_policy: str,
     majority_pd: float | None,
     visiting: frozenset[int] = frozenset(),
+    include_surrogates: bool = False,
+    skip_surrogates_here: bool = False,
 ) -> list:
     """Render one node as a list of Python source lines indented by ``depth``.
 
@@ -708,6 +1104,126 @@ def _python_node(
             f"got {len(child_ids)}."
         )
 
+    surrogates = tuple(getattr(node, "surrogates", ()) or ())
+    if (
+        include_surrogates
+        and not skip_surrogates_here
+        and surrogates
+        and len(child_ids) == 2
+    ):
+        raw_var = _python_raw_variable(split.predictor)
+        left_lines = _python_node(
+            child_ids[0],
+            depth + 2,
+            nodes_by_id,
+            unseen_policy=unseen_policy,
+            majority_pd=majority_pd,
+            visiting=next_visiting,
+            include_surrogates=include_surrogates,
+        )
+        right_lines = _python_node(
+            child_ids[1],
+            depth + 2,
+            nodes_by_id,
+            unseen_policy=unseen_policy,
+            majority_pd=majority_pd,
+            visiting=next_visiting,
+            include_surrogates=include_surrogates,
+        )
+        inner_pad = pad + "    "
+        lines = [f"{pad}if {raw_var} is not None and {raw_var} == {raw_var}:"]
+        if split.threshold is not None:
+            lines.append(
+                f"{inner_pad}if {raw_var} <= {_python_number(split.threshold)}:"
+            )
+            lines.extend(left_lines)
+            lines.append(f"{inner_pad}else:")
+            lines.extend(right_lines)
+        elif split.branches is not None and len(split.branches) == 2:
+            b0 = _python_tuple(split.branches[0])
+            b1 = _python_tuple(split.branches[1])
+            lines.append(f"{inner_pad}if {raw_var} in {b0}:")
+            lines.extend(left_lines)
+            lines.append(f"{inner_pad}elif {raw_var} in {b1}:")
+            lines.extend(right_lines)
+            lines.append(f"{inner_pad}else:")
+            lines.extend(
+                _python_unseen_fallback(
+                    inner_pad + "    ",
+                    split.predictor,
+                    raw_var,
+                    unseen_policy=unseen_policy,
+                    majority_pd=majority_pd,
+                    reason="Unseen category",
+                )
+            )
+        else:
+            raise ValueError(
+                f"Surrogate cascade on {split.predictor!r} requires a binary "
+                "threshold or 2-branch categorical split."
+            )
+
+        for sr in surrogates:
+            s_raw = _python_raw_variable(sr.split.predictor)
+            t_left = right_lines if sr.invert else left_lines
+            t_right = left_lines if sr.invert else right_lines
+            if sr.split.threshold is not None:
+                lines.append(
+                    f"{pad}elif {s_raw} is not None and {s_raw} == {s_raw}:"
+                )
+                lines.append(
+                    f"{inner_pad}if {s_raw} <= {_python_number(sr.split.threshold)}:"
+                )
+                lines.extend(t_left)
+                lines.append(f"{inner_pad}else:")
+                lines.extend(t_right)
+            elif sr.split.branches is not None and len(sr.split.branches) == 2:
+                sb0 = _python_tuple(sr.split.branches[0])
+                sb1 = _python_tuple(sr.split.branches[1])
+                t_left_1 = _python_node(
+                    child_ids[1] if sr.invert else child_ids[0],
+                    depth + 1,
+                    nodes_by_id,
+                    unseen_policy=unseen_policy,
+                    majority_pd=majority_pd,
+                    visiting=next_visiting,
+                    include_surrogates=include_surrogates,
+                )
+                t_right_1 = _python_node(
+                    child_ids[0] if sr.invert else child_ids[1],
+                    depth + 1,
+                    nodes_by_id,
+                    unseen_policy=unseen_policy,
+                    majority_pd=majority_pd,
+                    visiting=next_visiting,
+                    include_surrogates=include_surrogates,
+                )
+                lines.append(
+                    f"{pad}elif {s_raw} is not None and {s_raw} == {s_raw} "
+                    f"and {s_raw} in {sb0}:"
+                )
+                lines.extend(t_left_1)
+                lines.append(
+                    f"{pad}elif {s_raw} is not None and {s_raw} == {s_raw} "
+                    f"and {s_raw} in {sb1}:"
+                )
+                lines.extend(t_right_1)
+
+        lines.append(f"{pad}else:")
+        lines.extend(
+            _python_node(
+                node_id,
+                depth + 1,
+                nodes_by_id,
+                unseen_policy=unseen_policy,
+                majority_pd=majority_pd,
+                visiting=visiting,
+                include_surrogates=include_surrogates,
+                skip_surrogates_here=True,
+            )
+        )
+        return lines
+
     if split.threshold is not None:
         if len(child_ids) != 2:
             raise ValueError(
@@ -734,6 +1250,7 @@ def _python_node(
                 unseen_policy=unseen_policy,
                 majority_pd=majority_pd,
                 visiting=next_visiting,
+                include_surrogates=include_surrogates,
             )
         )
         lines.append(f"{pad}else:")
@@ -745,6 +1262,7 @@ def _python_node(
                 unseen_policy=unseen_policy,
                 majority_pd=majority_pd,
                 visiting=next_visiting,
+                include_surrogates=include_surrogates,
             )
         )
         return lines
@@ -753,9 +1271,6 @@ def _python_node(
         edges = tuple(split.bin_edges)
         merged = _merged_bin_branches(split)
         if merged is not None:
-            # CHAID continuo con ramas fusionadas (H-5.0.c-1): if/elif por
-            # corte superior de cada RAMA consolidada; la rama que contiene
-            # el bin superior es el else residual (tras proteger None/NaN).
             if len(child_ids) != len(merged):
                 raise ValueError(
                     f"CHAID split on {split.predictor!r} has {len(merged)} "
@@ -788,6 +1303,7 @@ def _python_node(
                         unseen_policy=unseen_policy,
                         majority_pd=majority_pd,
                         visiting=next_visiting,
+                        include_surrogates=include_surrogates,
                     )
                 )
             return lines
@@ -818,6 +1334,7 @@ def _python_node(
                     unseen_policy=unseen_policy,
                     majority_pd=majority_pd,
                     visiting=next_visiting,
+                    include_surrogates=include_surrogates,
                 )
             )
         lines.append(f"{pad}else:")
@@ -829,6 +1346,7 @@ def _python_node(
                 unseen_policy=unseen_policy,
                 majority_pd=majority_pd,
                 visiting=next_visiting,
+                include_surrogates=include_surrogates,
             )
         )
         return lines
@@ -854,6 +1372,7 @@ def _python_node(
                     unseen_policy=unseen_policy,
                     majority_pd=majority_pd,
                     visiting=next_visiting,
+                    include_surrogates=include_surrogates,
                 )
             )
         # An unseen categorical value matches no branch set; apply the same
@@ -884,62 +1403,26 @@ def export_to_python(
     unseen_policy: str = "exclude",
     node_id: int | None = None,
     governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
 ) -> str:
     """Export ``model`` as a self-contained, dependency-free Python script.
 
-    The generated module contains exactly two functions: ``predict(row)``, the
-    public entry point, and ``_eval_tree(row)``, which holds the unrolled tree
-    and the imputation constants. Only the standard library is used (``dict.get``
-    and builtin floats), so the file can be pasted into a legacy scoring system
-    that has no numpy or pandas installed.
-
-    The imputation assignments are emitted inside ``_eval_tree`` rather than in
-    ``predict``: ``predict`` is a thin wrapper, and a local variable created in
-    one function is not visible in another, so placing them in ``predict`` would
-    make the generated script raise ``NameError`` on the first split. The
-    constants still come from the training-time :class:`ImputationSpec`, which
-    preserves the anti-leakage guarantee.
-
-    The first line is a comment carrying ``model.params_fingerprint`` so the
-    artefact can be traced back to the model that generated it (MRM). The
-    second line declares the ``unseen_policy`` in force. Under ``"exclude"``,
-    an unseen category returns ``None``; under ``"majority"``, it receives the
-    majority leaf's PD. Under ``"error"``, the row aborts with ``ValueError``
-    identifying both the predictor and the unseen value, and the generated
-    functions return ``float`` rather than ``float | None``.
-
-    Args:
-        model: Trained decision tree. ``root_id``, ``nodes`` and
-            ``params_fingerprint`` are read; the model is never mutated.
-        imputer: Imputation specification fitted on the training partition.
-        unseen_policy: Behavior for rows carrying unseen categorical values.
-            ``"exclude"`` (default) returns ``None`` from the categorical
-            fallback. ``"error"`` aborts the row with ``ValueError`` naming
-            the predictor and value. ``"majority"`` returns the PD of the leaf
-            with maximum physical ``n``, breaking ties by minimum ``node_id``.
-        node_id: Node that becomes the root of the exported rule. ``None``
-            (default) exports the whole tree from ``model.root_id``, keeping
-            the Phase 4.0 output byte-for-byte. Any other value exports only
-            that node and its descendants: only the predictors used inside
-            that sub-tree get imputation lines. The emitted ``if`` chain does
-            **not** carry the path condition that reaches the node, so the
-            caller is responsible for applying that filter upstream.
-
-    Returns:
-        The source of a Python module, terminated by a newline. Under
-        ``"exclude"``, ``predict``/``_eval_tree`` are declared as
-        ``float | None``; under ``"error"`` and ``"majority"``, as ``float``.
-
-    Raises:
-        ValueError: if a split cannot be expressed as an ``if`` chain, or the
-            tree is structurally inconsistent.
-        KeyError: if a child references a ``node_id`` absent from
-            ``model.nodes``, or if ``node_id`` itself is not present.
+    Preserves byte-for-byte Phase 4.0/8.0 output when ``include_surrogates`` is
+    ``False``. When ``include_surrogates=True`` and the model has stored
+    surrogate splits, missing primary values cascade through stored surrogates
+    before falling back to training-fitted imputation constants. If the model
+    has no stored surrogates, surrogates are cleanly omitted without simulation.
     """
     _ensure_unseen_policy(unseen_policy)
+    _validate_bool_flag(include_surrogates, "include_surrogates")
+    use_surrogates = bool(
+        include_surrogates and getattr(model, "has_surrogates", False)
+    )
     nodes_by_id = _index_nodes(model)
     root = model.root_id if node_id is None else node_id
-    predictors = _python_predictors(root, nodes_by_id)
+    predictors = _python_predictors(
+        root, nodes_by_id, include_surrogates=use_surrogates
+    )
 
     variables = {}
     for predictor in predictors:
@@ -980,6 +1463,10 @@ def export_to_python(
             f"# Multiclass note (K={k_classes}): exports class of interest "
             f"{label_0} (index 0); classes 1..{k_classes - 1} omitted"
         )
+    if use_surrogates:
+        lines.append(
+            "# Surrogates: enabled (primary missing values cascade through stored surrogate splits)"
+        )
     for key, val in _governance_entries(governance_context):
         lines.append(f"# Governance {key}: {val}")
     lines.extend([
@@ -990,6 +1477,11 @@ def export_to_python(
         "",
         f"def _eval_tree(row: dict) -> {return_type}:",
     ])
+
+    if use_surrogates:
+        for predictor in predictors:
+            raw_var = _python_raw_variable(predictor)
+            lines.append(f"    {raw_var} = row.get({repr(predictor)})")
 
     for predictor in predictors:
         for line in _python_imputation(predictor, variables[predictor], imputer):
@@ -1002,6 +1494,7 @@ def export_to_python(
             nodes_by_id,
             unseen_policy=unseen_policy,
             majority_pd=majority_pd,
+            include_surrogates=use_surrogates,
         )
     )
 
@@ -1013,63 +1506,113 @@ def export_to_python(
 # --------------------------------------------------------------------------- #
 
 
+def _format_rule_condition(
+    split: object,
+    index: int,
+    *,
+    use_labels: bool = True,
+) -> str:
+    """Format a human-readable condition string for Decision/Markdown rules."""
+    pred_expr = str(split.predictor) if use_labels else f"[{split.predictor}]"
+    if split.threshold is not None:
+        thr = _validate_finite_float(split.threshold, f"{split.predictor} threshold")
+        if index == 0:
+            return f"{pred_expr} <= {thr:g}"
+        if index == 1:
+            return f"{pred_expr} > {thr:g}"
+        raise ValueError(
+            f"Threshold split on {split.predictor!r} has at most 2 branches, "
+            f"got index {index}."
+        )
+    if split.bin_edges:
+        edges = tuple(split.bin_edges)
+        for idx, edge in enumerate(edges):
+            _validate_finite_float(edge, f"{split.predictor} bin_edges[{idx}]")
+        merged = _merged_bin_branches(split)
+        if merged is not None:
+            lo, hi = merged[index]
+            if hi == len(edges):
+                return f"{pred_expr} > {edges[lo - 1]:g}"
+            if lo == 0:
+                return f"{pred_expr} <= {edges[hi]:g}"
+            return f"({pred_expr} > {edges[lo - 1]:g} AND {pred_expr} <= {edges[hi]:g})"
+        if index == 0:
+            return f"{pred_expr} <= {edges[0]:g}"
+        if index == len(edges):
+            return f"{pred_expr} > {edges[-1]:g}"
+        return f"({pred_expr} > {edges[index - 1]:g} AND {pred_expr} <= {edges[index]:g})"
+    if split.branches is not None:
+        values = tuple(split.branches[index])
+        formatted = ", ".join(repr(v) for v in values)
+        return f"{pred_expr} IN ({formatted})"
+    raise ValueError(
+        f"Split on {split.predictor!r} has neither threshold, bin_edges nor "
+        "branches; it cannot be formatted as a rule."
+    )
+
+
+def _format_surrogate_annotation(
+    primary_predictor: str,
+    sr: object,
+    child_ids: tuple[int, ...],
+    rank: int,
+    *,
+    use_labels: bool = True,
+) -> str:
+    """Format one surrogate fallback annotation line."""
+    left_cid = child_ids[1] if sr.invert else child_ids[0]
+    right_cid = child_ids[0] if sr.invert else child_ids[1]
+    cond_left = _format_rule_condition(sr.split, 0, use_labels=use_labels)
+    cond_right = _format_rule_condition(sr.split, 1, use_labels=use_labels)
+    primary_expr = primary_predictor if use_labels else f"[{primary_predictor}]"
+    return (
+        f"Surrogate fallback #{rank}: IF {primary_expr} IS MISSING AND "
+        f"{cond_left} (agreement={float(sr.agreement):.3f}) -> Node {left_cid} "
+        f"(ELSE {cond_right} -> Node {right_cid})"
+    )
+
+
 def export_to_markdown(
     model: TreeModel,
     *,
     unseen_policy: str = "exclude",
     node_id: int | None = None,
     governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
 ) -> str:
     """Export ``model`` as a human-readable Markdown report.
 
-    The report reproduces the tree structure as nested bullet points: every
-    internal node states the predictor it splits on, and every leaf states the
-    class-of-interest probability (index 0 of ``pd_final``, rendered with four
-    decimals). Its purpose is documentation and audit review, not machine
-    consumption: prediction parity is guaranteed by :func:`export_to_sql` and
-    :func:`export_to_python`, while this exporter only renders what is already
-    stored in the model.
-
-    The header carries ``model.params_fingerprint``, ``model.method`` and the
-    ``unseen_policy`` in force, so a reviewer can trace the report back to the
-    exact artefact that produced it (MRM requirement). Categorical splits list
-    one sub-bullet per branch value set and close with a residual ``Else``
-    bullet that changes by mode: exclusion, a raised ``ValueError``, or routing
-    to the majority leaf with its PD.
-
-    The module performs no I/O: the return value is a plain ``str`` the caller
-    is free to write to disk or embed elsewhere.
-
-    Args:
-        model: Trained decision tree. ``root_id``, ``method``, ``nodes`` and
-            ``params_fingerprint`` are read; the model is never mutated.
-        unseen_policy: Governs how the report labels rows carrying unseen
-            categorical values. ``"exclude"`` (default) renders the residual
-            bullet as "not scored"; ``"error"`` labels the raised
-            ``ValueError``; ``"majority"`` labels routing to the majority leaf
-            and includes its PD with four decimals.
-        node_id: Node that becomes the root of the rendered sub-tree. ``None``
-            (default) renders the whole tree from ``model.root_id``, keeping
-            the Phase 4.0 output byte-for-byte. Any other value renders only
-            that node and its descendants. The rendered section does **not**
-            carry the path condition that reaches the node, so a reader must
-            be told which segment the report covers.
-
-    Returns:
-        A Markdown document terminated by a newline.
-
-    Raises:
-        ValueError: if the tree is structurally inconsistent (an internal node
-            without ``SplitConfig``, fewer than two children, or a branch count
-            that does not match the split encoding).
-        KeyError: if a child references a ``node_id`` absent from
-            ``model.nodes``, or if ``node_id`` itself is not present.
+    Preserves byte-for-byte Phase 4.0/8.0 output when ``include_surrogates`` is
+    ``False``. When ``include_surrogates=True`` and the model has stored
+    surrogate splits, appends surrogate fallback annotations beneath each split.
+    If the model has no stored surrogates, surrogates are cleanly omitted.
     """
     _ensure_unseen_policy(unseen_policy)
+    _validate_bool_flag(include_surrogates, "include_surrogates")
+    use_surrogates = bool(
+        include_surrogates and getattr(model, "has_surrogates", False)
+    )
     majority_pd = _majority_leaf_pd(model) if unseen_policy == "majority" else None
     nodes_by_id = _index_nodes(model)
     class_labels = tuple(getattr(model, "class_labels", ()))
     is_multiclass = len(class_labels) > 2
+
+    def _append_md_surrogates(
+        lines_out: list[str],
+        indent: str,
+        node_obj: object,
+        split_obj: object,
+        child_ids_tuple: tuple[int, ...],
+    ) -> None:
+        if not use_surrogates or len(child_ids_tuple) != 2:
+            return
+        for rank, sr in enumerate(
+            tuple(getattr(node_obj, "surrogates", ()) or ()), start=1
+        ):
+            note = _format_surrogate_annotation(
+                split_obj.predictor, sr, child_ids_tuple, rank, use_labels=True
+            )
+            lines_out.append(f"{indent}  - {note}\n")
 
     def _md_node(node_id: int, depth: int, visiting: frozenset[int]) -> str:
         """Render one node and its descendants as a nested Markdown list.
@@ -1154,6 +1697,7 @@ def export_to_markdown(
                 f"{indent}  - Else:\n"
                 + _md_node(child_ids[1], depth + 1, next_visiting)
             )
+            _append_md_surrogates(lines, indent, node, split, child_ids)
             return "".join(lines)
 
         if split.bin_edges:
@@ -1229,6 +1773,7 @@ def export_to_markdown(
                 lines.append(
                     f"{indent}  - Else (unseen category → not scored; policy = exclude):\n"
                 )
+            _append_md_surrogates(lines, indent, node, split, child_ids)
             return "".join(lines)
 
         raise ValueError(
@@ -1264,6 +1809,10 @@ def export_to_markdown(
             f"class of interest {class_labels[0]!r} (index 0); full class "
             "probability vector shown per leaf."
         )
+    if use_surrogates:
+        header_lines.append(
+            "**Surrogates:** enabled (stored surrogate fallback rules listed per split)."
+        )
     for key, val in _governance_entries(governance_context):
         header_lines.append(f"**Governance {key}:** {val}")
     header_lines.extend(["", "## Decision Rules", "", ""])
@@ -1271,6 +1820,143 @@ def export_to_markdown(
     return header + _md_node(
         model.root_id if node_id is None else node_id, 0, frozenset()
     )
+
+
+# --------------------------------------------------------------------------- #
+# Decision Rulebook exporter (IF ... THEN ... — DEC-53)
+# --------------------------------------------------------------------------- #
+
+
+def _decision_class_codes(model: TreeModel) -> tuple[str, ...]:
+    """Derive raw technical class codes in canonical class order."""
+    class_labels = tuple(getattr(model, "class_labels", ()))
+    k_classes = len(class_labels)
+    if k_classes == 0:
+        return ()
+    target_class = getattr(model, "target_class", 0)
+    if k_classes == 2 and isinstance(target_class, numbers.Integral) and not isinstance(target_class, bool):
+        t_int = int(target_class)
+        if t_int in (0, 1):
+            return (str(t_int), str(1 - t_int))
+    return (str(target_class),) + tuple(f"class_{idx}" for idx in range(1, k_classes))
+
+
+def export_to_decision(
+    model: TreeModel,
+    imputer: ImputationSpec | None = None,
+    *,
+    unseen_policy: str = "exclude",
+    node_id: int | None = None,
+    node_ids: Sequence[int] | None = None,
+    use_labels: bool = True,
+    governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
+) -> str:
+    """Export ``model`` as a structured MRM IF...THEN decision rulebook."""
+    _ensure_unseen_policy(unseen_policy)
+    _validate_bool_flag(use_labels, "use_labels")
+    _validate_bool_flag(include_surrogates, "include_surrogates")
+    use_surrogates = bool(
+        include_surrogates and getattr(model, "has_surrogates", False)
+    )
+    nodes_by_id = _index_nodes(model)
+    selected_roots = _resolve_selected_node_ids(
+        model,
+        nodes_by_id,
+        node_id=node_id,
+        node_ids=node_ids,
+        default_all_leaves=True,
+    )
+
+    leaf_ids_ordered: list[int] = []
+    seen_leaves: set[int] = set()
+    for root_nid in selected_roots:
+        for lid in _subtree_leaf_ids(nodes_by_id, root_nid):
+            if lid not in seen_leaves:
+                seen_leaves.add(lid)
+                leaf_ids_ordered.append(lid)
+
+    class_labels = tuple(getattr(model, "class_labels", ()))
+    class_codes = _decision_class_codes(model)
+    majority_pd = _majority_leaf_pd(model) if unseen_policy == "majority" else None
+
+    header_lines = [
+        "TreeGov Decision Rulebook",
+        f"Fingerprint: {_sanitize_comment(model.params_fingerprint)}",
+        f"Method: {_sanitize_comment(model.method)}",
+        f"Unseen policy: {unseen_policy}"
+        + (f" (majority leaf PD={majority_pd:.4f})" if majority_pd is not None else ""),
+        f"Display mode: {'labels' if use_labels else 'codes'}",
+    ]
+    if use_surrogates:
+        header_lines.append("Surrogates: enabled")
+    if imputer is not None:
+        means = getattr(imputer, "means", None) or {}
+        modes = getattr(imputer, "modes", None) or {}
+        imp_parts: list[str] = []
+        for col in sorted(means):
+            imp_parts.append(
+                f"{col}={_validate_finite_float(means[col], f'imputer.means[{col!r}]'):g}"
+            )
+        for col in sorted(modes):
+            imp_parts.append(f"{col}={modes[col]!r}")
+        if imp_parts:
+            header_lines.append(f"Imputation (train-fitted): {', '.join(imp_parts)}")
+    for key, val in _governance_entries(governance_context):
+        header_lines.append(f"Governance {key}: {val}")
+
+    body_lines: list[str] = [""]
+    for rule_idx, lid in enumerate(leaf_ids_ordered, start=1):
+        leaf = nodes_by_id[lid]
+        steps = _path_from_root(model, nodes_by_id, lid)
+        if steps:
+            cond_str = " AND ".join(
+                _format_rule_condition(parent.split, b_idx, use_labels=use_labels)
+                for parent, b_idx in steps
+            )
+        else:
+            cond_str = "TRUE (Root)"
+
+        pd_0 = _validate_finite_float(leaf.pd_final[0], f"leaf {lid} pd_final[0]")
+        best_idx = max(
+            range(len(leaf.pd_final)),
+            key=lambda idx: float(leaf.pd_final[idx]),
+        )
+        if use_labels and best_idx < len(class_labels):
+            pred_str = str(class_labels[best_idx])
+            pd_label = f"PD ({class_labels[0]})" if class_labels else "PD"
+        else:
+            pred_str = (
+                class_codes[best_idx]
+                if best_idx < len(class_codes)
+                else str(best_idx)
+            )
+            pd_label = "PD"
+
+        n_events_0 = int(leaf.n_events[0]) if leaf.n_events else 0
+        body_lines.append(f"Rule {rule_idx} (Node {lid}):")
+        body_lines.append(f"  IF {cond_str}")
+        body_lines.append(
+            f"  THEN Predicted = {pred_str}, {pd_label} = {pd_0:.4f}, "
+            f"n = {int(leaf.n)}, Events = {n_events_0}"
+        )
+
+        if use_surrogates and steps:
+            for parent, _b_idx in steps:
+                p_surrs = tuple(getattr(parent, "surrogates", ()) or ())
+                if not p_surrs or len(tuple(parent.child_ids)) != 2:
+                    continue
+                for rank, sr in enumerate(p_surrs, start=1):
+                    note = _format_surrogate_annotation(
+                        parent.split.predictor,
+                        sr,
+                        tuple(parent.child_ids),
+                        rank,
+                        use_labels=use_labels,
+                    )
+                    body_lines.append(f"  [Node {parent.node_id}] {note}")
+
+    return "\n".join(header_lines + body_lines) + "\n"
 
 
 # --------------------------------------------------------------------------- #

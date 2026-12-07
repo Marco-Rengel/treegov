@@ -35,6 +35,11 @@ def _routed_partition(session: Session, partition: str) -> tuple[Any, Any, str]:
     if partition == "train":
         X, y, unseen_policy = session._X_train, session._y_train, "error"
     elif partition == "oos":
+        if session._state.validation_scheme == "none":
+            raise RuntimeError(
+                "[session] partition='oos' is unavailable when "
+                "validation_scheme='none'"
+            )
         X, y, unseen_policy = session._X_test, session._y_test, "exclude"
     elif partition == "oot":
         if session._state.state not in (
@@ -76,8 +81,14 @@ def get_gains_table(
     n_buckets: int = 10,
     tie: str = "preserve",
     seed: int | None = None,
+    hold_training_order: bool = False,
 ) -> dict[str, Any] | None:
     """Build a gains table DTO for a routed partition (None if no model trained)."""
+    if not isinstance(hold_training_order, bool):
+        raise ValueError(
+            f"[session] hold_training_order must be a boolean "
+            f"(received: {hold_training_order!r})"
+        )
     tree = session.active_tree
     if tree is None:
         return None
@@ -90,6 +101,40 @@ def get_gains_table(
         if len(tree.class_labels) > 2
         else y
     )
+
+    training_label_order: tuple[str, ...] = ()
+    fixed_label_order: tuple[str, ...] | None = None
+    if by == "leaf":
+        training_label_order = tuple(
+            f"L{int(nd.node_id)}"
+            for nd in sorted(
+                (n for n in tree.nodes if n.is_leaf),
+                key=lambda n: (float(n.pd_final[0]), int(n.node_id)),
+            )
+        )
+        if hold_training_order and partition != "train":
+            fixed_label_order = training_label_order
+    elif by == "bucket" and hold_training_order and partition != "train":
+        X_tr, y_tr, tr_policy = session._routed_partition("train")
+        tr_assign = predict_leaf_assignment(tree, X_tr, unseen_policy=tr_policy)
+        y_tr_eval = (
+            session._translate_y_to_internal(y_tr)
+            if len(tree.class_labels) > 2
+            else y_tr
+        )
+        tr_res = build_gains_table(
+            tree,
+            tr_assign,
+            y_tr_eval,
+            by="bucket",
+            n_buckets=n_buckets,
+            tie=tie,
+            seed=seed,
+            weights=session._partition_weights("train"),
+        )
+        training_label_order = tuple(r.label for r in tr_res.rows)
+        fixed_label_order = training_label_order
+
     result = build_gains_table(
         tree,
         leaf_assignment,
@@ -99,14 +144,22 @@ def get_gains_table(
         tie=tie,
         seed=seed,
         weights=session._partition_weights(partition),
+        fixed_label_order=fixed_label_order,
     )
+    if by == "bucket" and not training_label_order and partition == "train":
+        training_label_order = tuple(r.label for r in result.rows)
+
+    dto = asdict(result)
+    dto["hold_training_order"] = bool(hold_training_order)
+    dto["training_label_order"] = training_label_order
     session._log.info(
-        "[session] get_gains_table: partition=%s by=%s n=%d",
+        "[session] get_gains_table: partition=%s by=%s n=%d hold_training_order=%s",
         partition,
         by,
         result.n_total,
+        hold_training_order,
     )
-    return asdict(result)
+    return dto
 
 
 def get_classification_matrix(
@@ -177,9 +230,18 @@ def get_summary(session: Session) -> dict | None:
     if st.validation_scheme == "cv":
         n_train = int((st.n_rows or 0) - st.n_excluded_population)
         n_test = 0
+    elif st.validation_scheme == "none":
+        n_train = len(st.train_idx or ())
+        n_test = 0
     else:
         n_train = len(st.train_idx or ())
         n_test = len(st.test_idx or ())
+    is_unvalidated = st.validation_scheme == "none"
+    validation_warning = (
+        "UNVALIDATED — 100% Training" if is_unvalidated else None
+    )
+    has_oos = bool(st.test_idx is not None and len(st.test_idx) > 0)
+    has_cv = st.validation_scheme == "cv"
 
     oos_oot = session.get_oos_oot_report() or {}
     target_class = tree.target_class
@@ -221,6 +283,10 @@ def get_summary(session: Session) -> dict | None:
             "n_test": n_test,
             "n_oot": st.n_oot,
             "n_excluded_population": int(st.n_excluded_population),
+            "has_oos": has_oos,
+            "has_cv": has_cv,
+            "is_unvalidated": is_unvalidated,
+            "validation_warning": validation_warning,
         },
         "governance": {
             "apply_jeffreys": apply_jeffreys,
@@ -258,6 +324,39 @@ def get_summary(session: Session) -> dict | None:
     return summary
 
 
+def get_validation_status(session: Session) -> dict[str, Any]:
+    """Return a read-only JSON-safe validation status snapshot for the session."""
+    st = session._state
+    scheme = st.validation_scheme
+    has_oos = bool(st.test_idx is not None and len(st.test_idx) > 0)
+    has_cv = scheme == "cv"
+    has_oot = st.oot_report is not None or st.n_oot is not None
+    is_unvalidated = scheme == "none"
+    validation_warning = (
+        "UNVALIDATED — 100% Training" if is_unvalidated else None
+    )
+    if scheme == "cv":
+        n_train = int((st.n_rows or 0) - st.n_excluded_population)
+        n_test = 0
+    elif scheme == "none":
+        n_train = len(st.train_idx or ())
+        n_test = 0
+    else:
+        n_train = len(st.train_idx or ())
+        n_test = len(st.test_idx or ())
+    return {
+        "scheme": scheme,
+        "has_oos": has_oos,
+        "has_cv": has_cv,
+        "has_oot": has_oot,
+        "n_train": n_train,
+        "n_test": n_test,
+        "n_oot": st.n_oot,
+        "is_unvalidated": is_unvalidated,
+        "validation_warning": validation_warning,
+    }
+
+
 def _node_cases_source(
     session: Session, partition: str
 ) -> tuple[pd.DataFrame, pd.DataFrame | None, str]:
@@ -282,7 +381,7 @@ def _node_cases_source(
             "error",
         )
     if partition == "oos":
-        if st.validation_scheme == "cv" or st.test_idx is None:
+        if st.validation_scheme in ("cv", "none") or not st.test_idx:
             return session._df.iloc[0:0], None, "exclude"
         return (
             session._df.iloc[list(st.test_idx)],

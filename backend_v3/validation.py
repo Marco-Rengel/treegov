@@ -227,7 +227,10 @@ def predict_leaf_assignment(
             asign[idx] = nid
             continue
         cfg = nd.split
-        assert cfg is not None
+        if cfg is None:
+            raise RuntimeError(
+                f"[validation] internal node {nid} has no SplitConfig"
+            )
         col = X[cfg.predictor]
         if cfg.bin_edges:
             # H14 (Fase 3.10.b): routing OOS/OOT por rangos numericos.

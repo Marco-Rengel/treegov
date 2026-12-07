@@ -28,8 +28,14 @@ def _make_csv(path: Path) -> Path:
 def test_server_tools_registered():
     assert hasattr(server.app, "_tool_manager")
     tools = server.app._tool_manager._tools
-    assert len(tools) == 31
-    assert {"get_rules", "get_summary", "get_node_cases", "get_cv_report"} <= set(tools)
+    assert len(tools) == 32
+    assert {
+        "describe_all_variables",
+        "get_rules",
+        "get_summary",
+        "get_node_cases",
+        "get_cv_report",
+    } <= set(tools)
 
 
 def test_server_e2e_flow(monkeypatch):

@@ -44,6 +44,11 @@ def evaluate_oos(
         raise RuntimeError("[session] evaluate_oos called without active_tree")
     if st.validation_scheme == "cv":
         return session._evaluate_oos_cv(n_groups=n_groups)
+    if st.validation_scheme == "none":
+        raise ValueError(
+            "[session] evaluate_oos is disabled for validation_scheme='none' "
+            "(UNVALIDATED — 100% Training; load an external OOT cohort instead)"
+        )
     if session._X_test is None or session._y_test is None:
         raise RuntimeError("[session] evaluate_oos called without test cache")
 
