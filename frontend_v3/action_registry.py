@@ -186,7 +186,7 @@ class ActionPolicy:
             if mode == "BANKING":
                 return True, is_trained and not busy, None
             if mode == "RESEARCH":
-                return False, False, None
+                return False, False, tr("ecl_disabled_custom_tooltip")
             # CUSTOM: visible-disabled with mandatory regulatory tooltip
             return True, False, tr("ecl_disabled_custom_tooltip")
 

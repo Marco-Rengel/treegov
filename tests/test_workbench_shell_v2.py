@@ -731,8 +731,10 @@ def test_app_run_v2_selector_autoquit():
 
 
 def test_app_run_v2_env_and_default_dispatch(monkeypatch):
-    """--v2 and TREEGOV_UI_V2=1 select WorkbenchShell; default preserves MainWindow."""
+    """Default launch (and benign --v2 / TREEGOV_UI_V2) always runs WorkbenchShell."""
     import frontend_v3.app as app_mod
+
+    assert not hasattr(app_mod, "MainWindow")
 
     app = _get_app()
     created: list[type] = []
@@ -745,30 +747,18 @@ def test_app_run_v2_env_and_default_dispatch(monkeypatch):
     monkeypatch.setattr(WorkbenchShell, "__init__", _spy_v2)
     monkeypatch.setattr(app, "exec", lambda: 0)
     monkeypatch.delenv("TREEGOV_GUI_AUTOQUIT_MS", raising=False)
-    monkeypatch.setenv("TREEGOV_UI_V2", "1")
-    code = run(["treegov_gui.py"])
-    assert code == 0
+    monkeypatch.delenv("TREEGOV_UI_V2", raising=False)
+
+    # Default (no --v2, no TREEGOV_UI_V2) launches WorkbenchShell (v2) directly
+    code_default = run(["treegov_gui.py"])
+    assert code_default == 0
     assert created == [WorkbenchShell]
 
-    # Default (no --v2, no TREEGOV_UI_V2) preserves MainWindow v1
+    # Passing --v2 is tolerated benignly and also launches WorkbenchShell
     created.clear()
-    real_v1 = app_mod.MainWindow
-
-    class _DummyV1:
-        def __init__(self, logger=None):
-            created.append(real_v1)
-
-        def show(self) -> None:
-            pass
-
-        def close(self) -> None:
-            pass
-
-    monkeypatch.delenv("TREEGOV_UI_V2", raising=False)
-    monkeypatch.setattr(app_mod, "MainWindow", _DummyV1)
-    code_v1 = run(["treegov_gui.py"])
-    assert code_v1 == 0
-    assert created == [real_v1]
+    code_v2_flag = run(["treegov_gui.py", "--v2"])
+    assert code_v2_flag == 0
+    assert created == [WorkbenchShell]
 
 
 # ---------------------------------------------------------------------------

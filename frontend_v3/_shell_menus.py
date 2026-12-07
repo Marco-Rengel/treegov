@@ -22,6 +22,11 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QLabel, QMainWindow, QMenu, QSizePolicy, QToolBar, QWidget,
 )
 
+from frontend_v3._shell_mrm_wiring import (
+    open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
+    open_load_oot_dialog, open_manual_override_dialog, open_prune_dialog,
+    open_univariate_dialog,
+)
 from frontend_v3.action_registry import (
     ActionRegistry, EXPORT_ACTION_IDS, STANDARD_SHELL_SPECS, SUBTAB_ACTION_IDS,
 )
@@ -173,15 +178,13 @@ class ShellMenuController:
             "act_train_grow": h._on_launch_wizard,
             "act_evaluate_oos": h._on_evaluate_oos,
             "act_view_cv": h._on_view_cv,
-            "act_prune_tree": lambda _c=False: notice(tr("prune_dialog_title")),
-            "act_univariate": lambda _c=False: notice(tr("univariate_title")),
-            "act_load_oot": lambda _c=False: notice(tr_term("act_oot", self._mode)),
-            "act_batch_scoring": lambda _c=False: notice(tr_term("act_batch", self._mode)),
-            "act_champion_challenger": lambda _c=False: notice(tr_term("act_cc", self._mode)),
-            "act_ecl": lambda _c=False: notice(
-                tr("ecl_dlg_title" if self._mode == "BANKING" else "ecl_disabled_custom_tooltip")
-            ),
-            "act_view_audit_trail": lambda _c=False: notice(tr_term("act_audit_trail", self._mode)),
+            "act_prune_tree": lambda _c=False: open_prune_dialog(h),
+            "act_univariate": lambda _c=False: open_univariate_dialog(h),
+            "act_load_oot": lambda _c=False: open_load_oot_dialog(h),
+            "act_batch_scoring": lambda _c=False: open_batch_scoring_dialog(h),
+            "act_champion_challenger": lambda _c=False: open_champion_challenger_dialog(h),
+            "act_ecl": lambda _c=False: open_ecl_dialog(h),
+            "act_view_audit_trail": lambda _c=False: open_manual_override_dialog(h),
             "act_window_split": h._on_toggle_split_view,
             "act_window_close_tab": h._on_close_active_tab,
             "act_window_close_others": h._on_close_other_tabs,

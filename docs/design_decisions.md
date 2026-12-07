@@ -2994,6 +2994,39 @@ comportamiento. La suite final es 660/660.
 
 **References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.b`–`8.0.d`; `docs/8.0_design_session_ledger.md` (`DEC-44`..`DEC-51`); `docs/api.md`; `docs/audit_log.md` (Wave 3 closure, 06/12/2026).
 
+---
+
+## §37. Phase 8.0 — Wave 4 (Ola 4): MRM Dialogs in L2, v2 Default Promotion, Legacy v1 Retirement & Audited Test Sanitization
+
+**Date:** 07/12/2026 (`feat/phase8-ola4`, version preserved at `1.0.0rc9` per PyPI Rule #6b).
+
+**Context.** After Waves 1–3 established the decoupled `SessionCoordinator` boundary (`§34`), the Visual System v2 and multi-tree `WorkbenchShell` (`§35`), and the 5-step `ModelWizard`, interactive `TreeCanvas`/`TreeMapV2Widget`, and four executive analytical panels (`§36`), Wave 4 completes Phase 8.0 by migrating all seven MRM dialogs and workflows to pure Layer L2, promoting the v2 GUI (`WorkbenchShell`) as the default desktop entry point, retiring the 14 orphan legacy v1 modules in `frontend_v3/`, performing an audited sanitization of obsolete v1 GUI tests, archiving `docs/3.11_gui_design_system.md` to `archive/legacy_docs/`, and promoting `docs/8.0_gui_design_system_v2.md` to `AS-BUILT VIGENTE`.
+
+**Decision.**
+
+1. **Seven Pure Layer L2 MRM Dialogs & Workflows (`DEC-31`, `DEC-34`, `0` `backend_v3`/scientific imports in L0–L3).**
+   - `frontend_v3/prune_dialog_v2.py` (`352 L`): cost-complexity pruning (`PruneDialog`) consuming `SessionCoordinator.get_prune_sequence()` and `prune_tree(...)`, showing alpha / leaf preview with `QLocale.c()` numeric formatting and `Copy Table (TSV)`, and applying pruning reversibly via `_PruneTreeCommand` on `QUndoStack` with automatic tree/panel/HUD refresh and `is_stale_eval` marking.
+   - `frontend_v3/univariate_dialog_v2.py` (`339 L`): per-predictor univariate tree screening (`UnivariateDialog`) via `SessionCoordinator.get_univariate_trees(...)`, with numeric table sorting, clean integer counts (no `.0000`), 4-decimal real metrics using `.` (`DEC-10`), and `Copy Table (TSV)`.
+   - **Load OOT workflow (`frontend_v3/_shell_mrm_wiring.py` `282 L`):** CSV/Excel/Parquet file selection, `SessionCoordinator.load_oot(...)` execution, tree/HUD/panel refresh, and deterministic auto-navigation to `Gains & Risks > OOS / OOT Stability` (`DEC-25`).
+   - `frontend_v3/batch_scoring_dialog.py` (`421 L`): batch scoring (`BatchScoringDialog`) via `SessionCoordinator.score_batch(...)` with `input != output` safeguard, CSV/Parquet output selection, summary metrics (scored records, PD/segment columns), and `Copy Table (TSV)`.
+   - `frontend_v3/champion_challenger_dialog.py` (`689 L`, `DEC-34`): compares two trained project trees via `SessionCoordinator.compare_project_trees(...)` (with on-the-fly challenger fallback), presenting comparative metrics, TSV export, and an explicit amber warning banner (`#ccMixedGovBanner`, `mixed_governance_warning`) whenever compared trees have heterogeneous `governance_mode` values (e.g., `BANKING` vs. `RESEARCH` or `CUSTOM`).
+   - `frontend_v3/ecl_dialog_v2.py` (`484 L`, `DEC-34`): **strictly `BANKING`-only** (`ECLDialog`, disabled with regulatory tooltip in `RESEARCH`/`CUSTOM` plus internal defense-in-depth mode guard), rendering `GovernanceStamp`, an explicit Prudential vs. IFRS 9 Point-in-Time (PIT) separation notice, LGD/EAD/EIR (`% -> decimal`) inputs, and per-segment ECL summary with `Copy Table (TSV)`.
+   - `frontend_v3/manual_override_dialog_v2.py` (`304 L`, `DEC-31`): manual intervention audit trail (`ManualOverrideDialog`) displaying all **6 regulatory columns** — including the 6th column `Justification / Details` — wired from both the Properties HUD and `Validation & MRM` menu with `Copy Table (TSV)`.
+   - `frontend_v3/_shell_mrm_wiring.py` (`282 L`) & `frontend_v3/session_coordinator.py` (`936 L`): decouple all seven MRM dialog launchers from `WorkbenchShell` (keeping `frontend_v3/workbench_shell.py` at `550 L <= 550 L`) and expose `dataset_path`, `get_governance_stamp`, `is_stale_eval`, `get_prune_alpha`, `load_oot`, and `compare_project_trees` through `SessionCoordinator`, while expanding `frontend_v3/i18n.py` (`2,634 L`) to exact **`EN=986 == ES=986`** key parity. All six L2 dialogs enforce `0` inline hex colors, `0` production `assert` statements, `retranslate_ui()`, `retheme()`, and idempotent `_detach_bus()` teardown (`MAY-04`).
+
+2. **Promotion of v2 GUI (`WorkbenchShell`) as Default Entry Point & Legacy v1 Retirement.**
+   - `treegov_gui.py` and `frontend_v3/app.py` (`102 L`) launch `WorkbenchShell` (v2 GUI) directly by default (accepting `--v2` benignly for backward CLI compatibility; v1 `MainWindow` is retired).
+   - AST reachability analysis from `treegov_gui.py`, `frontend_v3/app.py`, and `frontend_v3/workbench_shell.py` verified **14** legacy v1 modules in `frontend_v3/` as 100% orphan (`0` live callers) and retired them cleanly: `data_viewer.py`, `ecl_dialog.py`, `main_window.py`, `manual_override_dialog.py`, `metrics_panel.py`, `prune_dialog.py`, `reports_panel.py`, `rules_panel.py`, `scoring_dialogs.py`, `summary_panel.py`, `tree_map.py`, `tree_view.py`, `univariate_dialog.py`, and `wizard.py`. Exactly **44** live modules remain in `frontend_v3/`.
+   - Strict per-file L0–L4 AST isolation is enforced in both `tests/test_packaging.py` (`test_treegov_gui_launches_workbench_shell_by_default`, `test_frontend_v3_strict_l0_l4_isolation`) and `tests/test_gui_smoke.py` (`22` tests migrated to v2): `backend_v3` imports are permitted only in `frontend_v3/__init__.py` (`import_guard`), `frontend_v3/app.py` (`log_config`), and `frontend_v3/session_coordinator.py` (`session_state`, `tree_builder`); `0` `numpy`/`pandas`/`scipy` imports and `0` production `assert` statements exist anywhere in `frontend_v3/`.
+
+3. **Audited Sanitization of Obsolete Legacy v1 GUI Tests (`.treegovrules` Rule #5).**
+   - Every legacy GUI test file importing the retired v1 modules was audited for unique MRM, packaging, AST, or E2E invariants before removal. Unique invariants were preserved or migrated into v2 suites (`tests/test_gui_smoke.py` `22` tests migrated to v2; `tests/test_mrm_dialogs_v2.py` gained `test_workbench_e2e_weighted_population_cv_and_multiclass`, empty-PD guard, and retranslation checks; `tests/test_packaging.py` expanded from `5` to `7` tests).
+   - Seventeen obsolete v1-only GUI test files (`166` collected test cases) whose assertions were 100% superseded by v2 suites were removed (full mapping documented in `docs/audit_log.md`, 07/12/2026), yielding an audited balance of `877 - 166 + 3 = 714 passed, 0 failed` across `41` test files.
+
+**Consequences.** Phase 8.0 (Waves 1–4) is fully closed: TreeGov (`1.0.0rc9`) launches the decoupled multi-tree v2 GUI (`WorkbenchShell`) by default with `44` live `frontend_v3/` modules, `47` exact duotone SVGs, `EN=986 == ES=986` i18n parity, `31` MCP tools, **`714 passed, 0 failed`**, `0` Clean Room violations (`DEC-29`), `archive/legacy_docs/3.11_gui_design_system.md` archived with an explicit historical banner, and `docs/8.0_gui_design_system_v2.md` promoted to `AS-BUILT VIGENTE`.
+
+**References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.c` §5; `docs/8.0.e` §5; `docs/8.0.f` §3; `docs/8.0_design_session_ledger.md` (`DEC-01`..`DEC-51`); `docs/api.md`; `docs/audit_log.md` (Phase 8.0 Wave 4 & full Phase 8.0 closure, 07/12/2026).
+
 ## Maintenance
 
 This document is authoritative for any decision that affects:
@@ -3093,6 +3126,17 @@ disabling of inactive branches), interactive `TreeCanvas` (`TD`/`LR`/`RL`), `Nod
 `Copy Charts (PNG)` + K-Fold CV stability table, `RulesPanelV2` with executive header band + syntax
 highlighting + `RulesExportPackager`), 7 safe export flows (`export_utils_v2.py`),
 `TerminalRuleSelectionDialog`, `_shell_wiring.py`, duotone semantic iconography (`47` exact SVGs,
-`DEC-48`), Amendments `8.0-A1..A3` (`DEC-44..51`), `EN=933 == ES=933`, and `869/869 PASSED`.)
+`DEC-48`), Amendments `8.0-A1..A3` (`DEC-44..51`), `EN=933 == ES=933`, and `869/869 PASSED`;
+on 07/12/2026 to add §37 — Phase 8.0 Wave 4 & full Phase 8.0 closure (`feat/phase8-ola4`):
+seven pure L2 MRM dialogs/workflows (`prune_dialog_v2.py` with reversible `QUndoStack` pruning,
+`univariate_dialog_v2.py`, `batch_scoring_dialog.py`, `champion_challenger_dialog.py` with amber
+`mixed_governance_warning` `DEC-34`, `ecl_dialog_v2.py` `BANKING`-only with Prudential vs. IFRS 9
+PIT notice `DEC-34`, `manual_override_dialog_v2.py` with 6 regulatory columns `DEC-31`, `Load OOT`
+auto-navigation, `_shell_mrm_wiring.py`), default promotion of `WorkbenchShell` (v2 GUI) in
+`treegov_gui.py`/`app.py`, retirement of `14` orphan legacy v1 modules (`44` live `frontend_v3/`
+modules), audited sanitization of `17` legacy v1 test files (`166` cases retired, `22` tests in
+`test_gui_smoke.py` migrated to v2, `+3` new v2/packaging tests, final balance **`714 passed, 0 failed`**),
+`47` exact SVGs, `EN=986 == ES=986`, archival of `docs/3.11_gui_design_system.md` to
+`archive/legacy_docs/`, and promotion of `docs/8.0_gui_design_system_v2.md` to `AS-BUILT VIGENTE`.)
 
 ---

@@ -16,6 +16,11 @@ from typing import Any
 
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog
 
+from frontend_v3._shell_mrm_wiring import (
+    open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
+    open_load_oot_dialog, open_manual_override_dialog, open_prune_dialog,
+    open_univariate_dialog,
+)
 from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
 from frontend_v3.define_variable_dialog import DefineVariableDialog
 from frontend_v3.export_utils_v2 import (
@@ -28,9 +33,11 @@ from frontend_v3.terminal_rule_dialog import TerminalRuleSelectionDialog
 
 __all__ = [
     "apply_wizard_spec", "build_dataset_meta_from_coordinator", "export_destination",
-    "launch_model_wizard", "open_advanced_options_dialog", "open_define_variable_dialog",
-    "open_select_terminal_rule_dialog", "refresh_all_panels", "show_cv_results",
-    "wire_v2_panels",
+    "launch_model_wizard", "open_advanced_options_dialog", "open_batch_scoring_dialog",
+    "open_champion_challenger_dialog", "open_define_variable_dialog", "open_ecl_dialog",
+    "open_load_oot_dialog", "open_manual_override_dialog", "open_prune_dialog",
+    "open_select_terminal_rule_dialog", "open_univariate_dialog", "refresh_all_panels",
+    "show_cv_results", "wire_v2_panels",
 ]
 
 _EXPORT_DIALOG_SPECS: dict[str, tuple[str, str, str]] = {

@@ -1154,6 +1154,123 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_rules_hdr_scope": "Scope",
         "v2p_export_saved": "Exported: {name}",
         "v2p_export_failed": "Export failed: {error}",
+        # --- Phase 8.0 Ola 4A: 7 MRM Dialogs V2 (DEC-31, DEC-34) ---
+        "mrm2_btn_copy_tsv": "Copy Table (TSV)",
+        "mrm2_btn_close": "Close",
+        "mrm2_prune_preview_fmt": (
+            "Selected alpha: {alpha} · Terminal nodes: {leaves} · R(T): {err}"
+        ),
+        "mrm2_prune_select_hint": (
+            "Select a cost-complexity step to preview terminal nodes and apply pruning."
+        ),
+        "mrm2_prune_banking_warn": (
+            "BANKING MRM: Applying CCP pruning updates the model fingerprint (-p) "
+            "and invalidates OOS/OOT metrics until re-evaluated."
+        ),
+        "mrm2_prune_custom_warn": (
+            "CUSTOM — Non-regulatory mode: pruning updates the model fingerprint "
+            "and marks evaluations stale."
+        ),
+        "mrm2_prune_research_hint": (
+            "RESEARCH — Exploratory pruning: select any alpha step to simplify "
+            "the tree (reversible via Undo)."
+        ),
+        "mrm2_uni_depth_label": "Max depth:",
+        "mrm2_uni_btn_refresh": "Recompute",
+        "mrm2_uni_summary_fmt": "{n} predictor(s) evaluated · Governance: {mode}",
+        "mrm2_uni_no_cuts": "—",
+        "mrm2_oot_dialog_title": "Select Out-of-Time (OOT) Cohort File",
+        "mrm2_oot_file_filter": (
+            "Data Files (*.csv *.xlsx *.xls *.parquet);;"
+            "CSV (*.csv);;Excel (*.xlsx *.xls);;Parquet (*.parquet)"
+        ),
+        "mrm2_oot_loaded_fmt": (
+            "OOT cohort loaded ({n} rows, PSI={psi}, status={status})."
+        ),
+        "mrm2_oot_unverified_warn": (
+            "Temporal separation not verified (no time column provided)."
+        ),
+        "mrm2_batch_file_filter": (
+            "CSV / Parquet (*.csv *.parquet);;CSV (*.csv);;Parquet (*.parquet)"
+        ),
+        "mrm2_batch_same_path_err": (
+            "Output file path must differ from the input dataset path."
+        ),
+        "mrm2_batch_research_banner": (
+            "RESEARCH — Non-prudential batch prediction (raw empirical rates k/n, "
+            "no Jeffreys smoothing or BCBS floor)."
+        ),
+        "mrm2_batch_custom_banner": (
+            "CUSTOM — Non-regulatory: relaxed invariants ({invariants}). "
+            "Not suitable for BCBS / IFRS 9 reporting."
+        ),
+        "mrm2_batch_summary_group": "Batch Scoring Summary",
+        "mrm2_batch_col_field": "Field",
+        "mrm2_batch_col_value": "Value",
+        "mrm2_batch_row_output": "Output File",
+        "mrm2_batch_row_scored": "Scored Records",
+        "mrm2_batch_row_unseen": "Excluded / Unseen Records",
+        "mrm2_batch_row_coverage": "Coverage (%)",
+        "mrm2_batch_row_policy": "Unseen Policy",
+        "mrm2_batch_row_pd_col": "Score / Segment Columns",
+        "mrm2_batch_pd_col_val": "leaf_id, pd_1 (Event Probability / Segment)",
+        "mrm2_batch_row_fp": "Model Fingerprint",
+        "mrm2_cc_champion_tree": "Champion Tree:",
+        "mrm2_cc_challenger_tree": "Challenger Tree:",
+        "mrm2_cc_on_the_fly": "Train new challenger on-the-fly",
+        "mrm2_cc_mixed_gov_warn": (
+            "WARNING (Mixed Governance): Comparing Champion ({champ_mode}) against "
+            "Challenger ({chall_mode}). Calibration metrics (PD, Brier, Hosmer-Lemeshow) "
+            "are not prudentially comparable when Jeffreys or PD floor settings differ."
+        ),
+        "mrm2_cc_research_banner": (
+            "RESEARCH — Non-prudential model comparison (no Basel regulatory verdicts)."
+        ),
+        "mrm2_cc_custom_banner": (
+            "CUSTOM — Non-regulatory comparison: relaxed invariants ({invariants})."
+        ),
+        "mrm2_cc_col_model_a": "Model A (Baseline)",
+        "mrm2_cc_col_model_b": "Model B (Candidate)",
+        "mrm2_cc_same_tree_err": (
+            "Select two different trained trees or choose on-the-fly challenger mode."
+        ),
+        "mrm2_cc_summary_fmt": (
+            "Champion: {champ_fp} ({champ_mode}, cov {champ_cov}) · "
+            "Challenger: {chall_fp} ({chall_mode}, cov {chall_cov}) · "
+            "Common routed: {common}/{total}"
+        ),
+        "mrm2_ecl_blocked_banner": (
+            "IFRS 9 / ECL Blocked: Active tree is in {mode} mode. ECL calculation is "
+            "strictly restricted to BANKING governance mode (Jeffreys ON, PD Floor >= 0.05%, "
+            "BCBS CRE 32.4)."
+        ),
+        "mrm2_ecl_prudential_notice": (
+            "Prudential vs. IFRS 9 Point-in-Time (PIT) Separation: Accounting PD in the "
+            "selected PD column is consumed directly without applying the BCBS CRE 32.4 "
+            "prudential floor. Single-scenario simplified ECL (PD x LGD x EAD); external "
+            "PIT calibration and staging triggers (DPD > 30 / 90, PD > 2x) are documented "
+            "operational conventions."
+        ),
+        "mrm2_ecl_stamp_fmt": "Governance: {mode} · Fingerprint: {fp} · UTC: {utc}",
+        "mrm2_ecl_stale_warn": (
+            "MRM Notice: Active model has {overrides} manual override(s) or stale "
+            "OOS/OOT evaluation metrics."
+        ),
+        "mrm2_ecl_lgd_ead_label": "LGD / EAD Columns:",
+        "mrm2_ecl_lgd_ead_value": (
+            "lgd, ead (plus exposure_id, days_past_due, pd_initial in portfolio CSV)"
+        ),
+        "mrm2_ecl_col_segment": "IFRS 9 Segment / Metric",
+        "mrm2_ecl_row_accounts": "Total Portfolio Accounts",
+        "override_col_justification": "Justification / Details",
+        "mrm2_override_title_research": "Edit History (Manual Edits)",
+        "mrm2_override_title_custom": "Audit Trail — CUSTOM (Non-regulatory)",
+        "mrm2_override_stamp_fmt": (
+            "Governance: {mode} · Fingerprint: {fp} · Overrides: {count}"
+        ),
+        "mrm2_override_empty_banking": (
+            "No manual overrides recorded. Tree matches algorithmic training output."
+        ),
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -2299,6 +2416,123 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_rules_hdr_scope": "Alcance",
         "v2p_export_saved": "Exportado: {name}",
         "v2p_export_failed": "Error al exportar: {error}",
+        # --- Phase 8.0 Ola 4A: 7 MRM Dialogs V2 (DEC-31, DEC-34) ---
+        "mrm2_btn_copy_tsv": "Copiar Tabla (TSV)",
+        "mrm2_btn_close": "Cerrar",
+        "mrm2_prune_preview_fmt": (
+            "Alpha seleccionado: {alpha} · Nodos terminales: {leaves} · R(T): {err}"
+        ),
+        "mrm2_prune_select_hint": (
+            "Seleccione un paso de coste-complejidad para previsualizar nodos terminales y aplicar poda."
+        ),
+        "mrm2_prune_banking_warn": (
+            "MRM BANKING: Aplicar poda CCP actualiza la huella del modelo (-p) "
+            "e invalida métricas OOS/OOT hasta reevaluar."
+        ),
+        "mrm2_prune_custom_warn": (
+            "CUSTOM — Modo no regulatorio: la poda actualiza la huella del modelo "
+            "y marca las evaluaciones como desactualizadas."
+        ),
+        "mrm2_prune_research_hint": (
+            "RESEARCH — Poda exploratoria: seleccione cualquier paso alpha para "
+            "simplificar el árbol (reversible con Deshacer)."
+        ),
+        "mrm2_uni_depth_label": "Profundidad máx.:",
+        "mrm2_uni_btn_refresh": "Recalcular",
+        "mrm2_uni_summary_fmt": "{n} predictor(es) evaluado(s) · Gobernanza: {mode}",
+        "mrm2_uni_no_cuts": "—",
+        "mrm2_oot_dialog_title": "Seleccionar archivo de cohorte Out-of-Time (OOT)",
+        "mrm2_oot_file_filter": (
+            "Archivos de datos (*.csv *.xlsx *.xls *.parquet);;"
+            "CSV (*.csv);;Excel (*.xlsx *.xls);;Parquet (*.parquet)"
+        ),
+        "mrm2_oot_loaded_fmt": (
+            "Cohorte OOT cargada ({n} filas, PSI={psi}, estado={status})."
+        ),
+        "mrm2_oot_unverified_warn": (
+            "Separación temporal no verificada (sin columna temporal)."
+        ),
+        "mrm2_batch_file_filter": (
+            "CSV / Parquet (*.csv *.parquet);;CSV (*.csv);;Parquet (*.parquet)"
+        ),
+        "mrm2_batch_same_path_err": (
+            "La ruta del archivo de salida debe ser distinta del dataset de entrada."
+        ),
+        "mrm2_batch_research_banner": (
+            "RESEARCH — Predicción por lotes no prudencial (tasas empíricas k/n, "
+            "sin suavizado Jeffreys ni piso BCBS)."
+        ),
+        "mrm2_batch_custom_banner": (
+            "CUSTOM — No regulatorio: invariantes relajadas ({invariants}). "
+            "No apto para reporte BCBS / IFRS 9."
+        ),
+        "mrm2_batch_summary_group": "Resumen de Puntuación por Lotes",
+        "mrm2_batch_col_field": "Campo",
+        "mrm2_batch_col_value": "Valor",
+        "mrm2_batch_row_output": "Archivo de Salida",
+        "mrm2_batch_row_scored": "Registros Puntuados",
+        "mrm2_batch_row_unseen": "Registros Excluidos / No Vistos",
+        "mrm2_batch_row_coverage": "Cobertura (%)",
+        "mrm2_batch_row_policy": "Política de No Vistos",
+        "mrm2_batch_row_pd_col": "Columnas PD / Segmento",
+        "mrm2_batch_pd_col_val": "leaf_id, pd_1 (Probabilidad de Evento / Segmento)",
+        "mrm2_batch_row_fp": "Huella del Modelo",
+        "mrm2_cc_champion_tree": "Árbol Campeón:",
+        "mrm2_cc_challenger_tree": "Árbol Retador:",
+        "mrm2_cc_on_the_fly": "Entrenar nuevo retador al vuelo",
+        "mrm2_cc_mixed_gov_warn": (
+            "ADVERTENCIA (Gobernanza Mixta): Comparando Campeón ({champ_mode}) contra "
+            "Retador ({chall_mode}). Las métricas de calibración (PD, Brier, Hosmer-Lemeshow) "
+            "no son comparables prudencialmente cuando difieren Jeffreys o el piso PD."
+        ),
+        "mrm2_cc_research_banner": (
+            "RESEARCH — Comparación de modelos no prudencial (sin veredictos regulatorios Basilea)."
+        ),
+        "mrm2_cc_custom_banner": (
+            "CUSTOM — Comparación no regulatoria: invariantes relajadas ({invariants})."
+        ),
+        "mrm2_cc_col_model_a": "Modelo A (Base)",
+        "mrm2_cc_col_model_b": "Modelo B (Candidato)",
+        "mrm2_cc_same_tree_err": (
+            "Seleccione dos árboles entrenados distintos o el modo de retador al vuelo."
+        ),
+        "mrm2_cc_summary_fmt": (
+            "Campeón: {champ_fp} ({champ_mode}, cob {champ_cov}) · "
+            "Retador: {chall_fp} ({chall_mode}, cob {chall_cov}) · "
+            "Enrutados comunes: {common}/{total}"
+        ),
+        "mrm2_ecl_blocked_banner": (
+            "IFRS 9 / ECL Bloqueado: El árbol activo está en modo {mode}. El cálculo ECL "
+            "está restringido estrictamente al modo de gobernanza BANKING (Jeffreys ON, "
+            "Piso PD >= 0.05%, BCBS CRE 32.4)."
+        ),
+        "mrm2_ecl_prudential_notice": (
+            "Separación Prudencial vs. IFRS 9 Point-in-Time (PIT): La PD contable en la "
+            "columna seleccionada se consume directamente sin aplicar el piso prudencial "
+            "BCBS CRE 32.4. Cálculo ECL simplificado de escenario único (PD x LGD x EAD); "
+            "la calibración PIT externa y gatillos de staging (DPD > 30 / 90, PD > 2x) son "
+            "convenciones operativas documentadas."
+        ),
+        "mrm2_ecl_stamp_fmt": "Gobernanza: {mode} · Huella: {fp} · UTC: {utc}",
+        "mrm2_ecl_stale_warn": (
+            "Aviso MRM: El modelo activo tiene {overrides} intervención(es) manual(es) "
+            "o métricas de evaluación OOS/OOT desactualizadas."
+        ),
+        "mrm2_ecl_lgd_ead_label": "Columnas LGD / EAD:",
+        "mrm2_ecl_lgd_ead_value": (
+            "lgd, ead (más exposure_id, days_past_due, pd_initial en CSV de cartera)"
+        ),
+        "mrm2_ecl_col_segment": "Segmento / Métrica IFRS 9",
+        "mrm2_ecl_row_accounts": "Total de Cuentas de Cartera",
+        "override_col_justification": "Justificación / Detalles",
+        "mrm2_override_title_research": "Historial de Ediciones Manuales",
+        "mrm2_override_title_custom": "Bitácora de Auditoría — CUSTOM (No reg.)",
+        "mrm2_override_stamp_fmt": (
+            "Gobernanza: {mode} · Huella: {fp} · Intervenciones: {count}"
+        ),
+        "mrm2_override_empty_banking": (
+            "Sin intervenciones manuales registradas. El árbol coincide con la salida algorítmica."
+        ),
     },
 }
 

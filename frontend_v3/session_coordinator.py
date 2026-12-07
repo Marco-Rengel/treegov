@@ -185,6 +185,23 @@ class SessionCoordinator(QObject):
     def active_task_count(self) -> int:
         return len(self._active_tasks)
 
+    @property
+    def dataset_path(self) -> str | None:
+        return self._dataset_path
+
+    def get_governance_stamp(self, tree_id: str | None = None) -> GovernanceStamp:
+        """Return the immutable GovernanceStamp for ``tree_id``."""
+        return self._stamp_for(self._resolve_tree_id(tree_id))
+
+    def is_stale_eval(self, tree_id: str | None = None) -> bool:
+        """Return whether OOS/OOT evaluations are stale for ``tree_id``."""
+        return bool(self._tree_stale_eval[self._resolve_tree_id(tree_id)])
+
+    def get_prune_alpha(self, tree_id: str | None = None) -> float:
+        """Return the currently applied cost-complexity alpha (0.0 if unpruned)."""
+        raw = self._sessions[self._resolve_tree_id(tree_id)].state.prune_alpha
+        return 0.0 if raw is None else float(raw)
+
     # -- Internal helpers --------------------------------------------------
 
     def _resolve_tree_id(self, tree_id: str | None = None) -> str:
@@ -674,6 +691,19 @@ class SessionCoordinator(QObject):
         self._emit_session_context(tid)
         return dto
 
+    def load_oot(
+        self, csv_path: str, *, tree_id: str | None = None,
+        time_col: str | None = None, n_groups: int = 10, weight_oot: bool = True,
+    ) -> OOTReportDTO:
+        """Load and evaluate an external OOT cohort for ``tree_id``."""
+        return self.load_and_evaluate_oot(
+            csv_path,
+            tree_id=tree_id,
+            time_col=time_col,
+            n_groups=n_groups,
+            weight_oot=weight_oot,
+        )
+
     def get_prune_sequence(self, tree_id: str | None = None) -> tuple[dict[str, object], ...]:
         return tuple(self._sessions[self._resolve_tree_id(tree_id)].get_prune_sequence())
 
@@ -864,3 +894,43 @@ class SessionCoordinator(QObject):
             weight_col=weight_col, unseen_policy=unseen_policy, n_groups=n_groups,
         )
         return build_cc_dto(raw, stamp=self._stamp_for(tid))
+
+    def compare_project_trees(
+        self,
+        champion_tree_id: str,
+        challenger_tree_id: str,
+        *,
+        eval_csv: str | None = None,
+        target: str | None = None,
+        weight_col: str | None = None,
+        unseen_policy: str = "exclude",
+        n_groups: int = 10,
+    ) -> ChampionChallengerDTO:
+        """Compare two trained project trees and flag mixed governance modes."""
+        champ_tid = self._resolve_tree_id(champion_tree_id)
+        chall_tid = self._resolve_tree_id(challenger_tree_id)
+        if champ_tid == chall_tid:
+            raise ValueError("[coordinator] champion and challenger must be different trees")
+        champ_session = self._sessions[champ_tid]
+        chall_session = self._sessions[chall_tid]
+        if champ_session.active_tree is None or chall_session.active_tree is None:
+            raise ValueError("[coordinator] both project trees must be trained before comparison")
+        resolved_csv = eval_csv or self._dataset_path or champ_session.state.csv_path
+        if not resolved_csv:
+            raise ValueError("[coordinator] evaluation CSV path is required for comparison")
+        chall_params = dict(chall_session._last_train_params or {})
+        raw = champ_session.compare_champion_challenger(
+            str(resolved_csv),
+            challenger_engine=chall_session.active_tree.method,
+            challenger_params=chall_params,
+            target=target,
+            weight_col=weight_col,
+            unseen_policy=unseen_policy,
+            n_groups=n_groups,
+        )
+        champ_stamp = self._stamp_for(champ_tid)
+        chall_stamp = self._stamp_for(chall_tid)
+        raw_with_modes = dict(raw)
+        raw_with_modes["champion_governance_mode"] = champ_stamp.governance_mode
+        raw_with_modes["challenger_governance_mode"] = chall_stamp.governance_mode
+        return build_cc_dto(raw_with_modes, stamp=champ_stamp)

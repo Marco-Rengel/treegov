@@ -8863,4 +8863,81 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Cross-References**: `docs/design_decisions.md` (§36); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0.d_design_tables_data_rules_and_exports.md`; `docs/8.0_design_session_ledger.md`; `README.md`; `README.es.md`; `AGENTS.md`.
 
+---
+
+### 07/12/2026 — Phase 8.0 — Wave 4 & Full Phase 8.0 Closure (`feat/phase8-ola4`): L2 MRM Dialogs, v2 Default GUI Promotion, Legacy v1 Retirement & Audited Test Sanitization
+
+**Status**: ✅ Completed on branch **`feat/phase8-ola4`** — **Phase 8.0 (Waves 1–4) fully closed** (`docs/8.0_gui_design_system_v2.md` and `docs/8.0_design_session_ledger.md` promoted to **`AS-BUILT VIGENTE — PHASE 8.0 COMPLETED (WAVES 1–4)`**; `docs/3.11_gui_design_system.md` archived to `archive/legacy_docs/3.11_gui_design_system.md`; TreeGov version **`1.0.0rc9`** preserved per PyPI Rule #6b; zero automatic `git add`/`commit`/`push`).
+
+**Deliverables and Touched Artifacts (Exact Paths)**:
+
+- *Ola 4A — Layer L2 MRM Dialogs & Coordinator Wiring (`12` production files + `1` test file):*
+  - `frontend_v3/prune_dialog_v2.py` (`352 L`, `PruneDialog` with reversible `_PruneTreeCommand` on `QUndoStack`), `frontend_v3/univariate_dialog_v2.py` (`339 L`, `UnivariateDialog`), `frontend_v3/batch_scoring_dialog.py` (`421 L`, `BatchScoringDialog`), `frontend_v3/champion_challenger_dialog.py` (`689 L`, `ChampionChallengerDialog` with amber `#ccMixedGovBanner` `mixed_governance_warning`, `DEC-34`), `frontend_v3/ecl_dialog_v2.py` (`484 L`, `ECLDialog` strictly `BANKING`-only with Prudential vs. IFRS 9 PIT separation notice, `DEC-34`), `frontend_v3/manual_override_dialog_v2.py` (`304 L`, `ManualOverrideDialog` with 6 regulatory columns including `Justification / Details`, `DEC-31`).
+  - `frontend_v3/_shell_mrm_wiring.py` (`282 L`, all 7 MRM launchers including `open_load_oot_dialog` with auto-navigation to `Gains & Risks > OOS / OOT Stability`), `frontend_v3/_shell_wiring.py` (`459 L`), `frontend_v3/_shell_menus.py` (`545 L`), `frontend_v3/workbench_shell.py` (`550 L`), `frontend_v3/action_registry.py` (`659 L`), `frontend_v3/session_coordinator.py` (`936 L`, adding `dataset_path`, `get_governance_stamp`, `is_stale_eval`, `get_prune_alpha`, `load_oot`, `compare_project_trees`), `frontend_v3/i18n.py` (`2,634 L`, exact **`EN=986 == ES=986`** key parity).
+  - `tests/test_mrm_dialogs_v2.py` (`701 L`, `9` tests covering all 7 MRM flows + migrated weighted/population/CV/multiclass E2E and empty-PD/retranslate invariants).
+- *Ola 4B — v2 GUI Default Promotion, Legacy v1 Retirement & Audited Test Sanitization:*
+  - Entry points promoted to v2 GUI (`WorkbenchShell`) by default: `treegov_gui.py`, `frontend_v3/app.py` (`102 L`; `--v2` accepted benignly).
+  - `14` AST-verified 100%-orphan legacy v1 modules removed from `frontend_v3/` (`44` live modules remain).
+  - `17` obsolete legacy v1 GUI test files (`166` collected cases) removed after invariant audit; `tests/test_gui_smoke.py` (`22` tests) migrated to v2 with strict per-file L0–L4 AST whitelist and `0` production asserts check; `tests/test_packaging.py` hardened (`5 → 7` tests: `test_treegov_gui_launches_workbench_shell_by_default`, `test_frontend_v3_strict_l0_l4_isolation`); `tests/test_workbench_shell_v2.py` (`20` tests) updated for default v2 dispatch.
+- *Ola 4C — Final Documentation Closure (`13` Markdown artifacts, `0` code/test changes):*
+  - Archived `docs/3.11_gui_design_system.md` → `archive/legacy_docs/3.11_gui_design_system.md` (with explicit archival banner).
+  - Promoted `docs/8.0_gui_design_system_v2.md` and `docs/8.0_design_session_ledger.md` to `AS-BUILT VIGENTE — PHASE 8.0 COMPLETED (WAVES 1–4)`.
+  - Synchronized `docs/design_decisions.md` (`§37`), `docs/audit_log.md`, `docs/api.md`, `docs/roadmap.md`, `docs/estado_proyecto.md`, `docs/contexto_para_nueva_sesion.md`, `docs/prompt_para_asistente.md`, `README.md`, `README.es.md`, and `AGENTS.md`.
+
+**Audited Sanitization Table — Retired Legacy v1 Modules (`14`) and Obsolete Legacy v1 Test Files (`17`, `166` Cases)**:
+
+1. *Retired Legacy v1 Modules in `frontend_v3/` (`14` modules verified `0` callers from `treegov_gui.py`/`app.py`/`workbench_shell.py`; `44` live modules remain):*
+
+| # | Retired Legacy v1 Module | Replacement in Live v2 GUI (`frontend_v3/`) |
+|---|---|---|
+| 1 | `frontend_v3/main_window.py` | `workbench_shell.py`, `_shell_menus.py`, `_shell_workspace.py`, `_shell_wiring.py`, `_shell_mrm_wiring.py`, `action_registry.py`, `project_explorer.py`, `properties_hud.py`, `session_coordinator.py` |
+| 2 | `frontend_v3/wizard.py` | 9 flat L2 modules: `model_wizard.py`, `algorithm_step.py`, `data_variables_step.py`, `predictors_step.py`, `validation_step.py`, `governance_step.py`, `define_variable_dialog.py`, `intervals_dialog.py`, `advanced_options_dialog.py` |
+| 3 | `frontend_v3/tree_view.py` | `tree_canvas.py`, `node_item.py`, `selection_controller.py`, `node_context_menu.py`, `terminal_rule_dialog.py` |
+| 4 | `frontend_v3/tree_map.py` | `tree_map_v2.py` |
+| 5 | `frontend_v3/data_viewer.py` | `data_viewer_v2.py` |
+| 6 | `frontend_v3/metrics_panel.py` | `gains_risks_panel_v2.py` (`OOS / OOT Stability` & `K-Fold CV` sub-view) |
+| 7 | `frontend_v3/reports_panel.py` | `gains_risks_panel_v2.py` (`Gains Table`, `Charts`, `Risks & Classification`) + `export_utils_v2.py` + `clipboard_utils.py` |
+| 8 | `frontend_v3/rules_panel.py` | `rules_panel_v2.py` |
+| 9 | `frontend_v3/summary_panel.py` | `summary_panel_v2.py` |
+| 10 | `frontend_v3/prune_dialog.py` | `prune_dialog_v2.py` |
+| 11 | `frontend_v3/univariate_dialog.py` | `univariate_dialog_v2.py` |
+| 12 | `frontend_v3/scoring_dialogs.py` | `batch_scoring_dialog.py` + `champion_challenger_dialog.py` |
+| 13 | `frontend_v3/ecl_dialog.py` | `ecl_dialog_v2.py` |
+| 14 | `frontend_v3/manual_override_dialog.py` | `manual_override_dialog_v2.py` |
+
+2. *Removed Legacy v1 Test Files (`17` files, `166` collected cases) and Verified v2 Coverage:*
+
+| # | Removed Legacy v1 Test File | Retired Cases | Verified Coverage in v2 Suites |
+|---|---|---|---|
+| 1 | `tests/test_data_viewer.py` | 8 | `tests/test_panels_and_workbench_v2.py`, `tests/test_clipboard_utils.py` |
+| 2 | `tests/test_e2e_exporters_gui.py` | 4 | `tests/test_panels_and_workbench_v2.py`, `tests/test_exporters.py`, `tests/test_session_exporters.py` |
+| 3 | `tests/test_e2e_mainwindow.py` | 12 | `tests/test_workbench_shell_v2.py`, `tests/test_panels_and_workbench_v2.py`, `tests/test_mrm_dialogs_v2.py` (`test_workbench_e2e_weighted_population_cv_and_multiclass` migrated) |
+| 4 | `tests/test_e2e_non_banking.py` | 1 | `tests/test_i18n_tristate.py`, `tests/test_panels_and_workbench_v2.py`, `tests/test_mrm_dialogs_v2.py` |
+| 5 | `tests/test_e2e_reports.py` | 4 | `tests/test_panels_and_workbench_v2.py`, `tests/test_reporting.py` |
+| 6 | `tests/test_ecl_dialog.py` | 7 | `tests/test_mrm_dialogs_v2.py` (incl. migrated empty-PD guard & live retranslation), `tests/test_ecl.py` |
+| 7 | `tests/test_manual_override.py` | 2 | `tests/test_mrm_dialogs_v2.py` (6 regulatory columns `DEC-31`), `tests/test_session_state.py` |
+| 8 | `tests/test_metrics_panel.py` | 13 | `tests/test_panels_and_workbench_v2.py`, `tests/test_validation.py`, `tests/test_stability.py` |
+| 9 | `tests/test_prune_dialog.py` | 1 | `tests/test_mrm_dialogs_v2.py` (reversible `QUndoStack` CCP pruning), `tests/test_pruning.py` |
+| 10 | `tests/test_reports_panel.py` | 18 | `tests/test_panels_and_workbench_v2.py`, `tests/test_clipboard_utils.py`, `tests/test_reporting.py` |
+| 11 | `tests/test_rules_panel.py` | 12 | `tests/test_panels_and_workbench_v2.py`, `tests/test_exporters.py` |
+| 12 | `tests/test_scoring_dialogs.py` | 10 | `tests/test_mrm_dialogs_v2.py` (Batch Scoring + Champion-Challenger `mixed_governance_warning`), `tests/test_scoring.py`, `tests/test_champion_challenger.py` |
+| 13 | `tests/test_summary_panel.py` | 11 | `tests/test_panels_and_workbench_v2.py`, `tests/test_session_state.py` |
+| 14 | `tests/test_tree_map.py` | 7 | `tests/test_tree_canvas_v2.py`, `tests/test_visual_system_v2.py` |
+| 15 | `tests/test_tree_view.py` | 17 | `tests/test_tree_canvas_v2.py`, `tests/test_workbench_shell_v2.py` |
+| 16 | `tests/test_univariate_dialog.py` | 2 | `tests/test_mrm_dialogs_v2.py`, `tests/test_session_state.py` |
+| 17 | `tests/test_wizard.py` | 37 | `tests/test_model_wizard_v2.py` (`12` tests), `tests/test_mrm_dialogs_v2.py` |
+| **Total** | **17 obsolete v1 test files** | **166** | **+`22` tests in `tests/test_gui_smoke.py` migrated in-place to v2; `+3` new tests (`+2` in `test_packaging.py`, `+1` in `test_mrm_dialogs_v2.py`)** |
+
+**Verified Invariants and Test Balance**:
+
+1. **Exact Test Suite Reconciliation:** `869` (Wave 3) `+ 8` (Ola 4A `test_mrm_dialogs_v2.py`) `= 877` → **`877 - 166 + 3 = 714 passed, 0 failed`** across `41` test files (`$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+2. **Architecture & Packaging (`test_packaging.py` `7/7`):** `treegov_gui.py` launches `WorkbenchShell` (v2 GUI) by default; `44` live modules in `frontend_v3/` with strict L0–L4 AST isolation (`0` `backend_v3` imports outside `__init__.py`/`app.py`/`session_coordinator.py`; `0` `numpy`/`pandas`/`scipy` imports; `0` production `assert` statements; `0` inline hex colors); exact **`47` SVGs** in `frontend_v3/resources/icons/`.
+3. **Localization & Shell Budget:** exact **`EN=986 == ES=986`** key parity in `frontend_v3/i18n.py`; `frontend_v3/workbench_shell.py = 550 L <= 550 L`; `31` MCP tools verified `31 == 31`.
+4. **Clean Room (`DEC-29`) & Encoding:** `0` Clean Room violations across `backend_v3/`, `mcp_v3/`, `frontend_v3/`, and all modified `.md` documentation files; UTF-8 without BOM and LF line endings verified. Official product name **TreeGov** version **`1.0.0rc9`** preserved pending release cutover.
+
+**Tests**: **`714 passed, 0 failed`** (`41` test files, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`; `tests/test_packaging.py`: `7 passed`).
+
+**Cross-References**: `docs/design_decisions.md` (§37); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0_design_session_ledger.md`; `archive/legacy_docs/3.11_gui_design_system.md`; `README.md`; `README.es.md`; `AGENTS.md`.
+
+
 

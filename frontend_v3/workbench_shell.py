@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from frontend_v3._shell_menus import ShellMenuController
 from frontend_v3._shell_wiring import (
-    apply_wizard_spec, export_destination, launch_model_wizard, open_advanced_options_dialog, open_define_variable_dialog, open_select_terminal_rule_dialog, refresh_all_panels, show_cv_results, wire_v2_panels,
+    apply_wizard_spec, export_destination, launch_model_wizard, open_advanced_options_dialog, open_define_variable_dialog, open_manual_override_dialog, open_select_terminal_rule_dialog, refresh_all_panels, show_cv_results, wire_v2_panels,
 )
 from frontend_v3._shell_workspace import ShellWorkspace
 from frontend_v3.action_registry import ActionRegistry
@@ -195,7 +195,7 @@ class WorkbenchShell(QMainWindow):
         self._dock_right.setAllowedAreas(areas); self._dock_right.setMinimumWidth(210)
         self._dock_right_title = self._make_dock_title(self._dock_right)
         self._properties_hud = PropertiesHudWidget(theme=self._theme, parent=self._dock_right)
-        self._properties_hud.audit_trail_requested.connect(lambda: self._show_status_message(tr_term("act_audit_trail", self._mode)))
+        self._properties_hud.audit_trail_requested.connect(lambda: open_manual_override_dialog(self))
         self._dock_right.setWidget(self._properties_hud); self._dock_right.visibilityChanged.connect(self._on_right_dock_visibility_changed)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_right)
         self.resizeDocks([self._dock_left, self._dock_right], [180, 235], Qt.Orientation.Horizontal)
