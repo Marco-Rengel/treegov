@@ -208,7 +208,20 @@ def _build_summary_sections(
 
     # --- Section 1: MODEL & PROJECT ----------------------------------------
     sec1_rows: list[tuple[str, str]] = [(tr("v2p_sum_rpt_tree"), dto.tree_name)]
-    consumed_mp: set[str] = {"fingerprint", "governance_mode"}
+    scope_disp = (
+        tr("scope_univariate_val_fmt").format(
+            predictor=stamp.univariate_predictor or "—"
+        )
+        if stamp.model_scope == "UNIVARIATE"
+        else tr("scope_multivariate_val")
+    )
+    sec1_rows.append((tr("v2p_sum_rpt_model_scope"), scope_disp))
+    consumed_mp: set[str] = {
+        "fingerprint",
+        "governance_mode",
+        "model_scope",
+        "univariate_predictor",
+    }
     consumed_ds: set[str] = {"path", "cost_matrix", "population_ok_values"}
 
     method = mp.get("method") or mp.get("engine")
@@ -516,10 +529,18 @@ def format_summary_markdown(dto: SummaryDTO) -> str:
     """Serialize a SummaryDTO into a tri-state Markdown audit record."""
     stamp = dto.stamp
     mode = stamp.governance_mode
+    scope_md = (
+        tr("scope_univariate_val_fmt").format(
+            predictor=stamp.univariate_predictor or "—"
+        )
+        if stamp.model_scope == "UNIVARIATE"
+        else tr("scope_multivariate_val")
+    )
     lines: list[str] = [
         f"# {tr(_HEADER_KEY_BY_MODE[mode])}",
         "",
         f"- **Tree:** {dto.tree_name}",
+        f"- **{tr('v2p_sum_rpt_model_scope')}:** {scope_md}",
         f"- **Governance Status:** {stamp.canonical_label}",
         f"- **Params Fingerprint:** `{stamp.params_fingerprint}`",
         f"- **UTC Timestamp:** `{stamp.utc_timestamp}`",
@@ -592,6 +613,11 @@ class SummaryPanelV2(QWidget):
         """Return the read-only executive HTML summary report browser."""
         return self._report_view
 
+    @property
+    def scope_chip(self) -> QLabel:
+        """Return the UNIVARIATE scope provenance chip (DEC-60)."""
+        return self._lbl_scope_chip
+
     def report_text(self) -> str:
         """Return the clean plain-text summary report (no HTML tags)."""
         return self._plain_report_text
@@ -605,15 +631,20 @@ class SummaryPanelV2(QWidget):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(6)
 
-        # Compact top bar with tri-state header + Copy Report button (DEC-51).
+        # Compact top bar with tri-state header + UNIVARIATE scope chip + Copy Report button (DEC-51, DEC-60).
         hdr_row = QHBoxLayout()
         self._lbl_header = QLabel()
         self._lbl_header.setObjectName("lblSummaryHeader")
         self._lbl_header.setProperty("governanceMode", "BANKING")
+        self._lbl_scope_chip = QLabel()
+        self._lbl_scope_chip.setObjectName("lblSummaryScopeChip")
+        self._lbl_scope_chip.setProperty("modelScope", "UNIVARIATE")
+        self._lbl_scope_chip.setVisible(False)
         self._btn_copy_report = QPushButton()
         self._btn_copy_report.setObjectName("btnCopySummaryReport")
         self._btn_copy_report.clicked.connect(self._on_copy_report)
         hdr_row.addWidget(self._lbl_header, 1)
+        hdr_row.addWidget(self._lbl_scope_chip, 0)
         hdr_row.addWidget(self._btn_copy_report)
         layout.addLayout(hdr_row)
 
@@ -673,6 +704,7 @@ class SummaryPanelV2(QWidget):
         self._report_html = ""
         if self._dto is None:
             self._lbl_header.setText("")
+            self._lbl_scope_chip.setVisible(False)
             self._custom_banner.setVisible(False)
             self._unvalidated_banner.setVisible(False)
             self._lbl_prudential.setVisible(False)
@@ -686,6 +718,17 @@ class SummaryPanelV2(QWidget):
             f"{tr(_HEADER_KEY_BY_MODE[mode])} · FP={stamp.params_fingerprint}"
         )
         _repolish(self._lbl_header)
+
+        if stamp.model_scope == "UNIVARIATE":
+            pred = stamp.univariate_predictor or "—"
+            self._lbl_scope_chip.setText(
+                tr("scope_univariate_chip_fmt").format(predictor=pred)
+            )
+            self._lbl_scope_chip.setToolTip(tr("scope_univariate_chip_tip"))
+            self._lbl_scope_chip.setVisible(True)
+            _repolish(self._lbl_scope_chip)
+        else:
+            self._lbl_scope_chip.setVisible(False)
 
         is_unvalidated = str(self._dto.validation_scheme).strip().lower() == "none"
         self._lbl_unvalidated_text.setText(tr("unvalidated_summary_banner"))

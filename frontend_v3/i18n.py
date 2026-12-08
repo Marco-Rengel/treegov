@@ -479,7 +479,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Champion: {champion}\nChallenger: {challenger}\n"
             "Common routed rows: {common}"
         ),
-        "menu_analysis_univariate": "Generate Univariate Trees",
+        "menu_analysis_univariate": "Univariate Screening Study...",
         "univariate_title": "Univariate Trees",
         "univariate_col_predictor": "Predictor",
         "univariate_col_gini": "Gini",
@@ -487,7 +487,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "univariate_col_cuts": "Cuts",
         "univariate_btn_copy": "Copy TSV",
         "univariate_btn_export": "Export CSV",
-        "univariate_empty": "No univariate trees available. Train a model first.",
+        "univariate_empty": (
+            "Select Target and study parameters, then click Compute to screen "
+            "all candidate predictors."
+        ),
         # --- Phase 3.11.d: context menu + Manual Override Log ---
         "menu_tree_grow": "Grow Tree",
         "menu_tree_prune_branch": "Prune Branch",
@@ -1356,6 +1359,177 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Disabled: model trained without internal validation (100% Training). "
             "Use Load OOT for external validation."
         ),
+        # --- Phase 9.2B: DEC-56, DEC-57, DEC-58 ---
+        "univariate_col_select": "Select",
+        "univariate_col_type": "Type",
+        "univariate_col_auc": "AUC",
+        "univariate_col_leaves": "Leaves",
+        "univariate_col_monotonicity": "Monotonicity",
+        "univariate_col_splits": "Splits",
+        "uni_type_continuous": "Continuous",
+        "uni_type_ordinal": "Ordinal",
+        "uni_type_nominal": "Nominal",
+        "uni_mono_inc": "Monotonic ↑",
+        "uni_mono_dec": "Monotonic ↓",
+        "uni_mono_flat": "Flat",
+        "uni_mono_non": "Non-Monotonic",
+        "uni_mono_single": "Single Leaf",
+        "uni_mono_na": "N/A",
+        "uni_btn_compute": "Compute",
+        "uni_quick_select_label": "Select:",
+        "uni_btn_select_all": "All",
+        "uni_btn_select_none": "None",
+        "uni_btn_select_top_n": "Top N",
+        "uni_btn_open_selected": "Open Selected Tree(s) in Workbench",
+        "uni_btn_export_features": "Export Features...",
+        "uni_selected_count_fmt": "{n} selected",
+        "uni_banner_oos": (
+            "Evaluation basis: OOS Holdout — metrics computed on the out-of-sample test partition."
+        ),
+        "uni_banner_cv": (
+            "Evaluation basis: K-Fold CV — leak-free out-of-fold mean discrimination across folds."
+        ),
+        "uni_banner_cv_k_fmt": (
+            "Evaluation basis: {k}-Fold CV — leak-free out-of-fold mean discrimination across {k} folds."
+        ),
+        "uni_banner_in_sample": (
+            "UNVALIDATED — In-Sample: metrics are evaluated on 100% Training data "
+            "(scheme='none'). Load an external OOT cohort for independent validation."
+        ),
+        "uni_bulk_open_title": "Open Multiple Univariate Trees",
+        "uni_bulk_open_body": (
+            "You are about to open {n} univariate tree tabs in the Workbench. "
+            "Do you want to continue?"
+        ),
+        "uni_promoted_status_fmt": "Opened {n} univariate tree tab(s) in Workbench.",
+        "uni_exp_status_done_fmt": "Exported univariate features to {name} ({n} rows).",
+        "uni_exp_title": "Export Univariate Features",
+        "uni_exp_banking_notice": (
+            "Prudential vs. PIT Separation (BANKING): pd_<var> and logit_pd_<var> embed "
+            "Jeffreys smoothing and the BCBS CRE 32.4 prudential PD floor (>= 0.0005), "
+            "suitable for rank-ordering and scorecard features — distinct from unfloored "
+            "IFRS 9 Point-in-Time (PIT) PDs."
+        ),
+        "uni_exp_research_notice": (
+            "RESEARCH — Exploratory (Non-prudential): raw empirical leaf frequencies "
+            "without Jeffreys smoothing or PD floor. Boundary 0/1 probabilities yield "
+            "NULL logit unless epsilon clipping is enabled."
+        ),
+        "uni_exp_custom_notice": (
+            "CUSTOM — Non-regulatory governance ({invariants}): confirm MRM sign-off "
+            "before using exported features in production scoring."
+        ),
+        "uni_exp_pred_summary_fmt": "{n} predictor(s) selected: {names}",
+        "uni_exp_grp_columns": "Columns to Export (Training-fitted, zero leakage)",
+        "uni_exp_col_pd": "pd_<predictor> — Leaf default probability",
+        "uni_exp_col_node": "node_<predictor> — Terminal node ID",
+        "uni_exp_col_bin": "bin_<predictor> — Human-readable segment label",
+        "uni_exp_col_logit_pd": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
+        "uni_exp_col_logit_pd_tip": (
+            "Computes finite log-odds ln(p / (1 - p)) for binary logistic regression "
+            "without emitting +/-inf."
+        ),
+        "uni_exp_logit_binary_only_tip": "Available only for binary classification targets.",
+        "uni_exp_logit_clip_label": "Clip 0/1 extremes with epsilon:",
+        "uni_exp_logit_clip_tip": (
+            "When unchecked, exact 0 or 1 probabilities are exported as empty/NULL; "
+            "when checked, probabilities are clipped to [eps, 1 - eps]."
+        ),
+        "uni_exp_col_target": "Include target column",
+        "uni_exp_grp_scope": "Row Scope",
+        "uni_exp_scope_train": "Training",
+        "uni_exp_scope_test": "Testing",
+        "uni_exp_scope_oot": "OOT",
+        "uni_exp_scope_all": "All (with partition_split)",
+        "uni_exp_include_oot_in_all": "Include loaded OOT rows in All",
+        "uni_exp_scope_test_disabled_tip": "Testing is available only under Holdout validation.",
+        "uni_exp_scope_oot_disabled_tip": "Load an external OOT cohort first to export OOT rows.",
+        "uni_exp_format_label": "Format:",
+        "uni_exp_fmt_csv": "CSV (.csv)",
+        "uni_exp_fmt_parquet": "Parquet (.parquet)",
+        "uni_exp_output_path_label": "Output file:",
+        "uni_exp_also_sql": "Also export unified ANSI SQL script",
+        "uni_exp_sql_path_label": "SQL file:",
+        "uni_exp_table_name_label": "SQL table name:",
+        "uni_exp_overwrite_label": "Overwrite existing output file(s)",
+        "uni_exp_browse_output_title": "Save Univariate Features",
+        "uni_exp_browse_sql_title": "Save Unified ANSI SQL Script",
+        "uni_exp_filter_csv": "CSV Files (*.csv)",
+        "uni_exp_filter_parquet": "Parquet Files (*.parquet)",
+        "uni_exp_filter_sql": "SQL Scripts (*.sql)",
+        "uni_exp_btn_export": "Export",
+        "uni_exp_err_no_predictors": "Select at least one predictor to export.",
+        "uni_exp_err_no_columns": (
+            "Select at least one feature column (pd, node, bin, or logit_pd)."
+        ),
+        "uni_exp_err_same_sql_path": (
+            "SQL output file path must differ from the dataset output file path."
+        ),
+        "uni_exp_row_output": "Output File",
+        "uni_exp_row_sql": "SQL Script",
+        "uni_exp_row_format": "Format",
+        "uni_exp_row_scope": "Row Scope",
+        "uni_exp_row_n_rows": "Exported Rows",
+        "uni_exp_row_n_preds": "Predictors",
+        "uni_exp_row_columns": "Generated Columns",
+        "uni_exp_row_policy": "Unseen Policy",
+        "uni_exp_row_governance": "Governance & Fingerprint",
+        "uni_exp_row_excluded": "Excluded Rows (Unseen)",
+        "uni_exp_row_logit_undef": "Undefined Logit Cells",
+        # --- Phase 9.2C-2: Master-Detail Univariate Studio & Scope Provenance (DEC-59..60) ---
+        "uni_cfg_target": "Target:",
+        "uni_cfg_engine": "Engine:",
+        "uni_cfg_validation": "Validation:",
+        "uni_cfg_governance": "Governance:",
+        "uni_val_holdout": "Holdout",
+        "uni_val_cv": "K-Fold CV",
+        "uni_val_none": "None",
+        "uni_filter_search_ph": "Filter predictor...",
+        "uni_filter_leaves_ge2": "Leaves ≥ 2",
+        "uni_filter_min_gini": "Gini ≥",
+        "uni_filter_type_label": "Type:",
+        "uni_filter_type_all": "All",
+        "uni_filter_monotonic_only": "Monotonic only",
+        "uni_showing_selected_fmt": "Showing {shown} of {total} · {selected} selected",
+        "uni_insp_empty": "Select a predictor to inspect bins and rules.",
+        "uni_insp_bins_title": "Bins / Leaves",
+        "uni_bin_col_node": "Node",
+        "uni_bin_col_split": "Split Rule",
+        "uni_bin_col_n": "n",
+        "uni_bin_col_pct_pop": "% Pop",
+        "uni_bin_col_events": "Events",
+        "uni_bin_col_pd": "PD (%)",
+        "uni_bin_col_logit": "Logit",
+        "uni_insp_rule_title": "Rule Preview",
+        "uni_rule_fmt_sql": "SQL",
+        "uni_rule_fmt_python": "Python",
+        "uni_rule_fmt_decision": "Decision",
+        "uni_rule_fmt_markdown": "Markdown",
+        "uni_btn_copy_rule": "Copy Rule",
+        "uni_btn_export_bins": "Export Bins (CSV)",
+        "uni_btn_bulk_rules": "Bulk Rules...",
+        "uni_bulk_copy_fmt": "Copy {fmt} Bundle",
+        "uni_bulk_save_fmt": "Save {fmt} Bundle...",
+        "uni_export_bins_title": "Export Univariate Bins (CSV)",
+        "uni_save_bulk_rules_title": "Save Univariate Rules Bundle",
+        "uni_filter_python": "Python Scripts (*.py)",
+        "uni_filter_decision": "Decision Rulebooks (*.txt)",
+        "uni_filter_markdown": "Markdown Documents (*.md)",
+        "uni_status_rule_copied": "Copied predictor rule to clipboard.",
+        "uni_status_bins_exported_fmt": "Exported {n} bin row(s) to {name}.",
+        "uni_status_bulk_rules_copied_fmt": (
+            "Copied {fmt} rules bundle ({n} predictor(s)) to clipboard."
+        ),
+        "uni_status_bulk_rules_saved_fmt": (
+            "Saved rules bundle ({n} predictor(s)) to {name}."
+        ),
+        "scope_univariate_chip_fmt": "UNIVARIATE · {predictor}",
+        "scope_univariate_chip_tip": (
+            "Single-predictor univariate screening tree (isolated from multivariate models)."
+        ),
+        "v2p_sum_rpt_model_scope": "Model Scope",
+        "scope_multivariate_val": "MULTIVARIATE",
+        "scope_univariate_val_fmt": "UNIVARIATE ({predictor})",
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -1819,7 +1993,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Campeón: {champion}\nRetador: {challenger}\n"
             "Filas enrutables comunes: {common}"
         ),
-        "menu_analysis_univariate": "Generar Árboles Univariados",
+        "menu_analysis_univariate": "Estudio Univariado (Cribado masivo)...",
         "univariate_title": "Árboles Univariados",
         "univariate_col_predictor": "Predictor",
         "univariate_col_gini": "Gini",
@@ -1827,7 +2001,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "univariate_col_cuts": "Cortes",
         "univariate_btn_copy": "Copiar TSV",
         "univariate_btn_export": "Exportar CSV",
-        "univariate_empty": "No hay árboles univariados disponibles. Entrene un modelo primero.",
+        "univariate_empty": (
+            "Seleccione el Objetivo y parámetros del estudio y haga clic en "
+            "Calcular para cribar todos los predictores candidatos."
+        ),
         # --- Phase 3.11.d: context menu + Manual Override Log ---
         "menu_tree_grow": "Crecer Árbol",
         "menu_tree_prune_branch": "Podar Rama",
@@ -2703,6 +2880,176 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Deshabilitado: modelo entrenado sin validación interna (100% Entrenamiento). "
             "Use Cargar OOT para validación externa."
         ),
+        # --- Phase 9.2B: DEC-56, DEC-57, DEC-58 ---
+        "univariate_col_select": "Sel.",
+        "univariate_col_type": "Tipo",
+        "univariate_col_auc": "AUC",
+        "univariate_col_leaves": "Hojas",
+        "univariate_col_monotonicity": "Monotonicidad",
+        "univariate_col_splits": "Cortes",
+        "uni_type_continuous": "Continua",
+        "uni_type_ordinal": "Ordinal",
+        "uni_type_nominal": "Nominal",
+        "uni_mono_inc": "Monótona ↑",
+        "uni_mono_dec": "Monótona ↓",
+        "uni_mono_flat": "Plana",
+        "uni_mono_non": "No monótona",
+        "uni_mono_single": "Una hoja",
+        "uni_mono_na": "N/A",
+        "uni_btn_compute": "Calcular",
+        "uni_quick_select_label": "Selección:",
+        "uni_btn_select_all": "Todos",
+        "uni_btn_select_none": "Ninguno",
+        "uni_btn_select_top_n": "Top N",
+        "uni_btn_open_selected": "Abrir árbol(es) seleccionado(s) en el Workbench",
+        "uni_btn_export_features": "Exportar variables...",
+        "uni_selected_count_fmt": "{n} seleccionado(s)",
+        "uni_banner_oos": (
+            "Base de evaluación: OOS Holdout — métricas calculadas sobre la partición de prueba fuera de muestra."
+        ),
+        "uni_banner_cv": (
+            "Base de evaluación: K-Fold CV — discriminación promedio fuera de fold sin fuga de datos."
+        ),
+        "uni_banner_cv_k_fmt": (
+            "Base de evaluación: {k}-Fold CV — discriminación promedio fuera de fold sin fuga en {k} folds."
+        ),
+        "uni_banner_in_sample": (
+            "SIN VALIDAR — In-Sample: las métricas se evalúan sobre el 100% de Entrenamiento "
+            "(scheme='none'). Cargue una cohorte OOT externa para validación independiente."
+        ),
+        "uni_bulk_open_title": "Abrir múltiples árboles univariados",
+        "uni_bulk_open_body": (
+            "Está a punto de abrir {n} pestañas de árboles univariados en el Workbench. "
+            "¿Desea continuar?"
+        ),
+        "uni_promoted_status_fmt": "Se abrieron {n} pestaña(s) de árbol univariado en el Workbench.",
+        "uni_exp_status_done_fmt": "Variables univariadas exportadas a {name} ({n} filas).",
+        "uni_exp_title": "Exportar variables univariadas",
+        "uni_exp_banking_notice": (
+            "Separación Prudencial vs. PIT (BANKING): pd_<var> y logit_pd_<var> incorporan "
+            "suavizamiento de Jeffreys y piso prudencial BCBS CRE 32.4 (>= 0.0005), aptos "
+            "para ordenamiento y scorecard — distintos de PDs contables Point-in-Time (PIT) bajo NIIF 9."
+        ),
+        "uni_exp_research_notice": (
+            "RESEARCH — Exploratorio (No prudencial): tasas empíricas sin suavizamiento "
+            "de Jeffreys ni piso PD. Probabilidades extremas 0/1 producen logit NULL salvo "
+            "que active el recorte épsilon."
+        ),
+        "uni_exp_custom_notice": (
+            "CUSTOM — Gobernanza no regulatoria ({invariants}): confirme aprobación MRM "
+            "antes de usar las variables exportadas en producción."
+        ),
+        "uni_exp_pred_summary_fmt": "{n} predictor(es) seleccionado(s): {names}",
+        "uni_exp_grp_columns": "Columnas a exportar (ajustadas en Entrenamiento, sin fuga)",
+        "uni_exp_col_pd": "pd_<predictor> — Probabilidad de incumplimiento por hoja",
+        "uni_exp_col_node": "node_<predictor> — ID de nodo terminal",
+        "uni_exp_col_bin": "bin_<predictor> — Etiqueta legible del segmento",
+        "uni_exp_col_logit_pd": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
+        "uni_exp_col_logit_pd_tip": (
+            "Calcula log-odds finitos ln(p / (1 - p)) para regresión logística binaria "
+            "sin emitir +/-inf."
+        ),
+        "uni_exp_logit_binary_only_tip": "Disponible solo para objetivos de clasificación binaria.",
+        "uni_exp_logit_clip_label": "Recortar extremos 0/1 con épsilon:",
+        "uni_exp_logit_clip_tip": (
+            "Desmarcado, las probabilidades 0 o 1 se exportan como vacío/NULL; "
+            "marcado, se recortan a [eps, 1 - eps]."
+        ),
+        "uni_exp_col_target": "Incluir columna objetivo",
+        "uni_exp_grp_scope": "Alcance de filas",
+        "uni_exp_scope_train": "Entrenamiento",
+        "uni_exp_scope_test": "Prueba",
+        "uni_exp_scope_oot": "OOT",
+        "uni_exp_scope_all": "Todos (con partition_split)",
+        "uni_exp_include_oot_in_all": "Incluir filas OOT cargadas en Todos",
+        "uni_exp_scope_test_disabled_tip": "Prueba está disponible solo bajo validación Holdout.",
+        "uni_exp_scope_oot_disabled_tip": "Cargue primero una cohorte OOT externa para exportar filas OOT.",
+        "uni_exp_format_label": "Formato:",
+        "uni_exp_fmt_csv": "CSV (.csv)",
+        "uni_exp_fmt_parquet": "Parquet (.parquet)",
+        "uni_exp_output_path_label": "Archivo de salida:",
+        "uni_exp_also_sql": "Exportar también script ANSI SQL unificado",
+        "uni_exp_sql_path_label": "Archivo SQL:",
+        "uni_exp_table_name_label": "Tabla SQL:",
+        "uni_exp_overwrite_label": "Sobrescribir archivo(s) existente(s)",
+        "uni_exp_browse_output_title": "Guardar variables univariadas",
+        "uni_exp_browse_sql_title": "Guardar script ANSI SQL unificado",
+        "uni_exp_filter_csv": "Archivos CSV (*.csv)",
+        "uni_exp_filter_parquet": "Archivos Parquet (*.parquet)",
+        "uni_exp_filter_sql": "Scripts SQL (*.sql)",
+        "uni_exp_btn_export": "Exportar",
+        "uni_exp_err_no_predictors": "Seleccione al menos un predictor para exportar.",
+        "uni_exp_err_no_columns": (
+            "Seleccione al menos una columna de variable (pd, node, bin o logit_pd)."
+        ),
+        "uni_exp_err_same_sql_path": (
+            "La ruta del archivo SQL debe ser distinta a la ruta del archivo de datos."
+        ),
+        "uni_exp_row_output": "Archivo de salida",
+        "uni_exp_row_sql": "Script SQL",
+        "uni_exp_row_format": "Formato",
+        "uni_exp_row_scope": "Alcance de filas",
+        "uni_exp_row_n_rows": "Filas exportadas",
+        "uni_exp_row_n_preds": "Predictores",
+        "uni_exp_row_columns": "Columnas generadas",
+        "uni_exp_row_policy": "Política no vistas",
+        "uni_exp_row_governance": "Gobernanza y huella",
+        "uni_exp_row_excluded": "Filas excluidas (no vistas)",
+        "uni_exp_row_logit_undef": "Celdas logit indefinidas",
+        # --- Phase 9.2C-2: Master-Detail Univariate Studio & Scope Provenance (DEC-59..60) ---
+        "uni_cfg_target": "Objetivo:",
+        "uni_cfg_engine": "Motor:",
+        "uni_cfg_validation": "Validación:",
+        "uni_cfg_governance": "Gobernanza:",
+        "uni_val_holdout": "Holdout",
+        "uni_val_cv": "CV K-Pliegues",
+        "uni_val_none": "Ninguna",
+        "uni_filter_search_ph": "Filtrar predictor...",
+        "uni_filter_leaves_ge2": "Hojas ≥ 2",
+        "uni_filter_min_gini": "Gini ≥",
+        "uni_filter_type_label": "Tipo:",
+        "uni_filter_type_all": "Todos",
+        "uni_filter_monotonic_only": "Solo monotónicas",
+        "uni_showing_selected_fmt": "Mostrando {shown} de {total} · {selected} seleccionados",
+        "uni_insp_empty": "Seleccione un predictor para inspeccionar tramos y reglas.",
+        "uni_insp_bins_title": "Tramos / Hojas",
+        "uni_bin_col_node": "Nodo",
+        "uni_bin_col_split": "Regla de corte",
+        "uni_bin_col_n": "n",
+        "uni_bin_col_pct_pop": "% Pob",
+        "uni_bin_col_events": "Eventos",
+        "uni_bin_col_pd": "PD (%)",
+        "uni_bin_col_logit": "Logit",
+        "uni_insp_rule_title": "Vista previa de regla",
+        "uni_rule_fmt_sql": "SQL",
+        "uni_rule_fmt_python": "Python",
+        "uni_rule_fmt_decision": "Decisión",
+        "uni_rule_fmt_markdown": "Markdown",
+        "uni_btn_copy_rule": "Copiar regla",
+        "uni_btn_export_bins": "Exportar tramos (CSV)",
+        "uni_btn_bulk_rules": "Reglas masivas...",
+        "uni_bulk_copy_fmt": "Copiar paquete {fmt}",
+        "uni_bulk_save_fmt": "Guardar paquete {fmt}...",
+        "uni_export_bins_title": "Exportar tramos univariados (CSV)",
+        "uni_save_bulk_rules_title": "Guardar paquete de reglas univariadas",
+        "uni_filter_python": "Scripts Python (*.py)",
+        "uni_filter_decision": "Reglas de decisión (*.txt)",
+        "uni_filter_markdown": "Documentos Markdown (*.md)",
+        "uni_status_rule_copied": "Regla del predictor copiada al portapapeles.",
+        "uni_status_bins_exported_fmt": "Exportadas {n} fila(s) de tramos a {name}.",
+        "uni_status_bulk_rules_copied_fmt": (
+            "Paquete de reglas {fmt} ({n} predictor(es)) copiado al portapapeles."
+        ),
+        "uni_status_bulk_rules_saved_fmt": (
+            "Paquete de reglas ({n} predictor(es)) guardado en {name}."
+        ),
+        "scope_univariate_chip_fmt": "UNIVARIADO · {predictor}",
+        "scope_univariate_chip_tip": (
+            "Árbol univariado de un solo predictor (aislado de modelos multivariados)."
+        ),
+        "v2p_sum_rpt_model_scope": "Alcance del modelo",
+        "scope_multivariate_val": "MULTIVARIADO",
+        "scope_univariate_val_fmt": "UNIVARIADO ({predictor})",
     },
 }
 

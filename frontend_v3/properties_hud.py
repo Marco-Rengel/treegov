@@ -223,6 +223,13 @@ class PropertiesHudWidget(QFrame):
         pill_row.addStretch(1)
         gov_lay.addLayout(pill_row)
 
+        self._lbl_scope_chip = QLabel()
+        self._lbl_scope_chip.setObjectName("hudUnivariateScopeChip")
+        self._lbl_scope_chip.setProperty("modelScope", "UNIVARIATE")
+        self._lbl_scope_chip.setWordWrap(True)
+        self._lbl_scope_chip.setVisible(False)
+        gov_lay.addWidget(self._lbl_scope_chip)
+
         self._lbl_unvalidated = QLabel()
         self._lbl_unvalidated.setObjectName("hudUnvalidatedBadge")
         self._lbl_unvalidated.setProperty("severity", "warn")
@@ -387,6 +394,11 @@ class PropertiesHudWidget(QFrame):
         """Return the traffic-light QProgressBar#hudPdBar."""
         return self._pd_bar
 
+    @property
+    def scope_chip(self) -> QLabel:
+        """Return the UNIVARIATE scope provenance chip (DEC-60)."""
+        return self._lbl_scope_chip
+
     def set_governance_active(self, active: bool) -> None:
         """Toggle neutral empty-state HUD chrome vs. active tri-state governance."""
         self._governance_active = bool(active)
@@ -492,6 +504,7 @@ class PropertiesHudWidget(QFrame):
         if not self._governance_active:
             self._lbl_gov_pill.setVisible(False)
             self._lbl_stale.setVisible(False)
+            self._lbl_scope_chip.setVisible(False)
             self._lbl_unvalidated.setVisible(False)
             self._lbl_research_chip.setVisible(False)
             self._custom_warn_card.setVisible(False)
@@ -525,6 +538,7 @@ class PropertiesHudWidget(QFrame):
             _repolish(self._lbl_unvalidated)
 
         if self._stamp is None:
+            self._lbl_scope_chip.setVisible(False)
             self._full_fingerprint = ""
             self._lbl_fp_val.setText(none_txt)
             self._lbl_fp_val.setToolTip("")
@@ -540,6 +554,16 @@ class PropertiesHudWidget(QFrame):
             return
 
         stamp = self._stamp
+        if stamp.model_scope == "UNIVARIATE":
+            pred = stamp.univariate_predictor or "—"
+            self._lbl_scope_chip.setText(
+                tr("scope_univariate_chip_fmt").format(predictor=pred)
+            )
+            self._lbl_scope_chip.setToolTip(tr("scope_univariate_chip_tip"))
+            self._lbl_scope_chip.setVisible(True)
+            _repolish(self._lbl_scope_chip)
+        else:
+            self._lbl_scope_chip.setVisible(False)
         full_fp = stamp.params_fingerprint or ""
         self._full_fingerprint = full_fp
         if full_fp:

@@ -329,13 +329,13 @@ class ShellMenuController:
         self._menu_tree = mb.addMenu("")
         self._menu_tree.setObjectName("menu_tree")
         _populate_menu(self._menu_tree, reg, (
-            "act_define_variable", "act_advanced_options", None,
-            "act_train_grow", "act_evaluate_oos", "act_view_cv", "act_prune_tree",
+            "act_define_variable", "act_advanced_options", None, "act_train_grow",
+            "act_univariate", None, "act_evaluate_oos", "act_view_cv", "act_prune_tree",
         ))
         self._menu_validation = mb.addMenu("")
         self._menu_validation.setObjectName("menu_validation")
         _populate_menu(self._menu_validation, reg, (
-            "act_univariate", None, "act_load_oot", "act_batch_scoring",
+            "act_load_oot", "act_batch_scoring",
             "act_champion_challenger", None, "act_ecl", None, "act_view_audit_trail",
         ))
         self._menu_window = mb.addMenu("")

@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog
 from frontend_v3._shell_mrm_wiring import (
     open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
     open_load_oot_dialog, open_manual_override_dialog, open_prune_dialog,
-    open_univariate_dialog,
+    open_univariate_dialog, open_univariate_export_dialog,
 )
 from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
 from frontend_v3.define_variable_dialog import DefineVariableDialog
@@ -36,7 +36,8 @@ __all__ = [
     "launch_model_wizard", "open_advanced_options_dialog", "open_batch_scoring_dialog",
     "open_champion_challenger_dialog", "open_define_variable_dialog", "open_ecl_dialog",
     "open_load_oot_dialog", "open_manual_override_dialog", "open_prune_dialog",
-    "open_select_terminal_rule_dialog", "open_univariate_dialog", "refresh_all_panels",
+    "open_select_terminal_rule_dialog", "open_univariate_dialog",
+    "open_univariate_export_dialog", "refresh_all_panels",
     "show_cv_results", "wire_v2_panels",
 ]
 

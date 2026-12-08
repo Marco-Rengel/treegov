@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import copy
 import inspect
-from collections.abc import Mapping
-from typing import TYPE_CHECKING
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -22,7 +22,6 @@ from .quest_engine import QuestEngine
 from .splitting import stratified_kfold, stratified_split
 from .tree_builder import TreeBuilder
 from .types import TargetType
-from .validation import compute_oos_metrics, predict_pd
 
 if TYPE_CHECKING:
     from .session_state import Session, SessionState
@@ -122,6 +121,8 @@ def partition(
     # Atomic cache commit after all validations and transforms succeeded.
     session._cv_report = None
     session._cv_engine = None
+    session._last_train_engine = None
+    session._clear_univariate_catalog()
     if w_full is not None:
         session._w_train = new_w_train
         session._w_test = new_w_test
@@ -218,6 +219,8 @@ def _partition_cv(session: Session, *, seed: int, k: int) -> SessionState:
     session._w_test = None
     session._cv_report = None
     session._cv_engine = None
+    session._last_train_engine = None
+    session._clear_univariate_catalog()
     return session._commit(
         FlowState.PARTITIONED,
         evento=evento,
@@ -308,6 +311,8 @@ def _partition_none(session: Session, *, seed: int) -> SessionState:
     session._w_test = None
     session._cv_report = None
     session._cv_engine = None
+    session._last_train_engine = None
+    session._clear_univariate_catalog()
     return session._commit(
         FlowState.PARTITIONED,
         evento=evento,
@@ -546,9 +551,11 @@ def train(
 
     # Atomic cache commit after builder.build() succeeded.
     session._last_train_params = new_params
+    session._last_train_engine = copy.deepcopy(resolved_engine)
     session._cv_report = None
     session._cv_engine = cv_engine
     session._override_tree_history = []
+    session._clear_univariate_catalog()
     return session._commit(
         FlowState.TRAINED,
         evento=evento,
@@ -556,94 +563,15 @@ def train(
     )
 
 
-def get_univariate_trees(session: Session, max_depth: int = 3) -> list[dict]:
-    """Fit one univariate tree per predictor and return OOS metrics and cut points."""
-    from .session_state import _ENGINE_FACTORIES
+def get_univariate_trees(
+    session: Session,
+    max_depth: int = 3,
+    *,
+    predictors: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Backward-compatible delegate to ``_session_univariate.get_univariate_trees``."""
+    from . import _session_univariate
 
-    tree = session.active_tree
-    if tree is None:
-        raise ValueError(
-            "[session] get_univariate_trees requires a trained model"
-        )
-    st = session._state
-    if st.validation_scheme == "none":
-        raise ValueError(
-            "[session] get_univariate_trees requires an OOS test split; "
-            "unavailable under validation_scheme='none'"
-        )
-    if st.spec is None:
-        raise RuntimeError("[session] get_univariate_trees without spec")
-    if session._X_train is None or session._y_train is None:
-        raise RuntimeError("[session] get_univariate_trees without training cache")
-    if session._X_test is None or session._y_test is None:
-        raise RuntimeError("[session] get_univariate_trees without test cache")
-
-    factory = _ENGINE_FACTORIES.get(tree.method, CrtEngine)
-    results: list[dict] = []
-    for predictor, ptype in dict(st.spec).items():
-        params = session._last_train_params or {
-            "target_type": TargetType.BINARY,
-            "min_child_size": 5,
-            "min_child_weight": None,
-            "pd_floor": 0.0005,
-            "apply_jeffreys": True,
-        }
-        builder = TreeBuilder(
-            factory(),
-            target_type=params["target_type"],
-            target_class=st.target_class,
-            class_labels=tree.class_labels,
-            max_depth=max_depth,
-            min_child_size=params["min_child_size"],
-            min_child_weight=params["min_child_weight"],
-            pd_floor=params["pd_floor"],
-            apply_jeffreys=params["apply_jeffreys"],
-            seed=st.seed,
-            weights=session._w_train,
-        )
-        try:
-            uni_tree = builder.build(
-                session._X_train, session._y_train, {predictor: ptype}
-            )
-            p_2d = predict_pd(uni_tree, session._X_test)
-            if len(uni_tree.class_labels) == 2:
-                p = p_2d[:, 0]
-                y_eval = session._y_test
-            else:
-                p = p_2d
-                y_eval = session._translate_y_to_internal(session._y_test)
-            n_test = len(session._X_test)
-            n_groups = min(10, max(3, n_test // 5))
-            metrics = compute_oos_metrics(
-                p, y_eval, n_groups=n_groups, weights=session._w_test
-            )
-            cuts: list[tuple[str, float]] = []
-            for nd in uni_tree.nodes:
-                if not nd.is_leaf and nd.split is not None:
-                    if nd.split.threshold is not None:
-                        cuts.append(
-                            (nd.split.predictor, float(nd.split.threshold))
-                        )
-            results.append(
-                {
-                    "predictor": predictor,
-                    "gini": metrics.gini if metrics.gini is not None else 0.0,
-                    "ks": metrics.ks if metrics.ks is not None else 0.0,
-                    "cut_points": cuts,
-                }
-            )
-        except Exception as exc:
-            session._log.warning(
-                "[session] Failed to train univariate tree for %s: %s",
-                predictor,
-                exc,
-            )
-            results.append(
-                {
-                    "predictor": predictor,
-                    "gini": 0.0,
-                    "ks": 0.0,
-                    "cut_points": [],
-                }
-            )
-    return results
+    return _session_univariate.get_univariate_trees(
+        session, max_depth=max_depth, predictors=predictors
+    )

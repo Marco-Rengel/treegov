@@ -27,6 +27,7 @@ __all__ = [
     "GovernanceModeLiteral",
     "GovernanceStamp",
     "InterventionResultDTO",
+    "ModelScopeLiteral",
     "NodeViewDTO",
     "OOTReportDTO",
     "OverrideRowDTO",
@@ -37,6 +38,8 @@ __all__ = [
     "SummaryDTO",
     "TaskProgressDTO",
     "TreeViewSnapshot",
+    "UnivariateBinRowDTO",
+    "UnivariateRowDTO",
     "ValidationSchemeLiteral",
     "VariableProfileDTO",
 ]
@@ -44,6 +47,7 @@ __all__ = [
 BASEL_PD_FLOOR_MIN: float = 0.0005
 
 GovernanceModeLiteral = Literal["BANKING", "RESEARCH", "CUSTOM"]
+ModelScopeLiteral = Literal["MULTIVARIATE", "UNIVARIATE"]
 FlowStateLiteral = Literal["EMPTY", "LOADED", "TRAINED", "OOT_READY"]
 SampleLiteral = Literal["Training", "Testing", "OOT"]
 SelectionStateLiteral = Literal[
@@ -60,6 +64,16 @@ ValidationSchemeLiteral = Literal["holdout", "cv", "none"]
 VariableRoleLiteral = Literal["target", "predictor", "weight", "population", "ignored"]
 InferredTypeLiteral = Literal["CONTINUOUS", "ORDINAL", "NOMINAL"]
 MeasurementLevelLiteral = Literal["CONTINUOUS", "ORDINAL", "NOMINAL", "IGNORE"]
+MonotonicityFlagLiteral = Literal[
+    "MONOTONIC_INC",
+    "MONOTONIC_DEC",
+    "FLAT",
+    "NON_MONOTONIC",
+    "SINGLE_LEAF",
+    "NOT_APPLICABLE",
+]
+EvalBasisLiteral = Literal["oos", "cv_kfold", "in_sample"]
+UnivariateStatusLiteral = Literal["ok", "no_split", "error"]
 BannerSeverityLiteral = Literal[
     "info", "warning", "error", "banking", "research", "custom"
 ]
@@ -67,6 +81,7 @@ BannerSeverityLiteral = Literal[
 _VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
     {"BANKING", "RESEARCH", "CUSTOM"}
 )
+_VALID_MODEL_SCOPES: frozenset[str] = frozenset({"MULTIVARIATE", "UNIVARIATE"})
 
 
 def _utc_now_iso() -> str:
@@ -124,6 +139,8 @@ class GovernanceStamp:
     manual_overrides_count: int
     relaxed_invariants: tuple[str, ...]
     utc_timestamp: str
+    model_scope: ModelScopeLiteral = "MULTIVARIATE"
+    univariate_predictor: str | None = None
 
     @property
     def canonical_label(self) -> str:
@@ -145,6 +162,8 @@ class GovernanceStamp:
         pd_floor: float | None = None,
         manual_overrides_count: int = 0,
         utc_timestamp: str | None = None,
+        model_scope: str | None = None,
+        univariate_predictor: str | None = None,
     ) -> GovernanceStamp:
         """Build a deterministic GovernanceStamp from plain summary fields."""
         if pd_floor is not None and (
@@ -195,6 +214,22 @@ class GovernanceStamp:
         else:
             final_mode = derived_mode
 
+        if model_scope is None:
+            final_scope: ModelScopeLiteral = "MULTIVARIATE"
+        else:
+            norm_scope = str(model_scope).strip().upper()
+            if norm_scope not in _VALID_MODEL_SCOPES:
+                raise ValueError(
+                    "[view_models] invalid model_scope: "
+                    f"{model_scope!r} (valid: MULTIVARIATE, UNIVARIATE)"
+                )
+            final_scope = norm_scope  # type: ignore[assignment]
+
+        final_predictor: str | None = None
+        if final_scope == "UNIVARIATE" and univariate_predictor is not None:
+            cleaned_pred = str(univariate_predictor).strip()
+            final_predictor = cleaned_pred if cleaned_pred else None
+
         ts = utc_timestamp if utc_timestamp is not None else _utc_now_iso()
         return cls(
             governance_mode=final_mode,
@@ -204,6 +239,8 @@ class GovernanceStamp:
             manual_overrides_count=manual_overrides_count,
             relaxed_invariants=relaxed,
             utc_timestamp=str(ts),
+            model_scope=final_scope,
+            univariate_predictor=final_predictor,
         )
 
 
@@ -265,6 +302,50 @@ class VariableProfileDTO:
     valid_values: tuple[tuple[str, int], ...] = ()
     values_truncated: bool = False
     custom_intervals: tuple[float, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UnivariateRowDTO:
+    """Immutable per-predictor univariate tree diagnostic DTO (DEC-56)."""
+
+    predictor: str
+    predictor_type: InferredTypeLiteral
+    gini: float
+    ks: float
+    auc: float | None
+    gini_std: float | None
+    ks_std: float | None
+    n_leaves: int
+    max_depth_actual: int
+    cut_points: tuple[tuple[str, float], ...]
+    split_summary: str
+    monotonicity_flag: MonotonicityFlagLiteral
+    eval_basis: EvalBasisLiteral
+    is_unvalidated: bool
+    validation_warning: str | None
+    governance_mode: GovernanceModeLiteral
+    params_fingerprint: str
+    status: UnivariateStatusLiteral
+    error_detail: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UnivariateBinRowDTO:
+    """Immutable terminal-leaf bin row for univariate screening inspector (DEC-59)."""
+
+    predictor: str
+    predictor_type: InferredTypeLiteral
+    node_id: int
+    split_rule: str
+    n: int
+    pct_pop: float
+    n_events: int
+    pd: float
+    logit_pd: float | None
+    gini: float
+    ks: float
+    auc: float | None
+    monotonicity_flag: MonotonicityFlagLiteral
 
 
 @dataclass(frozen=True, slots=True)

@@ -260,6 +260,8 @@ def get_summary(session: Session) -> dict | None:
             "class_labels": [str(label) for label in tree.class_labels],
             "target_class": target_class,
             "governance_mode": governance_mode,
+            "model_scope": str(st.model_scope),
+            "univariate_predictor": st.univariate_predictor,
         },
         "dataset": {
             "path": st.csv_path,

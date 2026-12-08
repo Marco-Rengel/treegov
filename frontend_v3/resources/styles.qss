@@ -256,6 +256,13 @@ QFrame[severity="ok"] {
     font-weight: 600;
 }
 
+QFrame[severity="ok"] QLabel {
+    background: transparent;
+    border: none;
+    color: $STATUS_OK;
+    font-weight: 600;
+}
+
 QLabel[severity="warn"],
 QFrame[severity="warn"] {
     color: $STATUS_WARN_FG;
@@ -291,6 +298,12 @@ QFrame[severity="unknown"] {
     border-radius: 4px;
     padding: 2px 6px;
     font-weight: 600;
+}
+
+QFrame[severity="unknown"] QLabel {
+    background: transparent;
+    border: none;
+    color: $STATUS_UNKNOWN;
 }
 
 QProgressBar {
@@ -801,4 +814,71 @@ QFrame#summaryCard {
 QFrame#summaryCard QLabel {
     color: $FG;
     background: transparent;
+}
+
+/* Explicit UNIVARIATE model scope provenance chip (DEC-60) */
+QLabel[modelScope="UNIVARIATE"] {
+    background-color: $ACCENT_SUBTLE;
+    color: $MODE_BANKING_FG;
+    border: 1px solid $ACCENT;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* Master-Detail Univariate Screening Studio chrome (DEC-59) */
+QFrame#uniStudyConfigBar,
+QFrame#uniFilterBar,
+QFrame#uniInspectorPane {
+    background-color: $SURFACE;
+    border: 1px solid $BORDER;
+    border-radius: 6px;
+}
+
+QFrame#uniInspectorHeader {
+    background-color: $SURFACE_ELEVATED;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+}
+
+QLabel#lblUniInspPredictor {
+    color: $FG;
+    font-size: 13px;
+    font-weight: 700;
+    background: transparent;
+}
+
+QLabel#lblUniInspMetrics,
+QLabel#lblUniInspMono {
+    background: transparent;
+}
+
+QPushButton[primary="true"] {
+    background-color: $ACCENT;
+    color: $ACCENT_FG;
+    border: 1px solid $ACCENT_HOVER;
+    border-radius: 4px;
+    padding: 4px 12px;
+    font-weight: 600;
+}
+
+QPushButton[primary="true"]:hover {
+    background-color: $ACCENT_HOVER;
+}
+
+QPushButton[primary="true"]:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
+QPlainTextEdit#uniInspectorRulePreview {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+    font-size: 11px;
 }

@@ -101,6 +101,55 @@ def _resolve_csv_path(
     return resolved
 
 
+def _resolve_output_path(
+    raw_path: str,
+    *,
+    allowed_suffixes: tuple[str, ...],
+    forbid_existing: bool = True,
+) -> Path:
+    """Validate and confine an export output path strictly within the authorized root."""
+    if (
+        not isinstance(raw_path, str)
+        or not raw_path.strip()
+        or "\x00" in raw_path
+        or "\r" in raw_path
+        or "\n" in raw_path
+    ):
+        raise ValueError("[mcp] invalid output file path")
+
+    allowed_root = _get_allowed_root()
+    candidate = Path(raw_path).expanduser()
+    if candidate.is_absolute():
+        resolved = candidate.resolve()
+    else:
+        resolved = (allowed_root / candidate).resolve()
+
+    try:
+        resolved.relative_to(allowed_root)
+    except ValueError as exc:
+        raise ValueError(
+            f"[mcp] output path outside authorized root: {raw_path!r}"
+        ) from exc
+
+    if resolved.suffix.lower() not in allowed_suffixes:
+        raise ValueError(
+            f"[mcp] unsupported output file extension {resolved.suffix!r} "
+            f"(allowed: {allowed_suffixes!r})"
+        )
+
+    if not (resolved.parent.exists() and resolved.parent.is_dir()):
+        raise ValueError(
+            f"[mcp] output directory does not exist: {raw_path!r}"
+        )
+
+    if forbid_existing and resolved.exists():
+        raise ValueError(
+            "[mcp] output file already exists; overwrite is blocked by security policy"
+        )
+
+    return resolved
+
+
 def _validate_int(
     name: str,
     value: Any,
@@ -605,11 +654,37 @@ def get_classification_matrix(
 
 
 @app.tool()
-def get_univariate_trees(max_depth: int = 3) -> list:
-    """Univariate trees for all predictors."""
+def get_univariate_trees(
+    max_depth: int = 3,
+    predictors: list[str] | None = None,
+) -> list:
+    """Fit governed univariate trees across holdout, CV, or in-sample schemes."""
     max_depth = _validate_int("max_depth", max_depth, min_val=1, max_val=20)
+    validated_predictors: list[str] | None = None
+    if predictors is not None:
+        if isinstance(predictors, (str, bytes)) or not isinstance(
+            predictors, Sequence
+        ):
+            raise ValueError(
+                "[mcp] predictors must be a non-empty list of column names"
+            )
+        if len(predictors) == 0:
+            raise ValueError("[mcp] predictors must be non-empty")
+        validated_predictors = []
+        for pred in predictors:
+            if not isinstance(pred, str) or not pred.strip():
+                raise ValueError(
+                    f"[mcp] predictors entries must be non-empty strings "
+                    f"(received: {pred!r})"
+                )
+            validated_predictors.append(pred)
     with _session_lock:
-        return _jsonable(_get_session().get_univariate_trees(max_depth=max_depth))
+        return _jsonable(
+            _get_session().get_univariate_trees(
+                max_depth=max_depth,
+                predictors=validated_predictors,
+            )
+        )
 
 
 # --- Grupo D: Interacción ---
@@ -957,3 +1032,382 @@ def get_cv_report() -> dict | None:
     """Return the cross-validation report DTO if CV evaluation was run."""
     with _session_lock:
         return _jsonable(_get_session().get_cv_report())
+
+
+# --- Phase 9.2 Massive Univariate Feature Export (DEC-58) ---
+
+
+@app.tool()
+def export_univariate_features(
+    output_path: str,
+    predictors: list[str] | None = None,
+    top_n: int | None = None,
+    rank_by: str = "gini",
+    max_depth: int | None = None,
+    include_pd: bool = True,
+    include_node: bool = False,
+    include_bin: bool = True,
+    include_logit_pd: bool = False,
+    include_target: bool = True,
+    include_id_cols: list[str] | None = None,
+    row_scope: str = "all",
+    include_oot_in_all: bool = False,
+    file_format: str | None = None,
+    unseen_policy: str = "exclude",
+    sql_output_path: str | None = None,
+    table_name: str = "scoring_table",
+    logit_eps: float | None = None,
+) -> dict:
+    """Export Training-fitted univariate features (CSV/Parquet) and optional ANSI SQL."""
+    for flag_name, flag_val in (
+        ("include_pd", include_pd),
+        ("include_node", include_node),
+        ("include_bin", include_bin),
+        ("include_logit_pd", include_logit_pd),
+        ("include_target", include_target),
+        ("include_oot_in_all", include_oot_in_all),
+    ):
+        if not isinstance(flag_val, bool):
+            raise ValueError(
+                f"[mcp] {flag_name} must be a boolean (received: {flag_val!r})"
+            )
+
+    if not isinstance(rank_by, str) or rank_by not in ("gini", "ks", "auc"):
+        raise ValueError(
+            f"[mcp] invalid rank_by {rank_by!r} (valid: 'gini', 'ks', 'auc')"
+        )
+    if not isinstance(row_scope, str) or row_scope.strip().lower() not in (
+        "train",
+        "training",
+        "oos",
+        "testing",
+        "test",
+        "oot",
+        "all",
+    ):
+        raise ValueError(
+            f"[mcp] invalid row_scope {row_scope!r} "
+            "(valid: 'train', 'oos', 'oot', 'all')"
+        )
+    if unseen_policy not in ("exclude", "majority", "error"):
+        raise ValueError(
+            f"[mcp] invalid unseen_policy {unseen_policy!r} "
+            "(valid: 'exclude', 'majority', 'error')"
+        )
+    if (
+        not isinstance(table_name, str)
+        or not table_name.strip()
+        or "\r" in table_name
+        or "\n" in table_name
+        or "\x00" in table_name
+    ):
+        raise ValueError(
+            f"[mcp] table_name must be a non-empty string without control "
+            f"characters (received: {table_name!r})"
+        )
+    if file_format is not None:
+        if not isinstance(file_format, str) or file_format.strip().lower() not in (
+            "csv",
+            "parquet",
+        ):
+            raise ValueError(
+                f"[mcp] invalid file_format {file_format!r} "
+                "(valid: 'csv', 'parquet')"
+            )
+
+    if top_n is not None:
+        top_n = _validate_int("top_n", top_n, min_val=1)
+    if max_depth is not None:
+        max_depth = _validate_int("max_depth", max_depth, min_val=1, max_val=20)
+    if logit_eps is not None:
+        logit_eps = _validate_float(
+            "logit_eps",
+            logit_eps,
+            min_val=0.0,
+            max_val=0.05,
+            strict_min=True,
+            strict_max=True,
+        )
+
+    validated_predictors: list[str] | None = None
+    if predictors is not None:
+        if isinstance(predictors, (str, bytes)) or not isinstance(
+            predictors, Sequence
+        ):
+            raise ValueError(
+                "[mcp] predictors must be a non-empty list of column names"
+            )
+        if len(predictors) == 0:
+            raise ValueError("[mcp] predictors must be non-empty")
+        validated_predictors = []
+        for pred in predictors:
+            if not isinstance(pred, str) or not pred.strip():
+                raise ValueError(
+                    f"[mcp] predictors entries must be non-empty strings "
+                    f"(received: {pred!r})"
+                )
+            validated_predictors.append(pred)
+
+    validated_id_cols: list[str] | None = None
+    if include_id_cols is not None:
+        if isinstance(include_id_cols, (str, bytes)) or not isinstance(
+            include_id_cols, Sequence
+        ):
+            raise ValueError(
+                "[mcp] include_id_cols must be a sequence of column names"
+            )
+        validated_id_cols = []
+        for col in include_id_cols:
+            if not isinstance(col, str) or not col.strip():
+                raise ValueError(
+                    f"[mcp] include_id_cols entries must be non-empty strings "
+                    f"(received: {col!r})"
+                )
+            validated_id_cols.append(col)
+
+    out_resolved = _resolve_output_path(
+        output_path,
+        allowed_suffixes=(".csv", ".parquet"),
+        forbid_existing=True,
+    )
+    sql_resolved: Path | None = None
+    if sql_output_path is not None:
+        sql_resolved = _resolve_output_path(
+            sql_output_path,
+            allowed_suffixes=(".sql",),
+            forbid_existing=True,
+        )
+        if sql_resolved == out_resolved:
+            raise ValueError(
+                "[mcp] sql_output_path must be distinct from output_path"
+            )
+
+    with _session_lock:
+        return _jsonable(
+            _get_session().export_univariate_features(
+                output_path=str(out_resolved),
+                predictors=validated_predictors,
+                top_n=top_n,
+                rank_by=rank_by,
+                max_depth=max_depth,
+                include_pd=include_pd,
+                include_node=include_node,
+                include_bin=include_bin,
+                include_logit_pd=include_logit_pd,
+                include_target=include_target,
+                include_id_cols=validated_id_cols,
+                row_scope=row_scope,
+                include_oot_in_all=include_oot_in_all,
+                file_format=file_format,
+                unseen_policy=unseen_policy,
+                sql_output_path=None if sql_resolved is None else str(sql_resolved),
+                table_name=table_name,
+                logit_eps=logit_eps,
+                overwrite=False,
+            )
+        )
+
+
+# --- Phase 9.2C Autonomous Univariate Screening Studio (DEC-59) ---
+
+
+def _validate_mcp_predictors(predictors: list[str] | None) -> list[str] | None:
+    """Validate optional predictor list passed to MCP univariate endpoints."""
+    if predictors is None:
+        return None
+    if isinstance(predictors, (str, bytes)) or not isinstance(predictors, Sequence):
+        raise ValueError(
+            "[mcp] predictors must be a non-empty list of column names"
+        )
+    if len(predictors) == 0:
+        raise ValueError("[mcp] predictors must be non-empty")
+    validated: list[str] = []
+    for pred in predictors:
+        if not isinstance(pred, str) or not pred.strip():
+            raise ValueError(
+                f"[mcp] predictors entries must be non-empty strings "
+                f"(received: {pred!r})"
+            )
+        validated.append(pred)
+    return validated
+
+
+@app.tool()
+def run_univariate_study(
+    target_col: str | None = None,
+    method: str | None = None,
+    max_depth: int = 3,
+    validation_scheme: str | None = None,
+    train_frac: float | None = None,
+    cv_k: int | None = None,
+    seed: int | None = None,
+    governance_mode: str | None = None,
+    predictors: list[str] | None = None,
+    min_child_size: int | None = None,
+    pd_floor: float | None = None,
+    apply_jeffreys: bool | None = None,
+    weight_col: str | None = None,
+    population_col: str | None = None,
+    population_ok_values: list[str] | None = None,
+) -> list[dict]:
+    """Run an autonomous project-level univariate screening study from DATA_LOADED."""
+    if target_col is not None and (not isinstance(target_col, str) or not target_col.strip()):
+        raise ValueError(
+            f"[mcp] target_col must be a non-empty string or None (received: {target_col!r})"
+        )
+    if method is not None and (
+        not isinstance(method, str)
+        or method.strip().upper() not in ("CHAID", "CHAID_EXHAUSTIVE", "CRT", "QUEST")
+    ):
+        raise ValueError(
+            f"[mcp] invalid method: {method!r} "
+            "(valid: 'CHAID', 'CHAID_EXHAUSTIVE', 'CRT', 'QUEST')"
+        )
+    max_depth = _validate_int("max_depth", max_depth, min_val=1, max_val=20)
+    if validation_scheme is not None and (
+        not isinstance(validation_scheme, str)
+        or validation_scheme.strip().lower() not in ("holdout", "cv", "none")
+    ):
+        raise ValueError(
+            f"[mcp] invalid validation_scheme: {validation_scheme!r} "
+            "(valid: 'holdout', 'cv', 'none')"
+        )
+    if train_frac is not None:
+        train_frac = _validate_float(
+            "train_frac",
+            train_frac,
+            min_val=0.0,
+            max_val=1.0,
+            strict_min=True,
+            strict_max=True,
+        )
+    if cv_k is not None:
+        cv_k = _validate_int("cv_k", cv_k, min_val=2, max_val=50)
+    if seed is not None:
+        seed = _validate_int("seed", seed)
+    if governance_mode is not None and (
+        not isinstance(governance_mode, str)
+        or governance_mode.strip().lower() not in ("banking", "research", "custom")
+    ):
+        raise ValueError(
+            f"[mcp] invalid governance_mode: {governance_mode!r} "
+            "(valid: 'banking', 'research', 'custom')"
+        )
+    if min_child_size is not None:
+        min_child_size = _validate_int("min_child_size", min_child_size, min_val=1)
+    if pd_floor is not None:
+        pd_floor = _validate_float(
+            "pd_floor", pd_floor, min_val=0.0, max_val=0.5, strict_max=True
+        )
+    if apply_jeffreys is not None and not isinstance(apply_jeffreys, bool):
+        raise ValueError(
+            f"[mcp] apply_jeffreys must be a boolean or None (received: {apply_jeffreys!r})"
+        )
+    validated_predictors = _validate_mcp_predictors(predictors)
+    if population_ok_values is not None:
+        if isinstance(population_ok_values, (str, bytes)) or not isinstance(
+            population_ok_values, Sequence
+        ):
+            raise ValueError(
+                "[mcp] population_ok_values must be a sequence of strings"
+            )
+        if len(population_ok_values) == 0:
+            raise ValueError("[mcp] population_ok_values must be non-empty")
+
+    with _session_lock:
+        return _jsonable(
+            _get_session().run_univariate_study(
+                target_col=target_col,
+                method=method,
+                max_depth=max_depth,
+                validation_scheme=validation_scheme,
+                train_frac=train_frac,
+                cv_k=cv_k,
+                seed=seed,
+                governance_mode=governance_mode,
+                predictors=validated_predictors,
+                min_child_size=min_child_size,
+                pd_floor=pd_floor,
+                apply_jeffreys=apply_jeffreys,
+                weight_col=weight_col,
+                population_col=population_col,
+                population_ok_values=population_ok_values,
+            )
+        )
+
+
+@app.tool()
+def get_univariate_bins_table(
+    predictors: list[str] | None = None,
+    logit_eps: float | None = None,
+) -> list[dict]:
+    """Return the detailed per-leaf univariate bins table across selected predictors."""
+    validated_predictors = _validate_mcp_predictors(predictors)
+    if logit_eps is not None:
+        logit_eps = _validate_float(
+            "logit_eps",
+            logit_eps,
+            min_val=0.0,
+            max_val=0.05,
+            strict_min=True,
+            strict_max=True,
+        )
+    with _session_lock:
+        return _jsonable(
+            _get_session().get_univariate_bins_table(
+                predictors=validated_predictors,
+                logit_eps=logit_eps,
+            )
+        )
+
+
+@app.tool()
+def get_univariate_rules_bundle(
+    predictors: list[str] | None = None,
+    fmt: str = "sql",
+    unseen_policy: str = "majority",
+    table_name: str = "dataset",
+    use_labels: bool = True,
+) -> str:
+    """Return a consolidated multi-predictor univariate rules bundle."""
+    validated_predictors = _validate_mcp_predictors(predictors)
+    if not isinstance(fmt, str) or fmt.strip().lower() not in (
+        "sql",
+        "python",
+        "decision",
+        "markdown",
+    ):
+        raise ValueError(
+            f"[mcp] invalid fmt: {fmt!r} "
+            "(valid: 'sql', 'python', 'decision', 'markdown')"
+        )
+    if unseen_policy not in ("exclude", "majority", "error"):
+        raise ValueError(
+            f"[mcp] invalid unseen_policy: {unseen_policy!r} "
+            "(valid: 'exclude', 'majority', 'error')"
+        )
+    if (
+        not isinstance(table_name, str)
+        or not table_name.strip()
+        or "\r" in table_name
+        or "\n" in table_name
+        or "\x00" in table_name
+    ):
+        raise ValueError(
+            f"[mcp] table_name must be a non-empty string without control "
+            f"characters (received: {table_name!r})"
+        )
+    if not isinstance(use_labels, bool):
+        raise ValueError(
+            f"[mcp] use_labels must be a boolean (received: {use_labels!r})"
+        )
+    with _session_lock:
+        return _jsonable(
+            _get_session().get_univariate_rules_bundle(
+                predictors=validated_predictors,
+                fmt=fmt,
+                unseen_policy=unseen_policy,
+                table_name=table_name,
+                use_labels=use_labels,
+            )
+        )

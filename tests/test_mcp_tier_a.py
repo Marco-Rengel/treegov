@@ -232,9 +232,13 @@ def test_ext10_mcp_cv_partition_and_four_read_tools(
 
 def test_ext10_registry_sync_between_tools_and_server() -> None:
     registered = set(server.app._tool_manager._tools.keys())
-    assert len(TOOLS) == 32
-    assert len(registered) == 32
+    assert len(TOOLS) == 36
+    assert len(registered) == 36
     assert "describe_all_variables" in registered
+    assert "export_univariate_features" in registered
+    assert "run_univariate_study" in registered
+    assert "get_univariate_bins_table" in registered
+    assert "get_univariate_rules_bundle" in registered
     validate_registry_sync(registered)
 
     # Every descriptor in TOOLS maps to an actual Session attribute.
