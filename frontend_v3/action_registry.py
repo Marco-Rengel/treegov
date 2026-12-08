@@ -171,6 +171,8 @@ class ActionPolicy:
 
         # Evaluation & diagnostics
         if action_id == "act_evaluate_oos":
+            if ctx.validation_scheme == "none":
+                return True, False, tr("act_evaluate_oos_unvalidated_tip")
             return True, is_trained and (ctx.has_oos or ctx.has_cv) and not busy, None
         if action_id == "act_view_cv":
             return True, is_trained and ctx.has_cv and not busy, None

@@ -171,6 +171,7 @@ def intervene_node(
             split=None,
             child_ids=(),
             leaf_reason="podado",
+            surrogates=(),
         )
 
         new_fp = (

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
@@ -19,9 +19,12 @@ from .ecl import ECLConfig, ECLSummary, calculate_ecl as run_calculate_ecl
 from .exporters import (
     export_model_json as run_export_model_json,
     export_model_xml as run_export_model_xml,
+    export_to_decision as run_export_to_decision,
     export_to_markdown as run_export_to_markdown,
     export_to_python as run_export_to_python,
     export_to_sql as run_export_to_sql,
+    export_to_sql_assign as run_export_to_sql_assign,
+    export_to_sql_select as run_export_to_sql_select,
 )
 from .log_config import get_logger
 from .scoring import (
@@ -274,6 +277,7 @@ def export_to_sql(
     *,
     unseen_policy: str = "exclude",
     governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
 ) -> str | None:
     """Export the active trained model as ANSI SQL (None if no model trained)."""
     tree = session.active_tree
@@ -289,6 +293,7 @@ def export_to_sql(
         session._imputer.spec,
         unseen_policy=unseen_policy,
         governance_context=governance_context,
+        include_surrogates=include_surrogates,
     )
 
 
@@ -297,6 +302,7 @@ def export_to_python(
     *,
     unseen_policy: str = "exclude",
     governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
 ) -> str | None:
     """Export the active trained model as a standalone Python module."""
     tree = session.active_tree
@@ -312,6 +318,7 @@ def export_to_python(
         session._imputer.spec,
         unseen_policy=unseen_policy,
         governance_context=governance_context,
+        include_surrogates=include_surrogates,
     )
 
 
@@ -320,6 +327,7 @@ def export_to_markdown(
     *,
     unseen_policy: str = "exclude",
     governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
 ) -> str | None:
     """Export the active trained model as a human-readable Markdown report."""
     tree = session.active_tree
@@ -329,6 +337,7 @@ def export_to_markdown(
         tree,
         unseen_policy=unseen_policy,
         governance_context=governance_context,
+        include_surrogates=include_surrogates,
     )
 
 
@@ -358,6 +367,16 @@ def export_model_xml(
     return run_export_model_xml(tree, governance_context=metadata)
 
 
+_ALLOWED_RULE_FORMATS: tuple[str, ...] = (
+    "sql",
+    "sql_select",
+    "sql_assign",
+    "python",
+    "decision",
+    "markdown",
+)
+
+
 def get_rules(
     session: Session,
     format: str = "markdown",
@@ -365,19 +384,59 @@ def get_rules(
     unseen_policy: str = "exclude",
     *,
     governance_context: Mapping[str, object] | None = None,
+    include_surrogates: bool = False,
+    table_name: str = "scoring_table",
+    use_labels: bool = True,
+    node_ids: Sequence[int] | None = None,
 ) -> str | None:
-    """Return formatted decision rules for the active model or a subtree."""
+    """Return formatted decision rules for the active model or selected node(s)."""
     tree = session.active_tree
     if tree is None:
         return None
+    if node_id is not None and node_ids is not None:
+        raise ValueError(
+            "[session] get_rules: specify either node_id or node_ids, not both"
+        )
+    if format not in _ALLOWED_RULE_FORMATS:
+        raise ValueError(
+            f"[session] get_rules: invalid format {format!r} "
+            f"(allowed: {_ALLOWED_RULE_FORMATS!r})"
+        )
+
+    resolved_single_node_id = node_id
+    if format in ("sql", "sql_assign", "python", "markdown") and node_ids is not None:
+        if isinstance(node_ids, (str, bytes)) or not isinstance(node_ids, Sequence):
+            raise TypeError("[session] node_ids must be a sequence of ints")
+        if len(node_ids) == 0:
+            raise ValueError("[session] node_ids must be non-empty")
+        if len(node_ids) > 1:
+            raise ValueError(
+                f"[session] get_rules({format!r}) supports at most one node_id; "
+                "use 'sql_select' or 'decision' for multiple node_ids"
+            )
+        resolved_single_node_id = node_ids[0]
+
     if format == "markdown":
         text = run_export_to_markdown(
             tree,
             unseen_policy=unseen_policy,
-            node_id=node_id,
+            node_id=resolved_single_node_id,
             governance_context=governance_context,
+            include_surrogates=include_surrogates,
         )
-    elif format in ("sql", "python"):
+    elif format == "decision":
+        imp_spec = None if session._imputer is None else session._imputer.spec
+        text = run_export_to_decision(
+            tree,
+            imp_spec,
+            unseen_policy=unseen_policy,
+            node_id=node_id,
+            node_ids=node_ids,
+            use_labels=use_labels,
+            governance_context=governance_context,
+            include_surrogates=include_surrogates,
+        )
+    else:
         if session._imputer is None:
             raise RuntimeError(
                 f"[session] get_rules({format!r}) without cached imputer "
@@ -388,26 +447,46 @@ def get_rules(
                 tree,
                 session._imputer.spec,
                 unseen_policy=unseen_policy,
-                node_id=node_id,
+                node_id=resolved_single_node_id,
                 governance_context=governance_context,
+                include_surrogates=include_surrogates,
+            )
+        elif format == "sql_select":
+            text = run_export_to_sql_select(
+                tree,
+                session._imputer.spec,
+                table_name=table_name,
+                unseen_policy=unseen_policy,
+                node_id=node_id,
+                node_ids=node_ids,
+                governance_context=governance_context,
+                include_surrogates=include_surrogates,
+            )
+        elif format == "sql_assign":
+            text = run_export_to_sql_assign(
+                tree,
+                session._imputer.spec,
+                table_name=table_name,
+                unseen_policy=unseen_policy,
+                node_id=resolved_single_node_id,
+                governance_context=governance_context,
+                include_surrogates=include_surrogates,
             )
         else:
             text = run_export_to_python(
                 tree,
                 session._imputer.spec,
                 unseen_policy=unseen_policy,
-                node_id=node_id,
+                node_id=resolved_single_node_id,
                 governance_context=governance_context,
+                include_surrogates=include_surrogates,
             )
-    else:
-        raise ValueError(
-            f"[session] get_rules: invalid format {format!r} "
-            "(allowed: 'markdown', 'sql', 'python')"
-        )
     session._log.info(
-        "[session] get_rules: format=%s node_id=%s n_chars=%d",
+        "[session] get_rules: format=%s node_id=%s node_ids=%s surrogates=%s n_chars=%d",
         format,
         node_id,
+        None if node_ids is None else list(node_ids),
+        include_surrogates,
         len(text),
     )
     return text

@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog
+from PySide6.QtWidgets import QDialog, QFileDialog
 
 from frontend_v3._shell_mrm_wiring import (
     open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
@@ -46,7 +46,7 @@ _EXPORT_DIALOG_SPECS: dict[str, tuple[str, str, str]] = {
     "act_export_gains": ("menu_export_gains", "gains.csv", "CSV (*.csv);;TSV (*.tsv);;HTML (*.html)"),
     "act_export_chart": ("menu_export_chart", "gains_chart.png", "PNG (*.png);;SVG (*.svg)"),
     "act_export_risk": ("menu_export_risk", "risk_table.csv", "CSV (*.csv);;TSV (*.tsv);;HTML (*.html)"),
-    "act_export_rules": ("menu_export_rules", "rules.sql", "SQL (*.sql);;Python (*.py);;Markdown (*.md)"),
+    "act_export_rules": ("menu_export_rules", "rules.sql", "SQL (*.sql);;Python (*.py);;Decision (*.txt);;Markdown (*.md)"),
     "act_export_summary": ("menu_export_summary", "summary.md", "Markdown (*.md);;HTML (*.html);;Text (*.txt)"),
 }
 
@@ -123,11 +123,29 @@ def build_dataset_meta_from_coordinator(
         fname = Path(ref).name if ref else "dataset.csv"
     except ValueError:
         fname = "dataset.csv"
-    profiles = (
-        coordinator.describe_column_profiles(tree_id)
-        if hasattr(coordinator, "describe_column_profiles")
-        else {}
-    )
+    profiles: dict[str, dict[str, object]] = {}
+    if hasattr(coordinator, "describe_all_variables"):
+        try:
+            for dto in coordinator.describe_all_variables(tree_id, promote_target=False):
+                profiles[dto.name] = {
+                    "name": dto.name,
+                    "role": dto.role,
+                    "inferred_type": dto.inferred_type,
+                    "current_level": dto.current_level,
+                    "n_total": dto.n_total,
+                    "n_valid": dto.n_valid,
+                    "n_missing": dto.n_missing,
+                    "n_unique": dto.n_unique,
+                    "is_integer": dto.is_integer,
+                    "min_val": dto.min_val,
+                    "max_val": dto.max_val,
+                    "valid_values": dto.valid_values,
+                    "values_truncated": dto.values_truncated,
+                }
+        except (KeyError, ValueError, RuntimeError):
+            profiles = {}
+    if not profiles and hasattr(coordinator, "describe_column_profiles"):
+        profiles = coordinator.describe_column_profiles(tree_id)
     return {
         "filename": fname,
         "n_rows": int(page.total_rows),
@@ -161,10 +179,14 @@ def wire_v2_panels(shell: Any) -> None:
 
     def _on_view_rules(node_ids: tuple[int, ...]) -> None:
         try:
-            rp = ws.rules_panel
+            opts = ws.rules_panel.current_options()
             coord.get_rules(
-                fmt=rp.selected_format(), node_ids=node_ids,
-                unseen_policy=rp.selected_unseen_policy(),
+                fmt=str(opts["fmt"]),
+                node_ids=node_ids,
+                unseen_policy=str(opts["unseen_policy"]),
+                include_surrogates=bool(opts["include_surrogates"]),
+                table_name=str(opts["table_name"]),
+                use_labels=bool(opts["use_labels"]),
             )
             ws.select_subtab(3)
         except (KeyError, ValueError, RuntimeError) as exc:
@@ -174,13 +196,27 @@ def wire_v2_panels(shell: Any) -> None:
         try: coord.get_data_page(offset=offset, limit=limit)
         except (KeyError, ValueError, RuntimeError) as exc: shell._show_status_message(str(exc))
 
-    def _on_rules_opts(fmt: str, unseen_policy: str) -> None:
-        try: coord.get_rules(fmt=fmt, unseen_policy=unseen_policy)
-        except (KeyError, ValueError, RuntimeError) as exc: shell._show_status_message(str(exc))
+    def _on_rules_opts(opts: Mapping[str, object]) -> None:
+        try:
+            coord.get_rules(
+                fmt=str(opts.get("fmt", "sql")),
+                unseen_policy=str(opts.get("unseen_policy", "exclude")),
+                include_surrogates=bool(opts.get("include_surrogates", False)),
+                table_name=str(opts.get("table_name", "scoring_table")),
+                use_labels=bool(opts.get("use_labels", True)),
+            )
+        except (KeyError, ValueError, RuntimeError) as exc:
+            shell._show_status_message(str(exc))
 
-    def _on_gains_fmt(gains_by: str, n_buckets: int) -> None:
-        try: coord.get_gains_risks(gains_by=gains_by, n_buckets=n_buckets)
-        except (KeyError, ValueError, RuntimeError) as exc: shell._show_status_message(str(exc))
+    def _on_gains_fmt(opts: Mapping[str, object]) -> None:
+        try:
+            coord.get_gains_risks(
+                gains_by=str(opts.get("gains_by", "leaf")),
+                n_buckets=int(opts.get("n_buckets", 10)),  # type: ignore[arg-type]
+                hold_training_order=bool(opts.get("hold_training_order", False)),
+            )
+        except (KeyError, ValueError, RuntimeError) as exc:
+            shell._show_status_message(str(exc))
 
     tc.viewport_changed.connect(tm.update_viewport)
     tc.selection.selection_changed.connect(tm.set_selected_nodes)
@@ -196,11 +232,11 @@ def wire_v2_panels(shell: Any) -> None:
     )
     tm.pan_requested.connect(tc.center_on_scene_point)
     ws.data_viewer.page_requested.connect(_on_data_page)
-    ws.rules_panel.options_changed.connect(_on_rules_opts)
+    ws.rules_panel.rules_options_changed.connect(_on_rules_opts)
     ws.rules_panel.export_requested.connect(
         lambda _fmt: shell._on_export("act_export_rules")
     )
-    ws.gains_risks_panel.format_changed.connect(_on_gains_fmt)
+    ws.gains_risks_panel.format_options_changed.connect(_on_gains_fmt)
 
 
 def refresh_all_panels(shell: Any, tree_id: str | None = None) -> None:
@@ -220,13 +256,23 @@ def refresh_all_panels(shell: Any, tree_id: str | None = None) -> None:
         ws.clear_model_views()
         shell._tree_map.set_snapshot(None)
 
+    gains_opts = ws.gains_risks_panel.gains_format_options()
+    rules_opts = ws.rules_panel.current_options()
     for fn in (
         lambda: coord.get_summary(tid),
-        lambda: coord.get_gains_risks(tid),
+        lambda: coord.get_gains_risks(
+            tid,
+            gains_by=str(gains_opts["gains_by"]),
+            n_buckets=int(gains_opts["n_buckets"]),  # type: ignore[arg-type]
+            hold_training_order=bool(gains_opts["hold_training_order"]),
+        ),
         lambda: coord.get_rules(
             tid,
-            fmt=ws.rules_panel.selected_format(),
-            unseen_policy=ws.rules_panel.selected_unseen_policy(),
+            fmt=str(rules_opts["fmt"]),
+            unseen_policy=str(rules_opts["unseen_policy"]),
+            include_surrogates=bool(rules_opts["include_surrogates"]),
+            table_name=str(rules_opts["table_name"]),
+            use_labels=bool(rules_opts["use_labels"]),
         ),
         lambda: coord.get_data_page(tid, offset=0, limit=200),
     ):
@@ -239,15 +285,18 @@ def refresh_all_panels(shell: Any, tree_id: str | None = None) -> None:
 def apply_wizard_spec(
     shell: Any, tree_id: str, spec: Mapping[str, object]
 ) -> None:
-    """Run wizard pipeline, evaluate OOS or K-fold CV, and refresh all v2 surfaces."""
+    """Run wizard pipeline, evaluate OOS or K-fold CV (skipped when scheme='none'), and refresh."""
     coord = shell.coordinator
     try:
+        scheme = str(spec.get("scheme", "holdout")).strip().lower()
         snap = coord.run_wizard_pipeline(tree_id, spec)
-        if str(spec.get("scheme", "holdout")).strip().lower() in ("holdout", "cv"):
+        if scheme in ("holdout", "cv"):
             try:
                 coord.evaluate_oos(tree_id)
             except (KeyError, ValueError, RuntimeError):
                 pass
+        elif scheme == "none" and coord.active_sample == "Testing":
+            coord.set_active_sample("Training")
         shell._governance_active = True
         if hasattr(snap, "stamp"):
             shell._mode = snap.stamp.governance_mode
@@ -352,9 +401,27 @@ def export_destination(
             out = export_risk_table(coord.get_gains_risks(tid), target)
         elif action_id == "act_export_rules":
             ext = target.suffix.lower()
-            fmt = "python" if ext == ".py" else ("markdown" if ext == ".md" else "sql")
+            sel_fmt = ws.rules_panel.selected_format()
+            if ext == ".py":
+                fmt = "python"
+            elif ext == ".md":
+                fmt = "markdown"
+            elif ext == ".txt":
+                fmt = "decision"
+            else:
+                fmt = sel_fmt if sel_fmt in ("sql", "sql_select", "sql_assign") else "sql"
+            use_surr = (
+                ws.rules_panel.include_surrogates()
+                if fmt in ("sql", "sql_select", "sql_assign", "python")
+                else False
+            )
             dto = coord.get_rules(
-                tid, fmt=fmt, unseen_policy=ws.rules_panel.selected_unseen_policy()
+                tid,
+                fmt=fmt,
+                unseen_policy=ws.rules_panel.selected_unseen_policy(),
+                include_surrogates=use_surr,
+                table_name=ws.rules_panel.table_name(),
+                use_labels=ws.rules_panel.use_labels(),
             )
             out = export_rules_file(
                 dto, target, include_audit_block=ws.rules_panel.include_audit_block()
@@ -413,47 +480,81 @@ def open_advanced_options_dialog(shell: Any) -> bool:
 
 
 def open_define_variable_dialog(shell: Any, column: str | None = None) -> bool:
-    """Open DefineVariableDialog for a column and retrain if level changes (REM-06)."""
+    """Open multi-variable DefineVariableDialog and retrain on confirm (DEC-52, REM-06)."""
     coord = shell.coordinator
-    if (tid := coord.active_tree_id) is None: return False
-    meta = build_dataset_meta_from_coordinator(coord, tid)
-    cols = [str(c) for c in meta.get("columns", ())]  # type: ignore[union-attr]
-    if not cols: return False
+    if (tid := coord.active_tree_id) is None:
+        return False
+    try:
+        profiles = coord.describe_all_variables(tid, promote_target=True)
+    except (KeyError, ValueError, RuntimeError):
+        return False
+    if not profiles:
+        return False
+
     cfg = coord.get_tree_config(tid)
-    candidates = [c for c in cols if c != str(cfg.get("target", ""))] or cols
-    chosen = column if (column and column in cols) else candidates[0]
-    if column is None and len(candidates) > 1:
-        picked, ok = QInputDialog.getItem(
-            shell, tr("defvar_pick_title"), tr("defvar_pick_label"), candidates, 0, False
-        )
-        if not ok or not picked: return False
-        chosen = picked
-    raw_prof = meta.get("column_profiles", {}).get(chosen, {}) if isinstance(meta.get("column_profiles"), Mapping) else {}
-    types_map = meta.get("types")
-    inferred = str(types_map.get(chosen, "CONTINUOUS")) if isinstance(types_map, Mapping) else "CONTINUOUS"
-    spec_map = dict(cfg.get("spec")) if isinstance(cfg.get("spec"), Mapping) else {}
-    current_lvl = str(spec_map.get(chosen, inferred)).upper()
-    prof_m = raw_prof if isinstance(raw_prof, Mapping) else {}
-    profile = {
-        "name": chosen, "inferred_type": inferred.upper(), "current_level": current_lvl,
-        "n_unique": prof_m.get("n_unique"), "n_missing": prof_m.get("n_missing"),
-        "n_total": meta.get("n_rows"), "is_integer": bool(prof_m.get("is_integer", False)),
-        "min_val": prof_m.get("min_val"), "max_val": prof_m.get("max_val"),
-    }
-    dlg = DefineVariableDialog(profile, theme=shell.current_theme, parent=shell)
-    if dlg.exec() != QDialog.DialogCode.Accepted: return False
-    if (new_lvl := dlg.selected_level()) == current_lvl: return True
+    engine = str(cfg.get("engine", "")).strip().upper()
+    dlg = DefineVariableDialog(
+        profiles,
+        selected_column=column,
+        promote_target_first=True,
+        engine=engine,
+        quantile_provider=lambda col, k: coord.compute_variable_intervals(
+            col, k, tree_id=tid
+        ),
+        theme=shell.current_theme,
+        parent=shell,
+    )
+    if dlg.exec() != QDialog.DialogCode.Accepted:
+        return False
+    if not dlg.has_changes():
+        return True
     if coord.build_action_context(tid).flow_state in {"TRAINED", "OOT_READY"}:
-        if not shell._confirm_destructive(tr("menu_tree_define_variable"), tr("dlg_edit_trained_body")):
+        if not shell._confirm_destructive(
+            tr("menu_tree_define_variable"), tr("dlg_edit_trained_body")
+        ):
             return False
+
     if cfg.get("target"):
         updated = dict(cfg)
+        target_col = str(updated["target"])
+        weight_col = updated.get("weight_col")
+        pop_col = updated.get("population_col")
+        reserved = {c for c in (target_col, weight_col, pop_col) if c}
+
+        spec_map = (
+            {str(k): str(v).upper() for k, v in updated["spec"].items()}
+            if isinstance(updated.get("spec"), Mapping)
+            else {}
+        )
         preds = [str(p) for p in updated.get("predictors", ())]  # type: ignore[union-attr]
-        if new_lvl == "IGNORE":
-            preds = [p for p in preds if p != chosen]; spec_map.pop(chosen, None)
-        else:
-            if chosen not in preds: preds.append(chosen)
-            spec_map[chosen] = new_lvl.lower()
-        updated["predictors"], updated["spec"] = preds, spec_map
-        if preds: apply_wizard_spec(shell, tid, updated)
+        for col_name, new_lvl in dlg.edited_levels().items():
+            if col_name in reserved:
+                continue
+            if new_lvl == "IGNORE":
+                preds = [p for p in preds if p != col_name]
+                spec_map.pop(col_name, None)
+            else:
+                if col_name not in preds:
+                    preds.append(col_name)
+                spec_map[col_name] = new_lvl
+
+        raw_ints = updated.get("intervals")
+        intervals_map: dict[str, list[float]] = (
+            {str(k): list(v) for k, v in raw_ints.items() if v}
+            if isinstance(raw_ints, Mapping)
+            else {}
+        )
+        for col_name, cuts in dlg.edited_intervals().items():
+            if col_name in reserved or col_name not in spec_map or spec_map[col_name] != "CONTINUOUS":
+                intervals_map.pop(col_name, None)
+            elif cuts:
+                intervals_map[col_name] = list(cuts)
+            else:
+                intervals_map.pop(col_name, None)
+
+        updated["predictors"] = preds
+        updated["spec"] = spec_map
+        updated["intervals"] = intervals_map or None
+        if preds:
+            apply_wizard_spec(shell, tid, updated)
     return True

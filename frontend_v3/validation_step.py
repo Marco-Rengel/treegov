@@ -1,14 +1,16 @@
-"""Step 4 of 5 in ModelWizard: Mandatory Partition and Validation (Layer L2).
+"""Step 4 of 5 in ModelWizard: Partition and Validation Scheme (Layer L2, DEC-55).
 
-Architectural contract (docs/8.0.c section 4.4, CB-S3-06, DEC-32, REM-10):
+Architectural contract (docs/9.0 Section 2.4, DEC-47, DEC-55, REM-10):
 - Pure Layer L2 QWizardPage: zero backend_v3, numpy, pandas, or scipy imports.
-- Mandatory validation in all 3 governance modes (BANKING, RESEARCH, CUSTOM):
-  exposes ONLY Stratified Holdout (``scheme="holdout"``) and Stratified K-Fold
-  Cross-Validation (``scheme="cv"``). Zero "Do not validate" option (CB-S3-06).
-- Holdout: slider 50%-90% (default 70% -> ``train_frac=0.70``) with visual
-  train/test split bar and reproducible ``seed`` (default 42).
-- K-Fold CV: ``QSpinBox`` ``k`` in [2, 20] (default 5), validating that the
-  minority class count >= k when known, with HTML-escaped summary (REM-10).
+- Three mutually exclusive schemes with strict inactive-branch disabling (DEC-47):
+  1. Stratified Holdout (``scheme="holdout"``): slider 50%-90% (default 70%)
+     with visual train/test split bar.
+  2. Stratified K-Fold Cross-Validation (``scheme="cv"``): ``QSpinBox`` ``k``
+     in [2, 20] (default 5), validating minority class count >= k.
+  3. No validation — 100% Training (``scheme="none"``): disables Holdout and
+     CV controls and surfaces a persistent amber MRM warning banner
+     (``QFrame#unvalidatedSchemeWarning``) noting ``n_test = 0`` and that
+     external OOT validation remains available.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -70,7 +73,7 @@ class ValidationStep(QWizardPage):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
 
-        # Scheme selector: strictly 2 mandatory options (NO "Do not validate").
+        # Scheme selector: 3 mutually exclusive options (Holdout, K-Fold CV, None).
         self._group_scheme = QGroupBox()
         scheme_layout = QVBoxLayout(self._group_scheme)
 
@@ -81,9 +84,12 @@ class ValidationStep(QWizardPage):
         self._rb_holdout.setObjectName("rbSchemeHoldout")
         self._rb_cv = QRadioButton()
         self._rb_cv.setObjectName("rbSchemeCV")
+        self._rb_none = QRadioButton()
+        self._rb_none.setObjectName("rbSchemeNone")
 
         self._scheme_group.addButton(self._rb_holdout)
         self._scheme_group.addButton(self._rb_cv)
+        self._scheme_group.addButton(self._rb_none)
         self._rb_holdout.setChecked(True)
 
         scheme_layout.addWidget(self._rb_holdout)
@@ -150,6 +156,21 @@ class ValidationStep(QWizardPage):
         cv_layout.addWidget(self._lbl_cv_summary)
         scheme_layout.addWidget(self._cv_box)
 
+        scheme_layout.addWidget(self._rb_none)
+
+        # Amber MRM warning banner for scheme="none" (DEC-55).
+        self._none_warning_box = QFrame()
+        self._none_warning_box.setObjectName("unvalidatedSchemeWarning")
+        self._none_warning_box.setProperty("severity", "warn")
+        self._none_warning_box.setVisible(False)
+        nw_lay = QHBoxLayout(self._none_warning_box)
+        nw_lay.setContentsMargins(10, 6, 10, 6)
+        self._lbl_none_warning = QLabel()
+        self._lbl_none_warning.setObjectName("lblUnvalidatedSchemeWarning")
+        self._lbl_none_warning.setWordWrap(True)
+        nw_lay.addWidget(self._lbl_none_warning, 1)
+        scheme_layout.addWidget(self._none_warning_box)
+
         layout.addWidget(self._group_scheme)
 
         # Reproducible seed.
@@ -174,6 +195,7 @@ class ValidationStep(QWizardPage):
 
         self._rb_holdout.toggled.connect(lambda _c: self._sync_scheme_controls())
         self._rb_cv.toggled.connect(lambda _c: self._sync_scheme_controls())
+        self._rb_none.toggled.connect(lambda _c: self._sync_scheme_controls())
         self._slider_train.valueChanged.connect(self._on_slider_changed)
         self._spin_cv_k.valueChanged.connect(self._on_cv_k_changed)
         self._spin_seed.valueChanged.connect(lambda _v: self.validation_changed.emit())
@@ -196,8 +218,12 @@ class ValidationStep(QWizardPage):
     # --- Public getters ----------------------------------------------------
 
     def validation_scheme(self) -> str:
-        """Return ``'holdout'`` or ``'cv'`` (mandatory validation, CB-S3-06)."""
-        return "cv" if self._rb_cv.isChecked() else "holdout"
+        """Return ``'holdout'``, ``'cv'``, or ``'none'`` (DEC-55)."""
+        if self._rb_cv.isChecked():
+            return "cv"
+        if self._rb_none.isChecked():
+            return "none"
+        return "holdout"
 
     def set_validation_scheme(self, scheme: str) -> None:
         norm = str(scheme).strip().lower()
@@ -205,12 +231,17 @@ class ValidationStep(QWizardPage):
             self._rb_cv.setChecked(True)
         elif norm == "holdout":
             self._rb_holdout.setChecked(True)
+        elif norm == "none":
+            self._rb_none.setChecked(True)
         else:
             raise ValueError(
-                f"Unsupported validation scheme: {scheme!r} (valid: 'holdout', 'cv')"
+                f"Unsupported validation scheme: {scheme!r} "
+                "(valid: 'holdout', 'cv', 'none')"
             )
 
     def train_frac(self) -> float:
+        if self._rb_none.isChecked():
+            return 1.0
         return round(float(self._slider_train.value()) / 100.0, 2)
 
     def cv_k(self) -> int:
@@ -222,9 +253,11 @@ class ValidationStep(QWizardPage):
     # --- Internal logic ----------------------------------------------------
 
     def _sync_scheme_controls(self) -> None:
+        is_holdout = self._rb_holdout.isChecked()
         is_cv = self._rb_cv.isChecked()
-        holdout_enabled = not is_cv
-        self._holdout_box.setEnabled(holdout_enabled)
+        is_none = self._rb_none.isChecked()
+
+        self._holdout_box.setEnabled(is_holdout)
         for widget in (
             self._lbl_train,
             self._slider_train,
@@ -232,7 +265,7 @@ class ValidationStep(QWizardPage):
             self._bar_split,
             self._lbl_holdout_summary,
         ):
-            widget.setEnabled(holdout_enabled)
+            widget.setEnabled(is_holdout)
 
         self._cv_box.setEnabled(is_cv)
         for widget in (
@@ -241,6 +274,8 @@ class ValidationStep(QWizardPage):
             self._lbl_cv_summary,
         ):
             widget.setEnabled(is_cv)
+
+        self._none_warning_box.setVisible(is_none)
 
         self._refresh_summaries()
         self._validate_cv_minority()
@@ -313,6 +348,8 @@ class ValidationStep(QWizardPage):
         self._group_scheme.setTitle(tr("step3_split_title"))
         self._rb_holdout.setText(tr("step3_scheme_partition"))
         self._rb_cv.setText(tr("step3_scheme_cv"))
+        self._rb_none.setText(tr("step3_scheme_none"))
+        self._lbl_none_warning.setText(tr("wiz2_s3_none_warning"))
         self._lbl_train.setText(tr("step3_train_label"))
         self._lbl_cv_k.setText(tr("step3_cv_k_label"))
         self._lbl_seed.setText(tr("step3_seed_label"))

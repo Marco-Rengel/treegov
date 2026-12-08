@@ -254,6 +254,18 @@ class PredictorsStep(QWizardPage):
         self._update_intervals_button_state()
         self._clear_error()
 
+    def merge_custom_intervals(
+        self, intervals: Mapping[str, Sequence[float]] | None
+    ) -> None:
+        """Merge staged CHAID custom intervals from Step 2 Define Variable dialog."""
+        if not isinstance(intervals, Mapping):
+            return
+        for col, cuts in intervals.items():
+            if cuts:
+                self._custom_intervals[str(col)] = [float(x) for x in cuts]
+            else:
+                self._custom_intervals.pop(str(col), None)
+
     def _valid_predictor_columns(self) -> list[str]:
         excluded = {
             c for c in (self._target, self._weight_col, self._population_col) if c

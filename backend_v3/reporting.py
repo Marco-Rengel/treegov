@@ -39,8 +39,10 @@ counterparts exactly (parity invariant).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 import math
+import re
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -326,6 +328,34 @@ def _validated_weights(
     return w
 
 
+def _validate_fixed_label_order(
+    fixed_label_order: Sequence[str],
+) -> tuple[str, ...]:
+    """Validate an explicit display label sequence (non-empty, unique strings)."""
+    if isinstance(fixed_label_order, (str, bytes)) or not isinstance(
+        fixed_label_order, Sequence
+    ):
+        raise ValueError(
+            "[reporting] fixed_label_order must be a sequence of label strings"
+        )
+    if len(fixed_label_order) == 0:
+        raise ValueError("[reporting] fixed_label_order must be non-empty")
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for lbl in fixed_label_order:
+        if not isinstance(lbl, str) or not lbl:
+            raise ValueError(
+                f"[reporting] invalid label in fixed_label_order: {lbl!r}"
+            )
+        if lbl in seen:
+            raise ValueError(
+                f"[reporting] duplicate label in fixed_label_order: {lbl!r}"
+            )
+        seen.add(lbl)
+        normalized.append(lbl)
+    return tuple(normalized)
+
+
 def build_gains_table(
     model: TreeModel,
     leaf_assignment: np.ndarray,
@@ -336,6 +366,7 @@ def build_gains_table(
     tie: str = "preserve",
     seed: int | None = None,
     weights: np.ndarray | None = None,
+    fixed_label_order: Sequence[str] | None = None,
 ) -> GainsTableResult:
     """Build a gains table by leaf or by PD bucket (deterministic; Siddiqi 2006).
 
@@ -420,13 +451,46 @@ def build_gains_table(
     w_bad_rate_global = w_bad_global / w_total if w_total > 0.0 else 0.0
 
     # ---- grouping: list of (label, pd_value, routed-row indices) ---------
+    fixed_order: tuple[str, ...] | None = (
+        None
+        if fixed_label_order is None
+        else _validate_fixed_label_order(fixed_label_order)
+    )
     if by == "leaf":
-        uniq = np.unique(leaf_ids)
-        ordered = sorted(uniq, key=lambda lid: (float(pd_per_node[lid]), int(lid)))
-        groups = [
-            (f"L{int(lid)}", float(pd_per_node[lid]), np.flatnonzero(leaf_ids == lid))
-            for lid in ordered
-        ]
+        if fixed_order is not None:
+            leaf_map = {
+                f"L{int(nd.node_id)}": int(nd.node_id)
+                for nd in model.nodes
+                if nd.is_leaf
+            }
+            for lbl in fixed_order:
+                if lbl not in leaf_map:
+                    raise ValueError(
+                        f"[reporting] unknown leaf label in fixed_label_order: {lbl!r}"
+                    )
+            fixed_set = set(fixed_order)
+            for lid in np.unique(leaf_ids):
+                lbl = f"L{int(lid)}"
+                if lbl not in fixed_set:
+                    raise ValueError(
+                        f"[reporting] routed leaf {lbl!r} is missing from "
+                        "fixed_label_order"
+                    )
+            groups = [
+                (
+                    lbl,
+                    float(pd_per_node[leaf_map[lbl]]),
+                    np.flatnonzero(leaf_ids == leaf_map[lbl]),
+                )
+                for lbl in fixed_order
+            ]
+        else:
+            uniq = np.unique(leaf_ids)
+            ordered = sorted(uniq, key=lambda lid: (float(pd_per_node[lid]), int(lid)))
+            groups = [
+                (f"L{int(lid)}", float(pd_per_node[lid]), np.flatnonzero(leaf_ids == lid))
+                for lid in ordered
+            ]
     else:
         if tie == "preserve":
             order = np.argsort(pd_row, kind="mergesort")
@@ -449,6 +513,32 @@ def build_gains_table(
         for g in range(len(bounds) - 1):
             seg = order[bounds[g]:bounds[g + 1]]
             groups.append((f"B{g + 1:02d}", float(pd_row[seg].mean()), seg))
+        if fixed_order is not None:
+            groups_by_label = {grp[0]: grp for grp in groups}
+            bucket_re = re.compile(r"^B(\d+)$")
+            for lbl in fixed_order:
+                if lbl not in groups_by_label:
+                    m = bucket_re.match(lbl)
+                    if not m or not (1 <= int(m.group(1)) <= n_buckets):
+                        raise ValueError(
+                            f"[reporting] unknown bucket label in "
+                            f"fixed_label_order: {lbl!r}"
+                        )
+            fixed_set = set(fixed_order)
+            missing_buckets = [
+                lbl for lbl in groups_by_label if lbl not in fixed_set
+            ]
+            if missing_buckets:
+                raise ValueError(
+                    f"[reporting] formed bucket(s) missing from "
+                    f"fixed_label_order: {missing_buckets!r}"
+                )
+            groups = [
+                groups_by_label[lbl]
+                if lbl in groups_by_label
+                else (lbl, float("nan"), np.empty(0, dtype=int))
+                for lbl in fixed_order
+            ]
 
     # ---- per-group counts -------------------------------------------------
     # n_pc / w_n_pc: conteos por clase en orden canonico (se emiten solo en
@@ -507,11 +597,13 @@ def build_gains_table(
         cum_wbad += w_bad_g
         cum_npc += n_pc
         cum_wnpc += w_n_pc
-        bad_rate_cum = cum_bad / cum_n
+        bad_rate_g = bad_g / n_g if n_g > 0 else float("nan")
+        bad_rate_cum = cum_bad / cum_n if cum_n > 0 else float("nan")
+        bad_rate_decum_g = dbad / dn if dn > 0 else float("nan")
         w_good_g = w_n_g - w_bad_g
-        w_bad_rate_g = w_bad_g / w_n_g if w_n_g > 0.0 else 0.0
-        w_bad_rate_cum_g = cum_wbad / cum_wn if cum_wn > 0.0 else 0.0
-        w_bad_rate_decum_g = dwbad / dwn if dwn > 0.0 else 0.0
+        w_bad_rate_g = w_bad_g / w_n_g if w_n_g > 0.0 else float("nan")
+        w_bad_rate_cum_g = cum_wbad / cum_wn if cum_wn > 0.0 else float("nan")
+        w_bad_rate_decum_g = dwbad / dwn if dwn > 0.0 else float("nan")
         per_class = {}
         if multiclass:
             per_class = dict(
@@ -529,20 +621,20 @@ def build_gains_table(
                 n=n_g,
                 n_good=good_g,
                 n_bad=bad_g,
-                bad_rate=bad_g / n_g,
+                bad_rate=bad_rate_g,
                 n_cum=cum_n,
                 n_good_cum=cum_good,
                 n_bad_cum=cum_bad,
                 bad_rate_cum=bad_rate_cum,
                 lift_cum=(
                     bad_rate_cum / bad_rate_global
-                    if bad_rate_global > 0.0
+                    if (bad_rate_global > 0.0 and cum_n > 0)
                     else float("nan")
                 ),
                 n_decum=dn,
                 n_good_decum=dgood,
                 n_bad_decum=dbad,
-                bad_rate_decum=dbad / dn,
+                bad_rate_decum=bad_rate_decum_g,
                 w_n=w_n_g,
                 w_good=w_good_g,
                 w_bad=w_bad_g,
@@ -552,7 +644,7 @@ def build_gains_table(
                 w_bad_rate_cum=w_bad_rate_cum_g,
                 w_lift_cum=(
                     w_bad_rate_cum_g / w_bad_rate_global
-                    if w_bad_rate_global > 0.0
+                    if (w_bad_rate_global > 0.0 and cum_wn > 0.0)
                     else float("nan")
                 ),
                 w_n_decum=dwn,

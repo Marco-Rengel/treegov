@@ -453,10 +453,12 @@ class GovernanceStep(QWizardPage):
         pred_count = len(preds) if isinstance(preds, (list, tuple)) else 0
         self._sum_vals["predictors"].setText(str(pred_count))
 
-        scheme = str(spec.get("scheme", "holdout"))
+        scheme = str(spec.get("scheme", "holdout")).strip().lower()
         seed = spec.get("seed", 42)
         if scheme == "cv":
             val_txt = f"{tr('step3_scheme_cv')} (k={spec.get('k', 5)}, seed={seed})"
+        elif scheme == "none":
+            val_txt = tr("step3_scheme_none")
         else:
             frac = float(spec.get("train_frac", 0.70))
             val_txt = f"{tr('step3_scheme_partition')} ({int(round(frac * 100))}%, seed={seed})"

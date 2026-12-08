@@ -5,7 +5,7 @@
 **License**: Apache 2.0
 **Graphics engine**: PySide6
 **Analytical engine**: Python (NumPy, pandas, scipy.stats)
-**Test suite**: 714/714 passing
+**Test suite**: 731/731 passing
 
 > ⚠️ **Regulatory notice.** TreeGov is under technical validation (Model Risk Management - MRM). **Restricted use: technical MRM validation. Not fit for banking production without regulatory approval.** Any use in a regulated production environment (banking or otherwise) requires independent validation, formal approval, and integration with the institution's model governance framework.
 
@@ -56,7 +56,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 7 + 3.12 · 16/16 MRM + Phase 8.0 Completed (Waves 1–4)<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 714 / 714 tests PASSED · 47 SVGs · 31 MCP tools · EN=986 == ES=986<br/>📅 Dec 07, 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 7 + 3.12 · 16/16 MRM + Phase 8.0 + Phase 9.1 Completed<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 731 / 731 tests PASSED · 47 SVGs · 32 MCP tools · EN=1034 == ES=1034<br/>📅 Dec 07, 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -80,7 +80,7 @@ The core feature of TreeGov is radical auditability. Absolutely every stage of t
 *   The code: every statistical formula is written explicitly and cited to its original publication.
 *   The decisions: the architecture and *trade-offs* are documented to justify every choice.
 *   The model: every training run generates a unique *fingerprint* that acts as an immutable seal.
-*   The evidence: a transactional log records every step, and a suite of 714 tests (including validated public *datasets*) guarantees reproducibility.
+*   The evidence: a transactional log records every step, and a suite of 731 tests (including validated public *datasets*) guarantees reproducibility.
 
 ---
 
@@ -146,8 +146,8 @@ TreeGov/
 │   ├── exporters.py         # SQL / Python / Markdown production exporters (Phase 4.0)
 │   ├── scoring.py           # Batch scoring + champion-challenger (Phase 6.0)
 │   └── ecl.py               # IFRS 9 ECL: staging + PD × LGD × EAD (Phase 7.0)
-├── frontend_v3/             # Presentation layer — v2 GUI by default (44 live L0–L4 modules, 47 duotone SVGs, EN=986 == ES=986)
-├── mcp_v3/                  # MCP layer, headless (dto, server, tools — Phase 5.0)
+├── frontend_v3/             # Presentation layer — v2 GUI by default (44 live L0–L4 modules, 47 duotone SVGs, EN=1034 == ES=1034)
+├── mcp_v3/                  # MCP layer, headless (dto, server, tools — 32 active tools)
 ├── scripts/                 # Infrastructure and validation utilities (fetch, validate, update_readme)
 ├── tests/                   # Unit tests (dual: pytest / python direct)
 ├── docs/                    # Documentation and project governance
@@ -160,6 +160,7 @@ TreeGov/
 │   ├── security_audit.md    # Security and privacy audit (EN)
 │   ├── playbook.md          # Governance playbook and workflows (ES)
 │   ├── 8.0_gui_design_system_v2.md # Normative AS-BUILT VIGENTE v2 GUI design system (+ 8.0.a–8.0.f & Ledger)
+│   ├── 9.0_design_phase9_mrm_and_interactive_workbench.md # Phase 9.0 roadmap & Phase 9.1 AS-BUILT contract (DEC-52..55)
 │   ├── ( ... and 30+ historical design documents for phases 3.1 through 7.0, plus context files ... )
 ├── archive/                 # Historical documents (read-only, incl. archive/legacy_docs/3.11_gui_design_system.md)
 ├── data/                    # Datasets (read-only, Git-ignored)
@@ -277,8 +278,9 @@ TreeGov/
 | **Phase 8.0 — Wave 2 (Visual System v2 & Multi-Tree Shell)** | Visual System v2 (`35` WCAG 2.1 AA tokens in `theme.py`, `styles.qss` LF, HiDPI SVGs in `icons.py`), strict tri-state `i18n.tr_term` (`disconnect_language_bus`), formula-safe TSV `clipboard_utils.py`, and parallel multi-tree `WorkbenchShell` (`--v2` / `TREEGOV_UI_V2=1`, `ActionRegistry`/`ActionPolicy`, `ProjectExplorerWidget`, `PropertiesHudWidget`, declarative HUD/pill visibility in `EMPTY`, Human Visual Gate passed) | Completed |
 | **Phase 8.0 — Wave 3 (5-Step Wizard, Interactive Canvas & Executive Panels)** | Modular 5-step `ModelWizard` (`9` flat L2 modules with strict visual disabling of inactive branches), interactive `TreeCanvas` (`TD`/`LR`/`RL`) + `NodeItem` (`220×110`, `both`/`table`/`chart`, `[-]`/`[+]`) + `SelectionController` + `NodeContextMenu` + clean `TreeMapV2Widget` (`QGraphicsView`), four executive analytical panels (`DataViewerV2`, `SummaryPanelV2` with `QTextBrowser` + `Copy Report`, `GainsRisksPanelV2` with 9 executive columns + 7 sort modes + contextual `Format...` on sub-views `0`/`1` + interactive synchronized `GainsCharts` + `Copy Charts (PNG)` + K-Fold CV stability table, `RulesPanelV2` with executive header band + syntax highlighting + `RulesExportPackager`), `7` safe export flows (`export_utils_v2.py`), `TerminalRuleSelectionDialog`, `_shell_wiring.py`, **`47` duotone semantic SVGs** (`DEC-48`, `test_svg_icons_inventory_47`), and Amendments `8.0-A1..A3` (`DEC-44..51`) | Completed |
 | **Phase 8.0 — Wave 4 & Full Phase 8.0 Closure (L2 MRM Dialogs, Default v2 GUI & Legacy Retirement)** | Seven pure Layer L2 MRM dialogs & workflows (`prune_dialog_v2.py` with reversible `QUndoStack` CCP pruning, `univariate_dialog_v2.py`, `batch_scoring_dialog.py`, `champion_challenger_dialog.py` with amber `mixed_governance_warning` `DEC-34`, `ecl_dialog_v2.py` strictly `BANKING`-only with Prudential vs. IFRS 9 PIT notice `DEC-34`, `manual_override_dialog_v2.py` with 6 regulatory columns `DEC-31`, `Load OOT` with auto-navigation to `OOS / OOT Stability`, `_shell_mrm_wiring.py`), default v2 GUI (`WorkbenchShell`) promotion in `treegov_gui.py`/`app.py`, retirement of `14` orphan legacy v1 modules (**`44` live `frontend_v3/` modules**, strict L0–L4 AST isolation), audited sanitization of `17` legacy v1 test files (`166` cases retired, `22` `test_gui_smoke.py` tests migrated to v2), **`47` exact SVGs**, **`EN=986 == ES=986`** parity, archival of `docs/3.11_gui_design_system.md` to `archive/legacy_docs/`, and promotion of `docs/8.0_gui_design_system_v2.md` to `AS-BUILT VIGENTE` (version `1.0.0rc9` preserved) | Completed |
+| **Phase 9.1 (UX Dialogs, Extended Rules & Surrogates, Locked Gains Order & Full-Dataset Scheme, `DEC-52..55`)** | `Session.describe_all_variables` + **MCP tool #32** (`32 == 32` synced) + `VariableProfileDTO` + multi-variable master-detail `DefineVariableDialog` with integrated CHAID `Intervals...` and `REM-06` confirmation (`DEC-52`); persistent `SurrogateRule` on `TreeNode.surrogates` without `params_fingerprint` drift + 6 governed rule formats (`sql`, `sql_select`, `sql_assign`, `python`, `decision`, `markdown`) + `use_labels`/`include_surrogates` + aligned `unseen_policy` `("exclude", "majority", "error")` (`tests/test_exporters.py` 100% untouched, `DEC-53`); Training-locked gains order (`fixed_label_order`/`hold_training_order`, `#lblGainsOrderLocked` chip on `Testing`/`OOT`, `DEC-54`); full-dataset `scheme="none"` with `get_validation_status()`, fail-fast `evaluate_oos()`, active `Load OOT`, and mandatory `UNVALIDATED — 100% Training` MRM alerts across Step 4, Summary, HUD, and OOS/OOT Stability (`DEC-55`); 2 legacy production `assert` statements replaced in `crt_engine.py`/`validation.py`; **`44` live `frontend_v3/` modules** (`workbench_shell.py = 550 L`), **`47` exact SVGs**, **`EN=1034 == ES=1034`** parity, and version `1.0.0rc9` preserved | Completed |
 
-**Test suite: 714/714 passing.**
+**Test suite: 731/731 passing.**
 
 ---
 
@@ -321,15 +323,18 @@ TreeGov/
 
 ---
 
-### MCP Layer (Phase 5.0, hardened in Block 2C, expanded in Phase 8.0 — Wave 1)
+### MCP Layer (Phase 5.0, hardened in Block 2C, expanded in Phase 8.0 — Wave 1 & Phase 9.1)
 TreeGov exposes its analytical backend to LLM agents through the Model
 Context Protocol (MCP) standard. The layer is headless (no GUI imports)
-and exposes 31 tools (`27 + 4` read-only inspection tools verified `31 == 31`
+and exposes **32 tools** (`31 + describe_all_variables` verified `32 == 32`
 via `validate_registry_sync`) over the same `Session` contract used by the GUI,
-with strict `.csv` path confinement inside `TREEGOV_MCP_ROOT` (defaults
-to `CWD`), anti-overwrite and `output_path == csv_path` blocking in
-`score_batch`, fail-fast parameter/governance validation, and
-`threading.RLock` serialization across all 31 tools.
+including all 6 rule formats (`sql`, `sql_select`, `sql_assign`, `python`,
+`decision`, `markdown`), `include_surrogates`, `hold_training_order`, and
+`partition(..., scheme="none")`, with strict `.csv` path confinement inside
+`TREEGOV_MCP_ROOT` (defaults to `CWD`), anti-overwrite and
+`output_path == csv_path` blocking in `score_batch`, fail-fast
+parameter/governance validation, and `threading.RLock` serialization across
+all 32 tools.
 Install: `pip install treegov[mcp]`
 Usage: `treegov-mcp` (starts the stdio server).
 

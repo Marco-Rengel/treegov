@@ -393,6 +393,7 @@ def _extract_executive_gains_rows(
     mode: str,
     *,
     sort_order: str = "rate_desc",
+    locked_order: tuple[str, ...] | None = None,
 ) -> list[tuple[str, ...]]:
     """Map raw GainsRisksSnapshotDTO rows into the 9 executive DEC-51 columns.
 
@@ -515,63 +516,83 @@ def _extract_executive_gains_rows(
             else:
                 rec["lift_sort"] = lift_f / 100.0 if lift_is_pct else lift_f
 
-    norm_sort = _normalize_sort_order(sort_order)
-    if len(records) > 1:
-        if norm_sort == "rate_asc":
+    hold_locked = bool(
+        (locked_order is not None and len(locked_order) > 0)
+        or (dto.hold_training_order and dto.active_sample in ("Testing", "OOT"))
+    )
+    if hold_locked:
+        eff_order = (
+            tuple(str(x) for x in locked_order)
+            if locked_order
+            else tuple(str(x) for x in dto.training_label_order)
+        )
+        if eff_order and len(records) > 1:
+            rank_map = {lbl: pos for pos, lbl in enumerate(eff_order)}
+            fallback_pos = len(eff_order)
             records.sort(
                 key=lambda rec: (
-                    rec["rate_sort"] is None,
-                    0.0 if rec["rate_sort"] is None else float(rec["rate_sort"]),  # type: ignore[arg-type]
+                    rank_map.get(str(rec["node_str"]), fallback_pos),
                     int(rec["orig_idx"]),  # type: ignore[arg-type]
                 )
             )
-        elif norm_sort == "gain_desc":
-            records.sort(
-                key=lambda rec: (
-                    rec["gain_sort"] is None,
-                    0.0 if rec["gain_sort"] is None else -float(rec["gain_sort"]),  # type: ignore[arg-type]
-                    int(rec["orig_idx"]),  # type: ignore[arg-type]
+    else:
+        norm_sort = _normalize_sort_order(sort_order)
+        if len(records) > 1:
+            if norm_sort == "rate_asc":
+                records.sort(
+                    key=lambda rec: (
+                        rec["rate_sort"] is None,
+                        0.0 if rec["rate_sort"] is None else float(rec["rate_sort"]),  # type: ignore[arg-type]
+                        int(rec["orig_idx"]),  # type: ignore[arg-type]
+                    )
                 )
-            )
-        elif norm_sort == "gain_asc":
-            records.sort(
-                key=lambda rec: (
-                    rec["gain_sort"] is None,
-                    0.0 if rec["gain_sort"] is None else float(rec["gain_sort"]),  # type: ignore[arg-type]
-                    int(rec["orig_idx"]),  # type: ignore[arg-type]
+            elif norm_sort == "gain_desc":
+                records.sort(
+                    key=lambda rec: (
+                        rec["gain_sort"] is None,
+                        0.0 if rec["gain_sort"] is None else -float(rec["gain_sort"]),  # type: ignore[arg-type]
+                        int(rec["orig_idx"]),  # type: ignore[arg-type]
+                    )
                 )
-            )
-        elif norm_sort == "lift_desc":
-            records.sort(
-                key=lambda rec: (
-                    rec["lift_sort"] is None,
-                    0.0 if rec["lift_sort"] is None else -float(rec["lift_sort"]),  # type: ignore[arg-type]
-                    int(rec["orig_idx"]),  # type: ignore[arg-type]
+            elif norm_sort == "gain_asc":
+                records.sort(
+                    key=lambda rec: (
+                        rec["gain_sort"] is None,
+                        0.0 if rec["gain_sort"] is None else float(rec["gain_sort"]),  # type: ignore[arg-type]
+                        int(rec["orig_idx"]),  # type: ignore[arg-type]
+                    )
                 )
-            )
-        elif norm_sort == "size_desc":
-            records.sort(
-                key=lambda rec: (
-                    rec["n_val"] is None,
-                    0.0 if rec["n_val"] is None else -float(rec["n_val"]),  # type: ignore[arg-type]
-                    int(rec["orig_idx"]),  # type: ignore[arg-type]
+            elif norm_sort == "lift_desc":
+                records.sort(
+                    key=lambda rec: (
+                        rec["lift_sort"] is None,
+                        0.0 if rec["lift_sort"] is None else -float(rec["lift_sort"]),  # type: ignore[arg-type]
+                        int(rec["orig_idx"]),  # type: ignore[arg-type]
+                    )
                 )
-            )
-        elif norm_sort == "node_asc":
-            records.sort(
-                key=lambda rec: (
-                    _natural_node_key(str(rec["node_str"])),
-                    int(rec["orig_idx"]),  # type: ignore[arg-type]
+            elif norm_sort == "size_desc":
+                records.sort(
+                    key=lambda rec: (
+                        rec["n_val"] is None,
+                        0.0 if rec["n_val"] is None else -float(rec["n_val"]),  # type: ignore[arg-type]
+                        int(rec["orig_idx"]),  # type: ignore[arg-type]
+                    )
                 )
-            )
-        else:
-            records.sort(
-                key=lambda rec: (
-                    rec["rate_sort"] is None,
-                    0.0 if rec["rate_sort"] is None else -float(rec["rate_sort"]),  # type: ignore[arg-type]
-                    int(rec["orig_idx"]),  # type: ignore[arg-type]
+            elif norm_sort == "node_asc":
+                records.sort(
+                    key=lambda rec: (
+                        _natural_node_key(str(rec["node_str"])),
+                        int(rec["orig_idx"]),  # type: ignore[arg-type]
+                    )
                 )
-            )
+            else:
+                records.sort(
+                    key=lambda rec: (
+                        rec["rate_sort"] is None,
+                        0.0 if rec["rate_sort"] is None else -float(rec["rate_sort"]),  # type: ignore[arg-type]
+                        int(rec["orig_idx"]),  # type: ignore[arg-type]
+                    )
+                )
 
     order_preserved = [int(rec["orig_idx"]) for rec in records] == list(  # type: ignore[arg-type]
         range(len(records))
@@ -815,14 +836,18 @@ def _copy_full_table_tsv(table: QTableWidget) -> bool:
     return True
 
 
-def _dto_to_charts_payload(dto: GainsRisksSnapshotDTO) -> dict[str, object] | None:
+def _dto_to_charts_payload(
+    dto: GainsRisksSnapshotDTO,
+    *,
+    locked_order: tuple[str, ...] | None = None,
+) -> dict[str, object] | None:
     """Build real GainsCharts payload directly from ``dto.gains_rows``.
 
     Sorts rows by descending event rate / PD to construct standard cumulative
     gains, response rate, and cumulative lift curves from real sample totals
-    (``n_total``, ``n_bad``, ``bad_rate_global``). Falls back to
-    ``dto.gains_curve`` only when ``dto.gains_rows`` is empty or lacks usable
-    count columns.
+    (``n_total``, ``n_bad``, ``bad_rate_global``). When ``hold_training_order``
+    is active on Testing/OOT (or ``locked_order`` is provided), preserves the
+    locked Training sequence so rank-order reversals remain visible.
     """
     if dto.gains_rows and dto.gains_columns:
         col_map: dict[str, int] = {}
@@ -866,13 +891,33 @@ def _dto_to_charts_payload(dto: GainsRisksSnapshotDTO) -> dict[str, object] | No
                 return None
             bad_rate_global = n_bad / n_total
 
-            parsed.sort(
-                key=lambda item: (
-                    -item[4],
-                    -(item[3] / item[2]),
-                    item[0],
-                )
+            hold_locked = bool(
+                (locked_order is not None and len(locked_order) > 0)
+                or (dto.hold_training_order and dto.active_sample in ("Testing", "OOT"))
             )
+            if hold_locked:
+                eff_order = (
+                    tuple(str(x) for x in locked_order)
+                    if locked_order
+                    else tuple(str(x) for x in dto.training_label_order)
+                )
+                if eff_order:
+                    rank_map = {lbl: pos for pos, lbl in enumerate(eff_order)}
+                    fallback_pos = len(eff_order)
+                    parsed.sort(
+                        key=lambda item: (
+                            rank_map.get(item[1], fallback_pos),
+                            item[0],
+                        )
+                    )
+            else:
+                parsed.sort(
+                    key=lambda item: (
+                        -item[4],
+                        -(item[3] / item[2]),
+                        item[0],
+                    )
+                )
             cum_n = 0.0
             cum_bad = 0.0
             chart_rows: list[dict[str, object]] = []
@@ -944,6 +989,7 @@ class GainsFormatDialog(QDialog):
         n_buckets: int = 10,
         show_cumulative: bool = True,
         display_chart: bool = False,
+        hold_training_order: bool = False,
         target_type: str = "binary",
         theme: str = _DEFAULT_THEME,
         parent: QWidget | None = None,
@@ -954,8 +1000,10 @@ class GainsFormatDialog(QDialog):
         self._bus_connected: bool = False
 
         self.setModal(True)
-        self.setMinimumWidth(380)
-        self._build_ui(gains_by, n_buckets, show_cumulative, display_chart)
+        self.setMinimumWidth(400)
+        self._build_ui(
+            gains_by, n_buckets, show_cumulative, display_chart, hold_training_order
+        )
         self.retranslate_ui()
         self._sync_controls()
 
@@ -968,6 +1016,7 @@ class GainsFormatDialog(QDialog):
         n_buckets: int,
         show_cumulative: bool,
         display_chart: bool,
+        hold_training_order: bool,
     ) -> None:
         layout = QVBoxLayout(self)
 
@@ -1011,9 +1060,14 @@ class GainsFormatDialog(QDialog):
         self._chk_target_pct.setObjectName("chkGainsTargetPct")
         self._chk_target_pct.setChecked(self._target_type != "continuous")
 
+        self._chk_hold_training_order = QCheckBox()
+        self._chk_hold_training_order.setObjectName("chkGainsHoldTrainingOrder")
+        self._chk_hold_training_order.setChecked(bool(hold_training_order))
+
         layout.addWidget(self._chk_cumulative)
         layout.addWidget(self._chk_display_chart)
         layout.addWidget(self._chk_target_pct)
+        layout.addWidget(self._chk_hold_training_order)
 
         self._buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -1040,6 +1094,7 @@ class GainsFormatDialog(QDialog):
             "n_buckets": int(self._combo_increment.currentData() or 10),
             "show_cumulative": bool(self._chk_cumulative.isChecked()),
             "display_chart": bool(self._chk_display_chart.isChecked()),
+            "hold_training_order": bool(self._chk_hold_training_order.isChecked()),
         }
 
     def retranslate_ui(self) -> None:
@@ -1050,6 +1105,8 @@ class GainsFormatDialog(QDialog):
         self._chk_cumulative.setText(tr("v2p_gains_fmt_cumulative"))
         self._chk_display_chart.setText(tr("v2p_gains_fmt_display_chart"))
         self._chk_target_pct.setText(tr("v2p_gains_fmt_target_pct"))
+        self._chk_hold_training_order.setText(tr("v2p_gains_fmt_hold_training"))
+        self._chk_hold_training_order.setToolTip(tr("v2p_gains_fmt_hold_training_tip"))
 
     def _on_language_changed(self, _lang: str) -> None:
         self.retranslate_ui()
@@ -1072,6 +1129,7 @@ class GainsRisksPanelV2(QWidget):
     """Unified 4-subview Gains & Risks panel consuming ``GainsRisksSnapshotDTO``."""
 
     format_changed = Signal(str, int)  # (gains_by, n_buckets)
+    format_options_changed = Signal(dict)  # full options incl. hold_training_order (DEC-54)
 
     def __init__(
         self,
@@ -1085,6 +1143,9 @@ class GainsRisksPanelV2(QWidget):
         self._gains_by: str = "leaf"
         self._n_buckets: int = 10
         self._show_cumulative: bool = True
+        self._hold_training_order: bool = False
+        self._last_training_tree_id: str | None = None
+        self._last_training_order: tuple[str, ...] = ()
         self._target_type: str = "binary"
         self._gains_sort_order: str = "rate_desc"
         self._bus_connected: bool = False
@@ -1124,6 +1185,12 @@ class GainsRisksPanelV2(QWidget):
             self._sub_buttons.append(btn)
             bar.addWidget(btn)
         bar.addStretch(1)
+
+        self._lbl_order_locked = QLabel()
+        self._lbl_order_locked.setObjectName("lblGainsOrderLocked")
+        self._lbl_order_locked.setProperty("role", "info")
+        self._lbl_order_locked.setVisible(False)
+        bar.addWidget(self._lbl_order_locked)
 
         self._combo_gains_sort = QComboBox()
         self._combo_gains_sort.setObjectName("comboGainsSort")
@@ -1244,6 +1311,18 @@ class GainsRisksPanelV2(QWidget):
         stab_hdr.addWidget(self._btn_copy_stability)
         s_lay.addLayout(stab_hdr)
 
+        self._stability_unvalidated_banner = QFrame()
+        self._stability_unvalidated_banner.setObjectName("stabilityUnvalidatedBanner")
+        self._stability_unvalidated_banner.setProperty("severity", "warn")
+        self._stability_unvalidated_banner.setVisible(False)
+        su_lay = QHBoxLayout(self._stability_unvalidated_banner)
+        su_lay.setContentsMargins(8, 4, 8, 4)
+        self._lbl_stab_unvalidated = QLabel()
+        self._lbl_stab_unvalidated.setObjectName("lblStabilityUnvalidated")
+        self._lbl_stab_unvalidated.setWordWrap(True)
+        su_lay.addWidget(self._lbl_stab_unvalidated, 1)
+        s_lay.addWidget(self._stability_unvalidated_banner)
+
         self._lbl_stab_empty = QLabel()
         self._lbl_stab_empty.setProperty("role", "secondary")
         s_lay.addWidget(self._lbl_stab_empty)
@@ -1276,6 +1355,45 @@ class GainsRisksPanelV2(QWidget):
 
     # --- Public API --------------------------------------------------------
 
+    def hold_training_order(self) -> bool:
+        """Return whether Training sort order is locked across Testing/OOT."""
+        return bool(self._hold_training_order)
+
+    def gains_format_options(self) -> dict[str, object]:
+        """Return current Gains format options for coordinator refreshes."""
+        return {
+            "gains_by": self._gains_by,
+            "n_buckets": self._n_buckets,
+            "hold_training_order": self._hold_training_order,
+        }
+
+    def _is_order_locked(self) -> bool:
+        if self._dto is None:
+            return False
+        active = bool(self._dto.hold_training_order or self._hold_training_order)
+        return active and self._dto.active_sample in ("Testing", "OOT")
+
+    def _effective_locked_order(self) -> tuple[str, ...] | None:
+        if not self._is_order_locked() or self._dto is None:
+            return None
+        if (
+            self._last_training_order
+            and self._last_training_tree_id == self._dto.tree_id
+        ):
+            return self._last_training_order
+        if self._dto.training_label_order:
+            return self._dto.training_label_order
+        return None
+
+    def _sync_order_lock_chrome(self) -> None:
+        locked = self._is_order_locked()
+        idx = self._stack.currentIndex()
+        self._lbl_order_locked.setVisible(locked and idx in (0, 1))
+        self._combo_gains_sort.setEnabled(not locked)
+        self._combo_gains_sort.setToolTip(
+            tr("v2p_gains_sort_locked_tip") if locked else ""
+        )
+
     def select_subview(self, index_or_key: int | str) -> None:
         """Select one of the 4 sub-views deterministically (ZG-05)."""
         if isinstance(index_or_key, str):
@@ -1291,6 +1409,7 @@ class GainsRisksPanelV2(QWidget):
         self._btn_copy_gains.setVisible(on_gains)
         self._btn_copy_charts.setVisible(on_charts)
         self._btn_format.setVisible(idx in (0, 1))
+        self._sync_order_lock_chrome()
 
     def set_snapshot(
         self,
@@ -1298,6 +1417,14 @@ class GainsRisksPanelV2(QWidget):
         *,
         target_type: str = "binary",
     ) -> None:
+        if dto is None:
+            self._last_training_tree_id = None
+            self._last_training_order = ()
+        elif dto.tree_id != self._last_training_tree_id:
+            self._last_training_tree_id = dto.tree_id
+            self._last_training_order = ()
+        if dto is not None:
+            self._hold_training_order = bool(dto.hold_training_order)
         self._dto = dto
         self._target_type = target_type
         self._render()
@@ -1311,6 +1438,7 @@ class GainsRisksPanelV2(QWidget):
             n_buckets=self._n_buckets,
             show_cumulative=self._show_cumulative,
             display_chart=self.current_subview_index == 1,
+            hold_training_order=self._hold_training_order,
             target_type=self._target_type,
             theme=self._theme,
             parent=self,
@@ -1320,9 +1448,12 @@ class GainsRisksPanelV2(QWidget):
             self._gains_by = str(opts["gains_by"])
             self._n_buckets = int(opts["n_buckets"])
             self._show_cumulative = bool(opts["show_cumulative"])
+            self._hold_training_order = bool(opts.get("hold_training_order", False))
             if opts["display_chart"]:
                 self.select_subview("charts")
+            self._sync_order_lock_chrome()
             self.format_changed.emit(self._gains_by, self._n_buckets)
+            self.format_options_changed.emit(self.gains_format_options())
 
     # --- Actions -----------------------------------------------------------
 
@@ -1358,14 +1489,22 @@ class GainsRisksPanelV2(QWidget):
         self._tbl_gains.setColumnCount(0)
         if self._dto is None:
             self._btn_copy_gains.setEnabled(False)
+            self._sync_order_lock_chrome()
             return
 
         dto = self._dto
         mode = dto.stamp.governance_mode
         headers = _executive_gains_headers(mode)
+        locked_order = self._effective_locked_order()
         exec_rows = _extract_executive_gains_rows(
-            dto, mode, sort_order=self._gains_sort_order
+            dto,
+            mode,
+            sort_order=self._gains_sort_order,
+            locked_order=locked_order,
         )
+        if dto.active_sample == "Training" and exec_rows:
+            self._last_training_tree_id = dto.tree_id
+            self._last_training_order = tuple(row[0] for row in exec_rows)
         mono_font = _mono_numeric_font()
 
         self._tbl_gains.setColumnCount(EXECUTIVE_GAINS_COLUMN_COUNT)
@@ -1389,6 +1528,7 @@ class GainsRisksPanelV2(QWidget):
                 self._tbl_gains.setItem(r_idx, c_idx, item)
         self._tbl_gains.resizeColumnsToContents()
         self._btn_copy_gains.setEnabled(len(exec_rows) > 0)
+        self._sync_order_lock_chrome()
 
     def _render(self) -> None:
         for tbl in (self._tbl_gains, self._tbl_confusion, self._tbl_stability):
@@ -1396,6 +1536,7 @@ class GainsRisksPanelV2(QWidget):
             tbl.setColumnCount(0)
         self._charts.set_data(None)
         self._mode_banner.setVisible(False)
+        self._stability_unvalidated_banner.setVisible(False)
         self._risk_summary_card.setVisible(False)
         self._btn_copy_gains.setEnabled(False)
         self._btn_copy_charts.setEnabled(False)
@@ -1404,6 +1545,7 @@ class GainsRisksPanelV2(QWidget):
 
         if self._dto is None:
             self._lbl_stab_empty.setVisible(True)
+            self._sync_order_lock_chrome()
             return
 
         dto = self._dto
@@ -1423,11 +1565,13 @@ class GainsRisksPanelV2(QWidget):
             self._lbl_mode_banner.setText(tr("v2p_gains_research_banner"))
             self._mode_banner.setVisible(True)
 
-        # 0. Executive 9-column Gains Table (DEC-51, zero WOE/IV, zero raw dump).
+        # 0. Executive 9-column Gains Table (DEC-51, DEC-54, zero WOE/IV).
         self._render_gains_table()
 
-        # 1. Charts.
-        charts_payload = _dto_to_charts_payload(dto)
+        # 1. Charts (respects locked Training order when active on Testing/OOT).
+        charts_payload = _dto_to_charts_payload(
+            dto, locked_order=self._effective_locked_order()
+        )
         self._charts.set_data(charts_payload)
         self._btn_copy_charts.setEnabled(
             bool(dto.gains_rows and charts_payload and charts_payload.get("rows"))
@@ -1489,7 +1633,10 @@ class GainsRisksPanelV2(QWidget):
             disp, is_num = _format_stability_value(str(k), v, mode)
             stab_rows.append(("OOT", _humanize_metric_key(str(k)), disp, is_num))
 
-        self._lbl_stab_empty.setVisible(not stab_rows)
+        is_unvalidated = dto.validation_scheme == "none"
+        self._stability_unvalidated_banner.setVisible(is_unvalidated)
+        self._lbl_stab_unvalidated.setText(tr("unvalidated_stability_banner"))
+        self._lbl_stab_empty.setVisible((not stab_rows) and (not is_unvalidated))
         if stab_rows:
             self._tbl_stability.setColumnCount(3)
             self._tbl_stability.setHorizontalHeaderLabels(
@@ -1560,11 +1707,14 @@ class GainsRisksPanelV2(QWidget):
         self._btn_copy_gains.setText(_qt_btn_label(tr("v2p_gains_btn_copy_tsv")))
         self._btn_copy_charts.setText(_qt_btn_label(tr("v2p_gains_copy_charts")))
         self._btn_format.setText(_qt_btn_label(tr("v2p_gains_btn_format")))
+        self._lbl_order_locked.setText(tr("v2p_gains_order_locked_chip"))
+        self._lbl_order_locked.setToolTip(tr("v2p_gains_fmt_hold_training_tip"))
         self._lbl_risks_title.setText(tr("v2p_gains_risks_title"))
         self._btn_copy_risks.setText(_qt_btn_label(tr("v2p_gains_btn_copy")))
         self._lbl_stab_title.setText(tr("v2p_gains_stab_title"))
         self._btn_copy_stability.setText(_qt_btn_label(tr("v2p_gains_btn_copy")))
         self._lbl_stab_empty.setText(tr("v2p_gains_no_oos_oot"))
+        self._lbl_stab_unvalidated.setText(tr("unvalidated_stability_banner"))
         self._charts.retranslate_ui()
         self._render()
 

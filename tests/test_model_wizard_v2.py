@@ -462,11 +462,11 @@ def test_cb_s3_06_validation_step_mandatory_holdout_or_cv_only(
     wiz = ModelWizard(meta, target_profiles=_sample_target_profiles(), theme="light")
     step3 = wiz.page_validation
 
+    # Phase 9.1 DEC-55: 3 mutually exclusive options (Holdout, K-Fold CV, None with MRM warning).
     radios = step3.findChildren(QRadioButton)
-    assert len(radios) == 2
-    labels_lower = " ".join(r.text().lower() for r in radios)
-    assert "do not validate" not in labels_lower
-    assert "no validar" not in labels_lower
+    assert len(radios) == 3
+    assert step3.validation_scheme() == "holdout"
+    assert step3._none_warning_box.isHidden() is True
 
     # Holdout slider bounds [50, 90].
     assert step3._slider_train.minimum() == 50
@@ -482,6 +482,15 @@ def test_cb_s3_06_validation_step_mandatory_holdout_or_cv_only(
     step3._spin_cv_k.setValue(3)
     assert step3.validatePage() is True
     assert step3._lbl_error.isHidden()
+
+    # DEC-55: selecting scheme='none' reveals amber warning and disables holdout & CV controls.
+    step3.set_validation_scheme("none")
+    assert step3.validation_scheme() == "none"
+    assert step3.train_frac() == pytest.approx(1.0)
+    assert step3._none_warning_box.isHidden() is False
+    assert step3._holdout_box.isEnabled() is False
+    assert step3._cv_box.isEnabled() is False
+    assert step3.validatePage() is True
     wiz.close()
 
 

@@ -65,11 +65,18 @@ import numpy as np
 import pandas as pd
 
 from .log_config import get_logger
-from .types import GovernanceMode, PredictorType, SplitConfig, TargetType
+from .types import (
+    GovernanceMode,
+    PredictorType,
+    SplitConfig,
+    SurrogateRule,
+    TargetType,
+)
 
 __all__ = [
     "BASEL_PD_FLOOR_MIN",
     "classify_governance_mode",
+    "SurrogateRule",
     "TreeNode",
     "TreeModel",
     "TreeBuilder",
@@ -138,6 +145,9 @@ class TreeNode:
     # because dataclass rules forbid a defaulted field between non-defaulted
     # ones (logical position: right after n_events).
     w_events: tuple[float, ...] = ()
+    # Phase 9.1 (DEC-53): optional surrogate split rules persisted on internal
+    # nodes when the active engine provides surrogate_splits (Breiman 1984 §5.3).
+    surrogates: tuple[SurrogateRule, ...] = ()
 
     @property
     def gini_impurity(self) -> float:
@@ -223,6 +233,10 @@ class TreeModel:
                     raise ValueError(
                         f"[TreeModel] nodo {nd.node_id} hoja pero con split/hijos"
                     )
+                if nd.surrogates:
+                    raise ValueError(
+                        f"[TreeModel] node {nd.node_id} is a leaf with non-empty surrogates"
+                    )
             else:
                 if nd.split is None or len(nd.child_ids) < 2:
                     raise ValueError(
@@ -259,6 +273,11 @@ class TreeModel:
                 f"[TreeModel] {len(self.nodes) - len(visitados)} nodos inalcanzables "
                 "desde la raiz"
             )
+
+    @property
+    def has_surrogates(self) -> bool:
+        """Return True if any internal node stores surrogate split rules."""
+        return any(bool(nd.surrogates) for nd in self.nodes)
 
 
 class TreeBuilder:
@@ -630,12 +649,35 @@ class TreeBuilder:
             k_child = len(partes)  # type: ignore[arg-type]
             child_ids = tuple(range(next_id, next_id + k_child))
             next_id += k_child
+            surrogates_tuple: tuple[SurrogateRule, ...] = ()
+            if (
+                hasattr(self._engine, "surrogate_splits")
+                and getattr(self._engine, "max_surrogates", 0) > 0
+            ):
+                raw_surrogates = self._engine.surrogate_splits(
+                    cfg,
+                    X.iloc[idx],
+                    pd.Series(ycodes[idx], index=yv.iloc[idx].index),
+                    spec,
+                    target_type=self._target_type,
+                    weights=None if self._weights is None else w[idx],
+                )
+                surrogates_tuple = tuple(
+                    SurrogateRule(
+                        split=item.split,
+                        agreement=float(item.agreement),
+                        majority_agreement=float(item.majority_to_beat),
+                        n_used=int(item.n_used),
+                        invert=bool(item.flipped),
+                    )
+                    for item in raw_surrogates
+                )
             nodos.append(TreeNode(
                 node_id=node_id, depth=depth, parent_id=parent_id,
                 n=n, n_events=n_events_tuple, pd_jeffreys=pd_j_tuple,
                 pd_final=pd_f_tuple, class_labels=class_labels_tuple,
                 is_leaf=False, split=cfg, child_ids=child_ids, leaf_reason=None,
-                w_events=w_events_tuple,
+                w_events=w_events_tuple, surrogates=surrogates_tuple,
             ))
             self._log.info(
                 "[builder] nodo %d divide con %r en %d ramas (ids %s)",

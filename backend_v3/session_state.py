@@ -178,6 +178,18 @@ class Session:
     def describe_dataset(self) -> tuple[tuple[str, ...], dict[str, str]]:
         return _session_data.describe_dataset(self)
 
+    def describe_all_variables(
+        self,
+        *,
+        max_categories: int = 200,
+        promote_target: bool = False,
+    ) -> list[dict[str, object]]:
+        return _session_data.describe_all_variables(
+            self,
+            max_categories=max_categories,
+            promote_target=promote_target,
+        )
+
     def describe_target(self, target: str) -> dict:
         return _session_data.describe_target(self, target)
 
@@ -234,6 +246,9 @@ class Session:
 
     def _partition_cv(self, *, seed: int, k: int) -> SessionState:
         return _session_modeling._partition_cv(self, seed=seed, k=k)
+
+    def _partition_none(self, *, seed: int) -> SessionState:
+        return _session_modeling._partition_none(self, seed=seed)
 
     def train(
         self,
@@ -292,10 +307,11 @@ class Session:
     def get_gains_table(
         self, *, partition: str = "oos", by: str = "leaf", n_buckets: int = 10,
         tie: str = "preserve", seed: int | None = None,
+        hold_training_order: bool = False,
     ) -> dict[str, Any] | None:
         return _session_reporting.get_gains_table(
             self, partition=partition, by=by, n_buckets=n_buckets,
-            tie=tie, seed=seed,
+            tie=tie, seed=seed, hold_training_order=hold_training_order,
         )
 
     def get_classification_matrix(
@@ -307,6 +323,9 @@ class Session:
 
     def get_summary(self) -> dict | None:
         return _session_reporting.get_summary(self)
+
+    def get_validation_status(self) -> dict[str, Any]:
+        return _session_reporting.get_validation_status(self)
 
     def _node_cases_source(
         self, partition: str,
@@ -378,25 +397,34 @@ class Session:
     def export_to_sql(
         self, *, unseen_policy: str = "exclude",
         governance_context: Mapping[str, object] | None = None,
+        include_surrogates: bool = False,
     ) -> str | None:
         return _session_scoring.export_to_sql(
-            self, unseen_policy=unseen_policy, governance_context=governance_context
+            self, unseen_policy=unseen_policy,
+            governance_context=governance_context,
+            include_surrogates=include_surrogates,
         )
 
     def export_to_python(
         self, *, unseen_policy: str = "exclude",
         governance_context: Mapping[str, object] | None = None,
+        include_surrogates: bool = False,
     ) -> str | None:
         return _session_scoring.export_to_python(
-            self, unseen_policy=unseen_policy, governance_context=governance_context
+            self, unseen_policy=unseen_policy,
+            governance_context=governance_context,
+            include_surrogates=include_surrogates,
         )
 
     def export_to_markdown(
         self, *, unseen_policy: str = "exclude",
         governance_context: Mapping[str, object] | None = None,
+        include_surrogates: bool = False,
     ) -> str | None:
         return _session_scoring.export_to_markdown(
-            self, unseen_policy=unseen_policy, governance_context=governance_context
+            self, unseen_policy=unseen_policy,
+            governance_context=governance_context,
+            include_surrogates=include_surrogates,
         )
 
     def export_model_json(
@@ -417,10 +445,18 @@ class Session:
         self, format: str = "markdown", node_id: int | None = None,
         unseen_policy: str = "exclude", *,
         governance_context: Mapping[str, object] | None = None,
+        include_surrogates: bool = False,
+        table_name: str = "scoring_table",
+        use_labels: bool = True,
+        node_ids: Sequence[int] | None = None,
     ) -> str | None:
         return _session_scoring.get_rules(
             self, format=format, node_id=node_id, unseen_policy=unseen_policy,
             governance_context=governance_context,
+            include_surrogates=include_surrogates,
+            table_name=table_name,
+            use_labels=use_labels,
+            node_ids=node_ids,
         )
 
     # -- Internal state-machine guards -------------------------------------

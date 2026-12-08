@@ -2276,6 +2276,7 @@ def test_get_summary_structure_matches_contract():
         assert set(partition) == {
             "scheme", "train_frac", "seed", "cv_k", "n_train",
             "n_test", "n_oot", "n_excluded_population",
+            "has_oos", "has_cv", "is_unvalidated", "validation_warning",
         }
         assert partition["scheme"] == "holdout"
         assert partition["train_frac"] == 0.7
@@ -2285,6 +2286,10 @@ def test_get_summary_structure_matches_contract():
         assert partition["n_test"] == 36
         assert partition["n_oot"] is None
         assert partition["n_excluded_population"] == 0
+        assert partition["has_oos"] is True
+        assert partition["has_cv"] is False
+        assert partition["is_unvalidated"] is False
+        assert partition["validation_warning"] is None
 
         governance = summary["governance"]
         assert set(governance) == {

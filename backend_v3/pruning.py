@@ -261,6 +261,7 @@ class Pruner:
                     "podado" if (es_hoja and nd.child_ids) else nd.leaf_reason
                 ),
                 w_events=nd.w_events,
+                surrogates=() if es_hoja else nd.surrogates,
             ))
         fp = f"{model.params_fingerprint}-p{alpha:.12g}"
         modelo = TreeModel(

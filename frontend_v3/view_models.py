@@ -37,6 +37,8 @@ __all__ = [
     "SummaryDTO",
     "TaskProgressDTO",
     "TreeViewSnapshot",
+    "ValidationSchemeLiteral",
+    "VariableProfileDTO",
 ]
 
 BASEL_PD_FLOOR_MIN: float = 0.0005
@@ -50,8 +52,14 @@ SelectionStateLiteral = Literal[
 TargetTypeLiteral = Literal["binary", "multiclass", "continuous", "unknown"]
 TreeTargetTypeLiteral = Literal["binary", "multiclass", "continuous"]
 GainsByLiteral = Literal["leaf", "percentile"]
-RulesFormatLiteral = Literal["sql", "python", "markdown"]
-UnseenPolicyLiteral = Literal["exclude", "majority", "root"]
+RulesFormatLiteral = Literal[
+    "sql", "sql_select", "sql_assign", "python", "decision", "markdown"
+]
+UnseenPolicyLiteral = Literal["exclude", "majority", "error"]
+ValidationSchemeLiteral = Literal["holdout", "cv", "none"]
+VariableRoleLiteral = Literal["target", "predictor", "weight", "population", "ignored"]
+InferredTypeLiteral = Literal["CONTINUOUS", "ORDINAL", "NOMINAL"]
+MeasurementLevelLiteral = Literal["CONTINUOUS", "ORDINAL", "NOMINAL", "IGNORE"]
 BannerSeverityLiteral = Literal[
     "info", "warning", "error", "banking", "research", "custom"
 ]
@@ -217,6 +225,7 @@ class ActionContext:
     can_redo: bool
     manual_overrides_count: int
     target_type: TargetTypeLiteral
+    validation_scheme: ValidationSchemeLiteral = "holdout"
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,6 +244,27 @@ class ProjectTreeSummaryDTO:
     is_dirty: bool
     is_stale_eval: bool
     manual_overrides_count: int
+    validation_scheme: ValidationSchemeLiteral = "holdout"
+
+
+@dataclass(frozen=True, slots=True)
+class VariableProfileDTO:
+    """Immutable column profile DTO for multi-variable DefineVariableDialog (DEC-52)."""
+
+    name: str
+    role: VariableRoleLiteral
+    inferred_type: InferredTypeLiteral
+    current_level: MeasurementLevelLiteral
+    n_total: int
+    n_valid: int
+    n_missing: int
+    n_unique: int
+    is_integer: bool
+    min_val: int | float | str | None
+    max_val: int | float | str | None
+    valid_values: tuple[tuple[str, int], ...] = ()
+    values_truncated: bool = False
+    custom_intervals: tuple[float, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,6 +351,9 @@ class GainsRisksSnapshotDTO:
     oot_stability: tuple[tuple[str, object], ...]
     stale_eval: bool
     stamp: GovernanceStamp
+    hold_training_order: bool = False
+    training_label_order: tuple[str, ...] = ()
+    validation_scheme: ValidationSchemeLiteral = "holdout"
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,6 +368,7 @@ class SummaryDTO:
     governance_audit: tuple[tuple[str, str], ...]
     prudential_disclaimer: str | None
     stamp: GovernanceStamp
+    validation_scheme: ValidationSchemeLiteral = "holdout"
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,6 +384,10 @@ class RulesViewDTO:
     include_audit_block: bool
     audit_block_locked: bool
     stamp: GovernanceStamp
+    include_surrogates: bool = False
+    has_surrogates: bool = False
+    use_labels: bool = True
+    table_name: str = "scoring_table"
 
 
 @dataclass(frozen=True, slots=True)

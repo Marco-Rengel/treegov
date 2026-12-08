@@ -252,6 +252,28 @@ def describe_dataset() -> dict:
 
 
 @app.tool()
+def describe_all_variables(
+    max_categories: int = 200,
+    promote_target: bool = False,
+) -> list[dict]:
+    """Return read-only profiling metadata for every column in the loaded dataset."""
+    max_categories = _validate_int(
+        "max_categories", max_categories, min_val=1, max_val=1000
+    )
+    if not isinstance(promote_target, bool):
+        raise ValueError(
+            f"[mcp] promote_target must be a boolean (received: {promote_target!r})"
+        )
+    with _session_lock:
+        return _jsonable(
+            _get_session().describe_all_variables(
+                max_categories=max_categories,
+                promote_target=promote_target,
+            )
+        )
+
+
+@app.tool()
 def get_data_preview(n_rows: int = 50) -> dict:
     """Raw JSON-native preview of the CSV."""
     n_rows = _validate_int("n_rows", n_rows, min_val=1, max_val=5000)
@@ -347,17 +369,17 @@ def partition(
     scheme: str = "holdout",
     k: int = 5,
 ) -> dict:
-    """Stratified holdout or K-fold cross-validation partition."""
+    """Stratified holdout, K-fold CV, or full-dataset (none) partition."""
     if not isinstance(scheme, str):
         raise ValueError(
             f"[mcp] invalid partition scheme: {scheme!r} "
-            "(valid: 'holdout', 'cv')"
+            "(valid: 'holdout', 'cv', 'none')"
         )
     scheme_norm = scheme.strip().lower()
-    if scheme_norm not in ("holdout", "cv"):
+    if scheme_norm not in ("holdout", "cv", "none"):
         raise ValueError(
             f"[mcp] invalid partition scheme: {scheme!r} "
-            "(valid: 'holdout', 'cv')"
+            "(valid: 'holdout', 'cv', 'none')"
         )
     seed = _validate_int("seed", seed)
     if scheme_norm == "holdout":
@@ -369,13 +391,23 @@ def partition(
             strict_min=True,
             strict_max=True,
         )
-    else:
+        with _session_lock:
+            return _jsonable(
+                _get_session().partition(
+                    train_frac, seed, scheme=scheme_norm, k=k
+                )
+            )
+    if scheme_norm == "cv":
         k = _validate_int("k", k, min_val=2, max_val=50)
+        with _session_lock:
+            return _jsonable(
+                _get_session().partition(
+                    train_frac, seed, scheme=scheme_norm, k=k
+                )
+            )
     with _session_lock:
         return _jsonable(
-            _get_session().partition(
-                train_frac, seed, scheme=scheme_norm, k=k
-            )
+            _get_session().partition(1.0, seed, scheme="none")
         )
 
 
@@ -532,11 +564,17 @@ def get_gains_table(
     n_buckets: int = 10,
     tie: str = "preserve",
     seed: int | None = None,
+    hold_training_order: bool = False,
 ) -> dict:
-    """Gains table by leaf or bucket."""
+    """Gains table by leaf or bucket, optionally locked to Training order."""
     n_buckets = _validate_int("n_buckets", n_buckets, min_val=1, max_val=1000)
     if seed is not None:
         seed = _validate_int("seed", seed)
+    if not isinstance(hold_training_order, bool):
+        raise ValueError(
+            f"[mcp] hold_training_order must be a boolean "
+            f"(received: {hold_training_order!r})"
+        )
     with _session_lock:
         return _jsonable(
             _get_session().get_gains_table(
@@ -545,6 +583,7 @@ def get_gains_table(
                 n_buckets=n_buckets,
                 tie=tie,
                 seed=seed,
+                hold_training_order=hold_training_order,
             )
         )
 
@@ -639,42 +678,54 @@ def evaluate_oot(n_groups: int = 10, weight_oot: bool = True) -> dict:
 
 
 @app.tool()
-def export_sql(unseen_policy: str = "exclude") -> str:
-    """Export as ANSI SQL.
-
-    unseen_policy (default "exclude"): comportamiento ante categorías
-    no vistas; ver docs/4.0.1_design_categorical_exporters.md. La
-    validación del valor la hace el exportador (ValueError /
-    NotImplementedError).
-    """
+def export_sql(
+    unseen_policy: str = "exclude",
+    include_surrogates: bool = False,
+) -> str:
+    """Export the active model as ANSI SQL."""
+    if not isinstance(include_surrogates, bool):
+        raise ValueError(
+            f"[mcp] include_surrogates must be a boolean (received: {include_surrogates!r})"
+        )
     with _session_lock:
-        return _get_session().export_to_sql(unseen_policy=unseen_policy)
+        return _get_session().export_to_sql(
+            unseen_policy=unseen_policy,
+            include_surrogates=include_surrogates,
+        )
 
 
 @app.tool()
-def export_python(unseen_policy: str = "exclude") -> str:
-    """Export as Python module.
-
-    unseen_policy (default "exclude"): comportamiento ante categorías
-    no vistas; ver docs/4.0.1_design_categorical_exporters.md. La
-    validación del valor la hace el exportador (ValueError /
-    NotImplementedError).
-    """
+def export_python(
+    unseen_policy: str = "exclude",
+    include_surrogates: bool = False,
+) -> str:
+    """Export the active model as a standalone Python module."""
+    if not isinstance(include_surrogates, bool):
+        raise ValueError(
+            f"[mcp] include_surrogates must be a boolean (received: {include_surrogates!r})"
+        )
     with _session_lock:
-        return _get_session().export_to_python(unseen_policy=unseen_policy)
+        return _get_session().export_to_python(
+            unseen_policy=unseen_policy,
+            include_surrogates=include_surrogates,
+        )
 
 
 @app.tool()
-def export_markdown(unseen_policy: str = "exclude") -> str:
-    """Export as Markdown.
-
-    unseen_policy (default "exclude"): comportamiento ante categorías
-    no vistas; ver docs/4.0.1_design_categorical_exporters.md. La
-    validación del valor la hace el exportador (ValueError /
-    NotImplementedError).
-    """
+def export_markdown(
+    unseen_policy: str = "exclude",
+    include_surrogates: bool = False,
+) -> str:
+    """Export the active model as a Markdown audit report."""
+    if not isinstance(include_surrogates, bool):
+        raise ValueError(
+            f"[mcp] include_surrogates must be a boolean (received: {include_surrogates!r})"
+        )
     with _session_lock:
-        return _get_session().export_to_markdown(unseen_policy=unseen_policy)
+        return _get_session().export_to_markdown(
+            unseen_policy=unseen_policy,
+            include_surrogates=include_surrogates,
+        )
 
 
 # --- Grupo G: Scoring y Champion-Challenger (Fase 6) ---
@@ -789,20 +840,73 @@ def get_rules(
     format: str = "markdown",
     node_id: int | None = None,
     unseen_policy: str = "exclude",
+    include_surrogates: bool = False,
+    table_name: str = "scoring_table",
+    use_labels: bool = True,
+    node_ids: list[int] | None = None,
 ) -> str | None:
-    """Return formatted decision rules for the active model or a subtree."""
+    """Return formatted decision rules for the active model or selected node(s)."""
     if not isinstance(format, str):
         raise ValueError(
             f"[mcp] format must be a string (received: {format!r})"
         )
+    if format not in (
+        "sql",
+        "sql_select",
+        "sql_assign",
+        "python",
+        "decision",
+        "markdown",
+    ):
+        raise ValueError(
+            f"[mcp] invalid rules format: {format!r} "
+            "(valid: 'sql', 'sql_select', 'sql_assign', 'python', 'decision', 'markdown')"
+        )
+    if unseen_policy not in ("exclude", "majority", "error"):
+        raise ValueError(
+            f"[mcp] invalid unseen_policy: {unseen_policy!r} "
+            "(valid: 'exclude', 'majority', 'error')"
+        )
+    if not isinstance(include_surrogates, bool):
+        raise ValueError(
+            f"[mcp] include_surrogates must be a boolean (received: {include_surrogates!r})"
+        )
+    if not isinstance(use_labels, bool):
+        raise ValueError(
+            f"[mcp] use_labels must be a boolean (received: {use_labels!r})"
+        )
+    if (
+        not isinstance(table_name, str)
+        or not table_name.strip()
+        or "\r" in table_name
+        or "\n" in table_name
+        or "\x00" in table_name
+    ):
+        raise ValueError(
+            f"[mcp] table_name must be a non-empty string without control "
+            f"characters (received: {table_name!r})"
+        )
     if node_id is not None:
         node_id = _validate_int("node_id", node_id, min_val=0)
+    validated_ids: list[int] | None = None
+    if node_ids is not None:
+        if isinstance(node_ids, (str, bytes)) or not isinstance(
+            node_ids, Sequence
+        ):
+            raise ValueError("[mcp] node_ids must be a sequence of integers")
+        validated_ids = [
+            _validate_int("node_ids[]", nid, min_val=0) for nid in node_ids
+        ]
     with _session_lock:
         return _jsonable(
             _get_session().get_rules(
                 format=format,
                 node_id=node_id,
                 unseen_policy=unseen_policy,
+                include_surrogates=include_surrogates,
+                table_name=table_name,
+                use_labels=use_labels,
+                node_ids=validated_ids,
             )
         )
 

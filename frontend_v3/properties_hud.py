@@ -164,6 +164,7 @@ class PropertiesHudWidget(QFrame):
         self._governance_active: bool = True
         self._has_model: bool = False
         self._is_stale_eval: bool = False
+        self._validation_scheme: str = "holdout"
         self._dataset_name: str | None = None
         self._dataset_rows: int | None = None
         self._dataset_cols: int | None = None
@@ -221,6 +222,13 @@ class PropertiesHudWidget(QFrame):
         pill_row.addWidget(self._lbl_stale, 0)
         pill_row.addStretch(1)
         gov_lay.addLayout(pill_row)
+
+        self._lbl_unvalidated = QLabel()
+        self._lbl_unvalidated.setObjectName("hudUnvalidatedBadge")
+        self._lbl_unvalidated.setProperty("severity", "warn")
+        self._lbl_unvalidated.setWordWrap(True)
+        self._lbl_unvalidated.setVisible(False)
+        gov_lay.addWidget(self._lbl_unvalidated)
 
         self._lbl_research_chip = QLabel()
         self._lbl_research_chip.setObjectName("hudResearchChip")
@@ -391,11 +399,14 @@ class PropertiesHudWidget(QFrame):
         *,
         is_stale_eval: bool = False,
         has_model: bool = True,
+        validation_scheme: str | None = None,
     ) -> None:
         """Update the MRM Governance card from an immutable GovernanceStamp."""
         self._stamp = stamp
         self._is_stale_eval = bool(is_stale_eval)
         self._has_model = bool(has_model and stamp is not None)
+        if validation_scheme is not None:
+            self._validation_scheme = str(validation_scheme).strip().lower()
         self._render_governance()
         self._render_node()
 
@@ -425,6 +436,7 @@ class PropertiesHudWidget(QFrame):
                 summary_dto.stamp,
                 is_stale_eval=False if summary is None else summary.is_stale_eval,
                 has_model=True,
+                validation_scheme=summary_dto.validation_scheme,
             )
             info_map = dict(summary_dto.dataset_info)
             raw_file = (
@@ -443,6 +455,7 @@ class PropertiesHudWidget(QFrame):
 
         self._is_stale_eval = summary.is_stale_eval
         self._has_model = summary.flow_state in {"TRAINED", "OOT_READY"}
+        self._validation_scheme = str(summary.validation_scheme).strip().lower()
         self._render_governance()
 
     def set_node(self, node: NodeViewDTO | None) -> None:
@@ -456,6 +469,7 @@ class PropertiesHudWidget(QFrame):
         self._stamp = None
         self._has_model = False
         self._is_stale_eval = False
+        self._validation_scheme = "holdout"
         self._node = None
         self._render_all()
 
@@ -478,6 +492,7 @@ class PropertiesHudWidget(QFrame):
         if not self._governance_active:
             self._lbl_gov_pill.setVisible(False)
             self._lbl_stale.setVisible(False)
+            self._lbl_unvalidated.setVisible(False)
             self._lbl_research_chip.setVisible(False)
             self._custom_warn_card.setVisible(False)
             self._set_prudential_rows_visible(True)
@@ -501,6 +516,13 @@ class PropertiesHudWidget(QFrame):
 
         self._lbl_stale.setText(tr("hud_stale_badge"))
         self._lbl_stale.setVisible(self._is_stale_eval and self._has_model)
+
+        is_unvalidated = self._has_model and self._validation_scheme == "none"
+        self._lbl_unvalidated.setText(tr("unvalidated_badge"))
+        self._lbl_unvalidated.setToolTip(tr("unvalidated_hud_tip"))
+        self._lbl_unvalidated.setVisible(is_unvalidated)
+        if is_unvalidated:
+            _repolish(self._lbl_unvalidated)
 
         if self._stamp is None:
             self._full_fingerprint = ""

@@ -70,10 +70,16 @@ def test_json_dumps_allow_nan_false_never_raises():
 
 # --- Registro de herramientas ---
 
-def test_tools_registry_has_31_tools():
-    assert len(TOOLS) == 31
+def test_tools_registry_has_32_tools():
+    assert len(TOOLS) == 32
     names = {t.name for t in TOOLS}
-    assert {"get_rules", "get_summary", "get_node_cases", "get_cv_report"} <= names
+    assert {
+        "describe_all_variables",
+        "get_rules",
+        "get_summary",
+        "get_node_cases",
+        "get_cv_report",
+    } <= names
 
 
 def test_tools_names_are_unique():

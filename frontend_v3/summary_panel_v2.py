@@ -283,11 +283,30 @@ def _build_summary_sections(
 
     # --- Section 2: VALIDATION & PARTITION ---------------------------------
     sec2_rows: list[tuple[str, str]] = []
-    consumed_vi: set[str] = {"active_sample"}
+    consumed_vi: set[str] = {
+        "active_sample",
+        "has_oos",
+        "has_cv",
+        "is_unvalidated",
+        "validation_warning",
+    }
 
-    scheme = vi.get("scheme")
+    scheme = vi.get("scheme") or dto.validation_scheme
+    is_unvalidated = (
+        str(dto.validation_scheme).strip().lower() == "none"
+        or str(scheme or "").strip().lower() == "none"
+    )
+    if is_unvalidated:
+        sec2_rows.append(
+            (tr("unvalidated_summary_status_lbl"), tr("unvalidated_summary_status_val"))
+        )
     if not _is_empty(scheme):
-        sec2_rows.append((tr("v2p_sum_rpt_scheme"), str(scheme)))
+        scheme_disp = (
+            tr("step3_scheme_none")
+            if str(scheme).strip().lower() == "none"
+            else str(scheme)
+        )
+        sec2_rows.append((tr("v2p_sum_rpt_scheme"), scheme_disp))
         consumed_vi.add("scheme")
 
     train_frac = vi.get("train_frac")
@@ -514,6 +533,15 @@ def format_summary_markdown(dto: SummaryDTO) -> str:
         lines.extend(
             [f"> WARNING: CUSTOM — Non-regulatory (relaxed invariants: {inv})", ""]
         )
+    if str(dto.validation_scheme).strip().lower() == "none":
+        lines.extend(
+            [
+                f"- **{tr('unvalidated_summary_status_lbl')}:** "
+                f"{tr('unvalidated_summary_status_val')}",
+                f"> [!WARNING] {tr('unvalidated_summary_banner')}",
+                "",
+            ]
+        )
 
     sections: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         (tr("v2p_sum_sec_dataset"), dto.dataset_info),
@@ -602,6 +630,19 @@ class SummaryPanelV2(QWidget):
         cb_row.addWidget(self._lbl_custom_text, 1)
         layout.addWidget(self._custom_banner)
 
+        # Persistent amber warning banner when validation_scheme == "none" (DEC-55).
+        self._unvalidated_banner = QFrame()
+        self._unvalidated_banner.setObjectName("summaryUnvalidatedBanner")
+        self._unvalidated_banner.setProperty("severity", "warn")
+        self._unvalidated_banner.setVisible(False)
+        ub_row = QHBoxLayout(self._unvalidated_banner)
+        ub_row.setContentsMargins(8, 4, 8, 4)
+        self._lbl_unvalidated_text = QLabel()
+        self._lbl_unvalidated_text.setObjectName("lblSummaryUnvalidated")
+        self._lbl_unvalidated_text.setWordWrap(True)
+        ub_row.addWidget(self._lbl_unvalidated_text, 1)
+        layout.addWidget(self._unvalidated_banner)
+
         # Prudential separation note (visible only in BANKING mode).
         self._lbl_prudential = QLabel()
         self._lbl_prudential.setObjectName("lblSummaryPrudentialNote")
@@ -633,6 +674,7 @@ class SummaryPanelV2(QWidget):
         if self._dto is None:
             self._lbl_header.setText("")
             self._custom_banner.setVisible(False)
+            self._unvalidated_banner.setVisible(False)
             self._lbl_prudential.setVisible(False)
             self._btn_copy_report.setEnabled(False)
             return
@@ -644,6 +686,10 @@ class SummaryPanelV2(QWidget):
             f"{tr(_HEADER_KEY_BY_MODE[mode])} · FP={stamp.params_fingerprint}"
         )
         _repolish(self._lbl_header)
+
+        is_unvalidated = str(self._dto.validation_scheme).strip().lower() == "none"
+        self._lbl_unvalidated_text.setText(tr("unvalidated_summary_banner"))
+        self._unvalidated_banner.setVisible(is_unvalidated)
 
         if mode == "BANKING":
             self._custom_banner.setVisible(False)

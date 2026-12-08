@@ -15,7 +15,7 @@ Architectural contract (docs/8.0.c section 4.2, DEC-17, REM-16):
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -42,6 +42,12 @@ from frontend_v3.define_variable_dialog import DefineVariableDialog
 from frontend_v3.i18n import tr
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
+from frontend_v3.view_models import (
+    InferredTypeLiteral,
+    MeasurementLevelLiteral,
+    VariableProfileDTO,
+    VariableRoleLiteral,
+)
 
 __all__ = ["DataVariablesStep", "LOW_CARDINALITY_THRESHOLD", "MAX_TARGET_CLASSES"]
 
@@ -112,6 +118,7 @@ class DataVariablesStep(QWizardPage):
         weight_validator: Callable[[str], bool] | None = None,
         population_profiles: Mapping[str, Mapping[str, object]] | None = None,
         population_provider: Callable[[str], Mapping[str, object]] | None = None,
+        quantile_provider: Callable[[str, int], Sequence[float]] | None = None,
         theme: str = _DEFAULT_THEME,
         parent: QWidget | None = None,
     ) -> None:
@@ -150,6 +157,9 @@ class DataVariablesStep(QWizardPage):
         self._weight_validator = weight_validator
         self._population_profiles = population_profiles or {}
         self._population_provider = population_provider
+        self._quantile_provider = quantile_provider
+        self._engine: str = "CRT"
+        self._custom_intervals: dict[str, list[float]] = {}
         self._theme: str = theme
 
         self._class_rows: list[dict[str, object]] = []
@@ -482,6 +492,80 @@ class DataVariablesStep(QWizardPage):
         )
         self._lbl_low_card_banner.setVisible(True)
 
+    def set_engine(self, engine: str) -> None:
+        """Store active Step 1 engine so Define Variable... enables Intervals... properly."""
+        self._engine = str(engine or "CRT").strip().upper()
+
+    def custom_intervals(self) -> dict[str, list[float]]:
+        """Return CHAID custom intervals staged via Define Variable..."""
+        return {col: list(cuts) for col, cuts in self._custom_intervals.items()}
+
+    def set_custom_intervals(self, intervals: Mapping[str, Sequence[float]] | None) -> None:
+        """Synchronize staged custom intervals from Step 3."""
+        self._custom_intervals = (
+            {str(k): [float(x) for x in v] for k, v in intervals.items() if v}
+            if isinstance(intervals, Mapping)
+            else {}
+        )
+
+    def build_variable_profiles(self) -> tuple[VariableProfileDTO, ...]:
+        """Assemble immutable VariableProfileDTOs for multi-variable DefineVariableDialog."""
+        tgt = self.target()
+        wcol = self.weight_col()
+        pcol = self.population_col()
+        out: list[VariableProfileDTO] = []
+        for col in self._ordered_columns():
+            prof = self._column_profiles.get(col, {})
+            raw_inf = str(self._inferred_types.get(col, "CONTINUOUS")).strip().upper()
+            inferred: InferredTypeLiteral = (
+                raw_inf if raw_inf in ("CONTINUOUS", "ORDINAL", "NOMINAL") else "CONTINUOUS"
+            )  # type: ignore[assignment]
+            raw_lvl = str(self._type_overrides.get(col, inferred)).strip().upper()
+            level: MeasurementLevelLiteral = (
+                raw_lvl if raw_lvl in ("CONTINUOUS", "ORDINAL", "NOMINAL", "IGNORE") else inferred
+            )  # type: ignore[assignment]
+            if col == tgt:
+                role: VariableRoleLiteral = "target"
+            elif col == wcol:
+                role = "weight"
+            elif col == pcol:
+                role = "population"
+            elif level == "IGNORE":
+                role = "ignored"
+            else:
+                role = "predictor"
+
+            n_total = int(prof.get("n_total", self._n_rows) or self._n_rows)  # type: ignore[arg-type]
+            n_missing = int(prof.get("n_missing", 0) or 0)  # type: ignore[arg-type]
+            n_valid = int(prof.get("n_valid", max(0, n_total - n_missing)))  # type: ignore[arg-type]
+            n_unique = int(prof.get("n_unique", 0) or 0)  # type: ignore[arg-type]
+            raw_vals = prof.get("valid_values", ())
+            valid_vals = tuple(
+                (str(p[0]), int(p[1]))
+                for p in raw_vals  # type: ignore[union-attr]
+                if isinstance(p, (list, tuple)) and len(p) >= 2
+            ) if isinstance(raw_vals, (list, tuple)) else ()
+            cuts = self._custom_intervals.get(col)
+            out.append(
+                VariableProfileDTO(
+                    name=col,
+                    role=role,
+                    inferred_type=inferred,
+                    current_level=level,
+                    n_total=n_total,
+                    n_valid=n_valid,
+                    n_missing=n_missing,
+                    n_unique=n_unique,
+                    is_integer=bool(prof.get("is_integer", False)),
+                    min_val=prof.get("min_val"),  # type: ignore[arg-type]
+                    max_val=prof.get("max_val"),  # type: ignore[arg-type]
+                    valid_values=valid_vals,
+                    values_truncated=bool(prof.get("values_truncated", False)),
+                    custom_intervals=tuple(cuts) if cuts else None,
+                )
+            )
+        return tuple(out)
+
     def _on_define_variable(self) -> None:
         row = self._tbl_variables.currentRow()
         if row < 0:
@@ -491,10 +575,33 @@ class DataVariablesStep(QWizardPage):
             return
         col = str(item.data(Qt.ItemDataRole.UserRole))
         dlg = DefineVariableDialog(
-            self.column_profile(col), theme=self._theme, parent=self
+            self.build_variable_profiles(),
+            selected_column=col,
+            promote_target_first=self.target() is not None,
+            engine=self._engine,
+            quantile_provider=self._quantile_provider,
+            theme=self._theme,
+            parent=self,
         )
         if dlg.exec() == QDialog.DialogCode.Accepted:
-            self.set_column_level(col, dlg.selected_level())
+            changed = False
+            for name, new_lvl in dlg.edited_levels().items():
+                if name in self._type_overrides and self._type_overrides[name] != new_lvl:
+                    self._type_overrides[name] = new_lvl
+                    changed = True
+            for name, cuts in dlg.edited_intervals().items():
+                if cuts:
+                    self._custom_intervals[name] = list(cuts)
+                    changed = True
+                elif name in self._custom_intervals:
+                    self._custom_intervals.pop(name, None)
+                    changed = True
+            if changed:
+                self._refresh_variables_table()
+                self._refresh_low_card_banner()
+                if self.target() is not None:
+                    self._refresh_class_table(preserve_labels=True)
+                self.spec_changed.emit()
 
     def _reset_weight_silently(self) -> None:
         self._combo_weight.blockSignals(True)
