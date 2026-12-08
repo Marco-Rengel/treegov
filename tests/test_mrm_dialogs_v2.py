@@ -25,7 +25,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMainWindow  # noqa: E402
 
 from frontend_v3._shell_wiring import (  # noqa: E402
     open_batch_scoring_dialog,
@@ -53,7 +53,10 @@ from frontend_v3.manual_override_dialog_v2 import ManualOverrideDialog  # noqa: 
 from frontend_v3.prune_dialog_v2 import PruneDialog  # noqa: E402
 from frontend_v3.session_coordinator import SessionCoordinator  # noqa: E402
 from frontend_v3.theme import apply_palette, apply_theme  # noqa: E402
-from frontend_v3.univariate_dialog_v2 import UnivariateDialog  # noqa: E402
+from frontend_v3.univariate_dialog_v2 import (  # noqa: E402
+    UnivariateDialog,
+    UnivariateStudioWindow,
+)
 from frontend_v3.view_models import (  # noqa: E402
     GovernanceStamp,
     OOTReportDTO,
@@ -276,6 +279,9 @@ def test_univariate_dialog_v2_sorting_formatting_and_tsv(
     try:
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
+        assert dlg.wait_for_screening() is True
+        assert isinstance(dlg, QMainWindow)
+        assert UnivariateStudioWindow is UnivariateDialog
         assert dlg.table.columnCount() == 9
         assert dlg.table.rowCount() == 3
 

@@ -15,10 +15,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QProgressBar,
-    QPushButton, QSplitter, QStackedWidget, QStatusBar, QTableView,
+    QPushButton, QSizePolicy, QSplitter, QStackedWidget, QStatusBar, QTableView,
     QTableWidget, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 from frontend_v3._shell_menus import _qt_label
@@ -37,7 +37,7 @@ from frontend_v3.view_models import (
     TaskProgressDTO, TreeViewSnapshot,
 )
 
-__all__ = ["ShellWorkspace"]
+__all__ = ["DockTitleLabel", "ShellWorkspace"]
 
 _DEFAULT_THEME: str = available_themes()[0]
 
@@ -81,10 +81,17 @@ def _named_label(object_name: str) -> QLabel:
     return lbl
 
 
+class DockTitleLabel(QLabel):
+    """Dock title bar QLabel whose minimum width never blocks horizontal shrinking."""
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+
 def _make_empty_page(
     title_key: str, hint_key: str, parent: QWidget
 ) -> tuple[QWidget, Callable[[], None]]:
     page = QWidget(parent)
+    page.setObjectName("emptyStateBackdrop"); page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
     outer = QVBoxLayout(page)
     outer.setContentsMargins(24, 24, 24, 24)
     outer.addStretch(1)
@@ -167,9 +174,9 @@ class ShellWorkspace:
     def _build_central(self, on_governance_guide: Callable[[], None]) -> None:
         central = QWidget(self._window)
         central.setObjectName("centralHost")
+        central.setMinimumWidth(280)
         root = QVBoxLayout(central)
-        root.setContentsMargins(4, 4, 4, 4)
-        root.setSpacing(4)
+        root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
 
         self._custom_banner, cb_lay, self._lbl_custom_icon, self._lbl_custom_text = (
             _make_banner(central, "customGovernanceBanner")
@@ -188,6 +195,7 @@ class ShellWorkspace:
         self._workspace_splitter = QSplitter(Qt.Orientation.Horizontal, central)
         self._workspace_splitter.setObjectName("workspaceSplitter")
         primary_pane = QWidget(self._workspace_splitter)
+        primary_pane.setMinimumWidth(280)
         primary_lay = QVBoxLayout(primary_pane)
         primary_lay.setContentsMargins(0, 0, 0, 0)
         primary_lay.setSpacing(0)
@@ -195,8 +203,11 @@ class ShellWorkspace:
         self._tree_tabs = QTabWidget(primary_pane)
         self._tree_tabs.setObjectName("treeWorkspaceTabs")
         self._tree_tabs.setTabPosition(QTabWidget.TabPosition.North)
-        self._tree_tabs.setTabsClosable(True)
-        self._tree_tabs.setMovable(True)
+        self._tree_tabs.setTabsClosable(True); self._tree_tabs.setMovable(True)
+        self._tree_tabs.setUsesScrollButtons(True)
+        self._tree_tabs.setElideMode(Qt.TextElideMode.ElideRight)
+        self._tree_tabs.tabBar().setExpanding(False)
+        self._tree_tabs.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self._tree_tabs.setMaximumHeight(34)
         self._tree_tabs.currentChanged.connect(self._on_tree_tab_changed)
         self._tree_tabs.tabCloseRequested.connect(self._on_tree_tab_close)
@@ -205,52 +216,43 @@ class ShellWorkspace:
         self._analysis_subtabs = QTabWidget(primary_pane)
         self._analysis_subtabs.setObjectName("analysisSubTabs")
         self._analysis_subtabs.setTabPosition(QTabWidget.TabPosition.South)
+        self._analysis_subtabs.setMinimumWidth(260)
 
         # Real v2 L2 panels wired into Page 1 of the 5 South stacked sub-views.
         self._tree_canvas = TreeCanvas(theme=self._theme)
         self._tree_canvas.node_selected.connect(self._on_node_selected)
-        tree_page = QWidget()
-        tree_page.setObjectName("treeCanvasPage")
+        tree_page = QWidget(); tree_page.setObjectName("treeCanvasPage")
         tree_lay = QVBoxLayout(tree_page)
         tree_lay.setContentsMargins(0, 0, 0, 0); tree_lay.setSpacing(0)
         if self._tree_toolbar is not None:
-            self._tree_toolbar.setParent(tree_page); tree_lay.addWidget(self._tree_toolbar, 0)
+            self._tree_toolbar.setParent(tree_page)
+            self._tree_toolbar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            self._tree_toolbar.setMinimumWidth(0)
+            tree_lay.addWidget(self._tree_toolbar, 0)
         tree_lay.addWidget(self._tree_canvas, 1)
         self._summary_panel = SummaryPanelV2(theme=self._theme)
         self._gains_risks_panel = GainsRisksPanelV2(theme=self._theme)
         self._rules_panel = RulesPanelV2(theme=self._theme)
         self._data_viewer = DataViewerV2(theme=self._theme)
         live_widgets = (tree_page, self._summary_panel, self._gains_risks_panel, self._rules_panel, self._data_viewer)
-        for (sname, tkey, hkey), widget in zip(
-            _EMPTY_SPEC_KEYS, live_widgets, strict=True
-        ):
-            stack = QStackedWidget()
-            stack.setObjectName(sname)
+        for (sname, tkey, hkey), widget in zip(_EMPTY_SPEC_KEYS, live_widgets, strict=True):
+            stack = QStackedWidget(); stack.setObjectName(sname)
             page, retranslator = _make_empty_page(tkey, hkey, stack)
-            stack.addWidget(page)
-            stack.addWidget(widget)
-            stack.setCurrentIndex(0)
-            self._empty_retranslators.append(retranslator)
-            self._stacks.append(stack)
+            stack.addWidget(page); stack.addWidget(widget); stack.setCurrentIndex(0)
+            self._empty_retranslators.append(retranslator); self._stacks.append(stack)
             self._analysis_subtabs.addTab(stack, "")
 
         primary_lay.addWidget(self._analysis_subtabs, 1)
         self._workspace_splitter.addWidget(primary_pane)
 
-        self._split_pane = QFrame(self._workspace_splitter)
-        self._split_pane.setObjectName("splitComparePane")
+        self._split_pane = QFrame(self._workspace_splitter); self._split_pane.setObjectName("splitComparePane")
         sp_lay = QVBoxLayout(self._split_pane)
         self._lbl_split_title = _named_label("panelTitle")
-        self._lbl_split_body = QLabel()
-        self._lbl_split_body.setWordWrap(True)
-        sp_lay.addWidget(self._lbl_split_title)
-        sp_lay.addWidget(self._lbl_split_body, 1)
-        self._split_pane.setVisible(False)
-        self._workspace_splitter.addWidget(self._split_pane)
-        self._workspace_splitter.setStretchFactor(0, 3)
-        self._workspace_splitter.setStretchFactor(1, 2)
-        root.addWidget(self._workspace_splitter, 1)
-        self._window.setCentralWidget(central)
+        self._lbl_split_body = QLabel(); self._lbl_split_body.setWordWrap(True)
+        sp_lay.addWidget(self._lbl_split_title); sp_lay.addWidget(self._lbl_split_body, 1)
+        self._split_pane.setVisible(False); self._workspace_splitter.addWidget(self._split_pane)
+        self._workspace_splitter.setStretchFactor(0, 3); self._workspace_splitter.setStretchFactor(1, 2)
+        root.addWidget(self._workspace_splitter, 1); self._window.setCentralWidget(central)
 
     def _build_statusbar(self, initial_mode: str) -> None:
         sb = QStatusBar(self._window)

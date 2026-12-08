@@ -1375,7 +1375,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_mono_non": "Non-Monotonic",
         "uni_mono_single": "Single Leaf",
         "uni_mono_na": "N/A",
-        "uni_btn_compute": "Compute",
+        "uni_btn_compute": "Run Screening",
         "uni_quick_select_label": "Select:",
         "uni_btn_select_all": "All",
         "uni_btn_select_none": "None",
@@ -1411,8 +1411,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "IFRS 9 Point-in-Time (PIT) PDs."
         ),
         "uni_exp_research_notice": (
-            "RESEARCH — Exploratory (Non-prudential): raw empirical leaf frequencies "
-            "without Jeffreys smoothing or PD floor. Boundary 0/1 probabilities yield "
+            "RESEARCH — Exploratory (Non-prudential): raw empirical event rates "
+            "without Jeffreys smoothing or regulatory floor. Boundary 0/1 rates yield "
             "NULL logit unless epsilon clipping is enabled."
         ),
         "uni_exp_custom_notice": (
@@ -1484,7 +1484,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_val_holdout": "Holdout",
         "uni_val_cv": "K-Fold CV",
         "uni_val_none": "None",
-        "uni_filter_search_ph": "Filter predictor...",
+        "uni_filter_search_ph": "Filter results...",
         "uni_filter_leaves_ge2": "Leaves ≥ 2",
         "uni_filter_min_gini": "Gini ≥",
         "uni_filter_type_label": "Type:",
@@ -1530,6 +1530,100 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_sum_rpt_model_scope": "Model Scope",
         "scope_multivariate_val": "MULTIVARIATE",
         "scope_univariate_val_fmt": "UNIVARIATE ({predictor})",
+        # --- Phase 9.2D: Standalone Univariate Studio Window (DEC-61) ---
+        "uni_dock_config_title": "Configuration",
+        "uni_btn_toggle_config": "Configuration",
+        "uni_sec_target": "1. Target & Event of Interest",
+        "uni_cfg_target_class": "Event / Interest class:",
+        "uni_cfg_target_label": "Event label:",
+        "uni_cfg_target_label_ph": "e.g. BAD / DEFAULT / EVENT",
+        "uni_cfg_class_labels": "Class labels:",
+        "uni_cls_col_value": "Value",
+        "uni_cls_col_label": "Label",
+        "uni_default_lbl_event_banking": "BAD",
+        "uni_default_lbl_comp_banking": "GOOD",
+        "uni_majority_warning_fmt": (
+            "MRM Warning: Selected class ({pct:.1f}%) is a majority class (> 50%). "
+            "Verify the event of interest before screening."
+        ),
+        "uni_sec_candidates": "2. Candidate Predictors",
+        "uni_cand_search_ph": "Search candidates...",
+        "uni_cand_count_fmt": "{selected} of {total} selected",
+        "uni_cand_none_selected_tip": (
+            "Select at least one candidate predictor to run screening."
+        ),
+        "uni_sec_params": "3. Study Parameters",
+        "uni_kpi_evaluated": "Evaluated",
+        "uni_kpi_with_splits": "With splits (≥2)",
+        "uni_kpi_monotonic": "Monotonic",
+        "uni_kpi_best_gini": "Best Gini",
+        "uni_rule_mode_clean": "Clean rule",
+        "uni_rule_mode_mrm": "MRM header",
+        "uni_rule_mode_clean_tip": (
+            "Preview clean rule body immediately (Copy Rule and Bulk Rules always keep the full MRM header)."
+        ),
+        "uni_rule_mode_mrm_tip": (
+            "Preview full MRM-governed rule including GovernanceStamp audit header."
+        ),
+        "uni_btn_select_all_results": "All",
+        "uni_btn_clear_results": "None",
+        "uni_status_running_fmt": "Running univariate screening on {n} candidate predictor(s)...",
+        "uni_status_completed_fmt": (
+            "Screening completed: {n} predictor(s) evaluated ({splits} with splits ≥ 2)."
+        ),
+        "uni_study_summary_fmt": "Target: {target} · Event: {label} · {engine} · {validation}",
+        "uni_empty_ready": (
+            "Select target, event class, and candidate predictors on the left, then click Run Screening."
+        ),
+        # --- Phase 9.2G: Async Screening & Explicit MRM Parameters (DEC-63) ---
+        "uni_btn_more_params_collapsed": "▸ More parameters",
+        "uni_btn_more_params_expanded": "▾ More parameters",
+        "uni_param_train_pct": "Train split %:",
+        "uni_param_cv_k": "Folds (k):",
+        "uni_param_seed": "Random seed:",
+        "uni_param_min_child_size": "Min. child size:",
+        "uni_btn_cancel": "Cancel",
+        "uni_status_progress_fmt": "Processing {done} / {total}: {predictor}...",
+        "uni_status_cancelling": "Cancelling screening...",
+        "uni_status_cancelled": "Screening cancelled. Previous results preserved.",
+        "uni_status_failed": "Screening failed.",
+        # --- Phase 9.2H: Explicit target, K>=3 modal guard, RESEARCH parity & 2-row bar (DEC-64) ---
+        "uni_target_placeholder": "-- Select target --",
+        "uni_target_required_tip": "Select a target variable first to run screening.",
+        "uni_modal_warning_fmt": (
+            "MRM Warning: Selected class ({pct:.1f}%) is the most frequent (modal) "
+            "category in this multiclass target. Verify the event of interest before screening."
+        ),
+        "uni_modal_majority_warning_fmt": (
+            "MRM Warning: Selected class ({pct:.1f}%) is the most frequent (modal) "
+            "and majority (> 50%) category in this multiclass target. Verify the event of interest before screening."
+        ),
+        "uni_bar_filter_label": "Filter:",
+        "uni_bar_select_label": "Select:",
+        "uni_checked_count_fmt": "{selected} / {shown} checked",
+        "term_banking_uni_bin_events_col": "Events",
+        "term_research_uni_bin_events_col": "Events",
+        "term_custom_uni_bin_events_col": "Events",
+        "term_banking_uni_bin_rate_col": "PD (%)",
+        "term_research_uni_bin_rate_col": "Rate (%)",
+        "term_custom_uni_bin_rate_col": "Rate (%)",
+        "term_banking_uni_gov_tooltip": (
+            "BANKING (BCBS CRE 32.4): Jeffreys smoothing + prudential PD floor (>= 0.0005), "
+            "distinct from unfloored IFRS 9 Point-in-Time (PIT) PDs."
+        ),
+        "term_research_uni_gov_tooltip": (
+            "RESEARCH (Exploratory): raw empirical event rates without Jeffreys smoothing "
+            "or regulatory probability floor."
+        ),
+        "term_custom_uni_gov_tooltip": (
+            "CUSTOM (Non-regulatory): custom smoothing or floor settings."
+        ),
+        "term_banking_uni_exp_col_pd": "pd_<predictor> — Leaf PD (governed)",
+        "term_research_uni_exp_col_pd": "pd_<predictor> — Leaf Event Rate (raw)",
+        "term_custom_uni_exp_col_pd": "pd_<predictor> — Leaf Event Rate (custom)",
+        "term_banking_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (PD governed)",
+        "term_research_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (Event Rate raw)",
+        "term_custom_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -2896,7 +2990,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_mono_non": "No monótona",
         "uni_mono_single": "Una hoja",
         "uni_mono_na": "N/A",
-        "uni_btn_compute": "Calcular",
+        "uni_btn_compute": "Ejecutar cribado",
         "uni_quick_select_label": "Selección:",
         "uni_btn_select_all": "Todos",
         "uni_btn_select_none": "Ninguno",
@@ -2931,9 +3025,9 @@ _STRINGS: dict[str, dict[str, str]] = {
             "para ordenamiento y scorecard — distintos de PDs contables Point-in-Time (PIT) bajo NIIF 9."
         ),
         "uni_exp_research_notice": (
-            "RESEARCH — Exploratorio (No prudencial): tasas empíricas sin suavizamiento "
-            "de Jeffreys ni piso PD. Probabilidades extremas 0/1 producen logit NULL salvo "
-            "que active el recorte épsilon."
+            "RESEARCH — Exploratorio (No prudencial): tasas de evento empíricas crudas "
+            "sin suavizamiento de Jeffreys ni piso regulatorio. Tasas extremas 0/1 "
+            "producen logit NULL salvo que active el recorte épsilon."
         ),
         "uni_exp_custom_notice": (
             "CUSTOM — Gobernanza no regulatoria ({invariants}): confirme aprobación MRM "
@@ -3004,12 +3098,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_val_holdout": "Holdout",
         "uni_val_cv": "CV K-Pliegues",
         "uni_val_none": "Ninguna",
-        "uni_filter_search_ph": "Filtrar predictor...",
+        "uni_filter_search_ph": "Filtrar resultados...",
         "uni_filter_leaves_ge2": "Hojas ≥ 2",
         "uni_filter_min_gini": "Gini ≥",
         "uni_filter_type_label": "Tipo:",
         "uni_filter_type_all": "Todos",
-        "uni_filter_monotonic_only": "Solo monotónicas",
+        "uni_filter_monotonic_only": "Solo monótonas",
         "uni_showing_selected_fmt": "Mostrando {shown} de {total} · {selected} seleccionados",
         "uni_insp_empty": "Seleccione un predictor para inspeccionar tramos y reglas.",
         "uni_insp_bins_title": "Tramos / Hojas",
@@ -3050,6 +3144,100 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_sum_rpt_model_scope": "Alcance del modelo",
         "scope_multivariate_val": "MULTIVARIADO",
         "scope_univariate_val_fmt": "UNIVARIADO ({predictor})",
+        # --- Phase 9.2D: Standalone Univariate Studio Window (DEC-61) ---
+        "uni_dock_config_title": "Configuración",
+        "uni_btn_toggle_config": "Configuración",
+        "uni_sec_target": "1. Objetivo y evento de interés",
+        "uni_cfg_target_class": "Clase de interés:",
+        "uni_cfg_target_label": "Etiqueta del evento:",
+        "uni_cfg_target_label_ph": "ej. MALO / INCUMPLIMIENTO / EVENTO",
+        "uni_cfg_class_labels": "Etiquetas de clase:",
+        "uni_cls_col_value": "Valor",
+        "uni_cls_col_label": "Etiqueta",
+        "uni_default_lbl_event_banking": "MALO",
+        "uni_default_lbl_comp_banking": "BUENO",
+        "uni_majority_warning_fmt": (
+            "Aviso MRM: La clase seleccionada ({pct:.1f}%) es mayoritaria (> 50%). "
+            "Verifique el evento de interés antes del cribado."
+        ),
+        "uni_sec_candidates": "2. Predictores candidatos",
+        "uni_cand_search_ph": "Buscar candidatos...",
+        "uni_cand_count_fmt": "{selected} de {total} seleccionados",
+        "uni_cand_none_selected_tip": (
+            "Seleccione al menos un predictor candidato para ejecutar el cribado."
+        ),
+        "uni_sec_params": "3. Parámetros del estudio",
+        "uni_kpi_evaluated": "Evaluados",
+        "uni_kpi_with_splits": "Con cortes (≥2)",
+        "uni_kpi_monotonic": "Monotónicos",
+        "uni_kpi_best_gini": "Mejor Gini",
+        "uni_rule_mode_clean": "Regla limpia",
+        "uni_rule_mode_mrm": "Cabecera MRM",
+        "uni_rule_mode_clean_tip": (
+            "Previsualiza la regla limpia de inmediato (Copiar regla y Reglas masivas conservan siempre la cabecera MRM completa)."
+        ),
+        "uni_rule_mode_mrm_tip": (
+            "Previsualiza la regla completa con cabecera de auditoría GovernanceStamp MRM."
+        ),
+        "uni_btn_select_all_results": "Todas",
+        "uni_btn_clear_results": "Ninguna",
+        "uni_status_running_fmt": "Ejecutando cribado univariado en {n} predictor(es) candidato(s)...",
+        "uni_status_completed_fmt": (
+            "Cribado completado: {n} predictor(es) evaluado(s) ({splits} con cortes ≥ 2)."
+        ),
+        "uni_study_summary_fmt": "Objetivo: {target} · Evento: {label} · {engine} · {validation}",
+        "uni_empty_ready": (
+            "Seleccione objetivo, clase de interés y predictores candidatos a la izquierda, y pulse Ejecutar cribado."
+        ),
+        # --- Phase 9.2G: Async Screening & Explicit MRM Parameters (DEC-63) ---
+        "uni_btn_more_params_collapsed": "▸ Más parámetros",
+        "uni_btn_more_params_expanded": "▾ Más parámetros",
+        "uni_param_train_pct": "Partición Train %:",
+        "uni_param_cv_k": "Folds (k):",
+        "uni_param_seed": "Semilla aleatoria:",
+        "uni_param_min_child_size": "Tamaño mín. hijo:",
+        "uni_btn_cancel": "Cancelar",
+        "uni_status_progress_fmt": "Procesando {done} / {total}: {predictor}...",
+        "uni_status_cancelling": "Cancelando cribado...",
+        "uni_status_cancelled": "Cribado cancelado. Se conservaron los resultados previos.",
+        "uni_status_failed": "Error en el cribado.",
+        # --- Phase 9.2H: Explicit target, K>=3 modal guard, RESEARCH parity & 2-row bar (DEC-64) ---
+        "uni_target_placeholder": "-- Seleccione objetivo --",
+        "uni_target_required_tip": "Seleccione primero una variable objetivo para ejecutar el cribado.",
+        "uni_modal_warning_fmt": (
+            "Aviso MRM: La clase seleccionada ({pct:.1f}%) es la categoría modal más frecuente "
+            "en este objetivo multiclase. Verifique el evento de interés antes del cribado."
+        ),
+        "uni_modal_majority_warning_fmt": (
+            "Aviso MRM: La clase seleccionada ({pct:.1f}%) es la categoría modal más frecuente "
+            "y mayoritaria (> 50%) en este objetivo multiclase. Verifique el evento de interés antes del cribado."
+        ),
+        "uni_bar_filter_label": "Filtrar:",
+        "uni_bar_select_label": "Marcar:",
+        "uni_checked_count_fmt": "{selected} / {shown} marcadas",
+        "term_banking_uni_bin_events_col": "Eventos",
+        "term_research_uni_bin_events_col": "Eventos",
+        "term_custom_uni_bin_events_col": "Eventos",
+        "term_banking_uni_bin_rate_col": "PD (%)",
+        "term_research_uni_bin_rate_col": "Tasa (%)",
+        "term_custom_uni_bin_rate_col": "Tasa (%)",
+        "term_banking_uni_gov_tooltip": (
+            "BANKING (BCBS CRE 32.4): suavizamiento de Jeffreys + piso prudencial PD (>= 0.0005), "
+            "distinto de PDs contables Point-in-Time (PIT) bajo NIIF 9."
+        ),
+        "term_research_uni_gov_tooltip": (
+            "RESEARCH (Exploratorio): tasas de evento empíricas crudas sin suavizamiento "
+            "de Jeffreys ni piso regulatorio."
+        ),
+        "term_custom_uni_gov_tooltip": (
+            "CUSTOM (No regulatorio): parámetros personalizados de suavizamiento o piso."
+        ),
+        "term_banking_uni_exp_col_pd": "pd_<predictor> — PD por hoja (gobernada)",
+        "term_research_uni_exp_col_pd": "pd_<predictor> — Tasa de evento por hoja (cruda)",
+        "term_custom_uni_exp_col_pd": "pd_<predictor> — Tasa de evento por hoja (custom)",
+        "term_banking_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (PD gobernada)",
+        "term_research_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (Tasa cruda)",
+        "term_custom_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
     },
 }
 

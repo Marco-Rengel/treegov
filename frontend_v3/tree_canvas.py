@@ -33,6 +33,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QShortcut,
+    QTextOption,
     QTransform,
     QWheelEvent,
 )
@@ -453,7 +454,7 @@ class TreeCanvas(QWidget):
         self._scene.clear()
         self._node_items.clear()
         self._positions.clear()
-        self._scene.setBackgroundBrush(QBrush(QColor(pal["BG"])))
+        self._scene.setBackgroundBrush(QBrush(QColor(pal["SURFACE_ELEVATED"])))
         txt = QGraphicsTextItem()
         txt.setHtml(
             f"<div style='text-align:center;'>"
@@ -479,19 +480,27 @@ class TreeCanvas(QWidget):
         if parent_nd.split_feature:
             feat_esc = html.escape(str(parent_nd.split_feature), quote=True)
             lines_html.append(
-                f"<div style='font-family:Segoe UI; font-size:8.5pt; "
-                f"font-weight:bold; color:{pal['FG']};'>{feat_esc}</div>"
+                f"<div align='center' style='text-align:center; font-family:Segoe UI; "
+                f"font-size:8.5pt; font-weight:bold; color:{pal['FG']};'>{feat_esc}</div>"
             )
         if parent_nd.split_stat_label:
             stat_esc = html.escape(str(parent_nd.split_stat_label), quote=True)
             lines_html.append(
-                f"<div style='font-family:Segoe UI; font-size:8pt; "
-                f"color:{pal['FG_SECONDARY']};'>{stat_esc}</div>"
+                f"<div align='center' style='text-align:center; font-family:Segoe UI; "
+                f"font-size:8pt; color:{pal['FG_SECONDARY']};'>{stat_esc}</div>"
             )
         split_item = QGraphicsTextItem()
-        split_item.setHtml(
-            f"<div style='text-align:center;'>{''.join(lines_html)}</div>"
+        split_item.document().setDefaultTextOption(
+            QTextOption(Qt.AlignmentFlag.AlignHCenter)
         )
+        split_item.setHtml(
+            f"<div align='center' style='text-align:center;'>{''.join(lines_html)}</div>"
+        )
+        split_item.document().setDefaultTextOption(
+            QTextOption(Qt.AlignmentFlag.AlignHCenter)
+        )
+        s_bounds = split_item.boundingRect()
+        split_item.setTextWidth(s_bounds.width())
         s_bounds = split_item.boundingRect()
         split_x = center_x - s_bounds.width() / 2.0
         split_y = center_y - s_bounds.height() / 2.0
@@ -546,7 +555,7 @@ class TreeCanvas(QWidget):
         pal = PALETTES[self._theme]
         self._scene.clear()
         self._node_items.clear()
-        self._scene.setBackgroundBrush(QBrush(QColor(pal["BG"])))
+        self._scene.setBackgroundBrush(QBrush(QColor(pal["SURFACE_ELEVATED"])))
 
         orient = self._orientation
         self._positions = layout_snapshot(
@@ -592,8 +601,8 @@ class TreeCanvas(QWidget):
             self._scene.addItem(title_item)
 
         # Draw orthogonal fork edges (z=0), centered split blocks, and child edge labels.
-        edge_pen = QPen(QColor(pal["BORDER"]), 1.0)
-        bg_brush = QBrush(QColor(pal["BG"]))
+        edge_pen = QPen(QColor(pal["FG_SECONDARY"]), 1.4)
+        bg_brush = QBrush(QColor(pal["SURFACE_ELEVATED"]))
         no_pen = QPen(Qt.PenStyle.NoPen)
         label_font = QFont("Segoe UI", 8)
         label_color = QColor(pal["FG_SECONDARY"])
@@ -692,12 +701,24 @@ class TreeCanvas(QWidget):
                         no_pen,
                     )
 
+        # Compute root event rate r_0 for relative-to-root risk coloring (DEC-62).
+        root_node = by_id.get(snapshot.root_id)
+        root_rate: float | None = None
+        if root_node is not None and root_node.event_rates:
+            r_idx = (
+                root_node.target_class_index
+                if 0 <= root_node.target_class_index < len(root_node.event_rates)
+                else 0
+            )
+            root_rate = float(root_node.event_rates[r_idx])
+
         # Draw fixed 220x110 QPainter NodeItems (z=1).
         for nid, (x, y) in self._positions.items():
             item = NodeItem(
                 by_id[nid],
                 governance_mode=mode,
                 active_sample=snapshot.active_sample,
+                root_rate=root_rate,
                 palette=pal,
                 theme=self._theme,
                 display_mode=self._display_mode,

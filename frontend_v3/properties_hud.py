@@ -2,7 +2,8 @@
 
 Architectural contract (docs/8.0.b section 3.1-3.2, docs/8.0.e section 6):
 - ``PropertiesHudWidget(QFrame)`` with ``objectName="hudPanel"``,
-  ``minimumWidth=200``, ``maximumWidth=400``.
+  compact initial ``sizeHint()`` (235 px) and flexible mouse resizing
+  (``minimumWidth=180``, unconstrained maximum width per DEC-61).
 - Consumes strictly immutable Layer L1 DTOs (``GovernanceStamp``,
   ``NodeViewDTO``, ``ProjectTreeSummaryDTO``, ``SummaryDTO``).
 - Zero inline hex colors: uses QSS dynamic properties ``governanceMode`` and
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -174,8 +175,7 @@ class PropertiesHudWidget(QFrame):
         self._bus_connected: bool = False
 
         self.setObjectName("hudPanel")
-        self.setMinimumWidth(200)
-        self.setMaximumWidth(400)
+        self.setMinimumWidth(180)
 
         self._build_ui()
         self.retheme(self._theme)
@@ -378,6 +378,14 @@ class PropertiesHudWidget(QFrame):
         layout.addStretch(1)
         scroll.setWidget(content)
         outer.addWidget(scroll)
+
+    def sizeHint(self) -> QSize:
+        """Return compact initial preferred width while allowing free mouse expansion."""
+        return QSize(235, 480)
+
+    def minimumSizeHint(self) -> QSize:
+        """Return compact minimum size hint for right dock layout."""
+        return QSize(180, 200)
 
     @property
     def current_mode(self) -> str:

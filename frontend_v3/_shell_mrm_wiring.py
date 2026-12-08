@@ -170,9 +170,9 @@ def open_univariate_export_dialog(
 
 
 def open_univariate_dialog(
-    shell: Any, *, modal: bool = True
+    shell: Any, *, modal: bool = False
 ) -> UnivariateDialog | None:
-    """Open Layer L2 Project-Level Univariate Screening Studio (DEC-56..59)."""
+    """Open standalone non-modal Univariate Screening Studio window (DEC-56..61)."""
     coord = shell.coordinator
     tid = coord.active_tree_id
     has_study = bool(
@@ -181,12 +181,29 @@ def open_univariate_dialog(
     )
     if tid is None and not has_study:
         return None
+
+    existing = getattr(shell, "_univariate_window", None)
+    if isinstance(existing, UnivariateDialog):
+        try:
+            if existing._coordinator is coord:
+                existing.retheme(shell.current_theme)
+                if existing.isMinimized():
+                    existing.showNormal()
+                existing.show()
+                existing.raise_()
+                existing.activateWindow()
+                return existing
+            existing.close()
+        except RuntimeError:
+            pass
+        setattr(shell, "_univariate_window", None)
+
     try:
         dlg = UnivariateDialog(
             coord,
             tree_id=tid,
             theme=shell.current_theme,
-            parent=shell,
+            parent=None,
         )
     except (KeyError, ValueError, RuntimeError) as exc:
         shell._show_status_message(str(exc))
@@ -229,11 +246,14 @@ def open_univariate_dialog(
         if created_ids:
             last_tid = created_ids[-1]
             _refresh_shell(shell, last_tid)
+            shell.workspace.analysis_subtabs.setCurrentIndex(0)
+            if shell.isMinimized():
+                shell.showNormal()
+            shell.raise_()
+            shell.activateWindow()
             shell._show_status_message(
                 tr("uni_promoted_status_fmt").format(n=len(created_ids))
             )
-            if modal:
-                dlg.accept()
 
     def _on_export_features(raw_preds: object) -> None:
         preds = (
@@ -256,13 +276,20 @@ def open_univariate_dialog(
             max_depth=dlg.current_max_depth(),
             eval_meta=dlg.eval_meta,
             parent=dlg,
-            modal=modal,
+            modal=True,
         )
+
+    def _on_window_closed() -> None:
+        if getattr(shell, "_univariate_window", None) is dlg:
+            setattr(shell, "_univariate_window", None)
 
     dlg.open_trees_requested.connect(_on_open_trees)
     dlg.export_features_requested.connect(_on_export_features)
-    if modal:
-        dlg.exec()
+    dlg.window_closed.connect(_on_window_closed)
+    setattr(shell, "_univariate_window", dlg)
+    dlg.show()
+    dlg.raise_()
+    dlg.activateWindow()
     return dlg
 
 

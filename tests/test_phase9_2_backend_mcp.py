@@ -1323,3 +1323,442 @@ def test_dec59_mcp_autonomous_study_bins_and_rules_bundle(mcp_dir: Path) -> None
         server.get_univariate_rules_bundle(unseen_policy="root")
     with pytest.raises(ValueError, match="logit_eps"):
         server.get_univariate_bins_table(logit_eps=0.5)
+
+
+def test_dec61_run_univariate_study_target_class_label_and_predictor_subset(
+    tmp_path: Path,
+) -> None:
+    """DEC-61: target_class, target_label, and predictors subset propagate end-to-end."""
+    df = _make_credit_dataset(n=260, seed=161)
+    csv_path = _write_csv(df, tmp_path / "credit_dec61.csv")
+    sess = Session(logger=_quiet_logger())
+    sess.load_dataset(csv_path)
+
+    rows = sess.run_univariate_study(
+        target_col="y",
+        target_class=0,
+        target_label="GOOD_EVENT",
+        predictors=["x_inc", "nom_seg"],
+        method="CRT",
+        max_depth=2,
+        validation_scheme="holdout",
+        governance_mode="banking",
+    )
+    assert [r["predictor"] for r in rows] == ["x_inc", "nom_seg"]
+    assert set(sess.univariate_models.keys()) == {"x_inc", "nom_seg"}
+
+    # Study model and metadata reflect chosen target_class=0 and target_label="GOOD_EVENT"
+    uni_x = sess.get_univariate_model("x_inc")
+    assert uni_x.class_labels[0] == "GOOD_EVENT"
+    assert sess._univariate_meta is not None
+    assert sess._univariate_meta["target_class"] == 0
+    assert sess._univariate_meta["target_label"] == "GOOD_EVENT"
+
+    # Promoted child tree inherits target_class=0 and target_label="GOOD_EVENT"
+    child = sess.create_univariate_child_session("x_inc")
+    assert child.state.target_class == 0
+    assert dict(child.state.class_labels)[0] == "GOOD_EVENT"
+    assert child.active_tree is not None
+    assert child.active_tree.class_labels[0] == "GOOD_EVENT"
+    assert child.active_tree.params_fingerprint == uni_x.params_fingerprint
+
+    # Invalid target_label type fails fast
+    with pytest.raises(ValueError, match="target_label"):
+        sess.run_univariate_study(target_col="y", target_label=123)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# Phase 9.2F: Full class_labels, OOS/CV child hydration & compact visual bounds
+# ---------------------------------------------------------------------------
+
+
+def test_phase9_2f_class_labels_binary_and_multiclass_propagation(
+    tmp_path: Path,
+) -> None:
+    """Verify full class_labels (binary MALO/BUENO and multiclass K=3) propagate to children."""
+    # 1. Binary target: custom labels for BOTH event and complement
+    df_bin = _make_credit_dataset(n=260, seed=171)
+    csv_bin = _write_csv(df_bin, tmp_path / "f_bin.csv")
+    sess_bin = Session(logger=_quiet_logger())
+    sess_bin.load_dataset(csv_bin)
+
+    sess_bin.run_univariate_study(
+        target_col="y",
+        target_class=1,
+        class_labels={1: "MALO", 0: "BUENO"},
+        predictors=["x_inc", "nom_seg"],
+        method="CRT",
+        max_depth=2,
+        validation_scheme="holdout",
+        governance_mode="banking",
+    )
+    uni_bin = sess_bin.get_univariate_model("x_inc")
+    assert uni_bin.class_labels == ("MALO", "BUENO")
+    assert sess_bin._univariate_study_session is not None
+    assert dict(sess_bin._univariate_study_session.state.class_labels) == {
+        0: "BUENO",
+        1: "MALO",
+    }
+
+    child_bin = sess_bin.create_univariate_child_session("x_inc")
+    assert dict(child_bin.state.class_labels) == {0: "BUENO", 1: "MALO"}
+    assert child_bin.active_tree is not None
+    assert child_bin.active_tree.class_labels == ("MALO", "BUENO")
+    assert all(nd.class_labels == ("MALO", "BUENO") for nd in child_bin.active_tree.nodes)
+    assert child_bin.get_summary() is not None
+    assert child_bin.get_gains_table(partition="oos") is not None
+
+    # 2. Multiclass K=3 target: all 3 custom labels propagate cleanly
+    rng = np.random.default_rng(172)
+    n = 270
+    x_mc = rng.uniform(0.0, 100.0, size=n)
+    y_mc = np.where(x_mc < 33.0, "Low", np.where(x_mc < 66.0, "Mid", "High"))
+    df_mc = pd.DataFrame({"x_mc": x_mc, "y_mc": y_mc})
+    csv_mc = _write_csv(df_mc, tmp_path / "f_mc.csv")
+    sess_mc = Session(logger=_quiet_logger())
+    sess_mc.load_dataset(csv_mc)
+
+    sess_mc.run_univariate_study(
+        target_col="y_mc",
+        target_class="High",
+        class_labels={"High": "ALTO", "Mid": "MEDIO", "Low": "BAJO"},
+        predictors=["x_mc"],
+        method="CRT",
+        max_depth=2,
+        validation_scheme="holdout",
+        governance_mode="banking",
+    )
+    uni_mc = sess_mc.get_univariate_model("x_mc")
+    assert uni_mc.class_labels == ("ALTO", "BAJO", "MEDIO")
+    child_mc = sess_mc.create_univariate_child_session("x_mc")
+    assert dict(child_mc.state.class_labels) == {
+        "High": "ALTO",
+        "Low": "BAJO",
+        "Mid": "MEDIO",
+    }
+    assert child_mc.active_tree is not None
+    assert child_mc.active_tree.class_labels == ("ALTO", "BAJO", "MEDIO")
+    assert all(
+        nd.class_labels == ("ALTO", "BAJO", "MEDIO")
+        for nd in child_mc.active_tree.nodes
+    )
+
+    # 3. Invalid class_labels inputs fail fast
+    with pytest.raises(ValueError, match="class_labels"):
+        sess_bin.run_univariate_study(target_col="y", class_labels=["MALO", "BUENO"])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unobserved"):
+        sess_bin.run_univariate_study(target_col="y", class_labels={99: "BAD"})
+    with pytest.raises(ValueError, match="string"):
+        sess_bin.run_univariate_study(target_col="y", class_labels={1: 42})  # type: ignore[dict-item]
+
+
+def test_phase9_2f_child_session_hydrates_oos_cv_and_none(tmp_path: Path) -> None:
+    """Promoted child sessions auto-hydrate OOS (holdout) and CV reports cleanly."""
+    df = _make_credit_dataset(n=260, seed=173)
+    csv_path = _write_csv(df, tmp_path / "f_hydrate.csv")
+
+    # Holdout: child immediately populates OOS Gini / KS / AUC / Brier
+    s_ho = Session(logger=_quiet_logger())
+    s_ho.load_dataset(csv_path)
+    s_ho.run_univariate_study(
+        target_col="y",
+        predictors=["x_inc"],
+        method="CRT",
+        max_depth=2,
+        validation_scheme="holdout",
+        governance_mode="banking",
+    )
+    child_ho = s_ho.create_univariate_child_session("x_inc")
+    assert child_ho.state.oos_metrics is not None
+    assert child_ho.state.oos_metrics.gini is not None
+    assert child_ho.state.oos_metrics.ks is not None
+    assert child_ho.state.oos_metrics.auc is not None
+    assert math.isfinite(child_ho.state.oos_metrics.brier)
+
+    # CV: child immediately hydrates CV report
+    s_cv = Session(logger=_quiet_logger())
+    s_cv.load_dataset(csv_path)
+    s_cv.run_univariate_study(
+        target_col="y",
+        predictors=["x_inc"],
+        method="CRT",
+        max_depth=2,
+        validation_scheme="cv",
+        cv_k=4,
+        governance_mode="banking",
+    )
+    child_cv = s_cv.create_univariate_child_session("x_inc")
+    cv_rep = child_cv.get_cv_report()
+    assert cv_rep is not None
+    assert cv_rep["scheme"] == "cv"
+    assert cv_rep["k"] == 4
+    assert "gini" in cv_rep["metrics_mean"]
+
+    # None: no OOS/CV report (UNVALIDATED — 100% Training only)
+    s_none = Session(logger=_quiet_logger())
+    s_none.load_dataset(csv_path)
+    s_none.run_univariate_study(
+        target_col="y",
+        predictors=["x_inc"],
+        method="CRT",
+        max_depth=2,
+        validation_scheme="none",
+        governance_mode="banking",
+    )
+    child_none = s_none.create_univariate_child_session("x_inc")
+    assert child_none.state.validation_scheme == "none"
+    assert child_none.state.oos_metrics is None
+    assert child_none.get_cv_report() is None
+
+
+def test_phase9_2f_compact_visual_thresholds_preserve_sqlite_parity(
+    tmp_path: Path,
+) -> None:
+    """Visual split_rule/split_summary hide 6+ decimal tails while SQLite parity stays 100% exact."""
+    import re as _re
+
+    rng = np.random.default_rng(174)
+    n = 280
+    # Generate continuous values with long irrational-like fractional parts
+    x_precise = 3000.0 + rng.uniform(0.123456789, 99.987654321, size=n)
+    prob = 1.0 / (1.0 + np.exp(-0.08 * (x_precise - 3050.0)))
+    y = (rng.uniform(0.0, 1.0, size=n) < prob).astype(int)
+    df = pd.DataFrame({"amount": x_precise, "y": y})
+    csv_path = _write_csv(df, tmp_path / "f_precise.csv")
+
+    sess = Session(logger=_quiet_logger())
+    sess.load_dataset(csv_path)
+    rows = sess.run_univariate_study(
+        target_col="y",
+        predictors=["amount"],
+        method="CRT",
+        max_depth=3,
+        validation_scheme="holdout",
+        governance_mode="banking",
+    )
+    assert len(rows) == 1
+    assert rows[0]["n_leaves"] >= 2
+    assert not _re.search(r"\.\d{6,}", rows[0]["split_summary"]), rows[0]["split_summary"]
+
+    bins = sess.get_univariate_bins_table(predictors=["amount"])
+    assert len(bins) >= 2
+    for b in bins:
+        assert not _re.search(r"\.\d{6,}", b["split_rule"]), b["split_rule"]
+
+    # Export CSV + SQL and verify exact SQLite parity on raw unrounded values
+    out_csv = tmp_path / "precise_feat.csv"
+    out_sql = tmp_path / "precise_feat.sql"
+    sess.export_univariate_features(
+        str(out_csv),
+        predictors=["amount"],
+        include_pd=True,
+        include_node=True,
+        include_bin=True,
+        row_scope="oos",
+        sql_output_path=str(out_sql),
+        table_name="scoring_table",
+    )
+    df_csv = pd.read_csv(out_csv)
+    sql_text = out_sql.read_text(encoding="utf-8")
+
+    # Build raw OOS frame from study session test_idx
+    study = sess._univariate_study_session
+    assert study is not None and study.state.test_idx is not None
+    df_oos_raw = df.iloc[list(study.state.test_idx)].reset_index(drop=True)
+
+    conn = sqlite3.connect(":memory:")
+    try:
+        df_oos_raw.to_sql("scoring_table", conn, index=False)
+        df_sql = pd.read_sql_query(sql_text, conn)
+    finally:
+        conn.close()
+
+    assert len(df_csv) == len(df_sql) == len(df_oos_raw)
+    for a, b in zip(df_csv["pd_amount"], df_sql["pd_amount"]):
+        assert math.isclose(float(a), float(b), rel_tol=1e-12, abs_tol=1e-12)
+    assert list(df_csv["node_amount"]) == list(df_sql["node_amount"])
+    assert list(df_csv["bin_amount"]) == list(df_sql["bin_amount"])
+
+
+# ---------------------------------------------------------------------------
+# Phase 9.2G (DEC-63): Progress callback, cooperative cancellation & MRM params
+# ---------------------------------------------------------------------------
+
+
+def test_dec63_univariate_study_progress_callback_cancel_and_min_child_size(
+    tmp_path: Path,
+) -> None:
+    """Verify progress_callback, clean cancel_check without cache corruption, and min_child_size."""
+    from backend_v3.session_state import UnivariateCancelledError
+
+    df = _make_credit_dataset(n=260, seed=211)
+    csv_path = _write_csv(df, tmp_path / "dec63_backend.csv")
+
+    sess = Session(logger=_quiet_logger())
+    sess.load_dataset(csv_path)
+
+    # 1. Baseline completed run reports 1..N progress with exact predictor names
+    events: list[tuple[int, int, str]] = []
+    preds = ["x_inc", "x_dec", "ord_tier", "nom_seg"]
+    rows_base = sess.run_univariate_study(
+        target_col="y",
+        predictors=preds,
+        method="CRT",
+        max_depth=3,
+        min_child_size=15,
+        validation_scheme="holdout",
+        train_frac=0.75,
+        seed=99,
+        governance_mode="banking",
+        progress_callback=lambda done, total, p: events.append((done, total, p)),
+    )
+    assert len(rows_base) == 4
+    assert events == [
+        (1, 4, "x_inc"),
+        (2, 4, "x_dec"),
+        (3, 4, "ord_tier"),
+        (4, 4, "nom_seg"),
+    ]
+    base_models_before = dict(sess.univariate_models)
+    base_meta_before = dict(sess._univariate_meta or {})
+    assert base_meta_before["train_params"]["min_child_size"] == 15
+
+    # 2. Cooperative cancel mid-run raises UnivariateCancelledError & preserves prior cache
+    seen_before_cancel: list[str] = []
+
+    def _on_prog(done: int, _total: int, p: str) -> None:
+        seen_before_cancel.append(p)
+
+    with pytest.raises(UnivariateCancelledError):
+        sess.run_univariate_study(
+            target_col="y",
+            predictors=preds,
+            method="CRT",
+            max_depth=3,
+            validation_scheme="holdout",
+            governance_mode="banking",
+            progress_callback=_on_prog,
+            cancel_check=lambda: len(seen_before_cancel) >= 2,
+        )
+    assert len(seen_before_cancel) == 2
+    assert set(sess.univariate_models.keys()) == set(base_models_before.keys())
+    assert sess._univariate_meta is not None
+    assert sess._univariate_meta["train_params"]["min_child_size"] == 15
+    for pred_name, mdl in base_models_before.items():
+        assert sess.get_univariate_model(pred_name).params_fingerprint == mdl.params_fingerprint
+
+    # 3. Cancel also respected under CV validation scheme
+    cv_calls = 0
+
+    def _cancel_in_cv() -> bool:
+        nonlocal cv_calls
+        cv_calls += 1
+        return cv_calls >= 3
+
+    with pytest.raises(UnivariateCancelledError):
+        sess.run_univariate_study(
+            target_col="y",
+            predictors=preds,
+            method="CRT",
+            max_depth=2,
+            validation_scheme="cv",
+            cv_k=4,
+            governance_mode="banking",
+            cancel_check=_cancel_in_cv,
+        )
+
+    # 4. Explicit min_child_size controls split granularity (large min_child_size -> 1 leaf)
+    rows_strict = sess.run_univariate_study(
+        target_col="y",
+        predictors=["x_inc"],
+        method="CRT",
+        max_depth=3,
+        min_child_size=500,
+        validation_scheme="holdout",
+        governance_mode="banking",
+    )
+    assert rows_strict[0]["n_leaves"] == 1
+    assert rows_strict[0]["status"] == "no_split"
+
+    # 5. Invalid callbacks fail fast
+    with pytest.raises(ValueError, match="progress_callback"):
+        sess.run_univariate_study(
+            target_col="y", predictors=["x_inc"], progress_callback="bad"  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="cancel_check"):
+        sess.run_univariate_study(
+            target_col="y", predictors=["x_inc"], cancel_check=123  # type: ignore[arg-type]
+        )
+
+
+# ---------------------------------------------------------------------------
+# Phase 9.2H (DEC-64): Multiclass K >= 3 One-vs-Rest Gini/KS/AUC & promotion
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("gov_mode", ("banking", "research"))
+def test_dec64_multiclass_k3_ovr_metrics_and_promotion(
+    tmp_path: Path, gov_mode: str
+) -> None:
+    """Verify K=3 multiclass One-vs-Rest Gini/KS/AUC and clean promotion in BANKING & RESEARCH."""
+    from backend_v3.validation import compute_oos_metrics, predict_pd
+
+    rng = np.random.default_rng(264)
+    n = 300
+    score = rng.uniform(0.0, 100.0, size=n)
+    # Skewed K=3 target: Modal 'Normal' (~45%, <= 50%), 'Watch' (~35%), 'Default' (~20%)
+    noise = rng.normal(0.0, 6.0, size=n)
+    s_noisy = score + noise
+    tier = np.where(s_noisy < 20.0, "Default", np.where(s_noisy < 55.0, "Watch", "Normal"))
+    region = np.where((np.arange(n) % 3) == 0, "North", np.where((np.arange(n) % 3) == 1, "South", "West"))
+    df_mc = pd.DataFrame({"tier": tier, "score": score, "region": region})
+    csv_path = _write_csv(df_mc, tmp_path / f"dec64_mc_{gov_mode}.csv")
+
+    sess = Session(logger=_quiet_logger())
+    sess.load_dataset(csv_path)
+
+    rows = sess.run_univariate_study(
+        target_col="tier",
+        target_class="Default",
+        predictors=["score", "region"],
+        method="CRT",
+        max_depth=3,
+        validation_scheme="holdout",
+        train_frac=0.7,
+        seed=42,
+        governance_mode=gov_mode,
+    )
+    assert len(rows) == 2
+    by_pred = {r["predictor"]: r for r in rows}
+    score_row = by_pred["score"]
+    assert score_row["status"] == "ok"
+    assert score_row["n_leaves"] >= 2
+    assert score_row["gini"] > 0.3
+    assert score_row["ks"] > 0.2
+    assert score_row["auc"] is not None and score_row["auc"] > 0.65
+    assert score_row["governance_mode"] == gov_mode.upper()
+
+    # Exact One-vs-Rest parity against direct binary compute_oos_metrics on target_class='Default'
+    study = sess._univariate_study_session
+    assert study is not None and study._X_test is not None and study._y_test is not None
+    uni_model = sess.get_univariate_model("score")
+    p_2d = predict_pd(uni_model, study._X_test, unseen_policy="exclude")
+    y_ovr = (np.asarray(study._y_test) == "Default").astype(int)
+    n_groups = min(10, max(3, len(y_ovr) // 5))
+    expected = compute_oos_metrics(p_2d[:, 0], y_ovr, n_groups=n_groups)
+    assert math.isclose(score_row["auc"], expected.auc, rel_tol=1e-12, abs_tol=1e-12)
+    assert math.isclose(score_row["gini"], expected.gini, rel_tol=1e-12, abs_tol=1e-12)
+    assert math.isclose(score_row["ks"], expected.ks, rel_tol=1e-12, abs_tol=1e-12)
+
+    # Promote child tree cleanly in both BANKING and RESEARCH
+    child = sess.create_univariate_child_session("score")
+    assert child.active_tree is not None
+    assert child.active_tree.params_fingerprint == uni_model.params_fingerprint
+    assert child.active_tree.class_labels[0] == "Default"
+    assert child.state.oos_metrics is not None
+    summary = child.get_summary()
+    assert summary is not None
+    assert summary["model"]["model_scope"] == "UNIVARIATE"
+    assert summary["model"]["governance_mode"] == gov_mode.upper()
+    assert child.get_gains_table(partition="oos") is not None
+    assert child.get_rules(format="sql") is not None

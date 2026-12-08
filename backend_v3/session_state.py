@@ -8,7 +8,7 @@ State machine: EMPTY -> DATA_LOADED -> SPEC_FIXED -> PARTITIONED -> TRAINED
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 from types import MappingProxyType
@@ -26,6 +26,7 @@ from . import (
     _session_univariate,
     _session_validation,
 )
+from ._session_univariate import UnivariateCancelledError
 from .chaid_engine import ChaidEngine
 from .crt_engine import CrtEngine
 from .imputation import TrainOnlyImputer
@@ -39,6 +40,7 @@ from .validation import OOSMetrics
 
 __all__ = [
     "FlowState", "PredictorType", "SessionState", "Session", "TargetType",
+    "UnivariateCancelledError",
     "load_project", "save_project", "validate_project_manifest",
 ]
 
@@ -305,17 +307,24 @@ class Session:
         max_depth: int = 3,
         *,
         predictors: Sequence[str] | None = None,
+        progress_callback: Callable[[int, int, str], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> list[dict[str, Any]]:
         return _session_univariate.get_univariate_trees(
-            self, max_depth=max_depth, predictors=predictors
+            self,
+            max_depth=max_depth,
+            predictors=predictors,
+            progress_callback=progress_callback,
+            cancel_check=cancel_check,
         )
 
     def run_univariate_study(
         self,
         *,
         target_col: str | None = None,
-        target_class: int | str | None = None,
-        class_labels: Mapping[int | str, str] | None = None,
+        target_class: object | None = None,
+        target_label: str | None = None,
+        class_labels: Mapping[object, str] | None = None,
         predictors: Sequence[str] | None = None,
         spec: Mapping[str, PredictorType] | None = None,
         method: str | None = None,
@@ -334,11 +343,14 @@ class Session:
         population_ok_values: Sequence[str] | None = None,
         engine_params: Mapping[str, object] | None = None,
         intervals: Mapping[str, Sequence[float]] | None = None,
+        progress_callback: Callable[[int, int, str], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> list[dict[str, Any]]:
         return _session_univariate.run_univariate_study(
             self,
             target_col=target_col,
             target_class=target_class,
+            target_label=target_label,
             class_labels=class_labels,
             predictors=predictors,
             spec=spec,
@@ -358,6 +370,8 @@ class Session:
             population_ok_values=population_ok_values,
             engine_params=engine_params,
             intervals=intervals,
+            progress_callback=progress_callback,
+            cancel_check=cancel_check,
         )
 
     def get_univariate_model(self, predictor: str) -> TreeModel:

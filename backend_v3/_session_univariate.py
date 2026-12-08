@@ -23,7 +23,7 @@ import math
 import os
 import re
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -110,6 +110,10 @@ _BINS_TABLE_COLUMNS: tuple[str, ...] = (
     "monotonicity_flag",
 )
 _PY_IDENT_RE = re.compile(r"[^0-9A-Za-z_]+")
+
+
+class UnivariateCancelledError(RuntimeError):
+    """Raised when a univariate screening run is cooperatively cancelled (DEC-63)."""
 
 
 # ---------------------------------------------------------------------------
@@ -247,13 +251,28 @@ def _prudential_notice(governance_mode: str) -> str:
 
 
 def _format_bound(val: float) -> str:
-    """Format a finite continuous bound with locale-independent dot decimals."""
+    """Format a finite continuous bound with full canonical precision (export/SQL)."""
     fval = float(val)
     if fval == 0.0:
         fval = 0.0
     if fval.is_integer() and abs(fval) < 1e15:
         return str(int(fval))
     return f"{fval:.10g}"
+
+
+def _format_bound_display(val: float) -> str:
+    """Format a finite continuous bound compactly for visual tables (no 6+ digit tails)."""
+    fval = float(val)
+    if fval == 0.0:
+        return "0"
+    if fval.is_integer() and abs(fval) < 1e15:
+        return str(int(fval))
+    mag = abs(fval)
+    if mag >= 1e12 or mag < 1e-4:
+        return f"{fval:.4g}"
+    raw = f"{fval:.2f}" if mag >= 1.0 else f"{fval:.4f}"
+    cleaned = raw.rstrip("0").rstrip(".")
+    return "0" if cleaned in ("", "-0") else cleaned
 
 
 def _format_category_literal(val: object) -> str:
@@ -471,7 +490,16 @@ def _evaluate_univariate_metrics(
     w_valid = None if w_eval is None else np.asarray(w_eval, dtype=float)[valid]
     if n_classes == 2:
         p_valid = p_2d[valid, 0]
-        y_valid = np.asarray(y_eval_raw)[valid]
+        y_raw = np.asarray(y_eval_raw)[valid]
+        tc = session._state.target_class
+        y_valid = (
+            (y_raw == tc).astype(int)
+            if tc is not None and tc != 1
+            else y_raw.astype(int)
+        )
+        n_pos = int(y_valid.sum())
+        if n_pos == 0 or n_pos == n_valid:
+            return None, 0.0, 0.0
         if n_valid < 15:
             return _binary_auc_ks_small(p_valid, y_valid, w_valid)
         n_groups = min(10, max(3, n_valid // 5))
@@ -480,11 +508,18 @@ def _evaluate_univariate_metrics(
         )
         return metrics.auc, metrics.gini, metrics.ks
 
-    p_valid = p_2d[valid]
-    y_valid = session._translate_y_to_internal(np.asarray(y_eval_raw)[valid])
+    # Multiclass (K >= 3): One-vs-Rest Gini/KS/AUC for chosen target_class (index 0, DEC-64).
+    p_ovr = p_2d[valid, 0]
+    y_internal = session._translate_y_to_internal(np.asarray(y_eval_raw)[valid])
+    y_ovr = (y_internal == 0).astype(int)
+    n_pos = int(y_ovr.sum())
+    if n_pos == 0 or n_pos == n_valid:
+        return None, 0.0, 0.0
+    if n_valid < 15:
+        return _binary_auc_ks_small(p_ovr, y_ovr, w_valid)
     n_groups = min(10, max(3, n_valid // 5))
     metrics = compute_oos_metrics(
-        p_valid, y_valid, n_groups=n_groups, weights=w_valid
+        p_ovr, y_ovr, n_groups=n_groups, weights=w_valid
     )
     return metrics.auc, metrics.gini, metrics.ks
 
@@ -578,21 +613,29 @@ def _leaf_numeric_interval(
     return lo, lo_inc, hi, hi_inc
 
 
-def _format_interval(lo: float, lo_inc: bool, hi: float, hi_inc: bool) -> str:
+def _format_interval(
+    lo: float,
+    lo_inc: bool,
+    hi: float,
+    hi_inc: bool,
+    *,
+    compact: bool = False,
+) -> str:
     """Format a continuous domain interval without any bin_N labels."""
     lo_inf = not math.isfinite(lo)
     hi_inf = not math.isfinite(hi)
     if lo_inf and hi_inf:
         return "All"
+    fmt = _format_bound_display if compact else _format_bound
     if lo_inf:
         op = "<=" if hi_inc else "<"
-        return f"{op} {_format_bound(hi)}"
+        return f"{op} {fmt(hi)}"
     if hi_inf:
         op = ">=" if lo_inc else ">"
-        return f"{op} {_format_bound(lo)}"
+        return f"{op} {fmt(lo)}"
     left_br = "[" if lo_inc else "("
     right_br = "]" if hi_inc else ")"
-    return f"{left_br}{_format_bound(lo)}, {_format_bound(hi)}{right_br}"
+    return f"{left_br}{fmt(lo)}, {fmt(hi)}{right_br}"
 
 
 def _leaf_category_values(model: TreeModel, leaf_id: int) -> list[object]:
@@ -667,23 +710,26 @@ def _ordered_leaves_and_descriptions(
         )
 
     if _tree_uses_numeric_splits(model):
-        geom: list[tuple[float, float, int, TreeNode, str]] = []
+        geom: list[tuple[float, float, int, TreeNode, str, str]] = []
         for lf in leaves:
             lo, lo_inc, hi, hi_inc = _leaf_numeric_interval(model, lf.node_id)
-            interval_str = _format_interval(lo, lo_inc, hi, hi_inc)
-            geom.append((lo, hi, int(lf.node_id), lf, interval_str))
+            interval_exact = _format_interval(lo, lo_inc, hi, hi_inc, compact=False)
+            interval_disp = _format_interval(lo, lo_inc, hi, hi_inc, compact=True)
+            geom.append((lo, hi, int(lf.node_id), lf, interval_exact, interval_disp))
         geom.sort(key=lambda item: (item[0], item[1], item[2]))
         ordered_leaves = [item[3] for item in geom]
         bin_labels: dict[int, str] = {}
         summary_parts: list[str] = []
-        for rank, (_lo, _hi, nid, _lf, interval_str) in enumerate(geom, start=1):
-            summary_parts.append(interval_str)
-            if interval_str.startswith(("<", ">")):
-                bin_labels[nid] = f"L{rank}: {predictor} {interval_str}"
-            elif interval_str == "All":
+        for rank, (_lo, _hi, nid, _lf, interval_exact, interval_disp) in enumerate(
+            geom, start=1
+        ):
+            summary_parts.append(interval_disp)
+            if interval_exact.startswith(("<", ">")):
+                bin_labels[nid] = f"L{rank}: {predictor} {interval_exact}"
+            elif interval_exact == "All":
                 bin_labels[nid] = f"L{rank}: {predictor} (All)"
             else:
-                bin_labels[nid] = f"L{rank}: {predictor} in {interval_str}"
+                bin_labels[nid] = f"L{rank}: {predictor} in {interval_exact}"
         return ordered_leaves, bin_labels, " | ".join(summary_parts)
 
     # Categorical or symbolic ordinal branch splits
@@ -772,6 +818,8 @@ def _fit_univariate_catalog(
     parent_fingerprint: str,
     target_session: Session,
     study_session: Session | None,
+    progress_callback: Callable[[int, int, str], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> list[dict[str, Any]]:
     """Core leak-free univariate fitting engine shared by trained and study modes."""
     st = source_session._state
@@ -781,12 +829,27 @@ def _fit_univariate_catalog(
         raise RuntimeError(
             "[session] univariate fitting called without training cache"
         )
+    if progress_callback is not None and not callable(progress_callback):
+        raise ValueError(
+            f"[session] progress_callback must be callable or None "
+            f"(received: {progress_callback!r})"
+        )
+    if cancel_check is not None and not callable(cancel_check):
+        raise ValueError(
+            f"[session] cancel_check must be callable or None "
+            f"(received: {cancel_check!r})"
+        )
 
     depth_limit = _validate_non_bool_int(
         "max_depth", max_depth, min_val=1, max_val=20
     )
     spec_dict = dict(st.spec)
     selected_predictors = _validate_predictor_list(predictors, spec_dict)
+
+    if cancel_check is not None and cancel_check():
+        raise UnivariateCancelledError(
+            "[session] univariate screening cancelled"
+        )
 
     scheme = st.validation_scheme
     if scheme == "holdout":
@@ -831,8 +894,15 @@ def _fit_univariate_catalog(
 
     new_models: dict[str, TreeModel] = {}
     results: list[dict[str, Any]] = []
+    total_predictors = len(selected_predictors)
 
-    for predictor in selected_predictors:
+    for pred_idx, predictor in enumerate(selected_predictors, start=1):
+        if cancel_check is not None and cancel_check():
+            raise UnivariateCancelledError(
+                "[session] univariate screening cancelled"
+            )
+        if progress_callback is not None:
+            progress_callback(pred_idx, total_predictors, predictor)
         ptype = spec_dict[predictor]
         try:
             # 1. Fit canonical inspectable/exportable univariate tree on Training.
@@ -899,6 +969,10 @@ def _fit_univariate_catalog(
                         "[session] missing dataset/target during CV univariate fit"
                     )
                 for tr_idx, val_idx in st.cv_folds:
+                    if cancel_check is not None and cancel_check():
+                        raise UnivariateCancelledError(
+                            "[session] univariate screening cancelled"
+                        )
                     idx_tr = np.asarray(tr_idx, dtype=int)
                     idx_val = np.asarray(val_idx, dtype=int)
                     X_tr_raw = df[[predictor]].iloc[idx_tr].reset_index(drop=True)
@@ -994,6 +1068,8 @@ def _fit_univariate_catalog(
                     "status": status,
                 }
             )
+        except UnivariateCancelledError:
+            raise
         except Exception as exc:
             sanitized = _sanitize_comment(str(exc))
             target_session._log.warning(
@@ -1031,6 +1107,17 @@ def _fit_univariate_catalog(
     target_session._univariate_meta = {
         "method": str(method),
         "class_labels": tuple(str(lbl) for lbl in class_labels),
+        "class_labels_map": (
+            dict(study_session._state.class_labels)
+            if study_session is not None
+            else dict(st.class_labels)
+        ),
+        "target_class": (
+            study_session._state.target_class
+            if study_session is not None
+            else st.target_class
+        ),
+        "target_label": str(class_labels[0]) if class_labels else "",
         "train_params": dict(params),
         "max_depth": depth_limit,
         "eval_basis": eval_basis,
@@ -1051,6 +1138,8 @@ def get_univariate_trees(
     max_depth: int = 3,
     *,
     predictors: Sequence[str] | None = None,
+    progress_callback: Callable[[int, int, str], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> list[dict[str, Any]]:
     """Fit one governed univariate tree per predictor across holdout, CV, or none."""
     tree = session.active_tree
@@ -1069,6 +1158,8 @@ def get_univariate_trees(
         parent_fingerprint=str(tree.params_fingerprint),
         target_session=session,
         study_session=None,
+        progress_callback=progress_callback,
+        cancel_check=cancel_check,
     )
 
 
@@ -1163,12 +1254,64 @@ def _resolve_study_governance(
     return eff_j, eff_floor
 
 
+def _resolve_study_class_labels(
+    session: Session,
+    ordered_classes: Sequence[Any],
+    *,
+    class_labels: Mapping[object, str] | None,
+    existing_labels: Mapping[Any, str] | None,
+) -> dict[Any, str]:
+    """Validate and normalize full target class_labels mapping against observed classes."""
+    resolved: dict[Any, str] = {c: str(c) for c in ordered_classes}
+    if existing_labels:
+        for c in ordered_classes:
+            if c in existing_labels and str(existing_labels[c]).strip():
+                resolved[c] = str(existing_labels[c]).strip()
+
+    if class_labels is None:
+        return resolved
+
+    if not isinstance(class_labels, Mapping):
+        raise ValueError(
+            f"[session] class_labels must be a mapping or None "
+            f"(received: {class_labels!r})"
+        )
+    by_str: dict[str, list[Any]] = {}
+    for c in ordered_classes:
+        by_str.setdefault(str(c), []).append(c)
+
+    for raw_k, raw_v in class_labels.items():
+        if not isinstance(raw_v, str):
+            raise ValueError(
+                f"[session] class_labels[{raw_k!r}] must be a string "
+                f"(received: {raw_v!r})"
+            )
+        native_k = session._cell_native(raw_k)
+        matched: Any | None = None
+        if native_k in resolved:
+            matched = native_k
+        else:
+            cands = by_str.get(str(raw_k), [])
+            if len(cands) == 1:
+                matched = cands[0]
+        if matched is None:
+            raise ValueError(
+                f"[session] class_labels contains unobserved class key: "
+                f"{raw_k!r} (observed: {list(ordered_classes)!r})"
+            )
+        cleaned = raw_v.strip()
+        resolved[matched] = cleaned if cleaned else str(matched)
+
+    return resolved
+
+
 def run_univariate_study(
     session: Session,
     *,
     target_col: str | None = None,
-    target_class: int | str | None = None,
-    class_labels: Mapping[int | str, str] | None = None,
+    target_class: object | None = None,
+    target_label: str | None = None,
+    class_labels: Mapping[object, str] | None = None,
     predictors: Sequence[str] | None = None,
     spec: Mapping[str, PredictorType] | None = None,
     method: str | None = None,
@@ -1187,12 +1330,14 @@ def run_univariate_study(
     population_ok_values: Sequence[str] | None = None,
     engine_params: Mapping[str, object] | None = None,
     intervals: Mapping[str, Sequence[float]] | None = None,
+    progress_callback: Callable[[int, int, str], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> list[dict[str, Any]]:
     """Run an autonomous project-level univariate screening study from DATA_LOADED.
 
     Operates directly on a loaded dataset without requiring or mutating an
     existing multivariate tree. Automatically inherits active session settings
-    when called on an already-configured or trained Session (DEC-59).
+    when called on an already-configured or trained Session (DEC-59, DEC-63).
     """
     from .session_state import FlowState, Session, SessionState
 
@@ -1200,6 +1345,20 @@ def run_univariate_study(
         raise ValueError(
             "[session] run_univariate_study requires a loaded dataset "
             "(state >= DATA_LOADED)"
+        )
+    if progress_callback is not None and not callable(progress_callback):
+        raise ValueError(
+            f"[session] progress_callback must be callable or None "
+            f"(received: {progress_callback!r})"
+        )
+    if cancel_check is not None and not callable(cancel_check):
+        raise ValueError(
+            f"[session] cancel_check must be callable or None "
+            f"(received: {cancel_check!r})"
+        )
+    if cancel_check is not None and cancel_check():
+        raise UnivariateCancelledError(
+            "[session] univariate screening cancelled"
         )
 
     df = session._df
@@ -1239,35 +1398,51 @@ def run_univariate_study(
     else:
         resolved_pop_ok = None
 
+    if target_label is not None and not isinstance(target_label, str):
+        raise ValueError(
+            f"[session] target_label must be a string or None "
+            f"(received: {target_label!r})"
+        )
+
     # Resolve observed target classes and canonical target_class / class_labels.
-    if (
-        target_class is None
-        and class_labels is None
-        and same_target_as_session
+    raw_uniques = df[resolved_target].dropna().unique().tolist()
+    native_uniques = [session._cell_native(v) for v in raw_uniques]
+    ordered_classes = _sort_categories(native_uniques)
+    if len(ordered_classes) < 2:
+        raise ValueError(
+            f"[session] target_col {resolved_target!r} must have at least "
+            f"2 non-null classes (found: {len(ordered_classes)})"
+        )
+
+    if target_class is not None:
+        resolved_tc: Any = session._cell_native(target_class)
+    elif (
+        same_target_as_session
         and st.target_class is not None
-        and st.class_labels
+        and st.target_class in ordered_classes
     ):
         resolved_tc = st.target_class
-        resolved_labels: dict[int | str, str] = dict(st.class_labels)
+    elif len(ordered_classes) == 2 and set(ordered_classes) == {0, 1}:
+        resolved_tc = 1
     else:
-        raw_uniques = df[resolved_target].dropna().unique().tolist()
-        native_uniques = [session._cell_native(v) for v in raw_uniques]
-        ordered_classes = _sort_categories(native_uniques)
-        if len(ordered_classes) < 2:
-            raise ValueError(
-                f"[session] target_col {resolved_target!r} must have at least "
-                f"2 non-null classes (found: {len(ordered_classes)})"
-            )
-        if target_class is not None:
-            resolved_tc = target_class
-        elif len(ordered_classes) == 2 and set(ordered_classes) == {0, 1}:
-            resolved_tc = 1
-        else:
-            resolved_tc = ordered_classes[-1]
-        if class_labels is not None:
-            resolved_labels = dict(class_labels)
-        else:
-            resolved_labels = {c: str(c) for c in ordered_classes}
+        resolved_tc = ordered_classes[-1]
+
+    existing_labels = (
+        dict(st.class_labels)
+        if same_target_as_session and st.class_labels
+        else None
+    )
+    resolved_labels = _resolve_study_class_labels(
+        session,
+        ordered_classes,
+        class_labels=class_labels,
+        existing_labels=existing_labels,
+    )
+
+    if target_label is not None:
+        cleaned_target_label = target_label.strip()
+        if cleaned_target_label:
+            resolved_labels[resolved_tc] = cleaned_target_label
 
     # Resolve candidate predictors & spec (excluding target, weight, population).
     reserved = {resolved_target}
@@ -1305,6 +1480,11 @@ def run_univariate_study(
             )
         if len(predictors) == 0:
             raise ValueError("[session] predictors must be non-empty")
+        existing_spec = (
+            dict(st.spec)
+            if same_target_as_session and st.spec is not None
+            else {}
+        )
         resolved_spec = {}
         for col in predictors:
             if not isinstance(col, str) or not col:
@@ -1325,7 +1505,7 @@ def run_univariate_study(
                     f"[session] predictor {col!r} conflicts with reserved "
                     "target/weight/population column"
                 )
-            resolved_spec[col] = _infer_column(df[col])
+            resolved_spec[col] = existing_spec.get(col, _infer_column(df[col]))
     elif (
         same_target_as_session
         and st.spec is not None
@@ -1533,6 +1713,8 @@ def run_univariate_study(
         parent_fingerprint=parent_fp,
         target_session=session,
         study_session=study,
+        progress_callback=progress_callback,
+        cancel_check=cancel_check,
     )
 
 
@@ -1667,12 +1849,16 @@ def create_univariate_child_session(
         engine_params=engine_kwargs,
     )
 
-    # Mirror OOS / CV evaluation state when parent already evaluated it.
-    if st.validation_scheme == "holdout" and st.oos_metrics is not None:
+    # Hydrate OOS / CV evaluation immediately so promoted univariate child trees
+    # report real stability metrics and never surface a false stale_eval badge.
+    if st.validation_scheme == "holdout" and child._state.test_idx:
         if child._X_test is not None and len(child._X_test) >= 15:
-            n_groups = min(
-                st.oos_metrics.hl_groups, max(3, len(child._X_test) // 5)
+            base_groups = (
+                st.oos_metrics.hl_groups
+                if st.oos_metrics is not None
+                else 10
             )
+            n_groups = min(base_groups, max(3, len(child._X_test) // 5))
             try:
                 child.evaluate_oos(n_groups=n_groups)
             except ValueError as exc:
@@ -1681,8 +1867,15 @@ def create_univariate_child_session(
                     predictor,
                     exc,
                 )
-    elif st.validation_scheme == "cv" and src._cv_report is not None:
-        child.evaluate_oos()
+    elif st.validation_scheme == "cv" and child._state.cv_folds:
+        try:
+            child.evaluate_oos()
+        except ValueError as exc:
+            session._log.warning(
+                "[session] child CV evaluation skipped for %s: %s",
+                predictor,
+                exc,
+            )
 
     # Propagate loaded OOT cohort cleanly without mutating parent caches.
     if (
@@ -2800,7 +2993,7 @@ def _format_leaf_split_rule(
         return f"{predictor} (All)"
     if _tree_uses_numeric_splits(model):
         lo, lo_inc, hi, hi_inc = _leaf_numeric_interval(model, int(leaf.node_id))
-        interval_str = _format_interval(lo, lo_inc, hi, hi_inc)
+        interval_str = _format_interval(lo, lo_inc, hi, hi_inc, compact=True)
         if interval_str == "All":
             return f"{predictor} (All)"
         if interval_str.startswith(("<", ">")):

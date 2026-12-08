@@ -53,7 +53,7 @@ from frontend_v3.clipboard_utils import (
     copy_table_to_tsv,
     install_table_copy_shortcut,
 )
-from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
+from frontend_v3.i18n import disconnect_language_bus, language_bus, tr, tr_term
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
 from frontend_v3.view_models import GovernanceStamp
@@ -817,12 +817,12 @@ class UnivariateExportDialog(QDialog):
         self._lbl_unval_msg.setText(tr("uni_banner_in_sample"))
         self._update_pred_summary()
 
-        # Columns group
+        # Columns group (mode-aware labels via tr_term; stable DEC-58 CSV/SQL column names)
         self._grp_columns.setTitle(tr("uni_exp_grp_columns"))
-        self._chk_pd.setText(tr("uni_exp_col_pd"))
+        self._chk_pd.setText(tr_term("uni_exp_col_pd", mode))
         self._chk_node.setText(tr("uni_exp_col_node"))
         self._chk_bin.setText(tr("uni_exp_col_bin"))
-        self._chk_logit_pd.setText(tr("uni_exp_col_logit_pd"))
+        self._chk_logit_pd.setText(tr_term("uni_exp_col_logit", mode))
         if not self._chk_logit_pd.isEnabled():
             self._chk_logit_pd.setToolTip(tr("uni_exp_logit_binary_only_tip"))
         else:

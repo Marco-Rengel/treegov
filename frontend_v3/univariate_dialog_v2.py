@@ -1,24 +1,32 @@
-"""Layer L2 Project-Level Master-Detail Univariate Screening Studio (DEC-56..59).
+"""Layer L2 Standalone Project-Level Univariate Screening Studio (DEC-56..61).
 
-Architectural contract (docs/9.0 §4.1-§4.5, DEC-08, DEC-10, DEC-35, DEC-56..59):
-- Pure Layer L2 modal QDialog: zero backend_v3, numpy, pandas, or scipy imports.
+Architectural contract (docs/9.0 §4.1-§4.6, DEC-08, DEC-10, DEC-35, DEC-56..61):
+- Pure Layer L2 standalone QMainWindow (non-modal, minimize/maximize/resize):
+  zero backend_v3, numpy, pandas, or scipy imports.
 - Operates at the Project / Dataset level via SessionCoordinator's session-independent
   univariate study cache, usable immediately from DATA_LOADED without requiring
   a prior multivariate model and completely decoupled from active univariate child tabs.
-- Master-Detail horizontal QSplitter layout (~58% / 42%, scalable to 1,000+ variables):
-  - Row 1: Compact study configuration (Target, Engine, Max depth, Validation,
-    Governance, Compute).
-  - Row 2: Instant in-memory filter bar (name search, Leaves >= 2, Gini >= threshold,
-    Type filter, Monotonic only) + filtered selection shortcuts (All, None, Top N) +
-    live counter ("Showing X of Y · Z selected").
-  - Left Master Table: 9 sortable columns with palette-driven Gini visual bar
-    delegate (zero inline hex literals) and clean semantic monotonicity text.
-  - Right Live Inspector: header summary, Bins/Leaves mini-table (Node, Split Rule,
-    n, % Pop, Events, PD %, Logit), and live single-predictor Rule Preview
-    (SQL / Python / Decision / Markdown) with 1-click Copy Rule.
-  - Bottom Bulk Actions: Copy Table (TSV), Export Bins (CSV), Bulk Rules...
-    (copy or save SQL/Python/Decision/Markdown), Export Features..., Open in
-    Workbench, Close.
+- Left Collapsible Configuration Dock (~295 px, mouse-resizable):
+  1. Target & Event of Interest: Target combo, Event / Interest class selector
+     (value + count + %, auto-selecting minority class), editable Event label,
+     and automatic MRM amber majority-class warning banner (> 50%).
+  2. Candidate Predictors (visible immediately on open, engineered for 1,000+ vars):
+     instant search, All / None toggles, measurement-level icons, crisp checkboxes,
+     and live "X of Y selected" counter.
+  3. Study Parameters: Engine, Max depth (QLocale.c()), Validation, Governance,
+     and primary "Run Screening" action.
+- Right Main Master-Detail Studio Area:
+  - Compact top bar (collapsible dock toggle + study summary).
+  - Flat single-line statistical summary strip (Evaluated | With splits >= 2 | Monotonic | Best Gini).
+  - Modern filter bar with toggleable filter pills (Leaves >= 2, Monotonic only,
+    Top N), Gini >= threshold, Type combo, Select All / Clear, and live counter.
+  - Horizontal Master-Detail QSplitter:
+    - 9-column sortable master table with crisp vector checkboxes and palette-driven
+      Gini visual bar delegate.
+    - Live Inspector with non-truncated Split Rule Bins/Leaves table and Rule Preview
+      with Clean rule / MRM header toggle (default Clean rule; Copy Rule and Bulk
+      Rules always preserve full MRM GovernanceStamp headers).
+  - Bottom Bulk Actions + QStatusBar with QProgressBar.
 - Zero inline hex colors, zero hardcoded light icons, zero production asserts,
   zero WOE/IV, and idempotent language_bus detachment (MAY-04).
 """
@@ -28,34 +36,55 @@ from __future__ import annotations
 import math
 import os
 import tempfile
+import threading
+import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QLocale, QModelIndex, QRect, Qt, Signal
+from PySide6.QtCore import (
+    QLocale,
+    QModelIndex,
+    QObject,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    QThread,
+    Signal,
+)
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QFont,
+    QFontMetrics,
     QKeySequence,
     QPainter,
+    QPen,
+    QPolygonF,
     QShortcut,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
-    QCheckBox,
+    QButtonGroup,
     QComboBox,
-    QDialog,
+    QDockWidget,
     QDoubleSpinBox,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
     QMenu,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QSpinBox,
     QSplitter,
@@ -73,7 +102,7 @@ from frontend_v3.clipboard_utils import (
     format_table_to_tsv,
     install_table_copy_shortcut,
 )
-from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
+from frontend_v3.i18n import disconnect_language_bus, language_bus, tr, tr_term
 from frontend_v3.icons import load_icon
 from frontend_v3.rules_panel_v2 import _RulesSyntaxHighlighter
 from frontend_v3.theme import PALETTES, available_themes
@@ -83,7 +112,7 @@ from frontend_v3.view_models import (
     UnivariateRowDTO,
 )
 
-__all__ = ["UnivariateDialog", "UnivariateDialogV2"]
+__all__ = ["UnivariateDialog", "UnivariateDialogV2", "UnivariateStudioWindow"]
 
 _DEFAULT_THEME: str = available_themes()[0]
 
@@ -154,6 +183,12 @@ _TYPE_KEY_MAP: dict[str, str] = {
     "NOMINAL": "uni_type_nominal",
 }
 
+_TYPE_ICON_MAP: dict[str, str] = {
+    "CONTINUOUS": "type-continuous",
+    "ORDINAL": "type-ordinal",
+    "NOMINAL": "type-nominal",
+}
+
 _MONO_KEY_MAP: dict[str, str] = {
     "MONOTONIC_INC": "uni_mono_inc",
     "MONOTONIC_DEC": "uni_mono_dec",
@@ -167,6 +202,8 @@ _ROLE_PREDICTOR = int(Qt.ItemDataRole.UserRole)
 _ROLE_STATUS = int(Qt.ItemDataRole.UserRole) + 1
 _ROLE_RAW_CODE = int(Qt.ItemDataRole.UserRole) + 2
 _ROLE_GINI_NORM = int(Qt.ItemDataRole.UserRole) + 3
+_ROLE_CAND_NAME = int(Qt.ItemDataRole.UserRole) + 10
+_ROLE_CAND_TYPE = int(Qt.ItemDataRole.UserRole) + 11
 
 
 def _repolish(widget: QWidget) -> None:
@@ -198,6 +235,31 @@ def _write_text_atomic(text: str, output_path: str | Path) -> Path:
     return target
 
 
+def _strip_mrm_header_for_preview(full_text: str, fmt: str) -> str:
+    """Extract clean rule body from an MRM-governed bundle for immediate preview."""
+    if not full_text:
+        return ""
+    lines = full_text.splitlines()
+    norm = fmt.strip().lower()
+    if norm == "sql":
+        for idx, ln in enumerate(lines):
+            if ln.strip().upper().startswith("SELECT"):
+                return "\n".join(lines[idx:]).strip() + "\n"
+    elif norm == "python":
+        for idx, ln in enumerate(lines):
+            if ln.startswith("def "):
+                return "\n".join(lines[idx:]).strip() + "\n"
+    elif norm == "decision":
+        for idx, ln in enumerate(lines):
+            if ln.startswith("=== Predictor:") or ln.startswith("IF ") or ln.startswith("Rule "):
+                return "\n".join(lines[idx:]).strip() + "\n"
+    elif norm == "markdown":
+        for idx, ln in enumerate(lines):
+            if ln.startswith("## Predictor:"):
+                return "\n".join(lines[idx:]).strip() + "\n"
+    return full_text
+
+
 class _NumericTableItem(QTableWidgetItem):
     """QTableWidgetItem sorting numerically by float key instead of text."""
 
@@ -220,6 +282,102 @@ class _CheckTableItem(QTableWidgetItem):
             theirs = 1 if other.checkState() == Qt.CheckState.Checked else 0
             return mine < theirs
         return super().__lt__(other)
+
+
+class _CrispCheckDelegate(QStyledItemDelegate):
+    """Palette-driven crisp vector checkbox delegate for Light and Dark themes."""
+
+    def __init__(
+        self, *, theme: str = _DEFAULT_THEME, parent: QWidget | None = None
+    ) -> None:
+        super().__init__(parent)
+        self._theme = theme if theme in available_themes() else _DEFAULT_THEME
+
+    def set_theme(self, theme: str) -> None:
+        if theme in available_themes():
+            self._theme = theme
+
+    def paint(  # noqa: N802 (Qt override)
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex,
+    ) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        style = opt.widget.style() if opt.widget is not None else QApplication.style()
+        has_check = bool(
+            opt.features & QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+        )
+        if style is not None:
+            style.drawControl(
+                QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget
+            )
+        if not has_check or style is None:
+            return
+
+        check_rect = style.subElementRect(
+            QStyle.SubElement.SE_ItemViewItemCheckIndicator, opt, opt.widget
+        )
+        if check_rect.isEmpty():
+            return
+
+        pal = PALETTES.get(self._theme, PALETTES[_DEFAULT_THEME])
+        is_enabled = bool(opt.state & QStyle.StateFlag.State_Enabled)
+        is_selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        is_checked = opt.checkState == Qt.CheckState.Checked
+
+        box_size = min(15, max(12, min(check_rect.width(), check_rect.height())))
+        cx = check_rect.center().x()
+        cy = check_rect.center().y()
+        box = QRectF(
+            float(cx - box_size / 2.0),
+            float(cy - box_size / 2.0),
+            float(box_size),
+            float(box_size),
+        )
+
+        painter.save()
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            if is_checked:
+                fill_hex = pal["ACCENT"] if is_enabled else pal["DISABLED"]
+                border_hex = (
+                    pal["ACCENT_FG"] if (is_selected and is_enabled) else fill_hex
+                )
+                painter.setPen(QPen(QColor(border_hex), 1.5))
+                painter.setBrush(QColor(fill_hex))
+                painter.drawRoundedRect(box, 3.0, 3.0)
+
+                chk_pen = QPen(
+                    QColor(pal["ACCENT_FG"]),
+                    1.9,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                )
+                painter.setPen(chk_pen)
+                x0, y0, w, h = box.x(), box.y(), box.width(), box.height()
+                poly = QPolygonF(
+                    [
+                        QPointF(x0 + w * 0.22, y0 + h * 0.53),
+                        QPointF(x0 + w * 0.43, y0 + h * 0.74),
+                        QPointF(x0 + w * 0.78, y0 + h * 0.28),
+                    ]
+                )
+                painter.drawPolyline(poly)
+            else:
+                border_hex = (
+                    pal["ACCENT_FG"]
+                    if (is_selected and is_enabled)
+                    else (pal["FG_SECONDARY"] if is_enabled else pal["BORDER_STRONG"])
+                )
+                bg_hex = pal["SURFACE_ELEVATED"] if is_enabled else pal["SURFACE_SUBTLE"]
+                painter.setPen(QPen(QColor(border_hex), 1.5))
+                painter.setBrush(QColor(bg_hex))
+                painter.drawRoundedRect(box, 3.0, 3.0)
+        finally:
+            painter.restore()
 
 
 class _GiniBarDelegate(QStyledItemDelegate):
@@ -252,7 +410,6 @@ class _GiniBarDelegate(QStyledItemDelegate):
         is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
         painter.save()
         try:
-            # Let style draw standard background (selection / alternating row)
             opt = QStyleOptionViewItem(option)
             self.initStyleOption(opt, index)
             text = opt.text
@@ -440,11 +597,80 @@ def _mono_font(point_size: float = 9.0) -> QFont:
     return font
 
 
-class UnivariateDialog(QDialog):
-    """Modal Layer L2 Master-Detail Univariate Screening Studio (DEC-56..59)."""
+class _UnivariateStudyWorker(QObject):
+    """Non-blocking background worker for project-level univariate screening (DEC-63)."""
+
+    progress = Signal(int, int, str)
+    succeeded = Signal(object, object)
+    cancelled = Signal()
+    failed = Signal(str)
+    finished = Signal()
+
+    def __init__(
+        self,
+        coordinator: Any,
+        *,
+        tree_id: str | None,
+        study_kwargs: Mapping[str, Any],
+        depth: int,
+        cancel_event: threading.Event,
+    ) -> None:
+        super().__init__()
+        self._coordinator = coordinator
+        self._tree_id = tree_id
+        self._study_kwargs = dict(study_kwargs)
+        self._depth = int(depth)
+        self._cancel_event = cancel_event
+
+    def run(self) -> None:
+        def _on_progress(done: int, total: int, predictor: str) -> None:
+            self.progress.emit(int(done), int(total), str(predictor))
+
+        def _is_cancelled() -> bool:
+            return self._cancel_event.is_set()
+
+        try:
+            if _is_cancelled():
+                self.cancelled.emit()
+                return
+            if hasattr(self._coordinator, "run_project_univariate_study"):
+                rows, meta = self._coordinator.run_project_univariate_study(
+                    **self._study_kwargs,
+                    progress_callback=_on_progress,
+                    cancel_check=_is_cancelled,
+                )
+            elif hasattr(self._coordinator, "get_univariate_rows"):
+                rows, meta = self._coordinator.get_univariate_rows(
+                    self._tree_id, max_depth=self._depth
+                )
+            else:
+                raw = self._coordinator.get_univariate_trees(
+                    self._tree_id, max_depth=self._depth
+                )
+                rows, meta = raw, None
+
+            if _is_cancelled():
+                self.cancelled.emit()
+                return
+            self.succeeded.emit(rows, meta)
+        except Exception as exc:  # noqa: BLE001
+            if (
+                self._cancel_event.is_set()
+                or type(exc).__name__ == "UnivariateCancelledError"
+            ):
+                self.cancelled.emit()
+            else:
+                self.failed.emit(str(exc))
+        finally:
+            self.finished.emit()
+
+
+class UnivariateDialog(QMainWindow):
+    """Standalone non-modal Layer L2 Univariate Screening Studio (DEC-56..61)."""
 
     open_trees_requested = Signal(object)
     export_features_requested = Signal(object)
+    window_closed = Signal()
 
     def __init__(
         self,
@@ -467,13 +693,32 @@ class UnivariateDialog(QDialog):
         self._rows_by_predictor: dict[str, UnivariateRowDTO] = {}
         self._eval_meta: dict[str, object] = dict(eval_meta) if eval_meta else {}
         self._inspected_predictor: str | None = None
+        self._current_full_rule_text: str = ""
+        self._target_class_info: list[dict[str, object]] = []
+        self._candidate_entries: list[tuple[str, str]] = []
         self._updating_table = False
+        self._updating_candidates = False
+        self._updating_class_labels = False
+        self._user_edited_class_labels = False
+        self._target_has_existing_labels = False
+        self._syncing_config_dock = False
         self._bus_connected = False
+        self._worker_thread: QThread | None = None
+        self._worker: _UnivariateStudyWorker | None = None
+        self._cancel_event: threading.Event | None = None
+        self._screening_running: bool = False
+        self._progress_history: list[tuple[int, int, str]] = []
 
         self.setObjectName("univariateDialogV2")
-        self.setModal(True)
-        self.resize(1120, 680)
-        self.setMinimumSize(920, 540)
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.WindowTitleHint
+            | Qt.WindowType.WindowSystemMenuHint
+            | Qt.WindowType.WindowMinMaxButtonsHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
+        self.resize(1280, 760)
+        self.setMinimumSize(960, 580)
 
         self._build_ui(max_depth=max_depth)
         self._refresh_icons()
@@ -532,6 +777,21 @@ class UnivariateDialog(QDialog):
         return self._rule_preview
 
     @property
+    def candidate_list(self) -> QListWidget:
+        """Return the pre-screening candidate predictors QListWidget."""
+        return self._cand_list
+
+    @property
+    def class_labels_table(self) -> QTableWidget:
+        """Return the compact Value | Label QTableWidget for all target classes."""
+        return self._tbl_class_labels
+
+    @property
+    def config_dock(self) -> QDockWidget:
+        """Return the collapsible left configuration QDockWidget."""
+        return self._config_dock
+
+    @property
     def rows(self) -> tuple[UnivariateRowDTO, ...]:
         """Return the full loaded UnivariateRowDTO sequence."""
         return self._rows
@@ -546,102 +806,548 @@ class UnivariateDialog(QDialog):
         """Return the predictor currently displayed in the right inspector."""
         return self._inspected_predictor
 
+    @property
+    def current_theme(self) -> str:
+        """Return the active theme name applied to this studio window."""
+        return self._theme
+
     def current_max_depth(self) -> int:
         """Return the active Max depth spinbox value."""
         return int(self._spin_depth.value())
 
+    def selected_target_class(self) -> object | None:
+        """Return the currently selected class of interest, or None."""
+        idx = self._combo_target_class.currentIndex()
+        if idx < 0:
+            return None
+        return self._combo_target_class.itemData(idx)
+
+    def class_labels_map(self) -> dict[object, str]:
+        """Return the full class value -> human label mapping from #tblUniClassLabels."""
+        out: dict[object, str] = {}
+        for row_idx in range(self._tbl_class_labels.rowCount()):
+            val_item = self._tbl_class_labels.item(row_idx, 0)
+            lbl_item = self._tbl_class_labels.item(row_idx, 1)
+            if val_item is None:
+                continue
+            raw_val = val_item.data(Qt.ItemDataRole.UserRole)
+            val = val_item.text() if raw_val is None else raw_val
+            lbl_txt = lbl_item.text().strip() if lbl_item is not None else ""
+            out[val] = lbl_txt if lbl_txt else str(val)
+        return out
+
+    def set_class_label(self, class_value: object, label: str) -> bool:
+        """Programmatically set the editable label for ``class_value`` in #tblUniClassLabels."""
+        for row_idx in range(self._tbl_class_labels.rowCount()):
+            val_item = self._tbl_class_labels.item(row_idx, 0)
+            lbl_item = self._tbl_class_labels.item(row_idx, 1)
+            if val_item is None or lbl_item is None:
+                continue
+            raw_val = val_item.data(Qt.ItemDataRole.UserRole)
+            if raw_val == class_value or str(raw_val) == str(class_value):
+                lbl_item.setText(str(label))
+                return True
+        return False
+
+    def target_label_text(self) -> str:
+        """Return the trimmed label of the currently selected Event / Interest class."""
+        sel_val = self.selected_target_class()
+        if sel_val is None:
+            return ""
+        labels = self.class_labels_map()
+        if sel_val in labels:
+            return labels[sel_val].strip()
+        for k, v in labels.items():
+            if str(k) == str(sel_val):
+                return v.strip()
+        return ""
+
+    def is_majority_warning_visible(self) -> bool:
+        """Return True when the MRM amber majority-class warning banner is shown."""
+        return not self._majority_banner.isHidden()
+
+    def is_rule_mrm_header_visible(self) -> bool:
+        """Return True when the rule preview displays the full MRM header."""
+        return self._btn_rule_mrm.isChecked()
+
+    def set_rule_mrm_header_visible(self, show_header: bool) -> None:
+        """Toggle rule preview between Clean rule (False) and MRM header (True)."""
+        if show_header:
+            self._btn_rule_mrm.setChecked(True)
+        else:
+            self._btn_rule_clean.setChecked(True)
+        self._render_inspector_rule_text()
+
+    def _selected_target_col(self) -> str:
+        """Return the explicitly selected target column name, or '' for placeholder."""
+        return str(self._combo_target.currentData() or "").strip()
+
+    def _active_governance_mode(self) -> str:
+        """Return active governance mode normalized to BANKING, RESEARCH, or CUSTOM."""
+        raw = str(
+            self._combo_governance.currentData()
+            or self._eval_meta.get("governance_mode")
+            or self._stamp.governance_mode
+            or "BANKING"
+        ).strip().upper()
+        return raw if raw in ("BANKING", "RESEARCH", "CUSTOM") else "BANKING"
+
     def current_study_config(self) -> dict[str, object]:
-        """Return the active Row-1 study configuration values."""
+        """Return the active study configuration including all class labels, MRM params, and candidates."""
+        selected_cands = self.selected_candidate_predictors()
+        cls_labels = self.class_labels_map()
         return {
-            "target_col": str(self._combo_target.currentData() or self._combo_target.currentText() or ""),
+            "target_col": self._selected_target_col(),
+            "target_class": self.selected_target_class(),
+            "target_label": self.target_label_text() or None,
+            "class_labels": cls_labels if cls_labels else None,
+            "predictors": selected_cands if selected_cands else None,
             "method": str(self._combo_engine.currentData() or "CHAID_EXHAUSTIVE"),
             "max_depth": int(self._spin_depth.value()),
-            "validation_scheme": str(self._combo_validation.currentData() or "holdout"),
-            "governance_mode": str(self._combo_governance.currentData() or "BANKING"),
+            "validation_scheme": str(
+                self._combo_validation.currentData() or "holdout"
+            ),
+            "train_frac": round(int(self._spin_train_pct.value()) / 100.0, 4),
+            "cv_k": int(self._spin_cv_k.value()),
+            "seed": int(self._spin_seed.value()),
+            "min_child_size": int(self._spin_min_child_size.value()),
+            "governance_mode": str(
+                self._combo_governance.currentData() or "BANKING"
+            ),
         }
+
+    def is_screening_running(self) -> bool:
+        """Return True while a background univariate screening QThread is active."""
+        return self._screening_running
+
+    def is_more_parameters_expanded(self) -> bool:
+        """Return True when the collapsible More parameters MRM block is expanded."""
+        return self._btn_more_params.isChecked()
+
+    def set_more_parameters_expanded(self, expanded: bool) -> None:
+        """Expand or collapse the More parameters MRM disclosure block."""
+        self._btn_more_params.setChecked(bool(expanded))
+
+    def cancel_screening(self) -> None:
+        """Request cooperative cancellation of the active background screening run."""
+        if self._cancel_event is not None and not self._cancel_event.is_set():
+            self._cancel_event.set()
+            self._btn_cancel.setEnabled(False)
+            self._show_inline_status(tr("uni_status_cancelling"))
+
+    def wait_for_screening(self, timeout_ms: int = 30000) -> bool:
+        """Pump Qt events until any active background screening completes cleanly."""
+        deadline = time.monotonic() + (max(0, int(timeout_ms)) / 1000.0)
+        while self._screening_running:
+            QApplication.processEvents()
+            if not self._screening_running:
+                break
+            if time.monotonic() >= deadline:
+                return False
+            QThread.msleep(5)
+        QApplication.processEvents()
+        return True
 
     # --- UI construction --------------------------------------------------
 
     def _build_ui(self, *, max_depth: int) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        self._build_left_config_dock(max_depth=max_depth)
+        self._build_central_studio()
+        self._build_status_bar()
+        self.resizeDocks([self._config_dock], [295], Qt.Orientation.Horizontal)
 
-        # Row 1: Compact Study Configuration Bar
-        cfg_bar = QFrame(self)
-        cfg_bar.setObjectName("uniStudyConfigBar")
-        cfg_row = QHBoxLayout(cfg_bar)
-        cfg_row.setContentsMargins(8, 6, 8, 6)
-        cfg_row.setSpacing(8)
+    def _build_left_config_dock(self, *, max_depth: int) -> None:
+        self._config_dock = QDockWidget(self)
+        self._config_dock.setObjectName("dockUniConfig")
+        self._config_dock.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea)
+        self._config_dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
+        self._config_dock.setMinimumWidth(250)
+        self._config_dock.setMaximumWidth(520)
 
-        self._lbl_target = QLabel(cfg_bar)
-        self._combo_target = QComboBox(cfg_bar)
-        self._combo_target.setObjectName("uniTargetCombo")
-        self._combo_target.setMinimumWidth(130)
+        self._dock_config_title = QLabel(self._config_dock)
+        self._dock_config_title.setObjectName("dockHeaderTitle")
+        self._dock_config_title.setTextFormat(Qt.TextFormat.PlainText)
+        self._config_dock.setTitleBarWidget(self._dock_config_title)
 
-        self._lbl_engine = QLabel(cfg_bar)
-        self._combo_engine = QComboBox(cfg_bar)
+        cfg_frame = QFrame(self._config_dock)
+        cfg_frame.setObjectName("univariateConfigPanel")
+        cfg_lay = QVBoxLayout(cfg_frame)
+        cfg_lay.setContentsMargins(10, 8, 10, 10)
+        cfg_lay.setSpacing(8)
+
+        # 1. Target & Event of Interest
+        self._lbl_sec_target = QLabel(cfg_frame)
+        self._lbl_sec_target.setProperty("role", "accent")
+        cfg_lay.addWidget(self._lbl_sec_target)
+
+        tgt_grid = QGridLayout()
+        tgt_grid.setContentsMargins(0, 0, 0, 0)
+        tgt_grid.setHorizontalSpacing(6)
+        tgt_grid.setVerticalSpacing(5)
+        tgt_grid.setColumnStretch(0, 0)
+        tgt_grid.setColumnStretch(1, 1)
+
+        self._lbl_target = QLabel(cfg_frame)
+        self._combo_target = QComboBox(cfg_frame)
+        self._combo_target.setObjectName("comboUniTarget")
+        self._combo_target.currentIndexChanged.connect(self._on_target_changed)
+
+        self._lbl_target_class = QLabel(cfg_frame)
+        self._combo_target_class = QComboBox(cfg_frame)
+        self._combo_target_class.setObjectName("uniTargetClassCombo")
+        self._combo_target_class.currentIndexChanged.connect(
+            self._on_target_class_changed
+        )
+
+        tgt_grid.addWidget(self._lbl_target, 0, 0)
+        tgt_grid.addWidget(self._combo_target, 0, 1)
+        tgt_grid.addWidget(self._lbl_target_class, 1, 0)
+        tgt_grid.addWidget(self._combo_target_class, 1, 1)
+        cfg_lay.addLayout(tgt_grid)
+
+        self._lbl_class_labels = QLabel(cfg_frame)
+        self._lbl_class_labels.setProperty("role", "secondary")
+        cfg_lay.addWidget(self._lbl_class_labels)
+
+        self._tbl_class_labels = QTableWidget(0, 2, cfg_frame)
+        self._tbl_class_labels.setObjectName("tblUniClassLabels")
+        self._tbl_class_labels.verticalHeader().setVisible(False)
+        self._tbl_class_labels.verticalHeader().setDefaultSectionSize(24)
+        self._tbl_class_labels.setAlternatingRowColors(True)
+        self._tbl_class_labels.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self._tbl_class_labels.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self._tbl_class_labels.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.SelectedClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+            | QAbstractItemView.EditTrigger.AnyKeyPressed
+        )
+        cls_hdr = self._tbl_class_labels.horizontalHeader()
+        cls_hdr.setMinimumSectionSize(54)
+        cls_hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        cls_hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        cls_hdr.setStretchLastSection(True)
+        self._tbl_class_labels.itemChanged.connect(self._on_class_label_item_changed)
+        self._adjust_class_labels_table_height()
+        cfg_lay.addWidget(self._tbl_class_labels)
+
+        self._majority_banner = QFrame(cfg_frame)
+        self._majority_banner.setObjectName("univariateMajorityWarning")
+        self._majority_banner.setProperty("severity", "warn")
+        maj_lay = QHBoxLayout(self._majority_banner)
+        maj_lay.setContentsMargins(8, 5, 8, 5)
+        maj_lay.setSpacing(6)
+        self._lbl_maj_icon = QLabel(self._majority_banner)
+        self._lbl_maj_icon.setFixedSize(16, 16)
+        self._lbl_majority_msg = QLabel(self._majority_banner)
+        self._lbl_majority_msg.setObjectName("univariateMajorityWarningLabel")
+        self._lbl_majority_msg.setWordWrap(True)
+        maj_lay.addWidget(self._lbl_maj_icon, 0, Qt.AlignmentFlag.AlignTop)
+        maj_lay.addWidget(self._lbl_majority_msg, 1)
+        self._majority_banner.setVisible(False)
+        cfg_lay.addWidget(self._majority_banner)
+
+        # 2. Candidate Predictors (1,000+ ready)
+        cand_hdr = QHBoxLayout()
+        cand_hdr.setContentsMargins(0, 4, 0, 0)
+        cand_hdr.setSpacing(6)
+        self._lbl_sec_candidates = QLabel(cfg_frame)
+        self._lbl_sec_candidates.setProperty("role", "accent")
+        self._lbl_cand_count = QLabel(cfg_frame)
+        self._lbl_cand_count.setObjectName("lblUniCandCount")
+        self._lbl_cand_count.setProperty("role", "secondary")
+        cand_hdr.addWidget(self._lbl_sec_candidates, 1)
+        cand_hdr.addWidget(self._lbl_cand_count, 0)
+        cfg_lay.addLayout(cand_hdr)
+
+        # Full-width search bar on its own row above All / None (DEC-63)
+        self._edt_cand_search = QLineEdit(cfg_frame)
+        self._edt_cand_search.setObjectName("uniCandSearch")
+        self._edt_cand_search.setClearButtonEnabled(True)
+        self._edt_cand_search.textChanged.connect(self._filter_candidate_list)
+        cfg_lay.addWidget(self._edt_cand_search)
+
+        cand_btns = QHBoxLayout()
+        cand_btns.setContentsMargins(0, 0, 0, 0)
+        cand_btns.setSpacing(4)
+        self._btn_cand_all = QPushButton(cfg_frame)
+        self._btn_cand_all.setObjectName("btnUniCandAll")
+        self._btn_cand_all.clicked.connect(self.select_all_candidates)
+
+        self._btn_cand_none = QPushButton(cfg_frame)
+        self._btn_cand_none.setObjectName("btnUniCandNone")
+        self._btn_cand_none.clicked.connect(self.select_no_candidates)
+
+        cand_btns.addWidget(self._btn_cand_all, 1)
+        cand_btns.addWidget(self._btn_cand_none, 1)
+        cfg_lay.addLayout(cand_btns)
+
+        self._cand_list = QListWidget(cfg_frame)
+        self._cand_list.setObjectName("uniCandidateList")
+        self._cand_list.setMinimumHeight(84)
+        self._cand_list.setUniformItemSizes(True)
+        self._cand_list.setIconSize(QSize(14, 14))
+        self._cand_list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._cand_check_delegate = _CrispCheckDelegate(
+            theme=self._theme, parent=self._cand_list
+        )
+        self._cand_list.setItemDelegate(self._cand_check_delegate)
+        self._cand_list.itemChanged.connect(self._on_candidate_item_changed)
+        cfg_lay.addWidget(self._cand_list, 1)
+
+        # 3. Study Parameters
+        self._lbl_sec_params = QLabel(cfg_frame)
+        self._lbl_sec_params.setProperty("role", "accent")
+        cfg_lay.addWidget(self._lbl_sec_params)
+
+        prm_grid = QGridLayout()
+        prm_grid.setContentsMargins(0, 0, 0, 0)
+        prm_grid.setHorizontalSpacing(6)
+        prm_grid.setVerticalSpacing(5)
+        prm_grid.setColumnStretch(0, 0)
+        prm_grid.setColumnStretch(1, 1)
+
+        self._lbl_engine = QLabel(cfg_frame)
+        self._combo_engine = QComboBox(cfg_frame)
         self._combo_engine.setObjectName("uniEngineCombo")
         for code, label in _ENGINES:
             self._combo_engine.addItem(label, code)
         self._combo_engine.setCurrentIndex(1)  # Default CHAID_EXHAUSTIVE
 
-        self._lbl_depth = QLabel(cfg_bar)
-        self._spin_depth = QSpinBox(cfg_bar)
+        self._lbl_depth = QLabel(cfg_frame)
+        self._spin_depth = QSpinBox(cfg_frame)
         self._spin_depth.setObjectName("univariateDepthSpin")
         self._spin_depth.setLocale(QLocale.c())
         self._spin_depth.setRange(1, 6)
         self._spin_depth.setValue(max(1, min(6, int(max_depth))))
 
-        self._lbl_validation = QLabel(cfg_bar)
-        self._combo_validation = QComboBox(cfg_bar)
+        self._lbl_validation = QLabel(cfg_frame)
+        self._combo_validation = QComboBox(cfg_frame)
         self._combo_validation.setObjectName("uniValidationCombo")
         for code, _key in _VALIDATIONS:
             self._combo_validation.addItem("", code)
+        self._combo_validation.currentIndexChanged.connect(
+            self._on_validation_changed
+        )
 
-        self._lbl_governance = QLabel(cfg_bar)
-        self._combo_governance = QComboBox(cfg_bar)
+        self._lbl_governance = QLabel(cfg_frame)
+        self._combo_governance = QComboBox(cfg_frame)
         self._combo_governance.setObjectName("uniGovernanceCombo")
         for mode in _GOVERNANCE_MODES:
             self._combo_governance.addItem(mode, mode)
+        init_gov = str(self._stamp.governance_mode or "BANKING").strip().upper()
+        init_gov_idx = self._combo_governance.findData(init_gov)
+        if init_gov_idx < 0 and init_gov == "CUSTOM":
+            self._combo_governance.addItem("CUSTOM", "CUSTOM")
+            init_gov_idx = self._combo_governance.findData("CUSTOM")
+        if init_gov_idx >= 0:
+            self._combo_governance.setCurrentIndex(init_gov_idx)
+        self._combo_governance.currentIndexChanged.connect(self._on_governance_changed)
 
-        self._btn_refresh = QPushButton(cfg_bar)
+        prm_grid.addWidget(self._lbl_engine, 0, 0)
+        prm_grid.addWidget(self._combo_engine, 0, 1)
+        prm_grid.addWidget(self._lbl_depth, 1, 0)
+        prm_grid.addWidget(self._spin_depth, 1, 1)
+        prm_grid.addWidget(self._lbl_validation, 2, 0)
+        prm_grid.addWidget(self._combo_validation, 2, 1)
+        prm_grid.addWidget(self._lbl_governance, 3, 0)
+        prm_grid.addWidget(self._combo_governance, 3, 1)
+        cfg_lay.addLayout(prm_grid)
+
+        # Collapsible explicit MRM study parameters (closed by default, DEC-63)
+        self._btn_more_params = QPushButton(cfg_frame)
+        self._btn_more_params.setObjectName("btnUniMoreParams")
+        self._btn_more_params.setCheckable(True)
+        self._btn_more_params.setChecked(False)
+        self._btn_more_params.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_more_params.toggled.connect(self._on_more_params_toggled)
+        cfg_lay.addWidget(self._btn_more_params)
+
+        self._more_params_frame = QFrame(cfg_frame)
+        self._more_params_frame.setObjectName("uniMoreParamsFrame")
+        more_grid = QGridLayout(self._more_params_frame)
+        more_grid.setContentsMargins(6, 2, 0, 2)
+        more_grid.setHorizontalSpacing(6)
+        more_grid.setVerticalSpacing(4)
+        more_grid.setColumnStretch(0, 0)
+        more_grid.setColumnStretch(1, 1)
+
+        self._lbl_train_pct = QLabel(self._more_params_frame)
+        self._spin_train_pct = QSpinBox(self._more_params_frame)
+        self._spin_train_pct.setObjectName("spinUniTrainPct")
+        self._spin_train_pct.setLocale(QLocale.c())
+        self._spin_train_pct.setRange(50, 90)
+        self._spin_train_pct.setSingleStep(5)
+        self._spin_train_pct.setSuffix("%")
+        self._spin_train_pct.setValue(70)
+
+        self._lbl_cv_k = QLabel(self._more_params_frame)
+        self._spin_cv_k = QSpinBox(self._more_params_frame)
+        self._spin_cv_k.setObjectName("spinUniCvK")
+        self._spin_cv_k.setLocale(QLocale.c())
+        self._spin_cv_k.setRange(2, 20)
+        self._spin_cv_k.setValue(5)
+
+        self._lbl_seed = QLabel(self._more_params_frame)
+        self._spin_seed = QSpinBox(self._more_params_frame)
+        self._spin_seed.setObjectName("spinUniSeed")
+        self._spin_seed.setLocale(QLocale.c())
+        self._spin_seed.setRange(0, 999999)
+        self._spin_seed.setValue(42)
+
+        self._lbl_min_child_size = QLabel(self._more_params_frame)
+        self._spin_min_child_size = QSpinBox(self._more_params_frame)
+        self._spin_min_child_size.setObjectName("spinUniMinChildSize")
+        self._spin_min_child_size.setLocale(QLocale.c())
+        self._spin_min_child_size.setRange(1, 100000)
+        self._spin_min_child_size.setValue(50)
+
+        more_grid.addWidget(self._lbl_train_pct, 0, 0)
+        more_grid.addWidget(self._spin_train_pct, 0, 1)
+        more_grid.addWidget(self._lbl_cv_k, 1, 0)
+        more_grid.addWidget(self._spin_cv_k, 1, 1)
+        more_grid.addWidget(self._lbl_seed, 2, 0)
+        more_grid.addWidget(self._spin_seed, 2, 1)
+        more_grid.addWidget(self._lbl_min_child_size, 3, 0)
+        more_grid.addWidget(self._spin_min_child_size, 3, 1)
+        self._more_params_frame.setVisible(False)
+        cfg_lay.addWidget(self._more_params_frame)
+        self._sync_validation_param_states()
+
+        run_row = QHBoxLayout()
+        run_row.setContentsMargins(0, 0, 0, 0)
+        run_row.setSpacing(6)
+        self._btn_refresh = QPushButton(cfg_frame)
         self._btn_refresh.setObjectName("btnRefreshUnivariate")
         self._btn_refresh.setProperty("primary", True)
+        self._btn_refresh.setMinimumHeight(32)
         self._btn_refresh.setEnabled(self._coordinator is not None)
         self._btn_refresh.clicked.connect(self._load_from_coordinator)
 
-        cfg_row.addWidget(self._lbl_target)
-        cfg_row.addWidget(self._combo_target)
-        cfg_row.addWidget(self._lbl_engine)
-        cfg_row.addWidget(self._combo_engine)
-        cfg_row.addWidget(self._lbl_depth)
-        cfg_row.addWidget(self._spin_depth)
-        cfg_row.addWidget(self._lbl_validation)
-        cfg_row.addWidget(self._combo_validation)
-        cfg_row.addWidget(self._lbl_governance)
-        cfg_row.addWidget(self._combo_governance)
-        cfg_row.addStretch(1)
-        cfg_row.addWidget(self._btn_refresh)
-        layout.addWidget(cfg_bar)
+        self._btn_cancel = QPushButton(cfg_frame)
+        self._btn_cancel.setObjectName("btnCancelUnivariate")
+        self._btn_cancel.setMinimumHeight(32)
+        self._btn_cancel.setEnabled(False)
+        self._btn_cancel.clicked.connect(self.cancel_screening)
 
-        # Row 2: Instant In-Memory Filter & Filtered Selection Bar
-        flt_bar = QFrame(self)
+        run_row.addWidget(self._btn_refresh, 1)
+        run_row.addWidget(self._btn_cancel, 0)
+        cfg_lay.addLayout(run_row)
+
+        self._config_dock.setWidget(cfg_frame)
+        self._config_dock.visibilityChanged.connect(self._on_config_dock_visibility)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self._config_dock)
+
+    def _make_kpi_pair(
+        self, parent: QWidget, value_obj_name: str
+    ) -> tuple[QLabel, QLabel]:
+        cap = QLabel(parent)
+        cap.setProperty("role", "secondary")
+        val = QLabel("0", parent)
+        val.setObjectName(value_obj_name)
+        val.setProperty("numeric", True)
+        return cap, val
+
+    def _make_kpi_divider(self, parent: QWidget) -> QFrame:
+        div = QFrame(parent)
+        div.setProperty("kpiDivider", True)
+        div.setFixedSize(1, 14)
+        return div
+
+    def _build_central_studio(self) -> None:
+        central = QWidget(self)
+        central.setObjectName("uniCentralWidget")
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(7)
+
+        # Row 1: Compact Header + Study Summary + Right-Aligned Flat KPI Metrics (DEC-64)
+        top_bar = QFrame(central)
+        top_bar.setObjectName("uniTopBar")
+        top_row = QHBoxLayout(top_bar)
+        top_row.setContentsMargins(8, 4, 8, 4)
+        top_row.setSpacing(8)
+
+        self._btn_toggle_config = QPushButton(top_bar)
+        self._btn_toggle_config.setObjectName("btnUniToggleConfig")
+        self._btn_toggle_config.setCheckable(True)
+        self._btn_toggle_config.setChecked(True)
+        self._btn_toggle_config.toggled.connect(self._on_toggle_config_clicked)
+
+        self._lbl_study_summary = QLabel(top_bar)
+        self._lbl_study_summary.setObjectName("lblUniStudySummary")
+        self._lbl_study_summary.setProperty("role", "secondary")
+
+        self._kpi_strip = QFrame(top_bar)
+        self._kpi_strip.setObjectName("univariateKpiStrip")
+        kpi_row = QHBoxLayout(self._kpi_strip)
+        kpi_row.setContentsMargins(0, 0, 0, 0)
+        kpi_row.setSpacing(5)
+
+        self._lbl_kpi_eval_cap, self._lbl_kpi_eval_val = self._make_kpi_pair(
+            self._kpi_strip, "lblKpiEvaluatedVal"
+        )
+        self._lbl_kpi_splits_cap, self._lbl_kpi_splits_val = self._make_kpi_pair(
+            self._kpi_strip, "lblKpiSplitsVal"
+        )
+        self._lbl_kpi_mono_cap, self._lbl_kpi_mono_val = self._make_kpi_pair(
+            self._kpi_strip, "lblKpiMonotonicVal"
+        )
+        self._lbl_kpi_gini_cap, self._lbl_kpi_gini_val = self._make_kpi_pair(
+            self._kpi_strip, "lblKpiBestGiniVal"
+        )
+        kpi_pairs = (
+            (self._lbl_kpi_eval_cap, self._lbl_kpi_eval_val),
+            (self._lbl_kpi_splits_cap, self._lbl_kpi_splits_val),
+            (self._lbl_kpi_mono_cap, self._lbl_kpi_mono_val),
+            (self._lbl_kpi_gini_cap, self._lbl_kpi_gini_val),
+        )
+        for idx, (cap, val) in enumerate(kpi_pairs):
+            if idx > 0:
+                kpi_row.addSpacing(3)
+                kpi_row.addWidget(self._make_kpi_divider(self._kpi_strip), 0)
+                kpi_row.addSpacing(3)
+            kpi_row.addWidget(cap, 0)
+            kpi_row.addWidget(val, 0)
+
+        top_row.addWidget(self._btn_toggle_config, 0)
+        top_row.addWidget(self._lbl_study_summary, 1)
+        top_row.addWidget(self._kpi_strip, 0)
+        layout.addWidget(top_bar)
+
+        # Row 2: Clear Two-Group Filter | Selection Bar (DEC-64)
+        flt_bar = QFrame(central)
         flt_bar.setObjectName("uniFilterBar")
         flt_row = QHBoxLayout(flt_bar)
-        flt_row.setContentsMargins(8, 5, 8, 5)
-        flt_row.setSpacing(8)
+        flt_row.setContentsMargins(8, 4, 8, 4)
+        flt_row.setSpacing(6)
+
+        self._lbl_filter_group = QLabel(flt_bar)
+        self._lbl_filter_group.setObjectName("lblUniFilterGroup")
+        self._lbl_filter_group.setProperty("role", "secondary")
 
         self._edt_search = QLineEdit(flt_bar)
         self._edt_search.setObjectName("uniFilterSearch")
         self._edt_search.setClearButtonEnabled(True)
-        self._edt_search.setMinimumWidth(160)
-        self._edt_search.setMaximumWidth(220)
+        self._edt_search.setMinimumWidth(135)
+        self._edt_search.setMaximumWidth(195)
         self._edt_search.textChanged.connect(self._apply_filters)
 
-        self._chk_leaves_ge2 = QCheckBox(flt_bar)
+        self._chk_leaves_ge2 = QPushButton(flt_bar)
         self._chk_leaves_ge2.setObjectName("chkUniLeavesGe2")
+        self._chk_leaves_ge2.setCheckable(True)
+        self._chk_leaves_ge2.setProperty("filterChip", True)
         self._chk_leaves_ge2.toggled.connect(self._apply_filters)
+
+        self._chk_monotonic_only = QPushButton(flt_bar)
+        self._chk_monotonic_only.setObjectName("chkUniMonotonicOnly")
+        self._chk_monotonic_only.setCheckable(True)
+        self._chk_monotonic_only.setProperty("filterChip", True)
+        self._chk_monotonic_only.toggled.connect(self._apply_filters)
 
         self._lbl_min_gini = QLabel(flt_bar)
         self._spin_min_gini = QDoubleSpinBox(flt_bar)
@@ -651,7 +1357,7 @@ class UnivariateDialog(QDialog):
         self._spin_min_gini.setRange(0.0, 1.0)
         self._spin_min_gini.setSingleStep(0.05)
         self._spin_min_gini.setValue(0.0)
-        self._spin_min_gini.setFixedWidth(68)
+        self._spin_min_gini.setFixedWidth(60)
         self._spin_min_gini.valueChanged.connect(self._apply_filters)
 
         self._lbl_type_filter = QLabel(flt_bar)
@@ -661,12 +1367,26 @@ class UnivariateDialog(QDialog):
             self._combo_type_filter.addItem("", code)
         self._combo_type_filter.currentIndexChanged.connect(self._apply_filters)
 
-        self._chk_monotonic_only = QCheckBox(flt_bar)
-        self._chk_monotonic_only.setObjectName("chkUniMonotonicOnly")
-        self._chk_monotonic_only.toggled.connect(self._apply_filters)
+        self._bar_divider = QFrame(flt_bar)
+        self._bar_divider.setObjectName("uniBarDivider")
+        self._bar_divider.setProperty("barDivider", True)
+        self._bar_divider.setFixedSize(1, 20)
 
-        self._lbl_quick_sel = QLabel(flt_bar)
-        self._lbl_quick_sel.setProperty("role", "secondary")
+        self._lbl_select_group = QLabel(flt_bar)
+        self._lbl_select_group.setObjectName("lblUniSelectGroup")
+        self._lbl_select_group.setProperty("role", "secondary")
+
+        self._btn_select_top_n = QPushButton(flt_bar)
+        self._btn_select_top_n.setObjectName("btnUniSelectTopN")
+        self._btn_select_top_n.setProperty("filterChip", True)
+        self._btn_select_top_n.clicked.connect(self._on_select_top_n)
+
+        self._spin_top_n = QSpinBox(flt_bar)
+        self._spin_top_n.setObjectName("spinUniTopN")
+        self._spin_top_n.setLocale(QLocale.c())
+        self._spin_top_n.setRange(1, 999)
+        self._spin_top_n.setValue(5)
+        self._spin_top_n.setMinimumWidth(54)
 
         self._btn_select_all = QPushButton(flt_bar)
         self._btn_select_all.setObjectName("btnUniSelectAll")
@@ -676,40 +1396,32 @@ class UnivariateDialog(QDialog):
         self._btn_select_none.setObjectName("btnUniSelectNone")
         self._btn_select_none.clicked.connect(self.select_none)
 
-        self._spin_top_n = QSpinBox(flt_bar)
-        self._spin_top_n.setObjectName("univariateTopNSpin")
-        self._spin_top_n.setLocale(QLocale.c())
-        self._spin_top_n.setRange(1, 999)
-        self._spin_top_n.setValue(5)
-        self._spin_top_n.setFixedWidth(56)
-
-        self._btn_select_top_n = QPushButton(flt_bar)
-        self._btn_select_top_n.setObjectName("btnUniSelectTopN")
-        self._btn_select_top_n.clicked.connect(self._on_select_top_n)
-
         self._lbl_selected_count = QLabel(flt_bar)
         self._lbl_selected_count.setObjectName("univariateSelectedCountLabel")
         self._lbl_selected_count.setProperty("role", "secondary")
 
+        flt_row.addWidget(self._lbl_filter_group)
         flt_row.addWidget(self._edt_search)
         flt_row.addWidget(self._chk_leaves_ge2)
+        flt_row.addWidget(self._chk_monotonic_only)
         flt_row.addWidget(self._lbl_min_gini)
         flt_row.addWidget(self._spin_min_gini)
         flt_row.addWidget(self._lbl_type_filter)
         flt_row.addWidget(self._combo_type_filter)
-        flt_row.addWidget(self._chk_monotonic_only)
-        flt_row.addSpacing(6)
-        flt_row.addWidget(self._lbl_quick_sel)
+        flt_row.addSpacing(2)
+        flt_row.addWidget(self._bar_divider)
+        flt_row.addSpacing(2)
+        flt_row.addWidget(self._lbl_select_group)
+        flt_row.addWidget(self._btn_select_top_n)
+        flt_row.addWidget(self._spin_top_n)
         flt_row.addWidget(self._btn_select_all)
         flt_row.addWidget(self._btn_select_none)
-        flt_row.addWidget(self._spin_top_n)
-        flt_row.addWidget(self._btn_select_top_n)
         flt_row.addStretch(1)
         flt_row.addWidget(self._lbl_selected_count)
         layout.addWidget(flt_bar)
 
         # Evaluation & Warning Banners
-        self._eval_banner = QFrame(self)
+        self._eval_banner = QFrame(central)
         self._eval_banner.setObjectName("univariateEvalBanner")
         self._eval_banner.setProperty("severity", "ok")
         eval_lay = QHBoxLayout(self._eval_banner)
@@ -721,7 +1433,7 @@ class UnivariateDialog(QDialog):
         self._eval_banner.setVisible(False)
         layout.addWidget(self._eval_banner)
 
-        self._in_sample_banner = QFrame(self)
+        self._in_sample_banner = QFrame(central)
         self._in_sample_banner.setObjectName("univariateInSampleBanner")
         self._in_sample_banner.setProperty("severity", "warn")
         warn_lay = QHBoxLayout(self._in_sample_banner)
@@ -737,19 +1449,19 @@ class UnivariateDialog(QDialog):
         self._in_sample_banner.setVisible(False)
         layout.addWidget(self._in_sample_banner)
 
-        self._lbl_error = QLabel(self)
+        self._lbl_error = QLabel(central)
         self._lbl_error.setObjectName("univariateErrorLabel")
         self._lbl_error.setProperty("severity", "crit")
         self._lbl_error.setWordWrap(True)
         self._lbl_error.setVisible(False)
         layout.addWidget(self._lbl_error)
 
-        # Central Master-Detail Horizontal QSplitter (~58% / 42%)
-        self._splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        # Master-Detail Horizontal QSplitter
+        self._splitter = QSplitter(Qt.Orientation.Horizontal, central)
         self._splitter.setObjectName("uniMasterDetailSplitter")
         self._splitter.setChildrenCollapsible(False)
 
-        # Left Pane: Master Screening Table
+        # Master Screening Table Pane
         left_pane = QWidget(self._splitter)
         left_lay = QVBoxLayout(left_pane)
         left_lay.setContentsMargins(0, 0, 0, 0)
@@ -760,7 +1472,7 @@ class UnivariateDialog(QDialog):
         self._lbl_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._lbl_empty.setWordWrap(True)
         self._lbl_empty.setVisible(False)
-        left_lay.addWidget(self._lbl_empty)
+        left_lay.addWidget(self._lbl_empty, 1)
 
         self._table = QTableWidget(0, len(_HEADERS), left_pane)
         self._table.setObjectName("univariateTableV2")
@@ -775,10 +1487,19 @@ class UnivariateDialog(QDialog):
         self._table.verticalHeader().setVisible(False)
         header = self._table.horizontalHeader()
         for col in range(len(_HEADERS) - 1):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+            resize_mode = (
+                QHeaderView.ResizeMode.Interactive
+                if col == _COL_MONOTONICITY
+                else QHeaderView.ResizeMode.ResizeToContents
+            )
+            header.setSectionResizeMode(col, resize_mode)
         header.setSectionResizeMode(_COL_SPLITS, QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
 
+        self._table_check_delegate = _CrispCheckDelegate(
+            theme=self._theme, parent=self._table
+        )
+        self._table.setItemDelegateForColumn(_COL_SELECT, self._table_check_delegate)
         self._gini_delegate = _GiniBarDelegate(theme=self._theme, parent=self._table)
         self._table.setItemDelegateForColumn(_COL_GINI, self._gini_delegate)
 
@@ -803,7 +1524,6 @@ class UnivariateDialog(QDialog):
         insp_lay.setContentsMargins(8, 8, 8, 8)
         insp_lay.setSpacing(6)
 
-        # Inspector Header Card
         self._insp_header = QFrame(self._inspector_pane)
         self._insp_header.setObjectName("uniInspectorHeader")
         ih_lay = QVBoxLayout(self._insp_header)
@@ -833,54 +1553,104 @@ class UnivariateDialog(QDialog):
         ih_lay.addWidget(self._lbl_insp_mono)
         insp_lay.addWidget(self._insp_header)
 
-        # Inspector Bins / Leaves Mini-Table
-        self._lbl_insp_bins_title = QLabel(self._inspector_pane)
+        # Vertical splitter between Bins/Leaves and Rule Preview
+        self._insp_vsplitter = QSplitter(
+            Qt.Orientation.Vertical, self._inspector_pane
+        )
+        self._insp_vsplitter.setObjectName("uniInspectorVertSplitter")
+        self._insp_vsplitter.setChildrenCollapsible(False)
+
+        bins_host = QWidget(self._insp_vsplitter)
+        bins_lay = QVBoxLayout(bins_host)
+        bins_lay.setContentsMargins(0, 0, 0, 0)
+        bins_lay.setSpacing(4)
+
+        self._lbl_insp_bins_title = QLabel(bins_host)
         self._lbl_insp_bins_title.setObjectName("lblUniInspBinsTitle")
         self._lbl_insp_bins_title.setProperty("role", "accent")
-        insp_lay.addWidget(self._lbl_insp_bins_title)
+        bins_lay.addWidget(self._lbl_insp_bins_title)
 
-        self._bins_table = QTableWidget(0, len(_BIN_HEADERS), self._inspector_pane)
+        self._bins_table = QTableWidget(0, len(_BIN_HEADERS), bins_host)
         self._bins_table.setObjectName("uniInspectorBinsTable")
         self._bins_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._bins_table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows
         )
         self._bins_table.setAlternatingRowColors(True)
+        self._bins_table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self._bins_table.setHorizontalScrollMode(
+            QAbstractItemView.ScrollMode.ScrollPerPixel
+        )
         self._bins_table.verticalHeader().setVisible(False)
         bins_hdr = self._bins_table.horizontalHeader()
+        bins_hdr.setMinimumSectionSize(40)
         for col in range(len(_BIN_HEADERS)):
-            bins_hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
-        bins_hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+            bins_hdr.setSectionResizeMode(
+                col,
+                QHeaderView.ResizeMode.Stretch
+                if col == 1
+                else QHeaderView.ResizeMode.ResizeToContents,
+            )
+        bins_hdr.setStretchLastSection(False)
         install_table_copy_shortcut(self._bins_table)
-        insp_lay.addWidget(self._bins_table, 5)
+        bins_lay.addWidget(self._bins_table, 1)
+        self._insp_vsplitter.addWidget(bins_host)
 
-        # Inspector Rule Preview + Format Combo + Copy Rule Button
+        rule_host = QWidget(self._insp_vsplitter)
+        rule_lay = QVBoxLayout(rule_host)
+        rule_lay.setContentsMargins(0, 2, 0, 0)
+        rule_lay.setSpacing(4)
+
         rule_hdr = QHBoxLayout()
-        rule_hdr.setContentsMargins(0, 2, 0, 0)
-        rule_hdr.setSpacing(6)
-        self._lbl_insp_rule_title = QLabel(self._inspector_pane)
+        rule_hdr.setContentsMargins(0, 0, 0, 0)
+        rule_hdr.setSpacing(5)
+        self._lbl_insp_rule_title = QLabel(rule_host)
         self._lbl_insp_rule_title.setObjectName("lblUniInspRuleTitle")
         self._lbl_insp_rule_title.setProperty("role", "accent")
 
-        self._combo_rule_fmt = QComboBox(self._inspector_pane)
+        self._combo_rule_fmt = QComboBox(rule_host)
         self._combo_rule_fmt.setObjectName("comboUniInspRuleFmt")
+        self._combo_rule_fmt.setMinimumWidth(115)
+        self._combo_rule_fmt.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToContents
+        )
         for code, _key, _ext in _RULE_FORMATS:
             self._combo_rule_fmt.addItem("", code)
         self._combo_rule_fmt.currentIndexChanged.connect(
             self._refresh_inspector_rule_preview
         )
 
-        self._btn_copy_rule = QPushButton(self._inspector_pane)
+        self._rule_mode_group = QButtonGroup(rule_host)
+        self._rule_mode_group.setExclusive(True)
+        self._btn_rule_clean = QPushButton(rule_host)
+        self._btn_rule_clean.setObjectName("btnUniRuleModeClean")
+        self._btn_rule_clean.setCheckable(True)
+        self._btn_rule_clean.setChecked(True)
+        self._btn_rule_clean.setProperty("filterChip", True)
+
+        self._btn_rule_mrm = QPushButton(rule_host)
+        self._btn_rule_mrm.setObjectName("btnUniRuleModeMrm")
+        self._btn_rule_mrm.setCheckable(True)
+        self._btn_rule_mrm.setProperty("filterChip", True)
+
+        self._rule_mode_group.addButton(self._btn_rule_clean)
+        self._rule_mode_group.addButton(self._btn_rule_mrm)
+        self._btn_rule_clean.toggled.connect(lambda _c: self._render_inspector_rule_text())
+        self._btn_rule_mrm.toggled.connect(lambda _c: self._render_inspector_rule_text())
+
+        self._btn_copy_rule = QPushButton(rule_host)
         self._btn_copy_rule.setObjectName("btnUniCopyRule")
         self._btn_copy_rule.setEnabled(False)
         self._btn_copy_rule.clicked.connect(self._on_copy_inspector_rule)
 
         rule_hdr.addWidget(self._lbl_insp_rule_title, 1)
         rule_hdr.addWidget(self._combo_rule_fmt, 0)
+        rule_hdr.addWidget(self._btn_rule_clean, 0)
+        rule_hdr.addWidget(self._btn_rule_mrm, 0)
         rule_hdr.addWidget(self._btn_copy_rule, 0)
-        insp_lay.addLayout(rule_hdr)
+        rule_lay.addLayout(rule_hdr)
 
-        self._rule_preview = QPlainTextEdit(self._inspector_pane)
+        self._rule_preview = QPlainTextEdit(rule_host)
         self._rule_preview.setObjectName("uniInspectorRulePreview")
         self._rule_preview.setReadOnly(True)
         self._rule_preview.setFont(_mono_font(8.8))
@@ -888,35 +1658,31 @@ class UnivariateDialog(QDialog):
         self._rule_highlighter = _RulesSyntaxHighlighter(
             self._rule_preview.document(), fmt="sql", theme=self._theme
         )
-        insp_lay.addWidget(self._rule_preview, 4)
+        rule_lay.addWidget(self._rule_preview, 1)
+        self._insp_vsplitter.addWidget(rule_host)
+        self._insp_vsplitter.setSizes([280, 240])
+        insp_lay.addWidget(self._insp_vsplitter, 1)
 
         self._splitter.addWidget(self._inspector_pane)
-        self._splitter.setSizes([650, 450])
-        self._splitter.setStretchFactor(0, 58)
-        self._splitter.setStretchFactor(1, 42)
+        self._splitter.setSizes([510, 470])
+        self._splitter.setStretchFactor(0, 52)
+        self._splitter.setStretchFactor(1, 48)
         layout.addWidget(self._splitter, 1)
-
-        # Inline status feedback strip
-        self._lbl_status = QLabel(self)
-        self._lbl_status.setObjectName("univariateStatusLabel")
-        self._lbl_status.setProperty("role", "secondary")
-        self._lbl_status.setVisible(False)
-        layout.addWidget(self._lbl_status)
 
         # Bottom Bulk Actions Bar
         btn_row = QHBoxLayout()
         btn_row.setSpacing(6)
 
-        self._btn_copy = QPushButton(self)
+        self._btn_copy = QPushButton(central)
         self._btn_copy.setObjectName("btnCopyUnivariateTsv")
         self._btn_copy.clicked.connect(self._on_copy_tsv)
 
-        self._btn_export_bins = QPushButton(self)
+        self._btn_export_bins = QPushButton(central)
         self._btn_export_bins.setObjectName("btnExportUnivariateBins")
         self._btn_export_bins.setEnabled(False)
         self._btn_export_bins.clicked.connect(self._on_export_bins_csv_clicked)
 
-        self._btn_bulk_rules = QPushButton(self)
+        self._btn_bulk_rules = QPushButton(central)
         self._btn_bulk_rules.setObjectName("btnUniBulkRules")
         self._btn_bulk_rules.setEnabled(False)
         self._bulk_rules_menu = QMenu(self._btn_bulk_rules)
@@ -938,19 +1704,19 @@ class UnivariateDialog(QDialog):
             self._bulk_save_actions[code] = act_save
         self._btn_bulk_rules.setMenu(self._bulk_rules_menu)
 
-        self._btn_export_features = QPushButton(self)
+        self._btn_export_features = QPushButton(central)
         self._btn_export_features.setObjectName("btnExportUnivariateFeatures")
         self._btn_export_features.setEnabled(False)
         self._btn_export_features.clicked.connect(self._on_export_features_clicked)
 
-        self._btn_open_selected = QPushButton(self)
+        self._btn_open_selected = QPushButton(central)
         self._btn_open_selected.setObjectName("btnOpenSelectedUnivariate")
         self._btn_open_selected.setEnabled(False)
         self._btn_open_selected.clicked.connect(self._on_open_selected_clicked)
 
-        self._btn_close = QPushButton(self)
+        self._btn_close = QPushButton(central)
         self._btn_close.setObjectName("btnCloseUnivariate")
-        self._btn_close.clicked.connect(self.accept)
+        self._btn_close.clicked.connect(self.close)
 
         btn_row.addWidget(self._btn_copy)
         btn_row.addWidget(self._btn_export_bins)
@@ -961,26 +1727,545 @@ class UnivariateDialog(QDialog):
         btn_row.addWidget(self._btn_close)
         layout.addLayout(btn_row)
 
-    # --- Coordinator bootstrap & study computation ------------------------
+        self.setCentralWidget(central)
+
+    def _build_status_bar(self) -> None:
+        sb = self.statusBar()
+        self._lbl_status = QLabel(sb)
+        self._lbl_status.setObjectName("univariateStatusLabel")
+        self._lbl_status.setProperty("role", "secondary")
+        sb.addWidget(self._lbl_status, 1)
+
+        self._progress_bar = QProgressBar(sb)
+        self._progress_bar.setObjectName("uniStatusProgress")
+        self._progress_bar.setRange(0, 100)
+        self._progress_bar.setValue(0)
+        self._progress_bar.setTextVisible(False)
+        self._progress_bar.setFixedWidth(180)
+        self._progress_bar.setFixedHeight(12)
+        self._progress_bar.setVisible(False)
+        sb.addPermanentWidget(self._progress_bar)
+
+    # --- Left dock collapse sync ------------------------------------------
+
+    def _on_toggle_config_clicked(self, checked: bool) -> None:
+        if self._syncing_config_dock:
+            return
+        self._syncing_config_dock = True
+        try:
+            self._config_dock.setVisible(bool(checked))
+        finally:
+            self._syncing_config_dock = False
+
+    def _on_config_dock_visibility(self, visible: bool) -> None:
+        if self._syncing_config_dock:
+            return
+        self._syncing_config_dock = True
+        try:
+            self._btn_toggle_config.setChecked(not self._config_dock.isHidden())
+        finally:
+            self._syncing_config_dock = False
+
+    # --- Target Event, Majority Guard & Candidate Selector ----------------
 
     def _populate_target_combo(self, columns: Sequence[str]) -> None:
         self._combo_target.blockSignals(True)
         try:
             self._combo_target.clear()
+            self._combo_target.addItem(tr("uni_target_placeholder"), "")
             for col in columns:
                 self._combo_target.addItem(str(col), str(col))
+            self._combo_target.setCurrentIndex(0)
         finally:
             self._combo_target.blockSignals(False)
 
+    def _adjust_class_labels_table_height(self) -> None:
+        """Fit 2-5 rows cleanly without excess chrome; scroll automatically for >5 rows."""
+        n_rows = self._tbl_class_labels.rowCount()
+        vis_rows = max(2, min(5, n_rows))
+        hdr_h = max(24, self._tbl_class_labels.horizontalHeader().sizeHint().height())
+        row_h = max(22, self._tbl_class_labels.verticalHeader().defaultSectionSize())
+        frame = 2 * self._tbl_class_labels.frameWidth() + 4
+        self._tbl_class_labels.setFixedHeight(hdr_h + vis_rows * row_h + frame)
+
+    def _populate_class_labels_table(
+        self, labels_map: Mapping[object, str] | None = None
+    ) -> None:
+        self._updating_class_labels = True
+        try:
+            self._tbl_class_labels.setRowCount(0)
+            self._tbl_class_labels.setRowCount(len(self._target_class_info))
+            for row_idx, entry in enumerate(self._target_class_info):
+                val = entry.get("value")
+                lbl_txt = str(val)
+                if labels_map is not None:
+                    if val in labels_map and str(labels_map[val]).strip():
+                        lbl_txt = str(labels_map[val]).strip()
+                    else:
+                        for k, v in labels_map.items():
+                            if str(k) == str(val) and str(v).strip():
+                                lbl_txt = str(v).strip()
+                                break
+                elif entry.get("label") is not None and str(entry.get("label")).strip():
+                    lbl_txt = str(entry["label"]).strip()
+
+                val_item = QTableWidgetItem(str(val))
+                val_item.setData(Qt.ItemDataRole.UserRole, val)
+                val_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                )
+                lbl_item = QTableWidgetItem(lbl_txt)
+                lbl_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                    | Qt.ItemFlag.ItemIsEditable
+                )
+                self._tbl_class_labels.setItem(row_idx, 0, val_item)
+                self._tbl_class_labels.setItem(row_idx, 1, lbl_item)
+        finally:
+            self._updating_class_labels = False
+        self._adjust_class_labels_table_height()
+
+    def _describe_target_safe(
+        self,
+        target_col: str,
+        *,
+        target_class: object | None = None,
+    ) -> Mapping[str, object] | None:
+        if (
+            not target_col
+            or self._coordinator is None
+            or not hasattr(self._coordinator, "describe_project_target")
+        ):
+            return None
+        gov_mode = str(self._combo_governance.currentData() or "BANKING")
+        try:
+            return self._coordinator.describe_project_target(
+                target_col,
+                governance_mode=gov_mode,
+                target_class=target_class,
+            )
+        except TypeError:
+            try:
+                return self._coordinator.describe_project_target(target_col)
+            except (KeyError, ValueError, RuntimeError):
+                return None
+        except (KeyError, ValueError, RuntimeError):
+            return None
+
+    def _refresh_target_classes(
+        self,
+        target_col: str,
+        *,
+        preferred_class: object | None = None,
+        preferred_label: str | None = None,
+        preferred_class_labels: Mapping[object, str] | None = None,
+    ) -> None:
+        self._target_class_info = []
+        self._target_has_existing_labels = False
+        self._combo_target_class.blockSignals(True)
+        info: Mapping[str, object] | None = None
+        try:
+            self._combo_target_class.clear()
+            info = self._describe_target_safe(
+                target_col, target_class=preferred_class
+            )
+            if not isinstance(info, Mapping):
+                self._majority_banner.setVisible(False)
+                self._populate_class_labels_table({})
+                return
+            classes = info.get("classes", ())
+            if not isinstance(classes, Sequence):
+                self._majority_banner.setVisible(False)
+                self._populate_class_labels_table({})
+                return
+            recommended = info.get("recommended_class")
+            target_pick = (
+                preferred_class if preferred_class is not None else recommended
+            )
+            chosen_idx = 0
+            for entry in classes:
+                if not isinstance(entry, Mapping):
+                    continue
+                val = entry.get("value")
+                cnt = int(entry.get("count", 0))  # type: ignore[arg-type]
+                pct = float(entry.get("pct", 0.0))  # type: ignore[arg-type]
+                is_maj = bool(entry.get("is_majority", pct > 50.0))
+                is_mod = bool(entry.get("is_modal", False))
+                self._target_class_info.append(
+                    {
+                        "value": val,
+                        "label": entry.get("label"),
+                        "count": cnt,
+                        "pct": pct,
+                        "is_majority": is_maj,
+                        "is_modal": is_mod,
+                    }
+                )
+                label_txt = f"{val}  ({cnt:,} · {pct:.1f}%)"
+                self._combo_target_class.addItem(label_txt, val)
+                if target_pick is not None and val == target_pick:
+                    chosen_idx = len(self._target_class_info) - 1
+            if self._combo_target_class.count() > 0:
+                self._combo_target_class.setCurrentIndex(chosen_idx)
+        finally:
+            self._combo_target_class.blockSignals(False)
+
+        self._target_has_existing_labels = bool(
+            isinstance(info, Mapping) and info.get("has_existing_labels", False)
+        )
+        raw_default_map = (
+            info.get("class_labels") if isinstance(info, Mapping) else None
+        )
+        merged_labels: dict[object, str] = {}
+        for entry in self._target_class_info:
+            val = entry["value"]
+            if isinstance(raw_default_map, Mapping) and val in raw_default_map:
+                merged_labels[val] = str(raw_default_map[val]).strip() or str(val)
+            else:
+                merged_labels[val] = str(val)
+
+        has_pref_map = isinstance(preferred_class_labels, Mapping) and bool(
+            preferred_class_labels
+        )
+        if has_pref_map and preferred_class_labels is not None:
+            for val in list(merged_labels):
+                if val in preferred_class_labels and str(preferred_class_labels[val]).strip():
+                    merged_labels[val] = str(preferred_class_labels[val]).strip()
+                else:
+                    for k, v in preferred_class_labels.items():
+                        if str(k) == str(val) and str(v).strip():
+                            merged_labels[val] = str(v).strip()
+                            break
+
+        sel_val = self.selected_target_class()
+        if (
+            sel_val is not None
+            and preferred_label is not None
+            and str(preferred_label).strip()
+        ):
+            merged_labels[sel_val] = str(preferred_label).strip()
+
+        self._user_edited_class_labels = bool(
+            has_pref_map
+            or (preferred_label is not None and bool(str(preferred_label).strip()))
+        )
+        self._populate_class_labels_table(merged_labels)
+        self._update_majority_warning()
+        self._update_study_summary_label()
+
+    def _refresh_default_class_labels_if_unedited(self) -> None:
+        if (
+            self._user_edited_class_labels
+            or self._target_has_existing_labels
+            or not self._target_class_info
+        ):
+            return
+        target_col = self._selected_target_col()
+        if not target_col:
+            return
+        info = self._describe_target_safe(
+            target_col, target_class=self.selected_target_class()
+        )
+        if isinstance(info, Mapping) and isinstance(info.get("class_labels"), Mapping):
+            self._populate_class_labels_table(info["class_labels"])  # type: ignore[arg-type]
+
+    def _on_target_changed(self) -> None:
+        self._user_edited_class_labels = False
+        target_col = self._selected_target_col()
+        self._refresh_target_classes(target_col)
+        self._populate_candidate_list(target_col)
+
+    def _on_target_class_changed(self) -> None:
+        self._refresh_default_class_labels_if_unedited()
+        self._update_majority_warning()
+        self._update_study_summary_label()
+
+    def _refresh_governance_terminology(self) -> None:
+        """Apply strict BANKING vs. RESEARCH terminology via tr_term (DEC-64)."""
+        mode = self._active_governance_mode()
+        self._bins_table.setHorizontalHeaderLabels(
+            [
+                tr("uni_bin_col_node"),
+                tr("uni_bin_col_split"),
+                tr("uni_bin_col_n"),
+                tr("uni_bin_col_pct_pop"),
+                tr_term("uni_bin_events_col", mode),
+                tr_term("uni_bin_rate_col", mode),
+                tr("uni_bin_col_logit"),
+            ]
+        )
+        self._combo_governance.setToolTip(tr_term("uni_gov_tooltip", mode))
+
+    def _on_governance_changed(self) -> None:
+        self._refresh_default_class_labels_if_unedited()
+        self._refresh_governance_terminology()
+        self._update_study_summary_label()
+
+    def _on_validation_changed(self) -> None:
+        self._sync_validation_param_states()
+        self._update_study_summary_label()
+
+    def _sync_validation_param_states(self) -> None:
+        """Strictly enable only active validation-branch MRM parameters (DEC-47, DEC-63)."""
+        scheme = str(self._combo_validation.currentData() or "holdout").strip().lower()
+        is_holdout = scheme == "holdout"
+        is_cv = scheme == "cv"
+        self._lbl_train_pct.setEnabled(is_holdout)
+        self._spin_train_pct.setEnabled(is_holdout)
+        self._lbl_cv_k.setEnabled(is_cv)
+        self._spin_cv_k.setEnabled(is_cv)
+
+    def _on_more_params_toggled(self, checked: bool) -> None:
+        self._more_params_frame.setVisible(bool(checked))
+        self._btn_more_params.setText(
+            tr("uni_btn_more_params_expanded")
+            if checked
+            else tr("uni_btn_more_params_collapsed")
+        )
+
+    def _on_class_label_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._updating_class_labels or item.column() != 1:
+            return
+        self._user_edited_class_labels = True
+        self._update_study_summary_label()
+
+    def _update_majority_warning(self) -> None:
+        idx = self._combo_target_class.currentIndex()
+        if idx < 0 or idx >= len(self._target_class_info):
+            self._majority_banner.setVisible(False)
+            return
+        entry = self._target_class_info[idx]
+        pct = float(entry.get("pct", 0.0))  # type: ignore[arg-type]
+        n_classes = len(self._target_class_info)
+        is_maj = bool(entry.get("is_majority", pct > 50.0))
+        is_modal = bool(entry.get("is_modal", False))
+        show_warn = is_maj if n_classes <= 2 else (is_maj or is_modal)
+        self._majority_banner.setVisible(show_warn)
+        if show_warn:
+            if n_classes >= 3 and not is_maj:
+                msg = tr("uni_modal_warning_fmt").format(pct=pct)
+            elif n_classes >= 3:
+                msg = tr("uni_modal_majority_warning_fmt").format(pct=pct)
+            else:
+                msg = tr("uni_majority_warning_fmt").format(pct=pct)
+            self._lbl_majority_msg.setText(msg)
+            _repolish(self._majority_banner)
+
+    def _populate_candidate_list(
+        self,
+        target_col: str,
+        *,
+        checked_subset: Sequence[str] | None = None,
+    ) -> None:
+        entries: list[tuple[str, str]] = []
+        if self._coordinator is not None:
+            if hasattr(self._coordinator, "get_project_candidate_predictors"):
+                try:
+                    raw = self._coordinator.get_project_candidate_predictors(target_col)
+                    entries = [(str(c), str(t).upper()) for c, t in raw]
+                except (KeyError, ValueError, RuntimeError):
+                    entries = []
+            elif hasattr(self._coordinator, "get_project_dataset_columns"):
+                try:
+                    cols = self._coordinator.get_project_dataset_columns()
+                    entries = [
+                        (str(c), "CONTINUOUS")
+                        for c in cols
+                        if str(c) != target_col
+                    ]
+                except (KeyError, ValueError, RuntimeError):
+                    entries = []
+
+        self._candidate_entries = entries
+        checked_set = (
+            {str(p) for p in checked_subset} if checked_subset is not None else None
+        )
+        icon_cache = {
+            t_code: load_icon(icon_name, theme=self._theme, size=14)
+            for t_code, icon_name in _TYPE_ICON_MAP.items()
+        }
+
+        self._updating_candidates = True
+        try:
+            self._cand_list.setUpdatesEnabled(False)
+            self._cand_list.clear()
+            for col_name, ptype in entries:
+                item = QListWidgetItem(col_name)
+                item.setData(_ROLE_CAND_NAME, col_name)
+                item.setData(_ROLE_CAND_TYPE, ptype)
+                item.setToolTip(
+                    f"{col_name} ({tr(_TYPE_KEY_MAP.get(ptype, 'uni_type_continuous'))})"
+                )
+                item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                    | Qt.ItemFlag.ItemIsUserCheckable
+                )
+                is_checked = True if checked_set is None else (col_name in checked_set)
+                item.setCheckState(
+                    Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked
+                )
+                icon = icon_cache.get(ptype)
+                if icon is not None:
+                    item.setIcon(icon)
+                self._cand_list.addItem(item)
+        finally:
+            self._cand_list.setUpdatesEnabled(True)
+            self._updating_candidates = False
+
+        self._filter_candidate_list()
+        self._update_candidate_counter()
+
+    def _filter_candidate_list(self) -> None:
+        query = self._edt_cand_search.text().strip().casefold()
+        for idx in range(self._cand_list.count()):
+            item = self._cand_list.item(idx)
+            if item is None:
+                continue
+            name = str(item.data(_ROLE_CAND_NAME) or item.text())
+            item.setHidden(bool(query) and query not in name.casefold())
+
+    def all_candidate_predictors(self) -> tuple[str, ...]:
+        """Return all candidate predictor names listed in Section 2."""
+        return tuple(c for c, _t in self._candidate_entries)
+
+    def selected_candidate_predictors(self) -> tuple[str, ...]:
+        """Return checked pre-screening candidate predictor names in order."""
+        out: list[str] = []
+        for idx in range(self._cand_list.count()):
+            item = self._cand_list.item(idx)
+            if item is not None and item.checkState() == Qt.CheckState.Checked:
+                out.append(str(item.data(_ROLE_CAND_NAME) or item.text()))
+        return tuple(out)
+
+    def set_candidate_checked(self, predictor: str, checked: bool = True) -> bool:
+        """Check or uncheck a candidate predictor in the pre-screening list."""
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        found = False
+        self._updating_candidates = True
+        try:
+            for idx in range(self._cand_list.count()):
+                item = self._cand_list.item(idx)
+                if item is None:
+                    continue
+                if str(item.data(_ROLE_CAND_NAME) or item.text()) == predictor:
+                    item.setCheckState(state)
+                    found = True
+                    break
+        finally:
+            self._updating_candidates = False
+        if found:
+            self._update_candidate_counter()
+        return found
+
+    def select_all_candidates(self) -> None:
+        """Check all currently visible candidate predictors in the pre-screening list."""
+        self._updating_candidates = True
+        try:
+            for idx in range(self._cand_list.count()):
+                item = self._cand_list.item(idx)
+                if item is not None and not item.isHidden():
+                    item.setCheckState(Qt.CheckState.Checked)
+        finally:
+            self._updating_candidates = False
+        self._update_candidate_counter()
+
+    def select_no_candidates(self) -> None:
+        """Uncheck all currently visible candidate predictors in the pre-screening list."""
+        self._updating_candidates = True
+        try:
+            for idx in range(self._cand_list.count()):
+                item = self._cand_list.item(idx)
+                if item is not None and not item.isHidden():
+                    item.setCheckState(Qt.CheckState.Unchecked)
+        finally:
+            self._updating_candidates = False
+        self._update_candidate_counter()
+
+    def _on_candidate_item_changed(self, _item: QListWidgetItem) -> None:
+        if self._updating_candidates:
+            return
+        self._update_candidate_counter()
+
+    def _update_candidate_counter(self) -> None:
+        total = self._cand_list.count()
+        selected = sum(
+            1
+            for idx in range(total)
+            if (it := self._cand_list.item(idx)) is not None
+            and it.checkState() == Qt.CheckState.Checked
+        )
+        self._lbl_cand_count.setText(
+            tr("uni_cand_count_fmt").format(selected=selected, total=total)
+        )
+        has_target = bool(self._selected_target_col())
+        can_run = (
+            self._coordinator is not None
+            and has_target
+            and (total == 0 or selected > 0)
+            and not self._screening_running
+        )
+        self._btn_refresh.setEnabled(can_run)
+        if not has_target:
+            self._btn_refresh.setToolTip(tr("uni_target_required_tip"))
+        elif total > 0 and selected == 0:
+            self._btn_refresh.setToolTip(tr("uni_cand_none_selected_tip"))
+        else:
+            self._btn_refresh.setToolTip("")
+
+    # --- Coordinator bootstrap & study computation ------------------------
+
     def _apply_study_config_to_controls(self, cfg: Mapping[str, object]) -> None:
-        target_col = str(cfg.get("target_col") or "")
-        if target_col:
-            idx = self._combo_target.findData(target_col)
-            if idx < 0:
-                self._combo_target.addItem(target_col, target_col)
+        target_col = str(cfg.get("target_col") or "").strip()
+        self._combo_target.blockSignals(True)
+        try:
+            if target_col:
                 idx = self._combo_target.findData(target_col)
-            if idx >= 0:
-                self._combo_target.setCurrentIndex(idx)
+                if idx < 0:
+                    self._combo_target.addItem(target_col, target_col)
+                    idx = self._combo_target.findData(target_col)
+                if idx >= 0:
+                    self._combo_target.setCurrentIndex(idx)
+            elif self._combo_target.count() > 0:
+                ph_idx = self._combo_target.findData("")
+                self._combo_target.setCurrentIndex(ph_idx if ph_idx >= 0 else 0)
+        finally:
+            self._combo_target.blockSignals(False)
+
+        gov = str(cfg.get("governance_mode") or "BANKING").strip().upper()
+        self._combo_governance.blockSignals(True)
+        try:
+            gov_idx = self._combo_governance.findData(gov)
+            if gov_idx < 0 and gov == "CUSTOM":
+                self._combo_governance.addItem("CUSTOM", "CUSTOM")
+                gov_idx = self._combo_governance.findData("CUSTOM")
+            if gov_idx >= 0:
+                self._combo_governance.setCurrentIndex(gov_idx)
+        finally:
+            self._combo_governance.blockSignals(False)
+        self._refresh_governance_terminology()
+
+        eff_target = self._selected_target_col()
+        pref_cls = cfg.get("target_class")
+        pref_lbl = cfg.get("target_label")
+        raw_pref_map = cfg.get("class_labels")
+        pref_map = raw_pref_map if isinstance(raw_pref_map, Mapping) else None
+        self._refresh_target_classes(
+            eff_target,
+            preferred_class=pref_cls,
+            preferred_label=None if pref_lbl is None else str(pref_lbl),
+            preferred_class_labels=pref_map,
+        )
+
+        raw_preds = cfg.get("predictors")
+        checked_subset = (
+            tuple(str(p) for p in raw_preds)
+            if isinstance(raw_preds, Sequence)
+            and not isinstance(raw_preds, (str, bytes))
+            else None
+        )
+        self._populate_candidate_list(eff_target, checked_subset=checked_subset)
 
         method = str(cfg.get("method") or "CHAID_EXHAUSTIVE").strip().upper()
         eng_idx = self._combo_engine.findData(method)
@@ -996,13 +2281,24 @@ class UnivariateDialog(QDialog):
         if val_idx >= 0:
             self._combo_validation.setCurrentIndex(val_idx)
 
-        gov = str(cfg.get("governance_mode") or "BANKING").strip().upper()
-        gov_idx = self._combo_governance.findData(gov)
-        if gov_idx < 0 and gov == "CUSTOM":
-            self._combo_governance.addItem("CUSTOM", "CUSTOM")
-            gov_idx = self._combo_governance.findData("CUSTOM")
-        if gov_idx >= 0:
-            self._combo_governance.setCurrentIndex(gov_idx)
+        raw_tf = cfg.get("train_frac")
+        if isinstance(raw_tf, (int, float)) and not isinstance(raw_tf, bool):
+            pct = int(round(float(raw_tf) * 100.0))
+            self._spin_train_pct.setValue(max(50, min(90, pct)))
+
+        raw_cv_k = cfg.get("cv_k")
+        if isinstance(raw_cv_k, int) and not isinstance(raw_cv_k, bool):
+            self._spin_cv_k.setValue(max(2, min(20, raw_cv_k)))
+
+        raw_seed = cfg.get("seed")
+        if isinstance(raw_seed, int) and not isinstance(raw_seed, bool):
+            self._spin_seed.setValue(max(0, min(999999, raw_seed)))
+
+        raw_mcs = cfg.get("min_child_size")
+        if isinstance(raw_mcs, int) and not isinstance(raw_mcs, bool):
+            self._spin_min_child_size.setValue(max(1, min(100000, raw_mcs)))
+
+        self._sync_validation_param_states()
 
     def _init_from_coordinator(self) -> None:
         if self._coordinator is None:
@@ -1050,48 +2346,237 @@ class UnivariateDialog(QDialog):
         self._load_from_coordinator()
 
     def _load_from_coordinator(self) -> None:
-        if self._coordinator is None:
+        if self._coordinator is None or self._screening_running:
             return
         self._lbl_error.setVisible(False)
-        self._lbl_status.setVisible(False)
         cfg = self.current_study_config()
-        depth = int(cfg["max_depth"])  # type: ignore[arg-type]
-        try:
-            if hasattr(self._coordinator, "run_project_univariate_study"):
-                rows, meta = self._coordinator.run_project_univariate_study(
-                    target_col=str(cfg["target_col"]) or None,
-                    method=str(cfg["method"]),
-                    max_depth=depth,
-                    validation_scheme=str(cfg["validation_scheme"]),
-                    governance_mode=str(cfg["governance_mode"]),
-                )
-                if hasattr(self._coordinator, "get_project_univariate_stamp"):
-                    self._stamp = self._coordinator.get_project_univariate_stamp()
-                self.set_data(rows, eval_meta=meta)
-                cached = (
-                    self._coordinator.get_cached_project_univariate_study()
-                    if hasattr(self._coordinator, "get_cached_project_univariate_study")
-                    else None
-                )
-                if isinstance(cached, Mapping):
-                    sel = cached.get("selected", ())
-                    if isinstance(sel, Sequence) and not isinstance(sel, (str, bytes)):
-                        for pred in sel:
-                            self.set_predictor_checked(str(pred), True)
-            elif hasattr(self._coordinator, "get_univariate_rows"):
-                rows, meta = self._coordinator.get_univariate_rows(
-                    self._tree_id, max_depth=depth
-                )
-                self.set_data(rows, eval_meta=meta)
-            else:
-                raw = self._coordinator.get_univariate_trees(
-                    self._tree_id, max_depth=depth
-                )
-                self.set_data(raw)
-        except (KeyError, ValueError, RuntimeError) as exc:
-            self._lbl_error.setText(str(exc))
+        if not str(cfg.get("target_col") or "").strip():
+            self._lbl_error.setText(tr("uni_target_required_tip"))
             self._lbl_error.setVisible(True)
-            self.set_data(())
+            return
+        depth = int(cfg["max_depth"])  # type: ignore[arg-type]
+        selected_cands = self.selected_candidate_predictors()
+        total_cands = self._cand_list.count()
+        if total_cands > 0 and not selected_cands:
+            self._lbl_error.setText(tr("uni_cand_none_selected_tip"))
+            self._lbl_error.setVisible(True)
+            return
+
+        preds_arg: list[str] | None = (
+            list(selected_cands) if total_cands > 0 else None
+        )
+        cls_labels_arg = (
+            dict(cfg["class_labels"])
+            if isinstance(cfg.get("class_labels"), Mapping)
+            else None
+        )
+        study_kwargs: dict[str, Any] = {
+            "target_col": str(cfg["target_col"]) or None,
+            "target_class": cfg.get("target_class"),
+            "target_label": (
+                str(cfg["target_label"])
+                if cfg.get("target_label") is not None
+                else None
+            ),
+            "class_labels": cls_labels_arg,
+            "predictors": preds_arg,
+            "method": str(cfg["method"]),
+            "max_depth": depth,
+            "validation_scheme": str(cfg["validation_scheme"]),
+            "train_frac": float(cfg["train_frac"]),  # type: ignore[arg-type]
+            "cv_k": int(cfg["cv_k"]),  # type: ignore[arg-type]
+            "seed": int(cfg["seed"]),  # type: ignore[arg-type]
+            "min_child_size": int(cfg["min_child_size"]),  # type: ignore[arg-type]
+            "governance_mode": str(cfg["governance_mode"]),
+        }
+
+        n_cands = len(selected_cands) if selected_cands else max(1, total_cands)
+        self._screening_running = True
+        self._progress_history = []
+        self._btn_refresh.setEnabled(False)
+        self._btn_cancel.setEnabled(True)
+        self._progress_bar.setRange(0, max(1, n_cands))
+        self._progress_bar.setValue(0)
+        self._progress_bar.setVisible(True)
+        self._show_inline_status(tr("uni_status_running_fmt").format(n=n_cands))
+
+        cancel_event = threading.Event()
+        thread = QThread(self)
+        worker = _UnivariateStudyWorker(
+            self._coordinator,
+            tree_id=self._tree_id,
+            study_kwargs=study_kwargs,
+            depth=depth,
+            cancel_event=cancel_event,
+        )
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(
+            self._on_worker_progress, Qt.ConnectionType.QueuedConnection
+        )
+        worker.succeeded.connect(
+            self._on_worker_succeeded, Qt.ConnectionType.QueuedConnection
+        )
+        worker.cancelled.connect(
+            self._on_worker_cancelled, Qt.ConnectionType.QueuedConnection
+        )
+        worker.failed.connect(
+            self._on_worker_failed, Qt.ConnectionType.QueuedConnection
+        )
+        worker.finished.connect(thread.quit)
+        thread.finished.connect(
+            self._on_worker_finished, Qt.ConnectionType.QueuedConnection
+        )
+
+        self._cancel_event = cancel_event
+        self._worker_thread = thread
+        self._worker = worker
+        thread.start()
+
+    def _on_worker_progress(self, done: int, total: int, predictor: str) -> None:
+        if not self._screening_running:
+            return
+        self._progress_history.append((int(done), int(total), str(predictor)))
+        eff_total = max(1, int(total))
+        self._progress_bar.setRange(0, eff_total)
+        self._progress_bar.setValue(min(int(done), eff_total))
+        self._show_inline_status(
+            tr("uni_status_progress_fmt").format(
+                done=int(done), total=eff_total, predictor=str(predictor)
+            )
+        )
+
+    def _on_worker_succeeded(self, rows: object, meta: object) -> None:
+        if self._coordinator is not None and hasattr(
+            self._coordinator, "get_project_univariate_stamp"
+        ):
+            try:
+                self._stamp = self._coordinator.get_project_univariate_stamp()
+            except (KeyError, ValueError, RuntimeError):
+                pass
+        self.set_data(
+            rows if isinstance(rows, Sequence) else (),
+            eval_meta=meta if isinstance(meta, Mapping) else None,
+        )
+        if self._coordinator is not None and hasattr(
+            self._coordinator, "get_cached_project_univariate_study"
+        ):
+            cached = self._coordinator.get_cached_project_univariate_study()
+            if isinstance(cached, Mapping):
+                sel = cached.get("selected", ())
+                if isinstance(sel, Sequence) and not isinstance(sel, (str, bytes)):
+                    for pred in sel:
+                        self.set_predictor_checked(str(pred), True)
+        n_splits = sum(
+            1 for r in self._rows if r.status != "error" and r.n_leaves >= 2
+        )
+        self._show_inline_status(
+            tr("uni_status_completed_fmt").format(
+                n=len(self._rows), splits=n_splits
+            )
+        )
+
+    def _on_worker_cancelled(self) -> None:
+        self._show_inline_status(tr("uni_status_cancelled"))
+
+    def _on_worker_failed(self, message: str) -> None:
+        self._lbl_error.setText(str(message))
+        self._lbl_error.setVisible(True)
+        self.set_data(())
+        self._show_inline_status(tr("uni_status_failed"))
+
+    def _on_worker_finished(self) -> None:
+        thread = self._worker_thread
+        if thread is not None:
+            try:
+                if thread.isRunning():
+                    thread.quit()
+                thread.wait(2000)
+                thread.deleteLater()
+            except RuntimeError:
+                pass
+        self._worker_thread = None
+        self._worker = None
+        self._cancel_event = None
+        self._screening_running = False
+        self._progress_bar.setRange(0, 100)
+        self._progress_bar.setValue(0)
+        self._progress_bar.setVisible(False)
+        self._btn_cancel.setEnabled(False)
+        self._update_candidate_counter()
+
+    def _stop_screening_worker(self, timeout_ms: int = 5000) -> None:
+        """Cooperatively cancel and join any active background QThread (DEC-63)."""
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+        thread = self._worker_thread
+        if thread is not None:
+            try:
+                if thread.isRunning():
+                    thread.quit()
+                thread.wait(timeout_ms)
+                thread.deleteLater()
+            except RuntimeError:
+                pass
+        self._worker_thread = None
+        self._worker = None
+        self._cancel_event = None
+        self._screening_running = False
+
+    # --- KPI Strip & Study Summary ----------------------------------------
+
+    def _update_kpi_strip(self) -> None:
+        total = len(self._rows)
+        valid = [r for r in self._rows if r.status != "error"]
+        with_splits = sum(1 for r in valid if r.n_leaves >= 2)
+        monotonic = sum(
+            1
+            for r in valid
+            if r.monotonicity_flag in ("MONOTONIC_INC", "MONOTONIC_DEC")
+        )
+        self._lbl_kpi_eval_val.setText(f"{total:,}")
+        self._lbl_kpi_splits_val.setText(f"{with_splits:,}")
+        self._lbl_kpi_mono_val.setText(f"{monotonic:,}")
+        if valid:
+            best_row = max(valid, key=lambda r: (r.gini, r.predictor))
+            self._lbl_kpi_gini_val.setText(f"{best_row.gini:.4f}")
+            self._lbl_kpi_gini_val.setToolTip(
+                f"{best_row.predictor}: Gini = {best_row.gini:.4f}"
+            )
+        else:
+            self._lbl_kpi_gini_val.setText("—")
+            self._lbl_kpi_gini_val.setToolTip("")
+
+    def _update_study_summary_label(self) -> None:
+        target = str(
+            self._eval_meta.get("target") or self._selected_target_col() or ""
+        )
+        label = str(
+            self._eval_meta.get("target_label")
+            or self.target_label_text()
+            or (
+                str(self.selected_target_class())
+                if self.selected_target_class() is not None
+                else "—"
+            )
+        )
+        engine = self._combo_engine.currentText() or str(
+            self._eval_meta.get("method") or ""
+        )
+        val_txt = self._combo_validation.currentText() or str(
+            self._eval_meta.get("validation_scheme") or ""
+        )
+        if target:
+            self._lbl_study_summary.setText(
+                tr("uni_study_summary_fmt").format(
+                    target=target,
+                    label=label,
+                    engine=engine,
+                    validation=val_txt,
+                )
+            )
+        else:
+            self._lbl_study_summary.setText("")
 
     # --- Master table population & instant in-memory filtering ------------
 
@@ -1119,6 +2604,15 @@ class UnivariateDialog(QDialog):
                 "validation_warning": first.validation_warning,
                 "governance_mode": first.governance_mode,
             }
+        if self._coordinator is None and self._eval_meta.get("governance_mode"):
+            meta_gov = str(self._eval_meta["governance_mode"]).strip().upper()
+            meta_gov_idx = self._combo_governance.findData(meta_gov)
+            if meta_gov_idx >= 0:
+                self._combo_governance.blockSignals(True)
+                try:
+                    self._combo_governance.setCurrentIndex(meta_gov_idx)
+                finally:
+                    self._combo_governance.blockSignals(False)
 
         self._updating_table = True
         try:
@@ -1220,8 +2714,12 @@ class UnivariateDialog(QDialog):
         self._btn_select_none.setEnabled(has_data)
         self._btn_select_top_n.setEnabled(has_data)
         self._spin_top_n.setEnabled(has_data)
+        self._update_kpi_strip()
+        self._refresh_governance_terminology()
+        self._update_study_summary_label()
         self._update_eval_banners()
         self._apply_filters()
+        self._ensure_monotonicity_column_width()
 
     def _row_matches_filters(self, dto: UnivariateRowDTO) -> bool:
         search = self._edt_search.text().strip().casefold()
@@ -1436,6 +2934,9 @@ class UnivariateDialog(QDialog):
         self._btn_export_bins.setEnabled(has_sel and has_study)
         self._btn_bulk_rules.setEnabled(has_sel and has_study)
         self._lbl_selected_count.setText(
+            tr("uni_checked_count_fmt").format(selected=n_sel, shown=n_shown)
+        )
+        self._lbl_selected_count.setToolTip(
             tr("uni_showing_selected_fmt").format(
                 shown=n_shown, total=n_total, selected=n_sel
             )
@@ -1462,6 +2963,7 @@ class UnivariateDialog(QDialog):
 
     def _clear_inspector(self) -> None:
         self._inspected_predictor = None
+        self._current_full_rule_text = ""
         self._lbl_insp_predictor.setText(tr("uni_insp_empty"))
         self._lbl_insp_type.setVisible(False)
         self._lbl_insp_metrics.setText("")
@@ -1559,6 +3061,15 @@ class UnivariateDialog(QDialog):
             self._bins_table.setItem(idx, 5, pd_item)
             self._bins_table.setItem(idx, 6, logit_item)
 
+        # Keep numeric columns tight and Split Rule stretched (>= 110px) so all 7 columns fit
+        self._bins_table.resizeColumnsToContents()
+        bins_hdr = self._bins_table.horizontalHeader()
+        numeric_w = sum(
+            bins_hdr.sectionSize(c) for c in range(len(_BIN_HEADERS)) if c != 1
+        )
+        if self._bins_table.columnWidth(1) < 110:
+            self._bins_table.setMinimumWidth(max(360, numeric_w + 116))
+
     def _refresh_inspector_rule_preview(self) -> None:
         pred = self._inspected_predictor
         fmt = str(self._combo_rule_fmt.currentData() or "sql")
@@ -1570,15 +3081,18 @@ class UnivariateDialog(QDialog):
         self._rule_highlighter.configure(fmt=fmt, theme=self._theme, rehighlight=False)
 
         if not pred or self._coordinator is None:
+            self._current_full_rule_text = ""
             self._rule_preview.clear()
             self._btn_copy_rule.setEnabled(False)
             return
         dto = self._rows_by_predictor.get(pred)
         if dto is None or dto.status == "error":
+            self._current_full_rule_text = ""
             self._rule_preview.clear()
             self._btn_copy_rule.setEnabled(False)
             return
         if not hasattr(self._coordinator, "get_project_univariate_rules_bundle"):
+            self._current_full_rule_text = ""
             self._rule_preview.clear()
             self._btn_copy_rule.setEnabled(False)
             return
@@ -1586,6 +3100,7 @@ class UnivariateDialog(QDialog):
             hasattr(self._coordinator, "has_project_univariate_study")
             and not self._coordinator.has_project_univariate_study()
         ):
+            self._current_full_rule_text = ""
             self._rule_preview.clear()
             self._btn_copy_rule.setEnabled(False)
             return
@@ -1594,16 +3109,33 @@ class UnivariateDialog(QDialog):
                 [pred], fmt=fmt
             )
         except (KeyError, ValueError, RuntimeError):
+            self._current_full_rule_text = ""
             self._rule_preview.clear()
             self._btn_copy_rule.setEnabled(False)
             return
 
-        self._rule_preview.setPlainText(text)
+        self._current_full_rule_text = text
+        self._render_inspector_rule_text()
+
+    def _render_inspector_rule_text(self) -> None:
+        full_text = self._current_full_rule_text
+        if not full_text:
+            self._rule_preview.clear()
+            self._btn_copy_rule.setEnabled(False)
+            return
+        fmt = str(self._combo_rule_fmt.currentData() or "sql")
+        display_text = (
+            full_text
+            if self._btn_rule_mrm.isChecked()
+            else _strip_mrm_header_for_preview(full_text, fmt)
+        )
+        self._rule_preview.setPlainText(display_text)
         self._rule_highlighter.rehighlight()
-        self._btn_copy_rule.setEnabled(bool(text.strip()))
+        self._btn_copy_rule.setEnabled(bool(full_text.strip()))
 
     def _on_copy_inspector_rule(self) -> None:
-        text = self._rule_preview.toPlainText()
+        """Copy the complete MRM-governed rule (always retaining GovernanceStamp header)."""
+        text = self._current_full_rule_text or self._rule_preview.toPlainText()
         if not text:
             return
         clip = QApplication.clipboard()
@@ -1654,7 +3186,7 @@ class UnivariateDialog(QDialog):
             self._lbl_error.setVisible(True)
 
     def build_bulk_rules(self, fmt: str = "sql") -> str:
-        """Build unified rules bundle across all checked predictors."""
+        """Build unified rules bundle with full MRM header across checked predictors."""
         preds = self.selected_predictors()
         if (
             not preds
@@ -1755,7 +3287,6 @@ class UnivariateDialog(QDialog):
 
     def _show_inline_status(self, message: str) -> None:
         self._lbl_status.setText(message)
-        self._lbl_status.setVisible(bool(message))
 
     # --- Banners, Theme, i18n, and Lifecycle ------------------------------
 
@@ -1794,8 +3325,30 @@ class UnivariateDialog(QDialog):
             self._lbl_eval_banner.setText(tr("uni_banner_oos"))
         _repolish(self._eval_banner)
 
+    def _refresh_candidate_icons(self) -> None:
+        icon_cache = {
+            t_code: load_icon(icon_name, theme=self._theme, size=14)
+            for t_code, icon_name in _TYPE_ICON_MAP.items()
+        }
+        self._updating_candidates = True
+        try:
+            for idx in range(self._cand_list.count()):
+                item = self._cand_list.item(idx)
+                if item is None:
+                    continue
+                ptype = str(item.data(_ROLE_CAND_TYPE) or "CONTINUOUS")
+                icon = icon_cache.get(ptype)
+                if icon is not None:
+                    item.setIcon(icon)
+        finally:
+            self._updating_candidates = False
+
     def _refresh_icons(self) -> None:
         self.setWindowIcon(load_icon("evaluate-oos", theme=self._theme))
+        self._btn_toggle_config.setIcon(load_icon("dock-left", theme=self._theme))
+        self._btn_refresh.setIcon(
+            load_icon("train", theme=self._theme, color_token="ACCENT_FG")
+        )
         self._btn_copy.setIcon(load_icon("copy-tsv", theme=self._theme))
         self._btn_copy_rule.setIcon(load_icon("copy-tsv", theme=self._theme))
         self._btn_export_bins.setIcon(load_icon("export", theme=self._theme))
@@ -1806,19 +3359,60 @@ class UnivariateDialog(QDialog):
             "warning-amber", theme=self._theme, color_token="STATUS_WARN_FG"
         )
         self._lbl_warn_icon.setPixmap(warn_icon.pixmap(16, 16))
+        self._lbl_maj_icon.setPixmap(warn_icon.pixmap(16, 16))
+        self._refresh_candidate_icons()
 
-    def retheme(self, theme: str) -> None:
-        """Reload icons, Gini delegate, and syntax highlighter for active theme."""
+    def _ensure_monotonicity_column_width(self) -> None:
+        """Ensure the Monotonicity column header text (e.g. 'Monotonicidad') is never clipped."""
+        self._table.resizeColumnToContents(_COL_MONOTONICITY)
+        header = self._table.horizontalHeader()
+        hdr_item = self._table.horizontalHeaderItem(_COL_MONOTONICITY)
+        hdr_text = (
+            hdr_item.text()
+            if hdr_item is not None and hdr_item.text()
+            else tr("univariate_col_monotonicity")
+        )
+        hdr_font = QFont(header.font())
+        hdr_font.setWeight(QFont.Weight.DemiBold)
+        min_w = QFontMetrics(hdr_font).horizontalAdvance(hdr_text) + 28
+        if header.sectionSize(_COL_MONOTONICITY) < min_w:
+            header.resizeSection(_COL_MONOTONICITY, min_w)
+
+    def set_theme(self, theme: str) -> None:
+        """Apply active theme live to delegates, icons, highlighter, tables, and inspector."""
         if theme not in available_themes():
             raise ValueError(
                 f"Unknown theme: {theme!r} (available: {available_themes()})"
             )
         self._theme = theme
         self._gini_delegate.set_theme(theme)
-        self._table.viewport().update()
+        self._table_check_delegate.set_theme(theme)
+        self._cand_check_delegate.set_theme(theme)
         fmt = str(self._combo_rule_fmt.currentData() or "sql")
         self._rule_highlighter.configure(fmt=fmt, theme=theme)
         self._refresh_icons()
+        _repolish(self)
+        for widget in (
+            self._eval_banner,
+            self._in_sample_banner,
+            self._majority_banner,
+            self._inspector_pane,
+            self._insp_header,
+        ):
+            _repolish(widget)
+        self._table.viewport().update()
+        self._table.horizontalHeader().viewport().update()
+        self._cand_list.viewport().update()
+        self._bins_table.viewport().update()
+        self._tbl_class_labels.viewport().update()
+        self._rule_preview.viewport().update()
+        self._inspector_pane.update()
+        self._ensure_monotonicity_column_width()
+        self.update()
+
+    def retheme(self, theme: str) -> None:
+        """Alias of ``set_theme`` for panel-level theme synchronization."""
+        self.set_theme(theme)
 
     def _retranslate_table_cells(self) -> None:
         """Retranslate localized Type and Monotonicity cell texts in-place."""
@@ -1844,13 +3438,51 @@ class UnivariateDialog(QDialog):
         """Refresh all localized strings without losing rows, filters, or selection."""
         self.setWindowTitle(tr("univariate_title"))
 
-        # Row 1: Config controls
+        # Left Configuration Dock
+        dock_title = tr("uni_dock_config_title")
+        self._config_dock.setWindowTitle(dock_title)
+        self._dock_config_title.setText(dock_title)
+        self._btn_toggle_config.setText(tr("uni_btn_toggle_config"))
+
+        self._lbl_sec_target.setText(tr("uni_sec_target"))
         self._lbl_target.setText(tr("uni_cfg_target"))
+        if (
+            self._combo_target.count() > 0
+            and str(self._combo_target.itemData(0) or "") == ""
+        ):
+            self._combo_target.blockSignals(True)
+            try:
+                self._combo_target.setItemText(0, tr("uni_target_placeholder"))
+            finally:
+                self._combo_target.blockSignals(False)
+        self._lbl_target_class.setText(tr("uni_cfg_target_class"))
+        self._lbl_class_labels.setText(tr("uni_cfg_class_labels"))
+        self._tbl_class_labels.setHorizontalHeaderLabels(
+            [tr("uni_cls_col_value"), tr("uni_cls_col_label")]
+        )
+        self._refresh_default_class_labels_if_unedited()
+
+        self._lbl_sec_candidates.setText(tr("uni_sec_candidates"))
+        self._edt_cand_search.setPlaceholderText(tr("uni_cand_search_ph"))
+        self._btn_cand_all.setText(tr("uni_btn_select_all"))
+        self._btn_cand_none.setText(tr("uni_btn_select_none"))
+
+        self._lbl_sec_params.setText(tr("uni_sec_params"))
         self._lbl_engine.setText(tr("uni_cfg_engine"))
         self._lbl_depth.setText(tr("mrm2_uni_depth_label"))
         self._lbl_validation.setText(tr("uni_cfg_validation"))
         self._lbl_governance.setText(tr("uni_cfg_governance"))
+        self._btn_more_params.setText(
+            tr("uni_btn_more_params_expanded")
+            if self._btn_more_params.isChecked()
+            else tr("uni_btn_more_params_collapsed")
+        )
+        self._lbl_train_pct.setText(tr("uni_param_train_pct"))
+        self._lbl_cv_k.setText(tr("uni_param_cv_k"))
+        self._lbl_seed.setText(tr("uni_param_seed"))
+        self._lbl_min_child_size.setText(tr("uni_param_min_child_size"))
         self._btn_refresh.setText(tr("uni_btn_compute"))
+        self._btn_cancel.setText(tr("uni_btn_cancel"))
 
         self._combo_validation.blockSignals(True)
         try:
@@ -1859,9 +3491,18 @@ class UnivariateDialog(QDialog):
         finally:
             self._combo_validation.blockSignals(False)
 
-        # Row 2: Instant filters & selection
+        # Flat Statistical Summary Strip
+        self._lbl_kpi_eval_cap.setText(f"{tr('uni_kpi_evaluated')}:")
+        self._lbl_kpi_splits_cap.setText(f"{tr('uni_kpi_with_splits')}:")
+        self._lbl_kpi_mono_cap.setText(f"{tr('uni_kpi_monotonic')}:")
+        self._lbl_kpi_gini_cap.setText(f"{tr('uni_kpi_best_gini')}:")
+
+        # Row 2 Filter | Selection Bar
+        self._lbl_filter_group.setText(tr("uni_bar_filter_label"))
+        self._lbl_select_group.setText(tr("uni_bar_select_label"))
         self._edt_search.setPlaceholderText(tr("uni_filter_search_ph"))
         self._chk_leaves_ge2.setText(tr("uni_filter_leaves_ge2"))
+        self._chk_monotonic_only.setText(tr("uni_filter_monotonic_only"))
         self._lbl_min_gini.setText(tr("uni_filter_min_gini"))
         self._lbl_type_filter.setText(tr("uni_filter_type_label"))
         self._combo_type_filter.blockSignals(True)
@@ -1870,19 +3511,22 @@ class UnivariateDialog(QDialog):
                 self._combo_type_filter.setItemText(idx, tr(key))
         finally:
             self._combo_type_filter.blockSignals(False)
-        self._chk_monotonic_only.setText(tr("uni_filter_monotonic_only"))
-        self._lbl_quick_sel.setText(tr("uni_quick_select_label"))
-        self._btn_select_all.setText(tr("uni_btn_select_all"))
-        self._btn_select_none.setText(tr("uni_btn_select_none"))
         self._btn_select_top_n.setText(tr("uni_btn_select_top_n"))
+        self._btn_select_all.setText(tr("uni_btn_select_all_results"))
+        self._btn_select_none.setText(tr("uni_btn_clear_results"))
 
         # Master table & Inspector
-        self._lbl_empty.setText(tr("univariate_empty"))
+        self._lbl_empty.setText(
+            tr("uni_empty_ready")
+            if self._cand_list.count() > 0
+            else tr("univariate_empty")
+        )
         self._table.setHorizontalHeaderLabels([tr(key) for key in _HEADERS])
         self._retranslate_table_cells()
+        self._ensure_monotonicity_column_width()
 
         self._lbl_insp_bins_title.setText(tr("uni_insp_bins_title"))
-        self._bins_table.setHorizontalHeaderLabels([tr(key) for key in _BIN_HEADERS])
+        self._refresh_governance_terminology()
         self._lbl_insp_rule_title.setText(tr("uni_insp_rule_title"))
         self._combo_rule_fmt.blockSignals(True)
         try:
@@ -1890,6 +3534,10 @@ class UnivariateDialog(QDialog):
                 self._combo_rule_fmt.setItemText(idx, tr(key))
         finally:
             self._combo_rule_fmt.blockSignals(False)
+        self._btn_rule_clean.setText(tr("uni_rule_mode_clean"))
+        self._btn_rule_clean.setToolTip(tr("uni_rule_mode_clean_tip"))
+        self._btn_rule_mrm.setText(tr("uni_rule_mode_mrm"))
+        self._btn_rule_mrm.setToolTip(tr("uni_rule_mode_mrm_tip"))
         self._btn_copy_rule.setText(tr("uni_btn_copy_rule"))
 
         # Bottom bulk actions
@@ -1908,6 +3556,9 @@ class UnivariateDialog(QDialog):
         self._btn_open_selected.setText(tr("uni_btn_open_selected"))
         self._btn_close.setText(tr("mrm2_btn_close"))
 
+        self._update_majority_warning()
+        self._update_candidate_counter()
+        self._update_study_summary_label()
         self._update_eval_banners()
         self._refresh_inspector_for_current_row()
         self._sync_selection_actions()
@@ -1920,13 +3571,12 @@ class UnivariateDialog(QDialog):
             disconnect_language_bus(self._on_language_changed)
             self._bus_connected = False
 
-    def done(self, result: int) -> None:
-        self._detach_bus()
-        super().done(result)
-
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._stop_screening_worker()
         self._detach_bus()
+        self.window_closed.emit()
         super().closeEvent(event)
 
 
 UnivariateDialogV2 = UnivariateDialog
+UnivariateStudioWindow = UnivariateDialog

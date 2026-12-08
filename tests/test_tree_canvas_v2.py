@@ -264,9 +264,11 @@ def test_node_item_geometry_white_sheet_tristate_and_projection(
     item_res = NodeItem(leaf_high, governance_mode="RESEARCH", theme="light")
     assert item_res.header_color_token() == "MODE_RESEARCH_FG"
 
-    # CUSTOM: amber border token + warning symbol.
-    item_cust = NodeItem(leaf_high, governance_mode="CUSTOM", theme="light")
-    assert item_cust.header_color_token() == "MODE_CUSTOM_BORDER"
+    # CUSTOM: relative-to-root risk coloring + warning symbol on leaves (DEC-62).
+    item_cust = NodeItem(
+        leaf_high, governance_mode="CUSTOM", root_rate=0.10, theme="light"
+    )
+    assert item_cust.header_color_token() == "STATUS_CRIT"
     assert "⚠" in item_cust.header_text()
 
     # Testing/OOT projection (EXT-01) paints cleanly on white sheet even in dark theme.
@@ -679,6 +681,165 @@ def test_dec49_orientations_display_modes_collapse_and_sample_header(
     finally:
         canvas.close()
         tmap.close()
+
+
+def test_dec62_relative_to_root_risk_coloring_research_neutral_and_crisp_edges(
+    qapp: QApplication,
+) -> None:
+    """Verify DEC-62: RESEARCH uniform neutral, BANKING/CUSTOM relative to r_0, crisp 1.4px edges."""
+    from PySide6.QtWidgets import QGraphicsPathItem
+    from frontend_v3.theme import PALETTES
+
+    # High-default portfolio: root_rate = 0.25 -> green < 0.175, amber [0.175, 0.325], red > 0.325
+    stamp_bank = GovernanceStamp.from_summary_fields(
+        governance_mode="BANKING",
+        params_fingerprint="fp_dec62_bank",
+        apply_jeffreys=True,
+        pd_floor=0.0005,
+        manual_overrides_count=0,
+    )
+    n0 = NodeViewDTO(
+        node_id=0, parent_id=None, depth=0, child_ids=(1, 2, 3), is_leaf=False,
+        n=1000, pct_total=1.0, n_events=(250, 750), w_events=(250.0, 750.0),
+        event_rates=(0.25, 0.75), class_labels=("1", "0"), target_class_index=0,
+        predicted_class="0", gini_impurity=0.375, split_feature="score",
+        split_stat_label=None, edge_label_from_parent=None, leaf_reason=None,
+        sample_n=None, sample_event_rate=None, is_pruned_override=False,
+    )
+    # 0.15 < 0.7 * 0.25 (0.175) -> green (STATUS_OK) even though >= 0.15 old fixed cutoff
+    n1 = NodeViewDTO(
+        node_id=1, parent_id=0, depth=1, child_ids=(), is_leaf=True,
+        n=400, pct_total=0.4, n_events=(60, 340), w_events=(60.0, 340.0),
+        event_rates=(0.15, 0.85), class_labels=("1", "0"), target_class_index=0,
+        predicted_class="0", gini_impurity=0.255, split_feature=None,
+        split_stat_label=None, edge_label_from_parent="<= 10", leaf_reason="max_depth",
+        sample_n=None, sample_event_rate=None, is_pruned_override=False,
+    )
+    # 0.25 in [0.175, 0.325] -> amber (STATUS_WARN)
+    n2 = NodeViewDTO(
+        node_id=2, parent_id=0, depth=1, child_ids=(), is_leaf=True,
+        n=300, pct_total=0.3, n_events=(75, 225), w_events=(75.0, 225.0),
+        event_rates=(0.25, 0.75), class_labels=("1", "0"), target_class_index=0,
+        predicted_class="0", gini_impurity=0.375, split_feature=None,
+        split_stat_label=None, edge_label_from_parent="(10, 20]", leaf_reason="max_depth",
+        sample_n=None, sample_event_rate=None, is_pruned_override=False,
+    )
+    # 0.35 > 1.3 * 0.25 (0.325) -> red (STATUS_CRIT)
+    n3 = NodeViewDTO(
+        node_id=3, parent_id=0, depth=1, child_ids=(), is_leaf=True,
+        n=300, pct_total=0.3, n_events=(105, 195), w_events=(105.0, 195.0),
+        event_rates=(0.35, 0.65), class_labels=("1", "0"), target_class_index=0,
+        predicted_class="0", gini_impurity=0.455, split_feature=None,
+        split_stat_label=None, edge_label_from_parent="> 20", leaf_reason="max_depth",
+        sample_n=None, sample_event_rate=None, is_pruned_override=False,
+    )
+    snap_high_pd = TreeViewSnapshot(
+        tree_id="t-high-pd", tree_name="High PD", active_sample="Training",
+        sample_locked=False, root_id=0, nodes=(n0, n1, n2, n3),
+        target_name="y", target_type="binary", class_labels=("1", "0"),
+        target_class_index=0, method="CRT", stamp=stamp_bank,
+        sample_projection_available=False,
+    )
+
+    canvas = TreeCanvas(theme="light")
+    try:
+        canvas.set_snapshot(snap_high_pd)
+        assert canvas._node_items[0].header_color_token() == "ACCENT"
+        assert canvas._node_items[0].root_rate == pytest.approx(0.25)
+        assert canvas._node_items[1].header_color_token() == "STATUS_OK"
+        assert canvas._node_items[2].header_color_token() == "STATUS_WARN"
+        assert canvas._node_items[3].header_color_token() == "STATUS_CRIT"
+
+        # Crisp orthogonal connectors using FG_SECONDARY and 1.4px width
+        path_items = [
+            it for it in canvas._scene.items() if isinstance(it, QGraphicsPathItem)
+        ]
+        assert len(path_items) >= 1
+        pen = path_items[0].pen()
+        assert pen.widthF() == pytest.approx(1.4)
+        assert pen.color().name().upper() == PALETTES["light"]["FG_SECONDARY"].upper()
+
+        # RESEARCH mode: uniform neutral header on root and ALL descendants
+        snap_res = _make_snapshot(mode="RESEARCH", sample="Training")
+        canvas.set_snapshot(snap_res)
+        for nid, item in canvas._node_items.items():
+            assert item.header_color_token() == "MODE_RESEARCH_FG", f"node {nid}"
+
+        # CUSTOM mode: root stays ACCENT, descendants use relative-to-root risk coloring
+        snap_cust = _make_snapshot(mode="CUSTOM", sample="Training")
+        canvas.set_snapshot(snap_cust)
+        assert canvas._node_items[0].header_color_token() == "ACCENT"
+        assert canvas._node_items[2].header_color_token() == "STATUS_OK"   # 0.033 < 0.07
+        assert canvas._node_items[3].header_color_token() == "STATUS_CRIT"  # 0.30 > 0.13
+
+        # r_0 <= 0 edge case -> green/neutral STATUS_OK
+        item_zero_r0 = NodeItem(n1, governance_mode="BANKING", root_rate=0.0, theme="light")
+        assert item_zero_r0.header_color_token() == "STATUS_OK"
+    finally:
+        canvas.close()
+        canvas.deleteLater()
+
+
+def test_phase9_2i_split_block_centering_and_collapse_bar_clearance(
+    qapp: QApplication,
+) -> None:
+    """Verify split block textWidth/AlignHCenter across TD/LR/RL and 18px bar clearance."""
+    from frontend_v3.node_item import BAR_H
+    from frontend_v3.tree_canvas import H_GAP_LR
+
+    snap = _make_snapshot()
+    canvas = TreeCanvas(theme="light")
+    try:
+        canvas.set_snapshot(snap)
+        for orient in ("TD", "LR", "RL"):
+            canvas.set_orientation(orient)
+            text_items = [
+                it for it in canvas._scene.items() if isinstance(it, QGraphicsTextItem)
+            ]
+            for nd in (snap.nodes[0], snap.nodes[1]):
+                px, py = canvas._positions[nd.node_id]
+                matches = [
+                    it
+                    for it in text_items
+                    if nd.split_feature in it.toPlainText()
+                    and nd.split_stat_label in it.toPlainText()
+                ]
+                assert len(matches) == 1
+                sp_item = matches[0]
+                assert sp_item.textWidth() > 0.0
+                align = sp_item.document().defaultTextOption().alignment()
+                assert bool(align & Qt.AlignmentFlag.AlignHCenter)
+
+                sp_cx = sp_item.pos().x() + sp_item.boundingRect().width() / 2.0
+                if orient == "TD":
+                    expected_cx = px + NODE_W / 2.0
+                elif orient == "LR":
+                    p_out_x = px + NODE_W
+                    fork_x = p_out_x + H_GAP_LR * 0.48
+                    expected_cx = (p_out_x + fork_x) / 2.0
+                else:
+                    p_out_x = px
+                    fork_x = p_out_x - H_GAP_LR * 0.48
+                    expected_cx = (p_out_x + fork_x) / 2.0
+                assert abs(sp_cx - expected_cx) < 1.0
+    finally:
+        canvas.close()
+        canvas.deleteLater()
+
+    # Internal node stacked proportion bar reserves 18px on the right for [-]/[+] button.
+    internal_item = NodeItem(snap.nodes[0], display_mode="both", theme="light")
+    assert internal_item.has_collapse_button is True
+    img = QImage(int(NODE_W), int(NODE_H), QImage.Format.Format_ARGB32)
+    img.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(img)
+    internal_item.paint(painter, None, None)
+    painter.end()
+
+    bar_mid_y = int(NODE_H - BAR_H / 2.0 - 5.0)
+    btn_left = int(internal_item.collapse_button_rect().left())
+    # Gap between bar right edge (195) and collapse button left (205) stays pure white.
+    for probe_x in range(197, btn_left - 1):
+        assert img.pixelColor(probe_x, bar_mid_y).name().upper() == "#FFFFFF"
 
 
 def test_ola3b_ast_guardrails() -> None:

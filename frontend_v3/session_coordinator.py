@@ -175,6 +175,7 @@ class SessionCoordinator(QObject):
         self._tree_configs: dict[str, dict[str, object]] = {}
         self._active_tree_id: str | None = None
         self._active_sample: SampleLiteral = "Training"
+        self._active_governance_mode: str = "BANKING"
         self._dataset_path: str | None = None
         self._saved_path: str | None = None
         self._next_seq: int = 1
@@ -193,6 +194,17 @@ class SessionCoordinator(QObject):
     @property
     def active_sample(self) -> SampleLiteral:
         return self._active_sample
+
+    @property
+    def active_governance_mode(self) -> str:
+        return self._active_governance_mode
+
+    def set_active_governance_mode(self, mode: str) -> None:
+        """Record the active Workbench governance mode for DATA_LOADED study defaults (DEC-64)."""
+        norm = str(mode).strip().upper()
+        if norm not in ("BANKING", "RESEARCH", "CUSTOM"):
+            raise ValueError(f"[coordinator] unknown governance mode: {mode!r}")
+        self._active_governance_mode = norm
 
     @property
     def active_task_count(self) -> int:
@@ -238,12 +250,18 @@ class SessionCoordinator(QObject):
         tree, params = session.active_tree, session._last_train_params
         n_ov = len(session.state.manual_overrides)
         if tree is None:
+            eff_mode = (
+                self._active_governance_mode
+                if self._active_governance_mode in ("BANKING", "RESEARCH", "CUSTOM")
+                else "BANKING"
+            )
+            is_bank = eff_mode == "BANKING"
             return build_governance_stamp(
                 session,
-                governance_mode="BANKING",
+                governance_mode=eff_mode,  # type: ignore[arg-type]
                 params_fingerprint="",
-                apply_jeffreys=True,
-                pd_floor=0.0005,
+                apply_jeffreys=is_bank,
+                pd_floor=0.0005 if is_bank else None,
                 manual_overrides_count=n_ov,
             )
         if params is None:
@@ -1031,13 +1049,121 @@ class SessionCoordinator(QObject):
         cols, _types = base_session.describe_dataset()
         return tuple(str(c) for c in cols)
 
+    def get_project_candidate_predictors(
+        self, target_col: str | None = None
+    ) -> tuple[tuple[str, str], ...]:
+        """Return ordered (column, PredictorType name) candidates excluding target/reserved."""
+        _tid, base_session = self._resolve_project_base_session()
+        cols, types_map = base_session.describe_dataset()
+        st = base_session.state
+        reserved: set[str] = set()
+        if target_col:
+            reserved.add(str(target_col))
+        same_target = bool(target_col and st.target == target_col)
+        if same_target:
+            if base_session._w_col:
+                reserved.add(str(base_session._w_col))
+            if st.population_col:
+                reserved.add(str(st.population_col))
+        spec_override = (
+            {str(p): pt.name for p, pt in st.spec}
+            if same_target and st.spec is not None
+            else {}
+        )
+        out: list[tuple[str, str]] = []
+        for col in cols:
+            col_s = str(col)
+            if col_s in reserved:
+                continue
+            ptype = spec_override.get(col_s, str(types_map.get(col_s, "CONTINUOUS")))
+            out.append((col_s, ptype))
+        return tuple(out)
+
+    def describe_project_target(
+        self,
+        target_col: str,
+        *,
+        governance_mode: str | None = None,
+        target_class: object | None = None,
+    ) -> dict[str, object]:
+        """Return observed classes, counts, percentages, minority recommendation, and labels."""
+        _tid, base_session = self._resolve_project_base_session()
+        raw_counts = base_session.describe_target(target_col)
+        native_items: list[tuple[object, int]] = [
+            (base_session._cell_native(k), int(v))
+            for k, v in raw_counts.items()
+        ]
+        total = sum(cnt for _val, cnt in native_items)
+        recommended: object | None = None
+        if native_items:
+            min_cnt = min(cnt for _val, cnt in native_items)
+            min_vals = [val for val, cnt in native_items if cnt == min_cnt]
+            if len(min_vals) == 1:
+                recommended = min_vals[0]
+            else:
+                all_vals = [val for val, _cnt in native_items]
+                if len(all_vals) == 2 and set(all_vals) == {0, 1}:
+                    recommended = 1
+                else:
+                    recommended = min_vals[-1]
+
+        existing_labels: dict[object, str] | None = None
+        if base_session.state.target == target_col and base_session.state.class_labels:
+            existing_labels = dict(base_session.state.class_labels)
+        else:
+            for _tid_iter, sess in self._sessions.items():
+                if sess.state.target == target_col and sess.state.class_labels:
+                    existing_labels = dict(sess.state.class_labels)
+                    break
+
+        # DEC-62: Domain-neutral default class labels preserve raw dataset values
+        # (str(val)) unless inherited from an existing configured project tree.
+        _ = (governance_mode, target_class)
+        resolved_labels: dict[object, str] = {}
+        has_existing = existing_labels is not None
+        if existing_labels is not None:
+            for val, _cnt in native_items:
+                lbl = existing_labels.get(val)
+                resolved_labels[val] = (
+                    str(lbl).strip() if lbl is not None and str(lbl).strip() else str(val)
+                )
+        else:
+            for val, _cnt in native_items:
+                resolved_labels[val] = str(val)
+
+        classes_info: list[dict[str, object]] = []
+        counts_map: dict[object, int] = {}
+        max_cnt = max((cnt for _val, cnt in native_items), default=0)
+        min_cnt_all = min((cnt for _val, cnt in native_items), default=0)
+        for val, cnt in native_items:
+            pct = (100.0 * cnt / total) if total > 0 else 0.0
+            counts_map[val] = cnt
+            classes_info.append(
+                {
+                    "value": val,
+                    "label": resolved_labels[val],
+                    "count": cnt,
+                    "pct": pct,
+                    "is_majority": pct > 50.0,
+                    "is_modal": bool(total > 0 and cnt == max_cnt and max_cnt > min_cnt_all),
+                }
+            )
+
+        return {
+            "target_col": str(target_col),
+            "total": int(total),
+            "classes": tuple(classes_info),
+            "recommended_class": recommended,
+            "counts": counts_map,
+            "class_labels": resolved_labels,
+            "has_existing_labels": has_existing,
+        }
+
     def get_default_univariate_study_config(self) -> dict[str, object]:
         """Return default univariate study settings (inheriting multivariate model if present)."""
         base_tid, base_session = self._resolve_project_base_session()
         st = base_session.state
         tree = base_session.active_tree
-        cols, _types = base_session.describe_dataset()
-        col_tuple = tuple(str(c) for c in cols)
 
         if tree is not None and st.target:
             stamp = (
@@ -1056,58 +1182,61 @@ class SessionCoordinator(QObject):
             scheme = str(st.validation_scheme or "holdout").strip().lower()
             if scheme not in ("holdout", "cv", "none"):
                 scheme = "holdout"
+            labels_map = dict(st.class_labels) if st.class_labels else {}
+            default_tc = st.target_class
+            default_lbl = (
+                str(labels_map[default_tc])
+                if default_tc is not None and default_tc in labels_map
+                else ("" if default_tc is None else str(default_tc))
+            )
+            raw_mcs = params.get("min_child_size")
+            default_mcs = (
+                int(raw_mcs)
+                if isinstance(raw_mcs, int) and not isinstance(raw_mcs, bool) and raw_mcs >= 1
+                else max(5, min(50, int(max(1, st.n_rows) * 0.7) // 10))
+            )
             return {
                 "target_col": str(st.target),
+                "target_class": default_tc,
+                "target_label": default_lbl,
+                "class_labels": dict(labels_map),
                 "method": str(tree.method),
                 "max_depth": 3,
                 "validation_scheme": scheme,
                 "train_frac": 0.7 if st.train_frac is None else float(st.train_frac),
                 "cv_k": 5 if st.cv_k is None else int(st.cv_k),
                 "seed": 42 if st.seed is None else int(st.seed),
+                "min_child_size": default_mcs,
                 "governance_mode": stamp.governance_mode,
                 "apply_jeffreys": bool(params.get("apply_jeffreys", stamp.apply_jeffreys)),
                 "pd_floor": params.get("pd_floor", stamp.pd_floor),
                 "has_multivariate_model": True,
             }
 
-        # Clean DATA_LOADED defaults: prefer a binary column as initial target choice.
-        default_target = col_tuple[0] if col_tuple else ""
-        try:
-            profiles = base_session.describe_all_variables(max_categories=10)
-        except (RuntimeError, ValueError):
-            profiles = []
-        preferred_names = ("bad", "default", "target", "y", "default_flag")
-        prof_by_name = {str(p["name"]): p for p in profiles}
-        picked: str | None = None
-        for cand in preferred_names:
-            for col in col_tuple:
-                if col.casefold() == cand:
-                    entry = prof_by_name.get(col)
-                    if entry is None or int(entry.get("n_unique", 0)) >= 2:  # type: ignore[arg-type]
-                        picked = col
-                        break
-            if picked is not None:
-                break
-        if picked is None:
-            for col in col_tuple:
-                entry = prof_by_name.get(col)
-                if entry is not None and int(entry.get("n_unique", 0)) == 2:  # type: ignore[arg-type]
-                    picked = col
-                    break
-        if picked is not None:
-            default_target = picked
-
+        # Clean DATA_LOADED defaults (DEC-64): never auto-select a target column without
+        # explicit user intervention; inherit active Workbench governance mode.
+        eff_gov = (
+            self._active_governance_mode
+            if self._active_governance_mode in ("BANKING", "RESEARCH")
+            else "BANKING"
+        )
+        is_bank = eff_gov == "BANKING"
+        default_mcs = max(5, min(50, int(max(1, st.n_rows) * 0.7) // 10))
         return {
-            "target_col": default_target,
+            "target_col": "",
+            "target_class": None,
+            "target_label": "",
+            "class_labels": {},
             "method": "CHAID_EXHAUSTIVE",
             "max_depth": 3,
             "validation_scheme": "holdout",
             "train_frac": 0.7,
             "cv_k": 5,
             "seed": 42,
-            "governance_mode": "BANKING",
-            "apply_jeffreys": True,
-            "pd_floor": 0.0005,
+            "min_child_size": default_mcs,
+            "governance_mode": eff_gov,
+            "apply_jeffreys": is_bank,
+            "pd_floor": 0.0005 if is_bank else None,
             "has_multivariate_model": False,
         }
 
@@ -1115,6 +1244,9 @@ class SessionCoordinator(QObject):
         self,
         *,
         target_col: str | None = None,
+        target_class: object | None = None,
+        target_label: str | None = None,
+        class_labels: Mapping[object, str] | None = None,
         method: str | None = None,
         max_depth: int = 3,
         validation_scheme: str | None = None,
@@ -1127,8 +1259,10 @@ class SessionCoordinator(QObject):
         min_child_weight: float | None = None,
         pd_floor: float | None = None,
         apply_jeffreys: bool | None = None,
+        progress_callback: Callable[[int, int, str], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> tuple[tuple[UnivariateRowDTO, ...], dict[str, object]]:
-        """Run autonomous project-level univariate screening via Session.run_univariate_study (DEC-59)."""
+        """Run autonomous project-level univariate screening via Session.run_univariate_study (DEC-59, DEC-63)."""
         base_tid, base_session = self._resolve_project_base_session()
         defaults = self.get_default_univariate_study_config()
 
@@ -1174,6 +1308,9 @@ class SessionCoordinator(QObject):
 
         raw_rows = base_session.run_univariate_study(
             target_col=eff_target,
+            target_class=target_class,
+            target_label=target_label,
+            class_labels=class_labels,
             predictors=predictors,
             method=eff_method,
             max_depth=eff_depth,
@@ -1186,6 +1323,8 @@ class SessionCoordinator(QObject):
             governance_mode=req_gov_arg,
             pd_floor=req_floor,
             apply_jeffreys=req_apply_j,
+            progress_callback=progress_callback,
+            cancel_check=cancel_check,
         )
         rows = build_univariate_rows(raw_rows)
 
@@ -1212,8 +1351,18 @@ class SessionCoordinator(QObject):
         train_params = dict(
             uni_meta.get("train_params") or study_src._last_train_params or {}
         )
+        resolved_tc = study_st.target_class
+        study_labels = dict(study_st.class_labels) if study_st.class_labels else {}
+        resolved_tlabel = (
+            str(study_labels[resolved_tc])
+            if resolved_tc is not None and resolved_tc in study_labels
+            else ("" if resolved_tc is None else str(resolved_tc))
+        )
         meta: dict[str, object] = {
             "target": eff_target,
+            "target_class": resolved_tc,
+            "target_label": resolved_tlabel,
+            "class_labels": dict(study_labels),
             "method": eff_method,
             "max_depth": eff_depth,
             "validation_scheme": eff_scheme,
@@ -1238,16 +1387,22 @@ class SessionCoordinator(QObject):
             "cv_k": study_st.cv_k,
             "train_frac": eff_tf,
             "seed": eff_seed,
+            "min_child_size": train_params.get("min_child_size", min_child_size),
             "base_tree_id": base_tid,
         }
         config: dict[str, object] = {
             "target_col": eff_target,
+            "target_class": resolved_tc,
+            "target_label": resolved_tlabel,
+            "class_labels": dict(study_labels),
+            "predictors": tuple(str(p) for p in predictors) if predictors is not None else None,
             "method": eff_method,
             "max_depth": eff_depth,
             "validation_scheme": eff_scheme,
             "train_frac": eff_tf,
             "cv_k": eff_cv_k,
             "seed": eff_seed,
+            "min_child_size": train_params.get("min_child_size", min_child_size),
             "governance_mode": resolved_gov_mode,
         }
 
@@ -1314,6 +1469,20 @@ class SessionCoordinator(QObject):
             governance_context=governance_context,
         )
 
+    def _find_existing_univariate_tree(
+        self, predictor: str, params_fingerprint: str
+    ) -> str | None:
+        """Return an existing tree_id for an identical promoted UNIVARIATE tree."""
+        for tid in self._sessions:
+            stamp = self._stamp_for(tid)
+            if (
+                stamp.model_scope == "UNIVARIATE"
+                and stamp.univariate_predictor == predictor
+                and stamp.params_fingerprint == params_fingerprint
+            ):
+                return tid
+        return None
+
     def _register_promoted_univariate_children(
         self,
         src_session: Session,
@@ -1344,19 +1513,34 @@ class SessionCoordinator(QObject):
 
         base_cfg = dict(src_cfg) if isinstance(src_cfg, Mapping) else {}
         reserved_folded: set[str] = set()
-        staged: list[tuple[str, str, Session]] = []
+        staged: list[tuple[str, str, str, Session | None]] = []
         for pred in ordered_preds:
             child = src_session.create_univariate_child_session(
                 pred, max_depth=max_depth
             )
+            child_fp = (
+                ""
+                if child.active_tree is None
+                else str(child.active_tree.params_fingerprint or "")
+            )
+            existing_tid = self._find_existing_univariate_tree(pred, child_fp)
+            if existing_tid is not None:
+                staged.append(("reuse", pred, existing_tid, None))
+                continue
             name = self._next_univariate_tree_name(
                 pred, reserved_folded=reserved_folded
             )
             self._validate_tree_name(name)
-            staged.append((pred, name, child))
+            staged.append(("create", pred, name, child))
 
-        created_ids: list[str] = []
-        for pred, name, child in staged:
+        result_ids: list[str] = []
+        for action, pred, name_or_tid, child in staged:
+            if action == "reuse":
+                result_ids.append(name_or_tid)
+                continue
+            if child is None:
+                continue
+            name = name_or_tid
             new_tid = f"tree-{self._next_seq}"
             self._next_seq += 1
             child_st = child.state
@@ -1422,12 +1606,12 @@ class SessionCoordinator(QObject):
             self._tree_dirty[new_tid] = True
             self._tree_stale_eval[new_tid] = stale_eval
             self._tree_configs[new_tid] = child_cfg
-            created_ids.append(new_tid)
+            result_ids.append(new_tid)
 
-        self._active_tree_id = created_ids[-1]
+        self._active_tree_id = result_ids[-1]
         self.active_tree_changed.emit(self._active_tree_id)
         self._emit_session_context(self._active_tree_id)
-        return tuple(created_ids)
+        return tuple(result_ids)
 
     def promote_project_univariate_trees(
         self,

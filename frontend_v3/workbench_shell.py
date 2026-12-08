@@ -19,14 +19,14 @@ from PySide6.QtCore import QPoint, QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDockWidget, QFileDialog, QFrame, QLabel,
-    QMainWindow, QMenu, QMessageBox, QSplitter, QVBoxLayout, QWidget,
+    QMainWindow, QMenu, QMessageBox, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 
 from frontend_v3._shell_menus import ShellMenuController
 from frontend_v3._shell_wiring import (
     apply_wizard_spec, export_destination, launch_model_wizard, open_advanced_options_dialog, open_define_variable_dialog, open_manual_override_dialog, open_select_terminal_rule_dialog, refresh_all_panels, show_cv_results, wire_v2_panels,
 )
-from frontend_v3._shell_workspace import ShellWorkspace
+from frontend_v3._shell_workspace import DockTitleLabel, ShellWorkspace
 from frontend_v3.action_registry import ActionRegistry
 from frontend_v3.i18n import disconnect_language_bus, language_bus, set_language, tr, tr_term
 from frontend_v3.project_explorer import ProjectExplorerWidget
@@ -42,7 +42,7 @@ from frontend_v3.view_models import (
 __all__ = ["ConfirmDestructiveDialog", "WorkbenchShell"]
 
 _DEFAULT_THEME: str = available_themes()[0]
-_LAYOUT_SCHEMA_VERSION: int = 6
+_LAYOUT_SCHEMA_VERSION: int = 7
 _SETTINGS_ORG: str = "TreeGov"
 _SETTINGS_APP: str = "TreeGovV2"
 
@@ -165,13 +165,14 @@ class WorkbenchShell(QMainWindow):
         return (self._project_explorer.tree_view, self._workspace.analysis_subtabs, self._properties_hud, self.menuBar())
 
     def _make_dock_title(self, dock: QDockWidget) -> QLabel:
-        lbl = QLabel(dock); lbl.setObjectName("dockHeaderTitle"); lbl.setTextFormat(Qt.TextFormat.PlainText)
-        dock.setTitleBarWidget(lbl); return lbl
+        lbl = DockTitleLabel(dock); lbl.setObjectName("dockHeaderTitle"); lbl.setTextFormat(Qt.TextFormat.PlainText)
+        lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed); lbl.setMinimumWidth(0); dock.setTitleBarWidget(lbl); return lbl
 
     def _build_docks(self) -> None:
         areas = Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
+        feats = QDockWidget.DockWidgetFeature.DockWidgetMovable | QDockWidget.DockWidgetFeature.DockWidgetClosable
         self._dock_left = QDockWidget(self); self._dock_left.setObjectName("dockProjectMap")
-        self._dock_left.setAllowedAreas(areas); self._dock_left.setMinimumWidth(150)
+        self._dock_left.setAllowedAreas(areas); self._dock_left.setFeatures(feats); self._dock_left.setMinimumWidth(140)
         self._dock_left_title = self._make_dock_title(self._dock_left)
         left_splitter = QSplitter(Qt.Orientation.Vertical, self._dock_left)
         left_splitter.setObjectName("leftDockSplitter")
@@ -182,8 +183,8 @@ class WorkbenchShell(QMainWindow):
         exp.new_tree_requested.connect(self._on_new_tree); exp.validation_error.connect(self._show_status_message)
         self._project_explorer = exp; left_splitter.addWidget(exp)
 
-        self._treemap_container = QFrame(left_splitter); self._treemap_container.setObjectName("treeMapContainer")
-        tm_lay = QVBoxLayout(self._treemap_container); tm_lay.setContentsMargins(6, 6, 6, 6)
+        self._treemap_container = QFrame(left_splitter); self._treemap_container.setObjectName("treeMapContainer"); self._treemap_container.setFrameShape(QFrame.Shape.NoFrame)
+        tm_lay = QVBoxLayout(self._treemap_container); tm_lay.setContentsMargins(0, 0, 0, 0); tm_lay.setSpacing(0)
         self._lbl_treemap_title = QLabel(); self._lbl_treemap_title.setObjectName("panelTitle")
         self._tree_map = TreeMapV2Widget(theme=self._theme, parent=self._treemap_container)
         tm_lay.addWidget(self._lbl_treemap_title); tm_lay.addWidget(self._tree_map, 1)
@@ -192,13 +193,13 @@ class WorkbenchShell(QMainWindow):
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self._dock_left)
 
         self._dock_right = QDockWidget(self); self._dock_right.setObjectName("dockPropertiesHud")
-        self._dock_right.setAllowedAreas(areas); self._dock_right.setMinimumWidth(210)
+        self._dock_right.setAllowedAreas(areas); self._dock_right.setFeatures(feats); self._dock_right.setMinimumWidth(180)
         self._dock_right_title = self._make_dock_title(self._dock_right)
         self._properties_hud = PropertiesHudWidget(theme=self._theme, parent=self._dock_right)
         self._properties_hud.audit_trail_requested.connect(lambda: open_manual_override_dialog(self))
         self._dock_right.setWidget(self._properties_hud); self._dock_right.visibilityChanged.connect(self._on_right_dock_visibility_changed)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_right)
-        self.resizeDocks([self._dock_left, self._dock_right], [180, 235], Qt.Orientation.Horizontal)
+        self.resizeDocks([self._dock_left, self._dock_right], [210, 250], Qt.Orientation.Horizontal)
         self._registry["act_toggle_dock_project"].setChecked(True); self._registry["act_toggle_dock_hud"].setChecked(False)
 
     def _wire_coordinator(self) -> None:
@@ -237,7 +238,7 @@ class WorkbenchShell(QMainWindow):
 
     def set_governance_mode(self, mode: str, *, stamp: GovernanceStamp | None = None) -> None:
         if mode not in {"BANKING", "RESEARCH", "CUSTOM"}: raise ValueError(f"Unknown governance mode: {mode!r}")
-        self._mode, self._governance_active = mode, True
+        self._mode, self._governance_active = mode, True; self._coordinator.set_active_governance_mode(mode)
         ctx = replace(self._last_ctx or self._coordinator.build_action_context(), governance_mode=mode)  # type: ignore[arg-type]
         eff_stamp = stamp or GovernanceStamp.from_summary_fields(
             governance_mode=mode, params_fingerprint="",  # type: ignore[arg-type]
@@ -441,7 +442,7 @@ class WorkbenchShell(QMainWindow):
         for dock, area in ((self._dock_left, Qt.DockWidgetArea.LeftDockWidgetArea), (self._dock_right, Qt.DockWidgetArea.RightDockWidgetArea)):
             dock.setFloating(False)
             self.addDockWidget(area, dock)
-        self.resizeDocks([self._dock_left, self._dock_right], [180, 235], Qt.Orientation.Horizontal)
+        self.resizeDocks([self._dock_left, self._dock_right], [210, 250], Qt.Orientation.Horizontal)
         self._dock_left.setVisible(True)
         self._split_enabled = False
         self._workspace.split_pane.setVisible(False)
@@ -493,6 +494,7 @@ class WorkbenchShell(QMainWindow):
             apply_theme(theme, app)
             apply_palette(theme, app)
         self.retheme(theme)
+        if (uni := getattr(self, "_univariate_window", None)) is not None: uni.set_theme(theme)
         self._settings.setValue("ui/v2/theme", theme)
         self._sync_from_coordinator()
 
@@ -516,19 +518,16 @@ class WorkbenchShell(QMainWindow):
 
     def _on_language_changed(self, lang: str) -> None: self.retranslate_ui(lang)
 
-    def _apply_default_dock_sizes(self) -> None:
-        self.resizeDocks([self._dock_left, self._dock_right], [180, 235], Qt.Orientation.Horizontal)
+    def _apply_default_dock_sizes(self) -> None: self.resizeDocks([self._dock_left, self._dock_right], [210, 250], Qt.Orientation.Horizontal)
 
     def _restore_layout_settings(self) -> None:
         restored = False
         if str(self._settings.value("ui/v2/layout_schema_version")) == str(_LAYOUT_SCHEMA_VERSION):
             if (geom := self._settings.value("ui/v2/geometry")) is not None:
-                self.restoreGeometry(geom)
-                self._ensure_visible_on_screen()
+                self.restoreGeometry(geom); self._ensure_visible_on_screen()
             if (state := self._settings.value("ui/v2/window_state")) is not None:
                 restored = bool(self.restoreState(state, _LAYOUT_SCHEMA_VERSION))
-        if not restored:
-            QTimer.singleShot(0, self._apply_default_dock_sizes)
+        if not restored: QTimer.singleShot(0, self._apply_default_dock_sizes)
 
     def _ensure_visible_on_screen(self) -> None:
         screens = QGuiApplication.screens()
@@ -547,4 +546,5 @@ class WorkbenchShell(QMainWindow):
             self._bus_connected = False
         for w in (self._project_explorer, self._tree_map, self._properties_hud, self._workspace): w._detach_bus()
     def closeEvent(self, event: QCloseEvent) -> None:
+        if (uni := getattr(self, "_univariate_window", None)) is not None: uni.close()
         self._save_layout_settings(); self._detach_bus(); self._coordinator.wait_for_tasks(2000); super().closeEvent(event)

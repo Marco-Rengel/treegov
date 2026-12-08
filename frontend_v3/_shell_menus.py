@@ -389,7 +389,7 @@ class ShellMenuController:
         tb2.addSeparator()
         self._sample_combo = QComboBox(tb2)
         self._sample_combo.setObjectName("sampleToolbarCombo")
-        self._sample_combo.setFixedWidth(86)
+        self._sample_combo.setMinimumWidth(122); self._sample_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._sample_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         for sample_val in ("Training", "Testing", "OOT"):
             self._sample_combo.addItem(sample_val, sample_val)
