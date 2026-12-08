@@ -3027,6 +3027,45 @@ comportamiento. La suite final es 660/660.
 
 **References.** `docs/8.0_gui_design_system_v2.md`; `docs/8.0.c` §5; `docs/8.0.e` §5; `docs/8.0.f` §3; `docs/8.0_design_session_ledger.md` (`DEC-01`..`DEC-51`); `docs/api.md`; `docs/audit_log.md` (Phase 8.0 Wave 4 & full Phase 8.0 closure, 07/12/2026).
 
+---
+
+## §38. Phase 9.1: Multi-Variable Define Variable, Extended Rules & Surrogates, Training-Locked Gains Order & Unvalidated Full-Dataset Scheme (DEC-52..55)
+
+**Date:** 07/12/2026 (`feat/phase9-1-ux-rules-validation`, official name **TreeGov**, version **`1.0.0rc9`** preserved per PyPI Rule #6b).
+
+**Context.** Following full closure of Phase 8.0 (Waves 1–4, `§34`–`§37`), Phase 9.1 initiates the Phase 9.0 MRM & Interactive Decision Tree Workbench roadmap (`docs/9.0_design_phase9_mrm_and_interactive_workbench.md`) by closing four high-value usability, rule-export, validation-stability, and full-dataset modeling contracts (`DEC-52`–`DEC-55`, promoting Tier B items `ALG-04`, `ALG-05`, and `ALG-07` under Zero Simulation `DEC-40`) while preserving `tests/test_exporters.py` 100% untouched and zero `params_fingerprint` drift on existing `holdout`/`cv` models.
+
+**Decision.**
+
+1. **`DEC-52` — Multi-Variable Profiling, MCP Tool #32, and Master-Detail `DefineVariableDialog` with Integrated `Intervals...`:**
+   - Added read-only `Session.describe_all_variables(*, max_categories=200, promote_target=False) -> list[dict[str, object]]` in `backend_v3/_session_data.py` (exposed on `backend_v3/session_state.py` Facade), profiling every column with native Python scalars/tuples (`name` intact per `REM-04`, `role`, `inferred_type`, `current_level`, `n_total`, `n_valid`, `n_missing`, `n_unique`, `is_integer`, `min_val`/`max_val`, deterministic `valid_values` sorted by `(-count, value_str)`, `values_truncated`, and zero state mutation).
+   - Registered MCP tool #32 `describe_all_variables(max_categories=200, promote_target=False)` in `mcp_v3/tools.py` and `mcp_v3/server.py` (`min_state=FlowState.DATA_LOADED`, `allow_nan=False`), advancing exact 1:1 registry parity to **`32 == 32`** (`validate_registry_sync`).
+   - Added frozen `VariableProfileDTO` (and literal aliases `VariableRoleLiteral`, `InferredTypeLiteral`, `MeasurementLevelLiteral`) in `frontend_v3/view_models.py` (`19` total DTOs) plus `SessionCoordinator.get_variable_profiles(...)` in `frontend_v3/session_coordinator.py` and `build_variable_profiles(...)` in `frontend_v3/_coordinator_dto_mappers.py`.
+   - Upgraded `frontend_v3/define_variable_dialog.py` (`DefineVariableDialog`) to a multi-variable master-detail modal dialog (`#listDefineVariables`, target promoted to Row 1 when launched from the main menu, `Valid`/`Missing` panels for categorical/ordinal vs. observed range + missing for continuous, inline `REM-16` low-cardinality integer alert, backward-compatible single-column mapping support for `DataVariablesStep`, staged `edited_levels()`/`edited_intervals()`/`has_changes()`, and integrated `#btnDefineIntervals` launching `IntervalsDialog` strictly when `engine in {"CHAID", "CHAID_EXHAUSTIVE"}` and `selected_level == "CONTINUOUS"` for non-metadata predictors).
+   - Wired `frontend_v3/_shell_wiring.py::open_define_variable_dialog` directly to `DefineVariableDialog` (removing the legacy `QInputDialog.getItem` picker) with mandatory `ConfirmDestructiveDialog` (`REM-06`, default `Cancel`) whenever editing a trained/OOT tree.
+
+2. **`DEC-53` — Persistent `SurrogateRule`, 6 Governed Rule Formats, `use_labels`, `include_surrogates`, and Aligned `unseen_policy` Vocabulary:**
+   - Introduced immutable `SurrogateRule(split, agreement, majority_agreement, n_used, invert)` in `backend_v3/types.py` (re-exported by `backend_v3/tree_builder.py`), added defaulted `TreeNode.surrogates: tuple[SurrogateRule, ...] = ()` and read-only `TreeModel.has_surrogates -> bool`, and populated surrogates during `TreeBuilder.build(...)` whenever the active engine provides `surrogate_splits` with `max_surrogates > 0` (C&RT per Breiman et al. 1984 §5.3). Storing surrogate metadata never alters split selection, child routing, or `TreeModel.params_fingerprint`.
+   - Expanded `backend_v3/exporters.py` with `export_to_sql_select`, `export_to_sql_assign`, and `export_to_decision`, bringing governed rule formats to **6** (`sql`, `sql_select`, `sql_assign`, `python`, `decision`, `markdown`). All 6 exporters accept keyword-only `include_surrogates: bool = False`, embed training-fitted `COALESCE` imputation constants, sanitize ANSI double-quoted identifiers (`table_name`, `score_col`, `node_col`), and fail loudly with `ValueError` when `include_surrogates=True` is requested on a model where `has_surrogates is False` (`DEC-40`). `export_to_decision` supports `use_labels: bool = True` and multi-node `node_ids`. Default calls to `export_to_sql`, `export_to_python`, and `export_to_markdown` remain byte-for-byte identical (`tests/test_exporters.py` 100% untouched).
+   - Extended `Session.get_rules`, `Session.export_to_{sql,python,markdown}`, `mcp_v3/server.py`, and `SessionCoordinator.get_rules` with `include_surrogates`, `table_name`, `use_labels`, and `node_ids`.
+   - Aligned `UnseenPolicyLiteral` and `UNSEEN_POLICIES` strictly to **`("exclude", "majority", "error")`** across `view_models.py`, `rules_panel_v2.py`, `session_coordinator.py`, and `mcp_v3/server.py` (remediating the legacy `"root"` mismatch). Updated `RulesPanelV2` (`#chkRulesSurrogates` gated by `dto.has_surrogates`, contextual `#edtRulesTableName` and `#chkRulesUseLabels`, `_RulesSyntaxHighlighter`, and `RulesExportPackager` tri-state `GovernanceStamp` per `BR-03`).
+
+3. **`DEC-54` — Training-Locked Gains Sort Order (`fixed_label_order` / `hold_training_order`) & `#lblGainsOrderLocked`:**
+   - Added additive keyword-only `fixed_label_order: Sequence[str] | None = None` to `backend_v3/reporting.py::build_gains_table` and `hold_training_order: bool = False` to `Session.get_gains_table` and `mcp_v3/server.py::get_gains_table`.
+   - When `hold_training_order=True` on `partition != "train"`, segments are emitted strictly in the Training-derived `training_label_order` (returning additive `hold_training_order` and `training_label_order` keys in the DTO). Zero-count leaves in `Testing`/`OOT` emit safe rows (`n=0`, `bad_rate=math.nan`, serialized as `null` under `allow_nan=False`) while carrying cumulative counts/percentages/lift monotonically without division-by-zero; global header metrics (`ks`, `auc`, `gini`) remain invariant to display sorting.
+   - Extended `GainsRisksSnapshotDTO`, `GainsFormatDialog` (`#chkGainsHoldTrainingOrder`), and `GainsRisksPanelV2` to persist `hold_training_order` across sample switches (`Training` ↔ `Testing` ↔ `OOT`), lock both the 9-column executive table and the 3 synchronized `GainsCharts` curves to Training order on `Testing`/`OOT`, disable ad-hoc `#comboGainsSort` re-ranking while locked, and surface the localized chip **`#lblGainsOrderLocked`** (*"Order locked to Training Data"*).
+
+4. **`DEC-55` — Unvalidated Full-Dataset Validation Scheme (`scheme="none"`) with Mandatory MRM Guardrails & Active OOT Path:**
+   - Promoted `scheme="none"` (`ALG-07`) in `backend_v3/_session_modeling.py::partition` (`_partition_none`) and `mcp_v3/server.py::partition`: applies the active `population_col`/`population_ok_values` whitelist, assigns 100% of eligible rows to Training (`train_frac=1.0`, `n_test=0`, `test_idx=()`, `_X_test=None`), fits `TrainOnlyImputer` strictly on Training, records `"validation_scheme": "none"` in `TreeModel.params_fingerprint` (preventing hash collisions with `holdout`/`cv`), and preserves `scheme="none"` across `.tgproj` save/load round-trips.
+   - Added read-only `Session.get_validation_status() -> dict[str, Any]` (`scheme`, `has_oos`, `has_cv`, `has_oot`, `n_train`, `n_test`, `n_oot`, `is_unvalidated`, `validation_warning`) and mirrored `has_oos`, `has_cv`, `is_unvalidated`, and `validation_warning="UNVALIDATED — 100% Training"` in `Session.get_summary()["partition"]`.
+   - Enforced fail-fast `ValueError` in `Session.evaluate_oos()` (and `RuntimeError` in `_routed_partition(..., "oos")` / `ValueError` in `get_univariate_trees()`) when `validation_scheme == "none"`, while keeping **`Session.load_oot()` and `Session.evaluate_oot()` 100% operational** for external OOT validation.
+   - Extended `ActionContext`, `ProjectTreeSummaryDTO`, `SummaryDTO`, and `GainsRisksSnapshotDTO` with `validation_scheme: ValidationSchemeLiteral = "holdout"`, disabled `act_evaluate_oos` and `act_sample_test` in `ActionPolicy` (preserving `act_load_oot` enabled), and enforced non-dismissible **`UNVALIDATED — 100% Training`** MRM alerts across all four required UI surfaces: Step 4 `ValidationStep` (`#rbSchemeNone`, disabled Holdout/CV boxes per `DEC-47`, `#unvalidatedSchemeWarning`), `SummaryPanelV2` (`#summaryUnvalidatedBanner` + report/export text), `PropertiesHudWidget` (`#hudUnvalidatedBadge`), and `GainsRisksPanelV2` `OOS / OOT Stability` (`#stabilityUnvalidatedBanner`).
+   - Replaced `2` legacy production `assert` statements in `backend_v3/crt_engine.py` (nominal surrogate split candidate check) and `backend_v3/validation.py` (internal node `SplitConfig` check) with explicit fail-fast `RuntimeError` guards.
+
+**Consequences.** Phase 9.1 closes with **`731 passed, 0 failed`** (`43` test files: `714` baseline `+ 11` in `tests/test_phase9_1_backend_mcp.py` `+ 6` in `tests/test_phase9_1_frontend.py`), `tests/test_exporters.py` 100% untouched, **`32` MCP tools** synced `32 == 32`, **`44` live `frontend_v3/` modules**, **`47` exact duotone SVGs**, exact **`EN=1034 == ES=1034`** i18n parity, `workbench_shell.py = 550 L`, `0` Clean Room violations (`DEC-29`), and version **`1.0.0rc9`** preserved. Next stage is Phase 9.2 (Massive Univariate Tree Suite for Credit Scoring & Logistic Regression).
+
+**References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (`DEC-52..55`); `docs/api.md`; `docs/roadmap.md`; `docs/audit_log.md` (Phase 9.1 closure, 07/12/2026).
+
 ## Maintenance
 
 This document is authoritative for any decision that affects:
@@ -3137,6 +3176,18 @@ auto-navigation, `_shell_mrm_wiring.py`), default promotion of `WorkbenchShell` 
 modules), audited sanitization of `17` legacy v1 test files (`166` cases retired, `22` tests in
 `test_gui_smoke.py` migrated to v2, `+3` new v2/packaging tests, final balance **`714 passed, 0 failed`**),
 `47` exact SVGs, `EN=986 == ES=986`, archival of `docs/3.11_gui_design_system.md` to
-`archive/legacy_docs/`, and promotion of `docs/8.0_gui_design_system_v2.md` to `AS-BUILT VIGENTE`.)
+`archive/legacy_docs/`, and promotion of `docs/8.0_gui_design_system_v2.md` to `AS-BUILT VIGENTE`;
+on 07/12/2026 to add §38 — Phase 9.1 (`feat/phase9-1-ux-rules-validation`, `DEC-52..55`):
+`Session.describe_all_variables` + MCP tool #32 (`32 == 32` synced) + `VariableProfileDTO` +
+master-detail `DefineVariableDialog` with integrated CHAID `Intervals...` (`DEC-52`), persistent
+`SurrogateRule` on `TreeNode.surrogates` without `params_fingerprint` drift + 6 governed rule formats
+(`sql`, `sql_select`, `sql_assign`, `python`, `decision`, `markdown`) + `use_labels`/`include_surrogates`
++ aligned `unseen_policy` `("exclude", "majority", "error")` (`DEC-53`), Training-locked gains order
+(`fixed_label_order`/`hold_training_order`, `#lblGainsOrderLocked`, `DEC-54`), unvalidated full-dataset
+`scheme="none"` with `Session.get_validation_status()`, fail-fast `evaluate_oos()`, active `Load OOT`,
+and mandatory `UNVALIDATED — 100% Training` MRM alerts across Step 4/Summary/HUD/Stability (`DEC-55`),
+replacement of 2 legacy `assert` statements in `crt_engine.py`/`validation.py`, **`731 passed, 0 failed`**
+(`43` test files), `44` live `frontend_v3/` modules, `47` exact SVGs, `EN=1034 == ES=1034`, and
+`workbench_shell.py = 550 L`.)
 
 ---

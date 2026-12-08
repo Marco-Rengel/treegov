@@ -8939,5 +8939,42 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Cross-References**: `docs/design_decisions.md` (§37); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `docs/8.0_gui_design_system_v2.md`; `docs/8.0_design_session_ledger.md`; `archive/legacy_docs/3.11_gui_design_system.md`; `README.md`; `README.es.md`; `AGENTS.md`.
 
+---
+
+### 07/12/2026 — Phase 9.1 Closure (`feat/phase9-1-ux-rules-validation`): Multi-Variable Define Variable, Extended Rules & Surrogates, Training-Locked Gains Order & Unvalidated Full-Dataset Scheme (`DEC-52..55`)
+
+**Status**: ✅ Completed on branch **`feat/phase9-1-ux-rules-validation`** (formal Phase 9.1 as-built documentation closure; `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` promoted to `AS-BUILT — PHASE 9.1 COMPLETED (DEC-52..55) · PHASES 9.2–9.4 PLANNED`; `tests/test_exporters.py` 100% untouched; official name **TreeGov** and version **`1.0.0rc9`** preserved per PyPI Rule #6b; zero automatic `git add`/`commit`/`push`).
+
+**Deliverables and Touched Artifacts (Exact Paths)**:
+
+- *Phase 9.1A — Backend & MCP Contracts (`DEC-52..55`, commit `b0587a9`, `725` tests):*
+  - `backend_v3/_session_data.py` (`625 L`), `backend_v3/session_state.py` (`478 L`): read-only `Session.describe_all_variables(*, max_categories=200, promote_target=False)` returning JSON-safe native column profiles (`DEC-52`), Facade forwarding for `get_validation_status()`, `hold_training_order`, `include_surrogates`, `table_name`, `use_labels`, `node_ids`, and `_partition_none`.
+  - `backend_v3/types.py` (`332 L`), `backend_v3/tree_builder.py` (`825 L`), `backend_v3/pruning.py`, `backend_v3/_session_interventions.py`: immutable `SurrogateRule`, additive `TreeNode.surrogates: tuple[SurrogateRule, ...] = ()`, `TreeModel.has_surrogates`, and C&RT surrogate capture without altering `params_fingerprint` (`DEC-53`).
+  - `backend_v3/exporters.py` (`2,223 L`), `backend_v3/_session_scoring.py` (`492 L`): 6 governed rule formats (`export_to_sql`, `export_to_sql_select`, `export_to_sql_assign`, `export_to_python`, `export_to_decision`, `export_to_markdown`) with `include_surrogates`, `use_labels`, `table_name`, `node_ids`, training-fitted `COALESCE`, ANSI double-quoted identifiers, fail-loud guard when `has_surrogates is False`, and byte-identical defaults (`DEC-53`).
+  - `backend_v3/reporting.py` (`1,029 L`), `backend_v3/_session_reporting.py` (`701 L`): `build_gains_table(..., fixed_label_order=...)`, `Session.get_gains_table(..., hold_training_order=...)` with zero-count OOS/OOT leaf safety (`DEC-54`), `Session.get_validation_status()`, and unvalidated metadata in `get_summary()` (`DEC-55`).
+  - `backend_v3/_session_modeling.py` (`649 L`), `backend_v3/_session_validation.py` (`526 L`): `partition(..., scheme="none")` (`_partition_none`, `n_test=0`, `train_frac=1.0`, population whitelist preserved, distinct `params_fingerprint`), fail-fast `ValueError` in `evaluate_oos()`, and full `load_oot()`/`evaluate_oot()` compatibility (`DEC-55`).
+  - *Production Assertion Remediation (`2` legacy `assert` statements replaced):* `backend_v3/crt_engine.py` (nominal surrogate agreement empty-candidate check) and `backend_v3/validation.py` (internal node `SplitConfig` check) hardened with explicit fail-fast `RuntimeError` guards.
+  - `mcp_v3/tools.py` (`248 L`), `mcp_v3/server.py` (`959 L`): added MCP tool #32 `describe_all_variables` (`32 == 32` via `validate_registry_sync`), extended `get_rules`, `export_{sql,python,markdown}`, `get_gains_table`, and `partition(..., scheme="none")` with strict validation and `allow_nan=False`.
+  - *Backend/MCP Tests (`5` files):* `tests/test_phase9_1_backend_mcp.py` (`11` new tests), plus synchronization updates in `tests/test_mcp_tools.py`, `tests/test_mcp_server.py`, `tests/test_mcp_tier_a.py`, and `tests/test_session_state.py`.
+- *Phase 9.1B — Frontend L1–L4 Integration & GUI Tests (`DEC-52..55`, commit `b9075ef`, `731` tests):*
+  - `frontend_v3/view_models.py` (`519 L`, `19` frozen DTOs: added `VariableProfileDTO`, `ValidationSchemeLiteral`, aligned `UnseenPolicyLiteral = Literal["exclude", "majority", "error"]`, extended `RulesFormatLiteral`, `ActionContext`, `ProjectTreeSummaryDTO`, `GainsRisksSnapshotDTO`, `SummaryDTO`, `RulesViewDTO`), `frontend_v3/_coordinator_dto_mappers.py` (`842 L`), `frontend_v3/session_coordinator.py` (`1,031 L`, `get_variable_profiles`, `hold_training_order`, extended `get_rules`, `scheme="none"` pipeline & `.tgproj` persistence).
+  - `frontend_v3/define_variable_dialog.py` (`782 L`), `frontend_v3/data_variables_step.py`, `frontend_v3/predictors_step.py`, `frontend_v3/_shell_wiring.py` (`560 L`): multi-variable master-detail `DefineVariableDialog` with integrated CHAID `Intervals...`, `Valid`/`Missing` panels, `REM-16` alert, and `REM-06` `ConfirmDestructiveDialog` on trained trees (`DEC-52`).
+  - `frontend_v3/rules_panel_v2.py` (`786 L`): 6 formats, aligned `("exclude", "majority", "error")`, `#chkRulesSurrogates` gated by `has_surrogates`, `#edtRulesTableName`, `#chkRulesUseLabels`, updated highlighter, and `RulesExportPackager` (`DEC-53`).
+  - `frontend_v3/gains_risks_panel_v2.py` (`1,731 L`): `GainsFormatDialog` `#chkGainsHoldTrainingOrder`, `#lblGainsOrderLocked` chip on `Testing`/`OOT` locking table & `GainsCharts` to Training order (`DEC-54`), and `#stabilityUnvalidatedBanner` on `OOS / OOT Stability` (`DEC-55`).
+  - `frontend_v3/validation_step.py` (`357 L`), `frontend_v3/governance_step.py`, `frontend_v3/model_wizard.py`, `frontend_v3/summary_panel_v2.py` (`749 L`), `frontend_v3/properties_hud.py` (`715 L`), `frontend_v3/action_registry.py` (`661 L`), `frontend_v3/workbench_shell.py` (`550 L`), `frontend_v3/resources/styles.qss`, `frontend_v3/i18n.py` (`2,804 L`, **`EN=1034 == ES=1034`**): full `UNVALIDATED — 100% Training` MRM guardrails across Step 4, Summary, HUD, Stability, and `ActionPolicy` (`act_evaluate_oos` disabled, `act_load_oot` active, `DEC-55`).
+  - *Frontend Tests (`2` files):* `tests/test_phase9_1_frontend.py` (`6` new GUI tests) and `tests/test_model_wizard_v2.py` synchronized.
+- *Phase 9.1C — Formal Documentation Closure (`11` Markdown files, `0` production code or test changes):*
+  - `docs/9.0_design_phase9_mrm_and_interactive_workbench.md`, `docs/design_decisions.md` (`§38`), `docs/audit_log.md`, `docs/api.md`, `docs/roadmap.md`, `docs/estado_proyecto.md`, `docs/contexto_para_nueva_sesion.md`, `docs/prompt_para_asistente.md`, `README.md`, `README.es.md`, and `AGENTS.md`.
+
+**Verified Invariants and Metrics**:
+
+1. **Test Suite Reconciliation:** `714` (Phase 8.0) `+ 11` (`test_phase9_1_backend_mcp.py`) `+ 6` (`test_phase9_1_frontend.py`) `= 731 passed, 0 failed` across **`43` test files** (`$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`); `tests/test_exporters.py` 100% untouched.
+2. **MCP, Module & Visual Invariants:** **`32` MCP tools** verified `32 == 32` via `validate_registry_sync`; **`44` live `frontend_v3/` modules** (`workbench_shell.py = 550 L <= 550 L`); **`47` exact duotone SVGs** (`test_svg_icons_inventory_47`); exact **`EN=1034 == ES=1034`** i18n parity (`0` AST duplicates); `0` inline hex colors; `0` production `assert` statements in modified backend/frontend code; strict L0–L4 AST isolation.
+3. **Clean Room (`DEC-29`) & Encoding Hygiene:** `0` Clean Room violations across all modified `.md` documentation files; UTF-8 without BOM and LF line endings verified; `0` production code or test files modified during Phase 9.1C documentation closure.
+
+**Tests**: **`731 passed, 0 failed`** (`43` test files, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+
+**Cross-References**: `docs/9.0_design_phase9_mrm_and_interactive_workbench.md`; `docs/design_decisions.md` (§38); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `README.md`; `README.es.md`; `AGENTS.md`.
+
 
 
