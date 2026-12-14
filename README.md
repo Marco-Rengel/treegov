@@ -130,21 +130,37 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 
 ```mermaid
 flowchart TB
-    TG["TreeGov — Risk Segmentation Workbench\nWhite-Box MRM & IFRS 9 Governance"]
+    TG["<b>🌳 TreeGov</b><br/>Risk Segmentation Workbench<br/><i>by Marco Rengel</i>"]
 
-    TG --> E["Engines\nCHAID · Exhaustive CHAID\nC&RT · QUEST"]
-    TG --> G["MRM Governance\nBANKING · RESEARCH · CUSTOM\nSHA-256 Fingerprint · Audit Trail"]
-    TG --> U["Univariate Screening\n1,000+ Predictors · Leak-Free CV\nCSV / Parquet / ANSI SQL"]
-    TG --> I["Import Guard & AST\n12 Black-Box ML Libs Blocked\nBidirectional Clean Room"]
+    TG --> P["<b>🎯 Purpose</b><br/>Risk segmentation &<br/>Univariate Screening<br/>MRM/IFRS 9 governance"]
+    TG --> M["<b>🧮 Engines</b><br/>CHAID · Exhaustive CHAID<br/>C&RT · QUEST<br/>White box + citations"]
+    TG --> G["<b>🔒 Governance</b><br/>SplitConfig frozen<br/>Fingerprint sha256<br/>Audit log"]
+    TG --> S["<b>🛠️ Stack</b><br/>Python 3.11+ · PySide6<br/>numpy · pandas · scipy<br/>Apache 2.0"]
 
-    E --> ARQ["Strict Clean-Room Architecture"]
+    P --> ARQ["<b>🏗️ Architecture</b><br/>Strict clean room"]
+    M --> ARQ
     G --> ARQ
-    U --> ARQ
-    I --> ARQ
+    S --> ARQ
 
-    ARQ --> BE["backend_v3/\nPure Analytical Core\n0 Qt Imports"]
-    ARQ --> FE["frontend_v3/\nPySide6 Desktop Workbench L0-L4\n45 Modules · 0 numpy/pandas/scipy"]
-    ARQ --> MCP["mcp_v3/\nHeadless Local stdio Server\n36 Tools · TREEGOV_MCP_ROOT"]
+    ARQ --> BE["<b>backend_v3</b><br/>Analytical layer<br/>zero Qt imports"]
+    ARQ --> FE["<b>frontend_v3</b><br/>Presentation layer<br/>zero numpy imports"]
+    ARQ --> MC["<b>mcp_v3</b><br/>MCP layer<br/>headless, zero Qt imports"]
+
+    BE -.->|Session| FE
+    BE -.->|Session| MC
+
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 7 + 3.12 · 16/16 MRM + Phase 8.0 + Phase 9.1 + Phase 9.2 Completed<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 778 / 778 tests PASSED · 47 SVGs + brand · 36 MCP tools · EN=1,231 == ES=1,231<br/>📅 13 Dec 2026"]
+
+    style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
+    style P fill:#2E7D32,color:#fff
+    style M fill:#2E7D32,color:#fff
+    style G fill:#2E7D32,color:#fff
+    style S fill:#2E7D32,color:#fff
+    style ARQ fill:#E65100,color:#fff
+    style BE fill:#37474F,color:#fff
+    style FE fill:#37474F,color:#fff
+    style MC fill:#37474F,color:#fff
+    style ST fill:#1565C0,color:#fff
 ```
 
 ```text

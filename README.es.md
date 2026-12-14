@@ -130,21 +130,37 @@ TreeGov es una estación de trabajo gráfica y programática diseñada para la *
 
 ```mermaid
 flowchart TB
-    TG["TreeGov — Risk Segmentation Workbench\nGobernanza MRM e IFRS 9 de Caja Blanca"]
+    TG["<b>🌳 TreeGov</b><br/>Risk Segmentation Workbench<br/><i>por Marco Rengel</i>"]
 
-    TG --> E["Motores\nCHAID · Exhaustive CHAID\nC&RT · QUEST"]
-    TG --> G["Gobernanza MRM\nBANKING · RESEARCH · CUSTOM\nFingerprint SHA-256 · Bitácora"]
-    TG --> U["Cribado Univariado\n1,000+ Predictores · CV sin Fugas\nCSV / Parquet / ANSI SQL"]
-    TG --> I["Import Guard y AST\n12 Librerías ML Bloqueadas\nClean Room Bidireccional"]
+    TG --> P["<b>🎯 Propósito</b><br/>Segmentación de riesgo y<br/>Univariate Screening<br/>Gobernanza MRM/IFRS 9"]
+    TG --> M["<b>🧮 Motores</b><br/>CHAID · Exhaustive CHAID<br/>C&RT · QUEST<br/>Caja blanca + citas"]
+    TG --> G["<b>🔒 Gobernanza</b><br/>SplitConfig frozen<br/>Fingerprint sha256<br/>Audit log"]
+    TG --> S["<b>🛠️ Stack</b><br/>Python 3.11+ · PySide6<br/>numpy · pandas · scipy<br/>Apache 2.0"]
 
-    E --> ARQ["Arquitectura Clean Room Estricta"]
+    P --> ARQ["<b>🏗️ Arquitectura</b><br/>Sala limpia estricta"]
+    M --> ARQ
     G --> ARQ
-    U --> ARQ
-    I --> ARQ
+    S --> ARQ
 
-    ARQ --> BE["backend_v3/\nNúcleo Analítico Puro\n0 Imports Qt"]
-    ARQ --> FE["frontend_v3/\nWorkbench PySide6 Capas L0-L4\n45 Módulos · 0 numpy/pandas/scipy"]
-    ARQ --> MCP["mcp_v3/\nServidor Local stdio Headless\n36 Herramientas · TREEGOV_MCP_ROOT"]
+    ARQ --> BE["<b>backend_v3</b><br/>Capa analítica<br/>cero imports Qt"]
+    ARQ --> FE["<b>frontend_v3</b><br/>Capa de presentación<br/>cero imports numpy"]
+    ARQ --> MC["<b>mcp_v3</b><br/>Capa MCP<br/>headless, cero imports Qt"]
+
+    BE -.->|Session| FE
+    BE -.->|Session| MC
+
+    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 7 + 3.12 · 16/16 MRM + Fase 8.0 + Fase 9.1 + Fase 9.2 Completadas<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 778 / 778 tests PASSED · 47 SVGs + brand · 36 MCP tools · EN=1,231 == ES=1,231<br/>📅 13 dic 2026"]
+
+    style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
+    style P fill:#2E7D32,color:#fff
+    style M fill:#2E7D32,color:#fff
+    style G fill:#2E7D32,color:#fff
+    style S fill:#2E7D32,color:#fff
+    style ARQ fill:#E65100,color:#fff
+    style BE fill:#37474F,color:#fff
+    style FE fill:#37474F,color:#fff
+    style MC fill:#37474F,color:#fff
+    style ST fill:#1565C0,color:#fff
 ```
 
 ```text
