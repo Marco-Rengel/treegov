@@ -128,6 +128,25 @@ TreeGov es una estación de trabajo gráfica y programática diseñada para la *
 
 ## Estructura del repositorio
 
+```mermaid
+flowchart TB
+    TG["TreeGov — Risk Segmentation Workbench\nGobernanza MRM e IFRS 9 de Caja Blanca"]
+
+    TG --> E["Motores\nCHAID · Exhaustive CHAID\nC&RT · QUEST"]
+    TG --> G["Gobernanza MRM\nBANKING · RESEARCH · CUSTOM\nFingerprint SHA-256 · Bitácora"]
+    TG --> U["Cribado Univariado\n1,000+ Predictores · CV sin Fugas\nCSV / Parquet / ANSI SQL"]
+    TG --> I["Import Guard y AST\n12 Librerías ML Bloqueadas\nClean Room Bidireccional"]
+
+    E --> ARQ["Arquitectura Clean Room Estricta"]
+    G --> ARQ
+    U --> ARQ
+    I --> ARQ
+
+    ARQ --> BE["backend_v3/\nNúcleo Analítico Puro\n0 Imports Qt"]
+    ARQ --> FE["frontend_v3/\nWorkbench PySide6 Capas L0-L4\n45 Módulos · 0 numpy/pandas/scipy"]
+    ARQ --> MCP["mcp_v3/\nServidor Local stdio Headless\n36 Herramientas · TREEGOV_MCP_ROOT"]
+```
+
 ```text
 TreeGov/
 ├── backend_v3/                  # Capa analítica white-box pura (0 imports Qt, 0 ML caja negra)
@@ -219,7 +238,7 @@ python -m pytest tests -q
 
 ## Estado del proyecto
 
-TreeGov se encuentra actualmente en **`v1.0.0rc9`** con las **Fases 0 a 9.2 completadas** y verificadas en **`778/778` pruebas aprobadas** a través de `45` suites (`0` violaciones Clean Room, `36` herramientas MCP sincronizadas, `45` módulos vivos en `frontend_v3/`, `47` SVGs duotono y paridad bilingüe exacta `EN=1,231 == ES=1,231`). La Fase 9.2 incorporó el Estudio autónomo de Cribado Univariado Masivo (1,000+ predictores con K-Fold CV libre de fugas y exportaciones para regresión logística), refinamiento tonal de escritorio, paridad estricta `RESEARCH` vs. `BANKING` e identidad oficial de marca TreeGov. Los hitos restantes previos a `v1.0.0` abarcan la Fase 9.3 (completitud algorítmica y arquitectura extensible de descriptores de motores) y la Fase 9.4 (empaquetado y corte formal de release).
+TreeGov se encuentra actualmente en **`v1.0.0rc9`** con las **Fases 0 a 9.2 completadas** y verificadas en **`778/778` pruebas aprobadas** a través de `45` suites (`0` violaciones Clean Room, `36` herramientas MCP sincronizadas, `45` módulos vivos en `frontend_v3/`, `47` SVGs duotono y paridad bilingüe exacta `EN=1,231 == ES=1,231`). La Fase 9.2 incorporó el Estudio autónomo de Cribado Univariado Masivo (1,000+ predictores con K-Fold CV libre de fugas y exportaciones para regresión logística), refinamiento tonal de escritorio, paridad estricta `RESEARCH` vs. `BANKING` e identidad oficial de marca TreeGov. Los hitos restantes previos a `v1.0.0` abarcan la Fase 9.3 (completitud algorítmica y arquitectura extensible de descriptores de motores) y la Fase 9.4 (crecimiento interactivo y edición a nivel de nodo con registro en la bitácora de auditoría).
 
 Para el historial cronológico completo por fases, olas y versiones, consulte [CHANGELOG.md](CHANGELOG.md). Para el plan activo y la deuda técnica diferida, consulte [docs/roadmap.md](docs/roadmap.md).
 

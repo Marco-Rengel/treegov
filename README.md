@@ -128,6 +128,25 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 
 ## Repository structure
 
+```mermaid
+flowchart TB
+    TG["TreeGov — Risk Segmentation Workbench\nWhite-Box MRM & IFRS 9 Governance"]
+
+    TG --> E["Engines\nCHAID · Exhaustive CHAID\nC&RT · QUEST"]
+    TG --> G["MRM Governance\nBANKING · RESEARCH · CUSTOM\nSHA-256 Fingerprint · Audit Trail"]
+    TG --> U["Univariate Screening\n1,000+ Predictors · Leak-Free CV\nCSV / Parquet / ANSI SQL"]
+    TG --> I["Import Guard & AST\n12 Black-Box ML Libs Blocked\nBidirectional Clean Room"]
+
+    E --> ARQ["Strict Clean-Room Architecture"]
+    G --> ARQ
+    U --> ARQ
+    I --> ARQ
+
+    ARQ --> BE["backend_v3/\nPure Analytical Core\n0 Qt Imports"]
+    ARQ --> FE["frontend_v3/\nPySide6 Desktop Workbench L0-L4\n45 Modules · 0 numpy/pandas/scipy"]
+    ARQ --> MCP["mcp_v3/\nHeadless Local stdio Server\n36 Tools · TREEGOV_MCP_ROOT"]
+```
+
 ```text
 TreeGov/
 ├── backend_v3/                  # Pure white-box analytical layer (0 Qt imports, 0 black-box ML)
@@ -219,7 +238,7 @@ python -m pytest tests -q
 
 ## Project status
 
-TreeGov is currently at **`v1.0.0rc9`** with **Phases 0 through 9.2 completed** and verified at **`778/778` tests passing** across `45` test suites (`0` Clean-Room violations, `36` synchronized MCP tools, `45` live `frontend_v3/` modules, `47` duotone SVGs, and exact bilingual parity `EN=1,231 == ES=1,231`). Phase 9.2 delivered the standalone Massive Univariate Screening Studio (1,000+ predictors with leak-free K-Fold CV and logistic-regression exports), tonal desktop refinement, strict `RESEARCH` vs. `BANKING` parity, and the official TreeGov brand identity. Remaining pre-GA milestones cover Phase 9.3 (algorithmic completeness and extensible engine descriptors) and Phase 9.4 (packaging and formal `v1.0.0` release cutover).
+TreeGov is currently at **`v1.0.0rc9`** with **Phases 0 through 9.2 completed** and verified at **`778/778` tests passing** across `45` test suites (`0` Clean-Room violations, `36` synchronized MCP tools, `45` live `frontend_v3/` modules, `47` duotone SVGs, and exact bilingual parity `EN=1,231 == ES=1,231`). Phase 9.2 delivered the standalone Massive Univariate Screening Studio (1,000+ predictors with leak-free K-Fold CV and logistic-regression exports), tonal desktop refinement, strict `RESEARCH` vs. `BANKING` parity, and the official TreeGov brand identity. Remaining pre-GA milestones cover Phase 9.3 (algorithmic completeness and extensible engine descriptors) and Phase 9.4 (interactive tree growth and node-level editing with Manual Override Audit Trail).
 
 For the complete chronological phase, wave, and release history, see [CHANGELOG.md](CHANGELOG.md). For active roadmap items and deferred technical debt, see [docs/roadmap.md](docs/roadmap.md).
 
