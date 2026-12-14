@@ -103,7 +103,7 @@ from frontend_v3.clipboard_utils import (
     install_table_copy_shortcut,
 )
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr, tr_term
-from frontend_v3.icons import load_icon
+from frontend_v3.icons import load_brand_icon, load_icon
 from frontend_v3.rules_panel_v2 import _RulesSyntaxHighlighter
 from frontend_v3.theme import PALETTES, available_themes
 from frontend_v3.view_models import (
@@ -3344,7 +3344,7 @@ class UnivariateDialog(QMainWindow):
             self._updating_candidates = False
 
     def _refresh_icons(self) -> None:
-        self.setWindowIcon(load_icon("evaluate-oos", theme=self._theme))
+        self.setWindowIcon(load_brand_icon(theme=self._theme))
         self._btn_toggle_config.setIcon(load_icon("dock-left", theme=self._theme))
         self._btn_refresh.setIcon(
             load_icon("train", theme=self._theme, color_token="ACCENT_FG")

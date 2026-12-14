@@ -669,3 +669,43 @@ def test_ola3o_mutually_exclusive_branch_disable_states(qapp: QApplication) -> N
             assert selector in qss
 
     wiz.close()
+
+
+def test_dec65_wizard_step1_brand_rail_and_window_icon(qapp: QApplication) -> None:
+    """DEC-65: Step 1 hosts #wizardBrandRail exclusively; Steps 2-5 remain uncluttered."""
+    from PySide6.QtWidgets import QFrame
+
+    set_language("en")
+    wiz = ModelWizard(
+        _sample_dataset_meta(),
+        target_profiles=_sample_target_profiles(),
+        theme="light",
+    )
+    try:
+        assert not wiz.windowIcon().isNull()
+
+        rail = wiz.page_algorithm.findChild(QFrame, "wizardBrandRail")
+        assert rail is not None
+        assert rail.width() == 175 or rail.minimumWidth() == 175
+        mark = wiz.page_algorithm.findChild(QLabel, "wizardBrandMark")
+        name = wiz.page_algorithm.findChild(QLabel, "wizardBrandName")
+        subtitle = wiz.page_algorithm.findChild(QLabel, "wizardBrandSubtitle")
+        assert mark is not None and not mark.pixmap().isNull()
+        assert name is not None and name.text() == "TreeGov"
+        assert subtitle is not None and subtitle.text() == "Risk Segmentation Workbench"
+
+        # Steps 2-5 must NOT carry a brand rail.
+        for page in (
+            wiz.page_data,
+            wiz.page_predictors,
+            wiz.page_validation,
+            wiz.page_governance,
+        ):
+            assert page.findChild(QFrame, "wizardBrandRail") is None
+
+        # Retheme refreshes Step 1 brand mark and wizard window icon.
+        wiz.retheme("dark")
+        assert not wiz.windowIcon().isNull()
+        assert not mark.pixmap().isNull()
+    finally:
+        wiz.close()

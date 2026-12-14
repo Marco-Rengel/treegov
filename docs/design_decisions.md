@@ -3066,6 +3066,45 @@ comportamiento. La suite final es 660/660.
 
 **References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (`DEC-52..55`); `docs/api.md`; `docs/roadmap.md`; `docs/audit_log.md` (Phase 9.1 closure, 07/12/2026).
 
+---
+
+## §39. Phase 9.2: Standalone Master-Detail Univariate Screening Studio, Bulk Credit-Scoring Export, Tonal Visual Hierarchy, RESEARCH Parity & Official Brand Identity (DEC-56..65)
+
+**Date:** 13/12/2026 (`feat/phase9-2-univariate-suite`, official name **TreeGov**, version **`1.0.0rc9`** preserved per PyPI Rule #6b).
+
+**Context.** Building on Phase 9.1 (`§38`, `DEC-52..55`), Phase 9.2 delivers a full credit-scoring and research **Univariate Screening Studio** scalable to 1,000+ candidate predictors directly from `FlowState.DATA_LOADED`, closes the residual `MAY-02` K-Fold CV univariate gap, enforces explicit `UNIVARIATE` scope provenance across all analytical and export surfaces, refines desktop tonal hierarchy and `TreeCanvas`/`NodeItem` ergonomics, enforces strict `RESEARCH` vs. `BANKING` terminology parity, and integrates the official TreeGov brand identity across four controlled desktop touchpoints while keeping `tests/test_exporters.py` 100% untouched and preserving the exact `47`-file SVG icon inventory.
+
+**Decision.**
+
+1. **`DEC-56` & `DEC-59` — Dedicated `backend_v3/_session_univariate.py`, Closure of `MAY-02`, and Project-Level Autonomous Screening (`36` MCP Tools):**
+   - Extracted all univariate screening, child-session materialization, consolidated bins, bulk rules, and credit-scoring feature export logic into `backend_v3/_session_univariate.py` (`0` Qt imports, `0` black-box ML libraries) delegated through the backward-compatible `backend_v3/session_state.py` `Session` Facade.
+   - **Closure of `MAY-02`:** `get_univariate_trees` and `run_univariate_study` execute across all three validation schemes: `holdout` (`eval_basis="oos"`), leak-free per-fold imputed K-Fold `cv` (`eval_basis="cv_kfold"`, fitting an isolated `TrainOnlyImputer` and `TreeBuilder` per fold before persisting the canonical full-Training model), and `none` (`eval_basis="in_sample"` with non-dismissible `"UNVALIDATED — In-Sample"` warning). Supports binary and multiclass ($K \ge 3$) One-vs-Rest evaluation, continuous/categorical `split_summary` (zero `bin_N` labels), deterministic `monotonicity_flag`, and persistent in-session `univariate_models` caching with atomic invalidation on spec/partition/train/reset.
+   - Added `Session.run_univariate_study(...)`, `Session.get_univariate_bins_table(...)`, `Session.export_univariate_bins_csv(...)`, and `Session.get_univariate_rules_bundle(...)`, runnable directly from `FlowState.DATA_LOADED` inside an isolated study `Session` without mutating any existing multivariate tree.
+   - Expanded `mcp_v3` from `32` to **`36` active tools** (`36 == 36` verified by `validate_registry_sync`), adding `export_univariate_features`, `run_univariate_study`, `get_univariate_bins_table`, and `get_univariate_rules_bundle` with strict `TREEGOV_MCP_ROOT` confinement for `.csv`, `.parquet`, and `.sql` outputs and `allow_nan=False` serialization.
+
+2. **`DEC-57`, `DEC-58` & `DEC-60` — Workbench Tab Promotion, Leakage-Free Logistic Regression Export (Zero `WOE`/`IV`) & Immutable `UNIVARIATE` Provenance:**
+   - Added `Session.create_univariate_child_session(predictor, max_depth=...)` and `SessionCoordinator.promote_project_univariate_trees(...)` / `promote_univariate_trees(...)` so shortlisted univariate trees open as full independent tabs (`Univ - <predictor> [B|R|C⚠]`) in `WorkbenchShell` with bit-identical `params_fingerprint`, zero parent mutation, automatic navigation to the `Tree` sub-tab, and shell restore/focus (`showNormal()`, `raise_()`, `activateWindow()`).
+   - Added `Session.export_univariate_features(...)`, `Session.export_univariate_sql(...)`, and pure Layer L2 `frontend_v3/univariate_export_dialog.py` (`UnivariateExportDialog`, expanding live `frontend_v3/` to **`45` modules**): exports strictly Training-fitted `pd_<var>`, `node_<var>`, `bin_<var>`, and boundary-safe `logit_pd_<var>` (strictly **zero `WOE`/`IV`** per `DEC-02`/`DEC-40`/`BR-07`/`BR-08`; `logit(p)` is mathematically equivalent to `WOE` up to portfolio intercept shift) across `Training`, `Testing`, `OOT`, or `All (with partition_split)` to formula-injection-safe CSV, Parquet with governance metadata, and portable ANSI SQL (`CASE WHEN` + Training `COALESCE` + precomputed finite literals verified bit-for-bit in `sqlite3`).
+   - Extended `SessionState` (`33 → 35` fields) with immutable `model_scope: Literal["MULTIVARIATE", "UNIVARIATE"] = "MULTIVARIATE"` and `univariate_predictor: str | None = None`, stamped across `GovernanceStamp`, `SummaryPanelV2`, `GainsRisksPanelV2`, `RulesPanelV2`, `PropertiesHudWidget`, JSON/XML exports, and univariate rule headers while leaving multivariate exporter output byte-identical (`tests/test_exporters.py` 100% untouched).
+
+3. **`DEC-61` & `DEC-63` — Standalone Non-Modal `UnivariateDialog(QMainWindow)`, Safe `QThread` Worker & Explicit MRM Parameters:**
+   - Promoted `UnivariateDialog` (`UnivariateStudioWindow`) to an independent non-modal `QMainWindow` (`Tree > Univariate Screening Study...`, single-instance managed by `_shell_mrm_wiring.py`), featuring a collapsible left configuration dock (`#dockUniConfig`), full-width candidate search (`#uniCandSearch`) scalable to 1,000+ predictors, explicit collapsible `More parameters` (`train_frac`, `cv_k`, `seed`, `min_child_size` with `DEC-47` inactive-branch disabling), and live `Bins / Leaves` + rule inspector (`Clean rule` / `MRM header` toggle).
+   - Introduced cooperative `progress_callback` and `cancel_check` in `_session_univariate.py` raising controlled `UnivariateCancelledError(RuntimeError)` on cancellation without partial commits. `UnivariateDialog` executes screening on a dedicated background `QThread` worker streaming live status-bar progress (`#uniStatusProgress`), enabling `#btnCancelUnivariate`, and executing clean cooperative cancel + `thread.quit()` + `thread.wait()` in `closeEvent` for leak-free desktop and offscreen teardown.
+
+4. **`DEC-62` & `DEC-64` — Domain-Neutral Class Labels, Tonal Hierarchy, Centered Split Blocks, `[-]`/`[+]` Clearance, Live Theme Sync & `RESEARCH` Parity:**
+   - **Domain-Neutral Defaults & Target Guards:** Newly loaded datasets retain raw observed class values `str(raw_value)` without automatic `BAD`/`GOOD` injection; `UnivariateDialog` starts on an explicit `-- Select target --` placeholder from `DATA_LOADED` and raises `#univariateMajorityWarning` on binary majority (`> 50%`) or multiclass modal classes.
+   - **Tonal Hierarchy & Canvas Precision:** Side docks and empty-state backdrops render on `$SURFACE_SUBTLE` against elevated `$SURFACE_ELEVATED` workspaces with `2px` hairline separators (`:hover` `$ACCENT`) and crisp `1.4px` `$FG_SECONDARY` orthogonal tree connectors. `NodeItem` headers color relative to root event rate $r_0$ (`< 0.7 r_0` `$STATUS_OK`, `[0.7 r_0, 1.3 r_0]` `$STATUS_WARN`, `> 1.3 r_0` `$STATUS_CRIT`) in `BANKING`/`CUSTOM` and uniform neutral `$MODE_RESEARCH_FG` in `RESEARCH`.
+   - **`_add_split_block` Centering & `NodeItem` `[-]`/`[+]` Separation:** `tree_canvas.py::_add_split_block` applies `QTextOption(Qt.AlignmentFlag.AlignHCenter)` and `setTextWidth(s_bounds.width())` so multi-line feature/statistic annotations center cleanly above child forks; `node_item.py` reserves `collapse_reserve = 18.0` px on the right of the stacked bar whenever `has_collapse_button` is active so the bar never overlaps `[-]`/`[+]`.
+   - **Live Theme Sync & `RESEARCH` Parity:** `WorkbenchShell.set_theme(...)` synchronizes theme and window icons immediately into any open `UnivariateDialog` (`uni.set_theme(theme)`); `SessionCoordinator.get_default_univariate_study_config()` inherits active Workbench governance (`BANKING` vs. `RESEARCH`) and `UnivariateDialog` / `UnivariateExportDialog` render `Rate (%)` / `Event Rate (raw)` via `tr_term(...)` in `RESEARCH` with zero banking terminology leakage.
+
+5. **`DEC-65` — Official TreeGov Brand Identity (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`):**
+   - Placed official brand assets in dedicated `frontend_v3/resources/brand/` (`treegov_mark.svg` tokenized with `currentColor` + `$STATUS_OK` and `0` hardcoded hex; `treegov_logo.png` mirrored in `docs/assets/treegov_logo.png`) and declared `frontend_v3.resources.brand` / `"resources/brand/*"` in `pyproject.toml`, preserving the exact **`47`** SVG inventory in `frontend_v3/resources/icons/`.
+   - Added pure Layer L0 helpers `load_brand_icon(theme)` and `load_brand_pixmap(kind, size, theme, *, dpr=2.0)` in `frontend_v3/icons.py` wired across four controlled touchpoints: (1) global/window icons (`app.py`, `WorkbenchShell`, `UnivariateDialog`, `ModelWizard` refreshing on `retheme`), (2) `#emptyStateMark` (`56px`) across all five empty-state cards in `_shell_workspace.py` (`496 L`), (3) exclusive Step 1 `#wizardBrandRail` (`175px`) in `algorithm_step.py`, and (4) `Help > About TreeGov` (`AboutTreeGovDialog` in `_shell_wiring.py` / `_shell_menus.py` `544 L`).
+
+**Consequences.** Phase 9.2 closes with **`778 passed, 0 failed`** across **`45` test files** (`+47` tests over Phase 9.1), `tests/test_exporters.py` 100% untouched, **`36` MCP tools** (`36 == 36`), **`45` live `frontend_v3/` modules** (`workbench_shell.py = 548 L`, `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`), **`47` exact duotone SVGs** + `frontend_v3/resources/brand/`, **`21` frozen DTOs**, exact **`EN=1231 == ES=1231`** i18n parity, `MAY-02` closed, `0` Clean Room violations (`DEC-29`), and version **`1.0.0rc9`** preserved. Next stage is Phase 9.3 (Algorithmic Completeness & Extensible Engine Descriptor Architecture).
+
+**References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (`DEC-56..65`); `docs/api.md`; `docs/roadmap.md`; `docs/audit_log.md` (Phase 9.2 closure, 13/12/2026); `CHANGELOG.md`.
+
 ## Maintenance
 
 This document is authoritative for any decision that affects:
@@ -3188,6 +3227,18 @@ master-detail `DefineVariableDialog` with integrated CHAID `Intervals...` (`DEC-
 and mandatory `UNVALIDATED — 100% Training` MRM alerts across Step 4/Summary/HUD/Stability (`DEC-55`),
 replacement of 2 legacy `assert` statements in `crt_engine.py`/`validation.py`, **`731 passed, 0 failed`**
 (`43` test files), `44` live `frontend_v3/` modules, `47` exact SVGs, `EN=1034 == ES=1034`, and
-`workbench_shell.py = 550 L`.)
+`workbench_shell.py = 550 L`; on 13/12/2026 to add §39 — Phase 9.2 (`feat/phase9-2-univariate-suite`,
+`DEC-56..65`): dedicated `backend_v3/_session_univariate.py` (`UnivariateCancelledError`, multi-scheme
+`holdout`/`cv`/`none` closing `MAY-02`, project-level autonomous study, child-session promotion,
+consolidated bins CSV, bulk rules, and leakage-free CSV/Parquet/ANSI SQL export with zero `WOE`/`IV`),
+`SessionState` `model_scope`/`univariate_predictor` (`35` fields), **`36` MCP tools** (`36 == 36`),
+standalone non-modal `UnivariateDialog(QMainWindow)` with safe `QThread` progress/cancellation and
+live theme sync, `frontend_v3/univariate_export_dialog.py` (`45` live `frontend_v3/` modules),
+`21` frozen DTOs, domain-neutral class labels, tonal hierarchy, centered `_add_split_block`,
+`NodeItem` `[-]`/`[+]` separation, relative-to-root risk coloring, strict `RESEARCH` parity, official
+brand identity (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`, `load_brand_icon`/
+`load_brand_pixmap` preserving `47` exact SVGs), **`EN=1231 == ES=1231`**, `workbench_shell.py = 548 L`,
+`_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`, and **`778 passed, 0 failed`** across `45`
+test files.)
 
 ---

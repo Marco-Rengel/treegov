@@ -34,9 +34,9 @@ TreeGov compite en transparencia, gobernanza y defendibilidad regulatoria. La pr
 
 ## Referencias regulatorias
 
-- Basilea (BCBS CRE 32.4): PD Floors (0.05% para exposiciones no soberanas).
+- Basilea (BCBS CRE 32.4): pisos prudenciales de PD (0.05% para exposiciones no soberanas).
 - EBA/GL/2017/16: validación de parámetros PD/LGD.
-- IFRS 9: clasificación por etapas y ECL.
+- IFRS 9: clasificación por etapas determinista y ECL simplificado de un periodo. **Frontera metodológica:** en modo `BANKING`, la PD por hoja de TreeGov integra suavizado de Jeffreys y el piso prudencial BCBS CRE 32.4 para ordenamiento y segmentación IRB; esta PD prudencial es explícitamente distinta de la PD contable Point-in-Time (PIT) sin piso exigida por IFRS 9 §5.5 / Apéndice A.
 - SR 11-7 / OCC 2011-12: Model Risk Management.
 
 ## Metodología de trabajo
@@ -61,7 +61,7 @@ TreeGov no es solo una herramienta que *implementa* MRM; el software en sí mism
 
 TreeGov se desarrolla hoy con datasets públicos (German Credit, UCI) y sintéticos. Durante el desarrollo, la regla de privacidad es estricta: nunca se envían datos reales a APIs de IA de terceros. Solo se comparte código *open source*, documentación pública y datos sintéticos.
 
-Cuando TreeGov se use en producción, el escenario es otro: el analista carga su propio *CSV* con datos reales en su escritorio, y el modelo se entrena y evalúa localmente. Los datos nunca salen del equipo del analista. TreeGov no tiene servidor remoto, ni autenticación remota, ni base de datos, ni conexión a internet en tiempo de ejecución. Junto a la GUI de escritorio, TreeGov incluye además un adaptador MCP local sobre `stdio` (`mcp_v3`) para clientes LLM — estrictamente local sin red ni telemetría, confinado exclusivamente a archivos `.csv` dentro de `TREEGOV_MCP_ROOT` (por defecto `CWD`), y con bloqueo de sobrescritura en `score_batch`.
+Cuando TreeGov se use en producción, el escenario es otro: el analista carga su propio *CSV* con datos reales en su escritorio, y el modelo se entrena y evalúa localmente. Los datos nunca salen del equipo del analista. TreeGov no tiene servidor remoto, ni autenticación remota, ni base de datos, ni conexión a internet en tiempo de ejecución. Junto a la GUI de escritorio (incluido el **Estudio de Cribado Univariado Masivo** autónomo para *credit scoring* sobre 1,000+ predictores), TreeGov incluye además un adaptador MCP local sobre `stdio` (`mcp_v3`, **36 herramientas**) para clientes LLM — estrictamente local sin red ni telemetría, confinado bajo `TREEGOV_MCP_ROOT` (por defecto `CWD`) con soporte para exportaciones y scoring CSV/Parquet/SQL/JSON/XML, y con protección anti-sobrescritura de archivos existentes.
 
 Esta distinción tiene consecuencias que el proyecto asume explícitamente:
 
@@ -96,17 +96,19 @@ concretas y auditables en el código.
   (evidencia auditable inmutable); `params_fingerprint` identifica cada
   modelo de forma única; el logger transaccional DEBUG registra cada
   decisión.
-- Gobernanza estricta y validación obligatoria SR 11-7 →
+- Gobernanza estricta y validación transparente SR 11-7 →
   `classify_governance_mode` impone clasificación estricta `BANKING` /
   `RESEARCH` / `CUSTOM` (exigiendo `apply_jeffreys=True` y
-  `pd_floor >= 0.0005` bajo BCBS CRE 32.4 para `BANKING`), mientras
-  `ModelWizard` exige validación obligatoria conforme a SR 11-7
-  (Holdout o CV k-fold; la opción sin validación queda bloqueada).
-  Aunque nació en riesgo de crédito, TreeGov puede utilizarse en
-  dominios no bancarios (salud, ciencias sociales) sin sacrificar el
-  rigor MRM donde importa.
+  `pd_floor >= 0.0005` bajo BCBS CRE 32.4 para `BANKING`, explícitamente
+  separada de la PD contable PIT de IFRS 9), mientras `ModelWizard` y el
+  Estudio de Cribado Univariado Masivo soportan Holdout, K-Fold CV
+  estratificado y el esquema exploratorio completo `scheme="none"` con
+  advertencias MRM obligatorias (`UNVALIDATED — 100% Training`,
+  `Evaluate OOS` bloqueado, `Load OOT` externo disponible). Aunque nació
+  en riesgo de crédito, TreeGov puede utilizarse en dominios no bancarios
+  (salud, ciencias sociales) sin sacrificar el rigor MRM donde importa.
 
-**Estado actual:** Fases 0 a 7, 3.12, Higiene del Repositorio y Remediación de Auditoría MRM completadas (16/16 hallazgos críticos + MEN-05 cerrados, v1.0.0rc9). 752/752 tests PASSED.
+**Estado actual:** Fases 0–9.2 completadas (`1.0.0rc9`, `778/778` tests PASSED, `36` herramientas MCP).
 
 ---
 *[Read in English](philosophy.md)*

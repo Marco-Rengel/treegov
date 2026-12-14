@@ -81,6 +81,15 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Risk segmentation workbench with native MRM/IFRS 9 governance.\n"
             "Version {version} · Apache 2.0 License"
         ),
+        "about_description": (
+            "Risk segmentation workbench with native MRM/IFRS 9 governance."
+        ),
+        "about_version_license": "Version {version} · Apache 2.0 License",
+        "about_mrm_refs": (
+            "MRM & Regulatory Alignment: "
+            "SR 11-7 · BCBS CRE 32.4 · EBA/GL/2017/16 · IFRS 9"
+        ),
+        "brand_subtitle": "Risk Segmentation Workbench",
         # --- Phase 2.1: transactional wizard ---
         "wizard_title": "New Model Wizard",
         "wizard_next": "Next",
@@ -1683,6 +1692,15 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Herramienta de segmentación de riesgo con gobernanza MRM/IFRS 9 "
             "nativa.\nVersión {version} · Licencia Apache 2.0"
         ),
+        "about_description": (
+            "Herramienta de segmentación de riesgo con gobernanza MRM/IFRS 9 nativa."
+        ),
+        "about_version_license": "Versión {version} · Licencia Apache 2.0",
+        "about_mrm_refs": (
+            "Alineación MRM y Regulatoria: "
+            "SR 11-7 · BCBS CRE 32.4 · EBA/GL/2017/16 · IFRS 9"
+        ),
+        "brand_subtitle": "Risk Segmentation Workbench",
         # --- Phase 2.1: transactional wizard ---
         "wizard_title": "Asistente de nuevo modelo",
         "wizard_next": "Siguiente",

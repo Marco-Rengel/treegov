@@ -26,7 +26,7 @@ from frontend_v3.clipboard_utils import copy_table_to_tsv
 from frontend_v3.data_viewer_v2 import DataViewerV2
 from frontend_v3.gains_risks_panel_v2 import GainsRisksPanelV2
 from frontend_v3.i18n import get_language, tr
-from frontend_v3.icons import load_icon
+from frontend_v3.icons import load_brand_pixmap, load_icon
 from frontend_v3.rules_panel_v2 import RulesPanelV2
 from frontend_v3.summary_panel_v2 import SummaryPanelV2
 from frontend_v3.theme import available_themes
@@ -88,21 +88,18 @@ class DockTitleLabel(QLabel):
 
 
 def _make_empty_page(
-    title_key: str, hint_key: str, parent: QWidget
-) -> tuple[QWidget, Callable[[], None]]:
+    title_key: str, hint_key: str, parent: QWidget, theme: str,
+) -> tuple[QWidget, Callable[[], None], Callable[[str], None]]:
     page = QWidget(parent)
     page.setObjectName("emptyStateBackdrop"); page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-    outer = QVBoxLayout(page)
-    outer.setContentsMargins(24, 24, 24, 24)
-    outer.addStretch(1)
-    row = QHBoxLayout()
-    row.addStretch(1)
-    card = QFrame(page)
-    card.setObjectName("emptyStateCard")
-    card.setMaximumWidth(460)
-    card_lay = QVBoxLayout(card)
-    card_lay.setContentsMargins(28, 22, 28, 22)
-    card_lay.setSpacing(8)
+    outer = QVBoxLayout(page); outer.setContentsMargins(24, 24, 24, 24); outer.addStretch(1)
+    row = QHBoxLayout(); row.addStretch(1)
+    card = QFrame(page); card.setObjectName("emptyStateCard"); card.setMaximumWidth(460)
+    card_lay = QVBoxLayout(card); card_lay.setContentsMargins(28, 22, 28, 22); card_lay.setSpacing(8)
+    lbl_mark = _named_label("emptyStateMark")
+    lbl_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    lbl_mark.setPixmap(load_brand_pixmap("mark", size=56, theme=theme))
+    card_lay.addWidget(lbl_mark)
     lbl_brand = _named_label("emptyStateBrand")
     lbl_title = _named_label("emptyStateTitle")
     lbl_hint = _named_label("emptyStateHint")
@@ -110,17 +107,17 @@ def _make_empty_page(
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setWordWrap(True)
         card_lay.addWidget(lbl)
-    row.addWidget(card)
-    row.addStretch(1)
-    outer.addLayout(row)
-    outer.addStretch(1)
+    row.addWidget(card); row.addStretch(1); outer.addLayout(row); outer.addStretch(1)
 
     def _retranslate() -> None:
         lbl_brand.setText(tr("empty_brand_title"))
         lbl_title.setText(tr(title_key))
         lbl_hint.setText(tr(hint_key))
 
-    return page, _retranslate
+    def _retheme(new_theme: str) -> None:
+        lbl_mark.setPixmap(load_brand_pixmap("mark", size=56, theme=new_theme))
+
+    return page, _retranslate, _retheme
 
 
 class ShellWorkspace:
@@ -150,6 +147,7 @@ class ShellWorkspace:
         self._tab_tree_ids: list[str] = []
         self._suppress_tab_sync: bool = False
         self._empty_retranslators: list[Callable[[], None]] = []
+        self._empty_rethemers: list[Callable[[str], None]] = []
         self._stacks: list[QStackedWidget] = []
         self._build_central(on_governance_guide)
         self._build_statusbar(initial_mode)
@@ -237,10 +235,10 @@ class ShellWorkspace:
         live_widgets = (tree_page, self._summary_panel, self._gains_risks_panel, self._rules_panel, self._data_viewer)
         for (sname, tkey, hkey), widget in zip(_EMPTY_SPEC_KEYS, live_widgets, strict=True):
             stack = QStackedWidget(); stack.setObjectName(sname)
-            page, retranslator = _make_empty_page(tkey, hkey, stack)
+            page, retranslator, rethemer = _make_empty_page(tkey, hkey, stack, self._theme)
             stack.addWidget(page); stack.addWidget(widget); stack.setCurrentIndex(0)
-            self._empty_retranslators.append(retranslator); self._stacks.append(stack)
-            self._analysis_subtabs.addTab(stack, "")
+            self._empty_retranslators.append(retranslator); self._empty_rethemers.append(rethemer)
+            self._stacks.append(stack); self._analysis_subtabs.addTab(stack, "")
 
         primary_lay.addWidget(self._analysis_subtabs, 1)
         self._workspace_splitter.addWidget(primary_pane)
@@ -468,6 +466,8 @@ class ShellWorkspace:
         self._theme = theme
         self._lbl_custom_icon.setPixmap(load_icon("gov-custom", theme=theme, color_token="MODE_CUSTOM_FG").pixmap(16, 16))
         self._lbl_lock_icon.setPixmap(load_icon("sample-lock", theme=theme, color_token="SAMPLE_LOCK_FG").pixmap(16, 16))
+        for fn in self._empty_rethemers:
+            fn(theme)
         for panel in (self._tree_canvas, self._summary_panel, self._gains_risks_panel, self._rules_panel, self._data_viewer):
             panel.retheme(theme)
 

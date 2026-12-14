@@ -650,6 +650,11 @@ QFrame#emptyStateCard {
     padding: 20px 28px;
 }
 
+QLabel#emptyStateMark {
+    background: transparent;
+    margin-bottom: 4px;
+}
+
 QLabel#emptyStateBrand {
     background: transparent;
     color: $ACCENT;
@@ -1145,4 +1150,52 @@ QFrame#univariateMajorityWarning QLabel {
     color: $STATUS_WARN_FG;
     font-size: 11px;
     font-weight: 600;
+}
+
+/* Official TreeGov brand identity surfaces (DEC-65) */
+QFrame#wizardBrandRail {
+    background-color: $SURFACE_SUBTLE;
+    border: none;
+    border-right: 1px solid $BORDER;
+}
+
+QFrame#wizardBrandRail QLabel#wizardBrandMark {
+    background: transparent;
+}
+
+QFrame#wizardBrandRail QLabel#wizardBrandName {
+    background: transparent;
+    color: $FG;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+QFrame#wizardBrandRail QLabel#wizardBrandSubtitle {
+    background: transparent;
+    color: $FG_SECONDARY;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutVersionLabel {
+    background: transparent;
+    color: $FG;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutDescription {
+    background: transparent;
+    color: $FG_SECONDARY;
+    font-size: 12px;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutMrmRefs {
+    background-color: $SURFACE_SUBTLE;
+    color: $FG;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 500;
 }

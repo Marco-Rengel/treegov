@@ -29,15 +29,13 @@ from frontend_v3._shell_wiring import (
 from frontend_v3._shell_workspace import DockTitleLabel, ShellWorkspace
 from frontend_v3.action_registry import ActionRegistry
 from frontend_v3.i18n import disconnect_language_bus, language_bus, set_language, tr, tr_term
+from frontend_v3.icons import load_brand_icon
 from frontend_v3.project_explorer import ProjectExplorerWidget
 from frontend_v3.properties_hud import PropertiesHudWidget
 from frontend_v3.session_coordinator import SessionCoordinator
 from frontend_v3.theme import apply_palette, apply_theme, available_themes
 from frontend_v3.tree_map_v2 import TreeMapV2Widget
-from frontend_v3.view_models import (
-    ActionContext, DataPageDTO, GainsRisksSnapshotDTO, GovernanceStamp,
-    ProjectTreeSummaryDTO, RulesViewDTO, SampleLiteral, SummaryDTO, TreeViewSnapshot,
-)
+from frontend_v3.view_models import ActionContext, DataPageDTO, GainsRisksSnapshotDTO, GovernanceStamp, ProjectTreeSummaryDTO, RulesViewDTO, SampleLiteral, SummaryDTO, TreeViewSnapshot
 
 __all__ = ["ConfirmDestructiveDialog", "WorkbenchShell"]
 
@@ -491,8 +489,7 @@ class WorkbenchShell(QMainWindow):
         self._theme = theme
         app = QApplication.instance()
         if isinstance(app, QApplication):
-            apply_theme(theme, app)
-            apply_palette(theme, app)
+            apply_theme(theme, app); apply_palette(theme, app); app.setWindowIcon(load_brand_icon(theme=theme))
         self.retheme(theme)
         if (uni := getattr(self, "_univariate_window", None)) is not None: uni.set_theme(theme)
         self._settings.setValue("ui/v2/theme", theme)
@@ -500,6 +497,7 @@ class WorkbenchShell(QMainWindow):
 
     def retheme(self, theme: str) -> None:
         self._theme = theme
+        self.setWindowIcon(load_brand_icon(theme=theme))
         self._menus.retheme(theme); self._workspace.retheme(theme); self._project_explorer.retheme(theme)
         self._tree_map.retheme(theme); self._properties_hud.retheme(theme)
 

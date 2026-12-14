@@ -18,9 +18,12 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 import frontend_v3.theme as theme_mod  # noqa: E402
 from frontend_v3.icons import (  # noqa: E402
     ALL_ICON_NAMES,
+    BRAND_DIR,
     ICONS_DIR,
     clear_icon_cache,
     icon_cache_size,
+    load_brand_icon,
+    load_brand_pixmap,
     load_icon,
 )
 from frontend_v3.theme import (  # noqa: E402
@@ -234,3 +237,100 @@ def test_load_icon_fail_fast_errors():
         load_icon("../escape", theme="light")
     with pytest.raises(ValueError, match="positive integer"):
         load_icon("gov-custom", theme="light", size=0)
+
+
+def test_dec65_brand_icon_and_pixmap_light_dark():
+    """DEC-65: load_brand_icon and load_brand_pixmap render cleanly in Light & Dark."""
+    _get_app()
+    assert (BRAND_DIR / "treegov_mark.svg").is_file()
+    assert (BRAND_DIR / "treegov_logo.png").is_file()
+
+    for theme in ("light", "dark"):
+        icon = load_brand_icon(theme=theme)
+        assert not icon.isNull(), f"Null brand icon for {theme}"
+        assert not icon.pixmap(QSize(32, 32)).isNull()
+
+        mark = load_brand_pixmap("mark", size=64, theme=theme)
+        assert not mark.isNull(), f"Null brand mark pixmap for {theme}"
+        assert mark.deviceIndependentSize().width() == pytest.approx(64.0)
+        assert mark.deviceIndependentSize().height() == pytest.approx(64.0)
+
+        logo = load_brand_pixmap("logo", size=360, theme=theme)
+        assert not logo.isNull(), f"Null brand logo pixmap for {theme}"
+        assert logo.deviceIndependentSize().width() == pytest.approx(360.0)
+        assert logo.deviceIndependentSize().height() > 100.0
+
+    # Light and Dark marks must produce distinct pixel colors.
+    img_light = load_brand_pixmap("mark", size=32, theme="light", dpr=1.0).toImage()
+    img_dark = load_brand_pixmap("mark", size=32, theme="dark", dpr=1.0).toImage()
+    assert any(
+        img_light.pixelColor(x, y) != img_dark.pixelColor(x, y)
+        for x in range(img_light.width())
+        for y in range(img_light.height())
+    )
+
+    with pytest.raises(ValueError, match="Unknown brand asset kind"):
+        load_brand_pixmap("invalid", size=32, theme="light")
+    with pytest.raises(ValueError, match="Unknown theme"):
+        load_brand_icon(theme="nonexistent")
+    with pytest.raises(ValueError, match="positive integer"):
+        load_brand_pixmap("mark", size=0, theme="light")
+
+
+def test_dec65_shell_univariate_empty_state_and_about_branding(tmp_path: Path):
+    """DEC-65: WorkbenchShell, UnivariateDialog, emptyStateMark, and About dialog."""
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QLabel, QStackedWidget
+
+    from frontend_v3 import __version__
+    from frontend_v3._shell_wiring import AboutTreeGovDialog
+    from frontend_v3.session_coordinator import SessionCoordinator
+    from frontend_v3.univariate_dialog_v2 import UnivariateDialog
+    from frontend_v3.workbench_shell import WorkbenchShell
+
+    _get_app()
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    shell = WorkbenchShell(SessionCoordinator(), settings=settings, theme="light")
+    try:
+        assert not shell.windowIcon().isNull()
+
+        # Empty-state cards host #emptyStateMark above TreeGov and update on retheme.
+        for idx in range(5):
+            stack = shell.workspace.analysis_subtabs.widget(idx)
+            assert isinstance(stack, QStackedWidget)
+            mark_lbl = stack.widget(0).findChild(QLabel, "emptyStateMark")
+            assert mark_lbl is not None
+            assert mark_lbl.pixmap() is not None and not mark_lbl.pixmap().isNull()
+
+        shell.retheme("dark")
+        assert not shell.windowIcon().isNull()
+
+        # UnivariateDialog has non-null brand windowIcon across light/dark.
+        uni = UnivariateDialog(theme="light", parent=shell)
+        try:
+            assert not uni.windowIcon().isNull()
+            uni.set_theme("dark")
+            assert not uni.windowIcon().isNull()
+        finally:
+            uni.close()
+            uni.deleteLater()
+
+        # AboutTreeGovDialog shows logo, version, Apache 2.0, and MRM references.
+        about = AboutTreeGovDialog(theme="dark", parent=shell)
+        try:
+            assert not about.windowIcon().isNull()
+            logo_lbl = about.findChild(QLabel, "aboutLogoLabel")
+            assert logo_lbl is not None and not logo_lbl.pixmap().isNull()
+            all_text = " ".join(
+                lbl.text() for lbl in about.findChildren(QLabel) if lbl.text()
+            )
+            assert __version__ in all_text
+            assert "Apache 2.0" in all_text
+            for ref in ("SR 11-7", "BCBS CRE 32.4", "EBA/GL/2017/16", "IFRS 9"):
+                assert ref in all_text
+        finally:
+            about.close()
+            about.deleteLater()
+    finally:
+        shell.close()
+        shell.deleteLater()

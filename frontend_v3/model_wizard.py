@@ -35,6 +35,7 @@ from frontend_v3.algorithm_step import AlgorithmStep
 from frontend_v3.data_variables_step import DataVariablesStep
 from frontend_v3.governance_step import GovernanceStep
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
+from frontend_v3.icons import load_brand_icon
 from frontend_v3.predictors_step import PredictorsStep, validate_algorithm_target
 from frontend_v3.theme import available_themes
 from frontend_v3.validation_step import ValidationStep
@@ -80,6 +81,7 @@ class ModelWizard(QWizard):
 
         self.setMinimumSize(800, 600)
         self.resize(950, 700)
+        self.setWindowIcon(load_brand_icon(theme=self._theme))
 
         # Instantiate and register the 5 uncluttered modular steps.
         self.page_algorithm = AlgorithmStep(theme=self._theme, parent=self)
@@ -284,6 +286,7 @@ class ModelWizard(QWizard):
     def retheme(self, theme: str) -> None:
         """Reload all icons across the 5 steps and synchronize QPalette."""
         self._theme = theme
+        self.setWindowIcon(load_brand_icon(theme=theme))
         app = QApplication.instance()
         if app is not None:
             self.setPalette(app.palette())
