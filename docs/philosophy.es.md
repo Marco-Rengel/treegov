@@ -39,6 +39,26 @@ TreeGov compite en transparencia, gobernanza y defendibilidad regulatoria. La pr
 - IFRS 9: clasificación por etapas determinista y ECL simplificado de un periodo. **Frontera metodológica:** en modo `BANKING`, la PD por hoja de TreeGov integra suavizado de Jeffreys y el piso prudencial BCBS CRE 32.4 para ordenamiento y segmentación IRB; esta PD prudencial es explícitamente distinta de la PD contable Point-in-Time (PIT) sin piso exigida por IFRS 9 §5.5 / Apéndice A.
 - SR 11-7 / OCC 2011-12: Model Risk Management.
 
+## Filosofía bimodal — Banca regulada vs. Investigación abierta
+
+Los modos de gobernanza en TreeGov no son temas cosméticos; son contratos epistemológicos explícitos impuestos por `classify_governance_mode` y sellados en cada modelo, tabla y exportación (`GovernanceStamp`). Separar **`BANKING`**, **`RESEARCH`** y **`CUSTOM`** protege a ambas audiencias frente a distorsiones metodológicas silenciosas:
+
+- **`BANKING` (Predeterminado Prudencial):** Exige suavizado de Jeffreys (`apply_jeffreys=True`) y el piso prudencial BCBS CRE 32.4 para exposiciones no soberanas (`pd_floor >= 0.0005`), impone categoría y justificación MRM obligatorias (`>= 10` caracteres) en intervenciones manuales de ramas, restringe a banca flujos como el motor ECL IFRS 9 simplificado (`ECL_REQUIRES_BANKING`) y aplica coloreado de riesgo relativo a la raíz. El validador bancario obtiene garantía estructural de que ningún árbol sin suavizado ni piso prudencial se filtre silenciosamente a gobernanza regulatoria.
+- **`RESEARCH` (Modo Estadístico Puro):** Emite probabilidades empíricas crudas (`k/n`) sin suavizado bayesiano ni piso prudencial, cambia las etiquetas de toda la estación de trabajo a terminología estadística neutra (`tr_term`), suprime semáforos crediticios y renderiza encabezados uniformes neutros. Los investigadores en salud, biología o ciencias sociales trabajan directamente sobre frecuencias empíricas intactas sin jerga bancaria ni ajustes prudenciales.
+- **`CUSTOM` (Sello No Regulatorio Explícito):** Cuando un analista se aparta de cualquiera de los dos regímenes canónicos (por ejemplo, fijando un piso soberano de `0.0003` o desactivando el suavizado manteniendo un piso), TreeGov jamás etiqueta silenciosamente el artefacto como `BANKING`; sella el modelo, el HUD de trabajo y cada exportación posterior como `CUSTOM` para que la desviación resulte auditable de inmediato.
+
+En la práctica, esta separación tri-estado previene los dos fallos clásicos de las herramientas analíticas duales: que un banco despliegue sin advertirlo un prototipo estadístico sin pisos prudenciales, o que un investigador reporte tasas suavizadas con Jeffreys y acotadas por piso como si fueran frecuencias empíricas puras.
+
+## El cribado univariado como puente auditable y extensibilidad algorítmica futura
+
+En el *credit scoring* institucional, los árboles de decisión rara vez operan de forma aislada: los equipos de modelado criban rutinariamente cientos o miles de predictores candidatos para seleccionar variables monotónicas y económicamente interpretables antes de estimar una regresión logística regulatoria. El **Estudio de Cribado Univariado Masivo** de TreeGov convierte esa etapa previa en un puente gobernado y libre de fugas:
+
+- **Cribado particionado y libre de fugas:** Cada predictor candidato se evalúa estrictamente desde Training bajo `Holdout`, `K-Fold CV` libre de fugas con imputación por pliegue o `In-Sample` advertido (`scheme="none"`), con guardas MRM de clase mayoritaria (`> 50%`) y modal más banderas deterministas de monotonicidad.
+- **Exportaciones transparentes para regresión logística (cero `WOE`/`IV`):** Los predictores seleccionados exportan variables deterministas ajustadas solo en Training — `pd_<var>`, `node_<var>`, `bin_<var>` y `logit_pd_<var>` acotado — junto con tablas consolidadas de bins y ANSI SQL unificado (`CASE WHEN` + `COALESCE` de Training), evitando transformaciones `WOE`/`IV` opacas que oculten inestabilidad en colas o bins con cero eventos sin piso.
+- **Promoción en un clic con procedencia inmutable:** Cualquier árbol univariado preseleccionado puede promoverse a una pestaña independiente del Workbench portando procedencia inmutable `UNIVARIATE` en Summary, Gains & Risks, Rules y exportaciones.
+
+La misma disciplina Clean Room — fórmulas explícitas trazadas a literatura revisada por pares, contratos inmutables `SplitConfig`, aislamiento AST bidireccional y bloqueo de cajas negras en intérprete — prepara a TreeGov para evolucionar con orden más allá de la versión `v1.0` estable. Futuros algoritmos clásicos y especializados de árboles o particionado podrán incorporarse mediante descriptores estandarizados de motores heredando desde el primer día exactamente las mismas garantías de validación, poda, exportación de reglas, MCP y auditoría MRM, sin sacrificar jamás la transparencia matemática.
+
 ## Metodología de trabajo
 
 TreeGov se desarrolla con asistencia de IA bajo un flujo con disciplina MRM:
