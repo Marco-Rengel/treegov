@@ -1167,6 +1167,11 @@ class GainsRisksPanelV2(QWidget):
     def current_subview_index(self) -> int:
         return self._stack.currentIndex()
 
+    @property
+    def scope_chip(self) -> QLabel:
+        """Return the UNIVARIATE scope provenance chip (DEC-60)."""
+        return self._lbl_scope_chip
+
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -1184,6 +1189,12 @@ class GainsRisksPanelV2(QWidget):
             self._sub_group.addButton(btn, idx)
             self._sub_buttons.append(btn)
             bar.addWidget(btn)
+
+        self._lbl_scope_chip = QLabel()
+        self._lbl_scope_chip.setObjectName("lblGainsScopeChip")
+        self._lbl_scope_chip.setProperty("modelScope", "UNIVARIATE")
+        self._lbl_scope_chip.setVisible(False)
+        bar.addWidget(self._lbl_scope_chip)
         bar.addStretch(1)
 
         self._lbl_order_locked = QLabel()
@@ -1544,6 +1555,7 @@ class GainsRisksPanelV2(QWidget):
         self._btn_copy_stability.setEnabled(False)
 
         if self._dto is None:
+            self._lbl_scope_chip.setVisible(False)
             self._lbl_stab_empty.setVisible(True)
             self._sync_order_lock_chrome()
             return
@@ -1551,6 +1563,16 @@ class GainsRisksPanelV2(QWidget):
         dto = self._dto
         mode = dto.stamp.governance_mode
         mono_font = _mono_numeric_font()
+
+        if dto.stamp.model_scope == "UNIVARIATE":
+            pred = dto.stamp.univariate_predictor or "—"
+            self._lbl_scope_chip.setText(
+                tr("scope_univariate_chip_fmt").format(predictor=pred)
+            )
+            self._lbl_scope_chip.setToolTip(tr("scope_univariate_chip_tip"))
+            self._lbl_scope_chip.setVisible(True)
+        else:
+            self._lbl_scope_chip.setVisible(False)
 
         # Contextual banner for RESEARCH and CUSTOM.
         if mode == "CUSTOM":

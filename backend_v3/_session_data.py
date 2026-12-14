@@ -611,6 +611,8 @@ def fix_spec(
     session._pop_col = new_pop_col
     session._pop_ok_values = new_pop_ok_values
     session._custom_intervals = new_custom_intervals
+    session._last_train_engine = None
+    session._clear_univariate_catalog()
     return session._commit(
         FlowState.SPEC_FIXED,
         evento=evento,

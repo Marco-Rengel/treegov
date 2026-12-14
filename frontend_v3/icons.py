@@ -12,12 +12,15 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from frontend_v3.theme import PALETTES, available_themes
 
 ICONS_DIR: Path = Path(__file__).resolve().parent / "resources" / "icons"
+BRAND_DIR: Path = Path(__file__).resolve().parent / "resources" / "brand"
+_DEFAULT_THEME: str = available_themes()[0]
+_BRAND_ICON_SIZES: tuple[int, ...] = (16, 24, 32, 48, 64, 128)
 _TOKEN_RE = re.compile(r"\$([A-Z_]+)")
 
 ICON_NAMES_V1: tuple[str, ...] = (
@@ -113,6 +116,8 @@ ICON_SEMANTIC_ACCENT: dict[str, str] = {
 
 _HIDPI_SCALES: tuple[float, ...] = (1.0, 2.0)
 _ICON_CACHE: dict[tuple[str, str, str, str, int], QIcon] = {}
+_BRAND_ICON_CACHE: dict[str, QIcon] = {}
+_BRAND_IMAGE_CACHE: dict[tuple[str, str, int, float], QImage] = {}
 
 
 def _resolve_color(
@@ -192,8 +197,10 @@ def _render_hidpi_icon(svg_bytes: bytes, size: int) -> QIcon:
 
 
 def clear_icon_cache() -> None:
-    """Clear the process-wide HiDPI icon cache."""
+    """Clear the process-wide HiDPI icon and brand asset caches."""
     _ICON_CACHE.clear()
+    _BRAND_ICON_CACHE.clear()
+    _BRAND_IMAGE_CACHE.clear()
 
 
 def icon_cache_size() -> int:
@@ -253,13 +260,147 @@ def load_icon(
     return icon
 
 
+def _render_brand_mark_svg(theme: str) -> bytes:
+    """Load and colorize ``treegov_mark.svg`` against ``PALETTES[theme]``."""
+    if theme not in PALETTES:
+        raise ValueError(
+            f"Unknown theme: {theme!r} (available: {available_themes()})"
+        )
+    svg_path = BRAND_DIR / "treegov_mark.svg"
+    if not svg_path.is_file():
+        raise FileNotFoundError(
+            f"Missing brand mark SVG: expected file at {svg_path}"
+        )
+    svg_text = svg_path.read_text(encoding="utf-8")
+    trunk_color = PALETTES[theme]["MODE_BANKING_FG"]
+    colored_svg = _substitute_svg_tokens(svg_text, theme, trunk_color, None)
+    return colored_svg.encode("utf-8")
+
+
+def load_brand_icon(theme: str = _DEFAULT_THEME) -> QIcon:
+    """Load and cache the multi-resolution HiDPI TreeGov window/taskbar icon (DEC-65)."""
+    if theme not in PALETTES:
+        raise ValueError(
+            f"Unknown theme: {theme!r} (available: {available_themes()})"
+        )
+    cached = _BRAND_ICON_CACHE.get(theme)
+    if cached is not None:
+        return cached
+
+    svg_bytes = _render_brand_mark_svg(theme)
+    renderer = QSvgRenderer(QByteArray(svg_bytes))
+    if not renderer.isValid():
+        raise ValueError("Invalid brand SVG payload; QSvgRenderer failed to parse data")
+    icon = QIcon()
+    for logical_size in _BRAND_ICON_SIZES:
+        for dpr in _HIDPI_SCALES:
+            pixel_dim = max(1, int(round(logical_size * dpr)))
+            pixmap = QPixmap(pixel_dim, pixel_dim)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            try:
+                renderer.render(
+                    painter, QRectF(0.0, 0.0, float(pixel_dim), float(pixel_dim))
+                )
+            finally:
+                painter.end()
+            pixmap.setDevicePixelRatio(dpr)
+            icon.addPixmap(pixmap)
+    _BRAND_ICON_CACHE[theme] = icon
+    return icon
+
+
+def load_brand_pixmap(
+    kind: str = "mark",
+    size: int = 64,
+    theme: str = _DEFAULT_THEME,
+    *,
+    dpr: float = 2.0,
+) -> QPixmap:
+    """Load and cache a crisp HiDPI TreeGov brand pixmap (``"mark"`` or ``"logo"``).
+
+    Parameters
+    ----------
+    kind:
+        ``"mark"`` renders the theme-aware geometric vector mark
+        (``treegov_mark.svg``) as a ``size x size`` logical square.
+        ``"logo"`` scales the official horizontal wordmark banner
+        (``treegov_logo.png``) smoothly to logical width ``size`` preserving
+        aspect ratio.
+    size:
+        Positive logical pixel size (square dimension for ``"mark"``, target
+        width for ``"logo"``).
+    theme:
+        Palette theme name (``"light"`` or ``"dark"``).
+    dpr:
+        Device pixel ratio used for HiDPI backing resolution (default ``2.0``).
+    """
+    if kind not in ("mark", "logo"):
+        raise ValueError(f"Unknown brand asset kind: {kind!r} (expected 'mark' or 'logo')")
+    if theme not in PALETTES:
+        raise ValueError(
+            f"Unknown theme: {theme!r} (available: {available_themes()})"
+        )
+    if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+        raise ValueError(f"Brand pixmap size must be a positive integer, got: {size!r}")
+    if isinstance(dpr, bool) or not isinstance(dpr, (int, float)) or dpr <= 0:
+        raise ValueError(f"Brand pixmap dpr must be positive, got: {dpr!r}")
+
+    scale = float(dpr)
+    cache_key = (kind, theme, size, scale)
+    cached_img = _BRAND_IMAGE_CACHE.get(cache_key)
+    if cached_img is None:
+        if kind == "mark":
+            svg_bytes = _render_brand_mark_svg(theme)
+            renderer = QSvgRenderer(QByteArray(svg_bytes))
+            if not renderer.isValid():
+                raise ValueError(
+                    "Invalid brand SVG payload; QSvgRenderer failed to parse data"
+                )
+            pixel_dim = max(1, int(round(size * scale)))
+            image = QImage(
+                pixel_dim, pixel_dim, QImage.Format.Format_ARGB32_Premultiplied
+            )
+            image.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(image)
+            try:
+                renderer.render(
+                    painter, QRectF(0.0, 0.0, float(pixel_dim), float(pixel_dim))
+                )
+            finally:
+                painter.end()
+        else:
+            logo_path = BRAND_DIR / "treegov_logo.png"
+            if not logo_path.is_file():
+                raise FileNotFoundError(
+                    f"Missing brand logo PNG: expected file at {logo_path}"
+                )
+            raw = QImage(str(logo_path))
+            if raw.isNull():
+                raise ValueError(f"Failed to load brand logo PNG from {logo_path}")
+            target_w = max(1, int(round(size * scale)))
+            image = raw.scaledToWidth(
+                target_w, Qt.TransformationMode.SmoothTransformation
+            )
+        image.setDevicePixelRatio(scale)
+        _BRAND_IMAGE_CACHE[cache_key] = image
+        cached_img = image
+
+    pixmap = QPixmap.fromImage(cached_img)
+    pixmap.setDevicePixelRatio(scale)
+    return pixmap
+
+
 __all__ = [
     "ALL_ICON_NAMES",
+    "BRAND_DIR",
     "ICONS_DIR",
     "ICON_NAMES_V1",
     "ICON_NAMES_V2_NEW",
     "ICON_SEMANTIC_ACCENT",
     "clear_icon_cache",
     "icon_cache_size",
+    "load_brand_icon",
+    "load_brand_pixmap",
     "load_icon",
 ]

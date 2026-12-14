@@ -2,7 +2,8 @@
 
 Architectural contract (docs/8.0.b section 3.1-3.2, docs/8.0.e section 6):
 - ``PropertiesHudWidget(QFrame)`` with ``objectName="hudPanel"``,
-  ``minimumWidth=200``, ``maximumWidth=400``.
+  compact initial ``sizeHint()`` (235 px) and flexible mouse resizing
+  (``minimumWidth=180``, unconstrained maximum width per DEC-61).
 - Consumes strictly immutable Layer L1 DTOs (``GovernanceStamp``,
   ``NodeViewDTO``, ``ProjectTreeSummaryDTO``, ``SummaryDTO``).
 - Zero inline hex colors: uses QSS dynamic properties ``governanceMode`` and
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -174,8 +175,7 @@ class PropertiesHudWidget(QFrame):
         self._bus_connected: bool = False
 
         self.setObjectName("hudPanel")
-        self.setMinimumWidth(200)
-        self.setMaximumWidth(400)
+        self.setMinimumWidth(180)
 
         self._build_ui()
         self.retheme(self._theme)
@@ -222,6 +222,13 @@ class PropertiesHudWidget(QFrame):
         pill_row.addWidget(self._lbl_stale, 0)
         pill_row.addStretch(1)
         gov_lay.addLayout(pill_row)
+
+        self._lbl_scope_chip = QLabel()
+        self._lbl_scope_chip.setObjectName("hudUnivariateScopeChip")
+        self._lbl_scope_chip.setProperty("modelScope", "UNIVARIATE")
+        self._lbl_scope_chip.setWordWrap(True)
+        self._lbl_scope_chip.setVisible(False)
+        gov_lay.addWidget(self._lbl_scope_chip)
 
         self._lbl_unvalidated = QLabel()
         self._lbl_unvalidated.setObjectName("hudUnvalidatedBadge")
@@ -372,6 +379,14 @@ class PropertiesHudWidget(QFrame):
         scroll.setWidget(content)
         outer.addWidget(scroll)
 
+    def sizeHint(self) -> QSize:
+        """Return compact initial preferred width while allowing free mouse expansion."""
+        return QSize(235, 480)
+
+    def minimumSizeHint(self) -> QSize:
+        """Return compact minimum size hint for right dock layout."""
+        return QSize(180, 200)
+
     @property
     def current_mode(self) -> str:
         """Return active governance mode rendered by the HUD."""
@@ -386,6 +401,11 @@ class PropertiesHudWidget(QFrame):
     def pd_bar(self) -> QProgressBar:
         """Return the traffic-light QProgressBar#hudPdBar."""
         return self._pd_bar
+
+    @property
+    def scope_chip(self) -> QLabel:
+        """Return the UNIVARIATE scope provenance chip (DEC-60)."""
+        return self._lbl_scope_chip
 
     def set_governance_active(self, active: bool) -> None:
         """Toggle neutral empty-state HUD chrome vs. active tri-state governance."""
@@ -492,6 +512,7 @@ class PropertiesHudWidget(QFrame):
         if not self._governance_active:
             self._lbl_gov_pill.setVisible(False)
             self._lbl_stale.setVisible(False)
+            self._lbl_scope_chip.setVisible(False)
             self._lbl_unvalidated.setVisible(False)
             self._lbl_research_chip.setVisible(False)
             self._custom_warn_card.setVisible(False)
@@ -525,6 +546,7 @@ class PropertiesHudWidget(QFrame):
             _repolish(self._lbl_unvalidated)
 
         if self._stamp is None:
+            self._lbl_scope_chip.setVisible(False)
             self._full_fingerprint = ""
             self._lbl_fp_val.setText(none_txt)
             self._lbl_fp_val.setToolTip("")
@@ -540,6 +562,16 @@ class PropertiesHudWidget(QFrame):
             return
 
         stamp = self._stamp
+        if stamp.model_scope == "UNIVARIATE":
+            pred = stamp.univariate_predictor or "—"
+            self._lbl_scope_chip.setText(
+                tr("scope_univariate_chip_fmt").format(predictor=pred)
+            )
+            self._lbl_scope_chip.setToolTip(tr("scope_univariate_chip_tip"))
+            self._lbl_scope_chip.setVisible(True)
+            _repolish(self._lbl_scope_chip)
+        else:
+            self._lbl_scope_chip.setVisible(False)
         full_fp = stamp.params_fingerprint or ""
         self._full_fingerprint = full_fp
         if full_fp:

@@ -176,7 +176,11 @@ def test_dec52_mcp_describe_all_variables_and_registry_sync(mcp_dir: Path) -> No
     registered = set(server.app._tool_manager._tools.keys())
     validate_registry_sync(registered)
     assert "describe_all_variables" in registered
-    assert len(TOOLS) == 32
+    assert "export_univariate_features" in registered
+    assert "run_univariate_study" in registered
+    assert "get_univariate_bins_table" in registered
+    assert "get_univariate_rules_bundle" in registered
+    assert len(TOOLS) == 36
 
     server.load_dataset(csv_path)
     server.fix_spec(
@@ -825,13 +829,16 @@ def test_dec55_backend_scheme_none_lifecycle_and_project_roundtrip(
     assert val_status["n_test"] == 0
     assert val_status["n_train"] == len(df_dev)
 
-    # evaluate_oos, partition="oos", and univariate trees fail fast; node cases returns empty
+    # evaluate_oos and partition="oos" fail fast; univariate trees succeed with in-sample warning (DEC-56)
     with pytest.raises(ValueError, match="UNVALIDATED — 100% Training"):
         s.evaluate_oos()
     with pytest.raises(RuntimeError, match="validation_scheme='none'"):
         s.get_gains_table(partition="oos")
-    with pytest.raises(ValueError, match="validation_scheme='none'"):
-        s.get_univariate_trees()
+    uni_none = s.get_univariate_trees()
+    assert len(uni_none) == 2
+    assert all(r["eval_basis"] == "in_sample" for r in uni_none)
+    assert all(r["is_unvalidated"] is True for r in uni_none)
+    assert all(r["validation_warning"] == "UNVALIDATED — In-Sample" for r in uni_none)
     oos_cases = s.get_node_cases(0, partition="oos")
     assert oos_cases["n_total"] == 0 and oos_cases["rows"] == []
 

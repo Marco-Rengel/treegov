@@ -36,9 +36,12 @@ from ._coordinator_dto_mappers import (
     build_data_page_dto,
     build_ecl_summary_dto,
     build_gains_risks_dto,
+    build_governance_stamp,
     build_oot_report_dto,
     build_summary_dto,
     build_tree_snapshot_dto,
+    build_univariate_bin_rows,
+    build_univariate_rows,
     build_variable_profiles,
     compute_quantile_cutpoints,
     parse_override_row,
@@ -63,6 +66,8 @@ from .view_models import (
     SummaryDTO,
     TaskProgressDTO,
     TreeViewSnapshot,
+    UnivariateBinRowDTO,
+    UnivariateRowDTO,
     ValidationSchemeLiteral,
     VariableProfileDTO,
 )
@@ -170,11 +175,17 @@ class SessionCoordinator(QObject):
         self._tree_configs: dict[str, dict[str, object]] = {}
         self._active_tree_id: str | None = None
         self._active_sample: SampleLiteral = "Training"
+        self._active_governance_mode: str = "BANKING"
         self._dataset_path: str | None = None
         self._saved_path: str | None = None
         self._next_seq: int = 1
         self._global_lock = threading.RLock()
         self._active_tasks: dict[str, tuple[QThread, CoordinatorTaskWorker, threading.Event]] = {}
+        self._project_study_session: Session | None = None
+        self._project_study_rows: tuple[UnivariateRowDTO, ...] = ()
+        self._project_study_meta: dict[str, object] = {}
+        self._project_study_config: dict[str, object] = {}
+        self._project_study_selected: tuple[str, ...] = ()
 
     @property
     def active_tree_id(self) -> str | None:
@@ -183,6 +194,17 @@ class SessionCoordinator(QObject):
     @property
     def active_sample(self) -> SampleLiteral:
         return self._active_sample
+
+    @property
+    def active_governance_mode(self) -> str:
+        return self._active_governance_mode
+
+    def set_active_governance_mode(self, mode: str) -> None:
+        """Record the active Workbench governance mode for DATA_LOADED study defaults (DEC-64)."""
+        norm = str(mode).strip().upper()
+        if norm not in ("BANKING", "RESEARCH", "CUSTOM"):
+            raise ValueError(f"[coordinator] unknown governance mode: {mode!r}")
+        self._active_governance_mode = norm
 
     @property
     def active_task_count(self) -> int:
@@ -228,21 +250,46 @@ class SessionCoordinator(QObject):
         tree, params = session.active_tree, session._last_train_params
         n_ov = len(session.state.manual_overrides)
         if tree is None:
-            return GovernanceStamp.from_summary_fields(
-                governance_mode="BANKING", params_fingerprint="",
-                apply_jeffreys=True, pd_floor=0.0005, manual_overrides_count=n_ov,
+            eff_mode = (
+                self._active_governance_mode
+                if self._active_governance_mode in ("BANKING", "RESEARCH", "CUSTOM")
+                else "BANKING"
+            )
+            is_bank = eff_mode == "BANKING"
+            return build_governance_stamp(
+                session,
+                governance_mode=eff_mode,  # type: ignore[arg-type]
+                params_fingerprint="",
+                apply_jeffreys=is_bank,
+                pd_floor=0.0005 if is_bank else None,
+                manual_overrides_count=n_ov,
             )
         if params is None:
-            return GovernanceStamp.from_summary_fields(
-                governance_mode="CUSTOM", params_fingerprint=tree.params_fingerprint,
-                apply_jeffreys=None, pd_floor=None, manual_overrides_count=n_ov,
+            return build_governance_stamp(
+                session,
+                governance_mode="CUSTOM",
+                params_fingerprint=tree.params_fingerprint,
+                apply_jeffreys=None,
+                pd_floor=None,
+                manual_overrides_count=n_ov,
             )
         apply_j, floor = bool(params["apply_jeffreys"]), params["pd_floor"]
-        return GovernanceStamp.from_summary_fields(
+        return build_governance_stamp(
+            session,
             governance_mode=classify_governance_mode(apply_j, floor),
             params_fingerprint=tree.params_fingerprint,
-            apply_jeffreys=apply_j, pd_floor=floor, manual_overrides_count=n_ov,
+            apply_jeffreys=apply_j,
+            pd_floor=floor,
+            manual_overrides_count=n_ov,
         )
+
+    def _clear_project_univariate_study(self) -> None:
+        """Invalidate project-level univariate screening cache on dataset/project reset."""
+        self._project_study_session = None
+        self._project_study_rows = ()
+        self._project_study_meta = {}
+        self._project_study_config = {}
+        self._project_study_selected = ()
 
     def _emit_session_context(self, tid: str | None = None) -> ActionContext:
         ctx = self.build_action_context(tid)
@@ -378,12 +425,15 @@ class SessionCoordinator(QObject):
             self._active_tree_id = next(iter(self._sessions), None)
             if self._active_tree_id is not None:
                 self.active_tree_changed.emit(self._active_tree_id)
+        if not self._sessions:
+            self._clear_project_univariate_study()
         self._emit_session_context(self._active_tree_id)
 
     def open_dataset(
         self, csv_path: str, *, tree_id: str | None = None, tree_name: str = "Tree 1"
     ) -> str:
         self._dataset_path = str(csv_path)
+        self._clear_project_univariate_study()
         if tree_id is None:
             if (
                 self._active_tree_id is not None
@@ -528,6 +578,7 @@ class SessionCoordinator(QObject):
         ):
             store.clear()
         self._active_tree_id = None
+        self._clear_project_univariate_study()
         self._dataset_path = str(loaded["dataset_ref"])
         self._saved_path = str(Path(path))
         ordered: list[tuple[str, Mapping[str, object]]] = []
@@ -793,9 +844,979 @@ class SessionCoordinator(QObject):
         return result
 
     def get_univariate_trees(
-        self, tree_id: str | None = None, *, max_depth: int = 3
+        self,
+        tree_id: str | None = None,
+        *,
+        max_depth: int = 3,
+        predictors: Sequence[str] | None = None,
     ) -> tuple[dict[str, object], ...]:
-        return tuple(self._sessions[self._resolve_tree_id(tree_id)].get_univariate_trees(max_depth=max_depth))
+        """Run univariate tree screening and return raw native-Python row dicts."""
+        session = self._sessions[self._resolve_tree_id(tree_id)]
+        return tuple(
+            session.get_univariate_trees(
+                max_depth=max_depth, predictors=predictors
+            )
+        )
+
+    def get_univariate_rows(
+        self,
+        tree_id: str | None = None,
+        *,
+        max_depth: int = 3,
+        predictors: Sequence[str] | None = None,
+    ) -> tuple[tuple[UnivariateRowDTO, ...], dict[str, object]]:
+        """Run DEC-56 univariate screening and return typed DTOs + evaluation metadata."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        raw_rows = session.get_univariate_trees(
+            max_depth=max_depth, predictors=predictors
+        )
+        rows = build_univariate_rows(raw_rows)
+        st = session.state
+        tree = session.active_tree
+        stamp = self._stamp_for(tid)
+        vstat = session.get_validation_status()
+        scheme = str(vstat.get("scheme") or st.validation_scheme or "holdout").strip().lower()
+        if rows:
+            eval_basis = rows[0].eval_basis
+            is_unvalidated = rows[0].is_unvalidated
+            validation_warning = rows[0].validation_warning
+        else:
+            eval_basis = (
+                "in_sample"
+                if scheme == "none"
+                else ("cv_kfold" if scheme == "cv" else "oos")
+            )
+            is_unvalidated = eval_basis == "in_sample"
+            validation_warning = (
+                "UNVALIDATED — In-Sample" if is_unvalidated else None
+            )
+        meta: dict[str, object] = {
+            "max_depth": int(max_depth),
+            "validation_scheme": scheme,
+            "eval_basis": eval_basis,
+            "is_unvalidated": bool(is_unvalidated),
+            "validation_warning": validation_warning,
+            "governance_mode": stamp.governance_mode,
+            "parent_fingerprint": stamp.params_fingerprint,
+            "has_oos": bool(vstat.get("has_oos", False)),
+            "has_cv": bool(vstat.get("has_cv", False)),
+            "has_oot": st.state in (FlowState.OOT_LOADED, FlowState.OOT_EVALUATED),
+            "is_binary": bool(tree is not None and len(tree.class_labels) == 2),
+            "target": str(st.target or ""),
+            "cv_k": st.cv_k,
+        }
+        return rows, meta
+
+    def _next_univariate_tree_name(
+        self, predictor: str, *, reserved_folded: set[str]
+    ) -> str:
+        """Build a deterministic unique ``Univ - <predictor>`` name (<= 120 chars)."""
+        base = f"Univ - {predictor}"[:120].strip()
+        candidate = base
+        suffix = 2
+        while (
+            candidate.casefold() in reserved_folded
+            or any(
+                existing.strip().casefold() == candidate.casefold()
+                for existing in self._tree_names.values()
+            )
+        ):
+            tag = f" ({suffix})"
+            candidate = f"{base[: 120 - len(tag)].rstrip()}{tag}"
+            suffix += 1
+        reserved_folded.add(candidate.casefold())
+        return candidate
+
+    def _resolve_project_base_session(self) -> tuple[str | None, Session]:
+        """Resolve the project-level base Session without depending on a univariate child tab."""
+        active_id = self._active_tree_id
+        if active_id is not None and active_id in self._sessions:
+            active_sess = self._sessions[active_id]
+            if (
+                active_sess.model_scope != "UNIVARIATE"
+                and active_sess._df is not None
+            ):
+                return active_id, active_sess
+
+        for tid, sess in self._sessions.items():
+            if (
+                sess.model_scope != "UNIVARIATE"
+                and sess.active_tree is not None
+                and sess._df is not None
+            ):
+                return tid, sess
+
+        for tid, sess in self._sessions.items():
+            if sess.model_scope != "UNIVARIATE" and sess._df is not None:
+                return tid, sess
+
+        if (
+            self._project_study_session is not None
+            and self._project_study_session._df is not None
+        ):
+            return None, self._project_study_session
+
+        for sess in self._sessions.values():
+            if sess._df is not None:
+                host = Session()
+                if self._dataset_path and os.path.isfile(self._dataset_path):
+                    host.load_dataset(self._dataset_path)
+                else:
+                    host._df = sess._df
+                    host.reset_to_data_loaded()
+                return None, host
+
+        if self._dataset_path and os.path.isfile(self._dataset_path):
+            host = Session()
+            host.load_dataset(self._dataset_path)
+            return None, host
+
+        raise ValueError(
+            "[coordinator] no loaded dataset available for project univariate study"
+        )
+
+    def _require_project_study_session(self) -> Session:
+        """Return the Session holding the cached project univariate study catalog."""
+        if (
+            self._project_study_session is not None
+            and bool(self._project_study_session.univariate_models)
+        ):
+            return self._project_study_session
+        raise ValueError(
+            "[coordinator] no project univariate study cached; run run_project_univariate_study() first"
+        )
+
+    def has_project_univariate_study(self) -> bool:
+        """Return True when a project-level univariate screening study is cached."""
+        return (
+            self._project_study_session is not None
+            and bool(self._project_study_rows)
+            and bool(self._project_study_session.univariate_models)
+        )
+
+    def get_cached_project_univariate_study(self) -> dict[str, object] | None:
+        """Return cached project univariate study payload (rows, meta, config, selected)."""
+        if not self.has_project_univariate_study():
+            return None
+        return {
+            "rows": self._project_study_rows,
+            "meta": dict(self._project_study_meta),
+            "config": dict(self._project_study_config),
+            "selected": self._project_study_selected,
+        }
+
+    def set_project_univariate_selection(self, predictors: Sequence[str]) -> None:
+        """Persist the user's checked predictor selection in the project study cache."""
+        if isinstance(predictors, (str, bytes)) or not isinstance(predictors, Sequence):
+            self._project_study_selected = ()
+            return
+        self._project_study_selected = tuple(
+            dict.fromkeys(str(p) for p in predictors if str(p).strip())
+        )
+
+    def get_project_univariate_stamp(self) -> GovernanceStamp:
+        """Return the GovernanceStamp reflecting the active project univariate study."""
+        meta = self._project_study_meta
+        raw_mode = str(meta.get("governance_mode") or "BANKING").strip().upper()
+        fp = str(meta.get("parent_fingerprint") or "")
+        if raw_mode == "BANKING":
+            return GovernanceStamp.from_summary_fields(
+                governance_mode="BANKING",
+                params_fingerprint=fp,
+                apply_jeffreys=True,
+                pd_floor=0.0005,
+            )
+        if raw_mode == "RESEARCH":
+            return GovernanceStamp.from_summary_fields(
+                governance_mode="RESEARCH",
+                params_fingerprint=fp,
+                apply_jeffreys=False,
+                pd_floor=None,
+            )
+        apply_j = meta.get("apply_jeffreys")
+        pd_floor = meta.get("pd_floor")
+        return GovernanceStamp.from_summary_fields(
+            governance_mode="CUSTOM",
+            params_fingerprint=fp,
+            apply_jeffreys=bool(apply_j) if isinstance(apply_j, bool) else None,
+            pd_floor=pd_floor if isinstance(pd_floor, (int, float)) else None,
+        )
+
+    def get_project_dataset_columns(self) -> tuple[str, ...]:
+        """Return ordered column names from the project dataset (DATA_LOADED or later)."""
+        _tid, base_session = self._resolve_project_base_session()
+        cols, _types = base_session.describe_dataset()
+        return tuple(str(c) for c in cols)
+
+    def get_project_candidate_predictors(
+        self, target_col: str | None = None
+    ) -> tuple[tuple[str, str], ...]:
+        """Return ordered (column, PredictorType name) candidates excluding target/reserved."""
+        _tid, base_session = self._resolve_project_base_session()
+        cols, types_map = base_session.describe_dataset()
+        st = base_session.state
+        reserved: set[str] = set()
+        if target_col:
+            reserved.add(str(target_col))
+        same_target = bool(target_col and st.target == target_col)
+        if same_target:
+            if base_session._w_col:
+                reserved.add(str(base_session._w_col))
+            if st.population_col:
+                reserved.add(str(st.population_col))
+        spec_override = (
+            {str(p): pt.name for p, pt in st.spec}
+            if same_target and st.spec is not None
+            else {}
+        )
+        out: list[tuple[str, str]] = []
+        for col in cols:
+            col_s = str(col)
+            if col_s in reserved:
+                continue
+            ptype = spec_override.get(col_s, str(types_map.get(col_s, "CONTINUOUS")))
+            out.append((col_s, ptype))
+        return tuple(out)
+
+    def describe_project_target(
+        self,
+        target_col: str,
+        *,
+        governance_mode: str | None = None,
+        target_class: object | None = None,
+    ) -> dict[str, object]:
+        """Return observed classes, counts, percentages, minority recommendation, and labels."""
+        _tid, base_session = self._resolve_project_base_session()
+        raw_counts = base_session.describe_target(target_col)
+        native_items: list[tuple[object, int]] = [
+            (base_session._cell_native(k), int(v))
+            for k, v in raw_counts.items()
+        ]
+        total = sum(cnt for _val, cnt in native_items)
+        recommended: object | None = None
+        if native_items:
+            min_cnt = min(cnt for _val, cnt in native_items)
+            min_vals = [val for val, cnt in native_items if cnt == min_cnt]
+            if len(min_vals) == 1:
+                recommended = min_vals[0]
+            else:
+                all_vals = [val for val, _cnt in native_items]
+                if len(all_vals) == 2 and set(all_vals) == {0, 1}:
+                    recommended = 1
+                else:
+                    recommended = min_vals[-1]
+
+        existing_labels: dict[object, str] | None = None
+        if base_session.state.target == target_col and base_session.state.class_labels:
+            existing_labels = dict(base_session.state.class_labels)
+        else:
+            for _tid_iter, sess in self._sessions.items():
+                if sess.state.target == target_col and sess.state.class_labels:
+                    existing_labels = dict(sess.state.class_labels)
+                    break
+
+        # DEC-62: Domain-neutral default class labels preserve raw dataset values
+        # (str(val)) unless inherited from an existing configured project tree.
+        _ = (governance_mode, target_class)
+        resolved_labels: dict[object, str] = {}
+        has_existing = existing_labels is not None
+        if existing_labels is not None:
+            for val, _cnt in native_items:
+                lbl = existing_labels.get(val)
+                resolved_labels[val] = (
+                    str(lbl).strip() if lbl is not None and str(lbl).strip() else str(val)
+                )
+        else:
+            for val, _cnt in native_items:
+                resolved_labels[val] = str(val)
+
+        classes_info: list[dict[str, object]] = []
+        counts_map: dict[object, int] = {}
+        max_cnt = max((cnt for _val, cnt in native_items), default=0)
+        min_cnt_all = min((cnt for _val, cnt in native_items), default=0)
+        for val, cnt in native_items:
+            pct = (100.0 * cnt / total) if total > 0 else 0.0
+            counts_map[val] = cnt
+            classes_info.append(
+                {
+                    "value": val,
+                    "label": resolved_labels[val],
+                    "count": cnt,
+                    "pct": pct,
+                    "is_majority": pct > 50.0,
+                    "is_modal": bool(total > 0 and cnt == max_cnt and max_cnt > min_cnt_all),
+                }
+            )
+
+        return {
+            "target_col": str(target_col),
+            "total": int(total),
+            "classes": tuple(classes_info),
+            "recommended_class": recommended,
+            "counts": counts_map,
+            "class_labels": resolved_labels,
+            "has_existing_labels": has_existing,
+        }
+
+    def get_default_univariate_study_config(self) -> dict[str, object]:
+        """Return default univariate study settings (inheriting multivariate model if present)."""
+        base_tid, base_session = self._resolve_project_base_session()
+        st = base_session.state
+        tree = base_session.active_tree
+
+        if tree is not None and st.target:
+            stamp = (
+                self._stamp_for(base_tid)
+                if base_tid is not None and base_tid in self._sessions
+                else build_governance_stamp(
+                    base_session,
+                    governance_mode="BANKING",
+                    params_fingerprint=tree.params_fingerprint,
+                    apply_jeffreys=True,
+                    pd_floor=0.0005,
+                    manual_overrides_count=len(st.manual_overrides),
+                )
+            )
+            params = base_session._last_train_params or {}
+            scheme = str(st.validation_scheme or "holdout").strip().lower()
+            if scheme not in ("holdout", "cv", "none"):
+                scheme = "holdout"
+            labels_map = dict(st.class_labels) if st.class_labels else {}
+            default_tc = st.target_class
+            default_lbl = (
+                str(labels_map[default_tc])
+                if default_tc is not None and default_tc in labels_map
+                else ("" if default_tc is None else str(default_tc))
+            )
+            raw_mcs = params.get("min_child_size")
+            default_mcs = (
+                int(raw_mcs)
+                if isinstance(raw_mcs, int) and not isinstance(raw_mcs, bool) and raw_mcs >= 1
+                else max(5, min(50, int(max(1, st.n_rows) * 0.7) // 10))
+            )
+            return {
+                "target_col": str(st.target),
+                "target_class": default_tc,
+                "target_label": default_lbl,
+                "class_labels": dict(labels_map),
+                "method": str(tree.method),
+                "max_depth": 3,
+                "validation_scheme": scheme,
+                "train_frac": 0.7 if st.train_frac is None else float(st.train_frac),
+                "cv_k": 5 if st.cv_k is None else int(st.cv_k),
+                "seed": 42 if st.seed is None else int(st.seed),
+                "min_child_size": default_mcs,
+                "governance_mode": stamp.governance_mode,
+                "apply_jeffreys": bool(params.get("apply_jeffreys", stamp.apply_jeffreys)),
+                "pd_floor": params.get("pd_floor", stamp.pd_floor),
+                "has_multivariate_model": True,
+            }
+
+        # Clean DATA_LOADED defaults (DEC-64): never auto-select a target column without
+        # explicit user intervention; inherit active Workbench governance mode.
+        eff_gov = (
+            self._active_governance_mode
+            if self._active_governance_mode in ("BANKING", "RESEARCH")
+            else "BANKING"
+        )
+        is_bank = eff_gov == "BANKING"
+        default_mcs = max(5, min(50, int(max(1, st.n_rows) * 0.7) // 10))
+        return {
+            "target_col": "",
+            "target_class": None,
+            "target_label": "",
+            "class_labels": {},
+            "method": "CHAID_EXHAUSTIVE",
+            "max_depth": 3,
+            "validation_scheme": "holdout",
+            "train_frac": 0.7,
+            "cv_k": 5,
+            "seed": 42,
+            "min_child_size": default_mcs,
+            "governance_mode": eff_gov,
+            "apply_jeffreys": is_bank,
+            "pd_floor": 0.0005 if is_bank else None,
+            "has_multivariate_model": False,
+        }
+
+    def run_project_univariate_study(
+        self,
+        *,
+        target_col: str | None = None,
+        target_class: object | None = None,
+        target_label: str | None = None,
+        class_labels: Mapping[object, str] | None = None,
+        method: str | None = None,
+        max_depth: int = 3,
+        validation_scheme: str | None = None,
+        train_frac: float | None = None,
+        cv_k: int | None = None,
+        seed: int | None = None,
+        governance_mode: str | None = None,
+        predictors: Sequence[str] | None = None,
+        min_child_size: int | None = None,
+        min_child_weight: float | None = None,
+        pd_floor: float | None = None,
+        apply_jeffreys: bool | None = None,
+        progress_callback: Callable[[int, int, str], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> tuple[tuple[UnivariateRowDTO, ...], dict[str, object]]:
+        """Run autonomous project-level univariate screening via Session.run_univariate_study (DEC-59, DEC-63)."""
+        base_tid, base_session = self._resolve_project_base_session()
+        defaults = self.get_default_univariate_study_config()
+
+        eff_target = str(target_col or defaults["target_col"])
+        eff_method = str(method or defaults["method"]).strip().upper()
+        eff_depth = int(max_depth)
+        eff_scheme = str(
+            validation_scheme or defaults["validation_scheme"]
+        ).strip().lower()
+        eff_tf = (
+            float(train_frac)
+            if train_frac is not None
+            else float(defaults["train_frac"])  # type: ignore[arg-type]
+        )
+        eff_cv_k = (
+            int(cv_k)
+            if cv_k is not None
+            else int(defaults["cv_k"])  # type: ignore[arg-type]
+        )
+        eff_seed = (
+            int(seed)
+            if seed is not None
+            else int(defaults["seed"])  # type: ignore[arg-type]
+        )
+        eff_gov = str(
+            governance_mode or defaults["governance_mode"]
+        ).strip().upper()
+
+        req_gov_arg: str | None
+        req_apply_j: bool | None = apply_jeffreys
+        req_floor: float | None = pd_floor
+        if eff_gov == "BANKING":
+            req_gov_arg = "banking"
+        elif eff_gov == "RESEARCH":
+            req_gov_arg = "research"
+        else:
+            req_gov_arg = "custom"
+            if req_apply_j is None:
+                req_apply_j = bool(defaults.get("apply_jeffreys", True))
+            if req_floor is None:
+                raw_fl = defaults.get("pd_floor")
+                req_floor = float(raw_fl) if isinstance(raw_fl, (int, float)) else None
+
+        raw_rows = base_session.run_univariate_study(
+            target_col=eff_target,
+            target_class=target_class,
+            target_label=target_label,
+            class_labels=class_labels,
+            predictors=predictors,
+            method=eff_method,
+            max_depth=eff_depth,
+            min_child_size=min_child_size,
+            min_child_weight=min_child_weight,
+            validation_scheme=eff_scheme,
+            train_frac=eff_tf,
+            cv_k=eff_cv_k,
+            seed=eff_seed,
+            governance_mode=req_gov_arg,
+            pd_floor=req_floor,
+            apply_jeffreys=req_apply_j,
+            progress_callback=progress_callback,
+            cancel_check=cancel_check,
+        )
+        rows = build_univariate_rows(raw_rows)
+
+        study_src = base_session._univariate_study_session or base_session
+        study_st = study_src.state
+        uni_meta = base_session._univariate_meta or {}
+        if rows:
+            eval_basis = rows[0].eval_basis
+            is_unvalidated = rows[0].is_unvalidated
+            validation_warning = rows[0].validation_warning
+            resolved_gov_mode = rows[0].governance_mode
+        else:
+            eval_basis = (
+                "in_sample"
+                if eff_scheme == "none"
+                else ("cv_kfold" if eff_scheme == "cv" else "oos")
+            )
+            is_unvalidated = eval_basis == "in_sample"
+            validation_warning = (
+                "UNVALIDATED — In-Sample" if is_unvalidated else None
+            )
+            resolved_gov_mode = eff_gov
+
+        train_params = dict(
+            uni_meta.get("train_params") or study_src._last_train_params or {}
+        )
+        resolved_tc = study_st.target_class
+        study_labels = dict(study_st.class_labels) if study_st.class_labels else {}
+        resolved_tlabel = (
+            str(study_labels[resolved_tc])
+            if resolved_tc is not None and resolved_tc in study_labels
+            else ("" if resolved_tc is None else str(resolved_tc))
+        )
+        meta: dict[str, object] = {
+            "target": eff_target,
+            "target_class": resolved_tc,
+            "target_label": resolved_tlabel,
+            "class_labels": dict(study_labels),
+            "method": eff_method,
+            "max_depth": eff_depth,
+            "validation_scheme": eff_scheme,
+            "eval_basis": eval_basis,
+            "is_unvalidated": bool(is_unvalidated),
+            "validation_warning": validation_warning,
+            "governance_mode": resolved_gov_mode,
+            "apply_jeffreys": bool(train_params.get("apply_jeffreys", resolved_gov_mode == "BANKING")),
+            "pd_floor": train_params.get("pd_floor", 0.0005 if resolved_gov_mode == "BANKING" else None),
+            "parent_fingerprint": str(
+                uni_meta.get(
+                    "parent_fingerprint",
+                    base_session.active_tree.params_fingerprint
+                    if base_session.active_tree is not None
+                    else "autonomous_study",
+                )
+            ),
+            "has_oos": eff_scheme == "holdout" and bool(study_st.test_idx),
+            "has_cv": eff_scheme == "cv" and bool(study_st.cv_folds),
+            "has_oot": study_st.state in (FlowState.OOT_LOADED, FlowState.OOT_EVALUATED),
+            "is_binary": len(study_st.target_classes) == 2,
+            "cv_k": study_st.cv_k,
+            "train_frac": eff_tf,
+            "seed": eff_seed,
+            "min_child_size": train_params.get("min_child_size", min_child_size),
+            "base_tree_id": base_tid,
+        }
+        config: dict[str, object] = {
+            "target_col": eff_target,
+            "target_class": resolved_tc,
+            "target_label": resolved_tlabel,
+            "class_labels": dict(study_labels),
+            "predictors": tuple(str(p) for p in predictors) if predictors is not None else None,
+            "method": eff_method,
+            "max_depth": eff_depth,
+            "validation_scheme": eff_scheme,
+            "train_frac": eff_tf,
+            "cv_k": eff_cv_k,
+            "seed": eff_seed,
+            "min_child_size": train_params.get("min_child_size", min_child_size),
+            "governance_mode": resolved_gov_mode,
+        }
+
+        valid_preds = {r.predictor for r in rows if r.status != "error"}
+        self._project_study_session = base_session
+        self._project_study_rows = rows
+        self._project_study_meta = dict(meta)
+        self._project_study_config = config
+        self._project_study_selected = tuple(
+            p for p in self._project_study_selected if p in valid_preds
+        )
+        return rows, meta
+
+    def get_project_univariate_bins(
+        self,
+        predictors: Sequence[str] | None = None,
+        *,
+        logit_eps: float | None = None,
+    ) -> tuple[UnivariateBinRowDTO, ...]:
+        """Return typed terminal-leaf bin rows from the cached project univariate study."""
+        study_host = self._require_project_study_session()
+        raw_bins = study_host.get_univariate_bins_table(
+            predictors=predictors, logit_eps=logit_eps
+        )
+        return build_univariate_bin_rows(raw_bins)
+
+    def export_project_univariate_bins_csv(
+        self,
+        output_path: str,
+        predictors: Sequence[str] | None = None,
+        *,
+        logit_eps: float | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, object]:
+        """Export consolidated bins CSV from the cached project univariate study."""
+        study_host = self._require_project_study_session()
+        return dict(
+            study_host.export_univariate_bins_csv(
+                output_path,
+                predictors=predictors,
+                logit_eps=logit_eps,
+                overwrite=overwrite,
+            )
+        )
+
+    def get_project_univariate_rules_bundle(
+        self,
+        predictors: Sequence[str] | None = None,
+        *,
+        fmt: str = "sql",
+        unseen_policy: str = "majority",
+        table_name: str = "dataset",
+        use_labels: bool = True,
+        governance_context: Mapping[str, object] | None = None,
+    ) -> str:
+        """Return unified multi-predictor rules bundle from the cached project study."""
+        study_host = self._require_project_study_session()
+        return study_host.get_univariate_rules_bundle(
+            predictors=predictors,
+            fmt=fmt,
+            unseen_policy=unseen_policy,
+            table_name=table_name,
+            use_labels=use_labels,
+            governance_context=governance_context,
+        )
+
+    def _find_existing_univariate_tree(
+        self, predictor: str, params_fingerprint: str
+    ) -> str | None:
+        """Return an existing tree_id for an identical promoted UNIVARIATE tree."""
+        for tid in self._sessions:
+            stamp = self._stamp_for(tid)
+            if (
+                stamp.model_scope == "UNIVARIATE"
+                and stamp.univariate_predictor == predictor
+                and stamp.params_fingerprint == params_fingerprint
+            ):
+                return tid
+        return None
+
+    def _register_promoted_univariate_children(
+        self,
+        src_session: Session,
+        predictors: Sequence[str],
+        *,
+        src_cfg: Mapping[str, object] | None = None,
+        max_depth: int | None = None,
+    ) -> tuple[str, ...]:
+        """Validate-then-commit registration of UNIVARIATE child tabs (DEC-57, DEC-60)."""
+        if isinstance(predictors, (str, bytes)) or not isinstance(predictors, Sequence):
+            raise ValueError(
+                "[coordinator] predictors must be a non-empty sequence of predictor names"
+            )
+        ordered_preds: list[str] = []
+        seen: set[str] = set()
+        for raw in predictors:
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError(
+                    f"[coordinator] invalid predictor name: {raw!r}"
+                )
+            if raw not in seen:
+                seen.add(raw)
+                ordered_preds.append(raw)
+        if not ordered_preds:
+            raise ValueError(
+                "[coordinator] promote_univariate_trees requires at least one predictor"
+            )
+
+        base_cfg = dict(src_cfg) if isinstance(src_cfg, Mapping) else {}
+        reserved_folded: set[str] = set()
+        staged: list[tuple[str, str, str, Session | None]] = []
+        for pred in ordered_preds:
+            child = src_session.create_univariate_child_session(
+                pred, max_depth=max_depth
+            )
+            child_fp = (
+                ""
+                if child.active_tree is None
+                else str(child.active_tree.params_fingerprint or "")
+            )
+            existing_tid = self._find_existing_univariate_tree(pred, child_fp)
+            if existing_tid is not None:
+                staged.append(("reuse", pred, existing_tid, None))
+                continue
+            name = self._next_univariate_tree_name(
+                pred, reserved_folded=reserved_folded
+            )
+            self._validate_tree_name(name)
+            staged.append(("create", pred, name, child))
+
+        result_ids: list[str] = []
+        for action, pred, name_or_tid, child in staged:
+            if action == "reuse":
+                result_ids.append(name_or_tid)
+                continue
+            if child is None:
+                continue
+            name = name_or_tid
+            new_tid = f"tree-{self._next_seq}"
+            self._next_seq += 1
+            child_st = child.state
+            child_params = child._last_train_params or {}
+            child_spec = {c: p.name for c, p in (child_st.spec or ())}
+            child_intervals = (
+                {pred: list(child._custom_intervals[pred])}
+                if child._custom_intervals and pred in child._custom_intervals
+                else None
+            )
+            child_cfg: dict[str, object] = dict(base_cfg)
+            child_cfg.update(
+                {
+                    "engine": (
+                        str(child.active_tree.method)
+                        if child.active_tree is not None
+                        else str(base_cfg.get("engine", "CRT"))
+                    ),
+                    "target": child_st.target,
+                    "spec": child_spec,
+                    "predictors": [pred],
+                    "target_class": child_st.target_class,
+                    "class_labels": dict(child_st.class_labels),
+                    "intervals": child_intervals,
+                    "scheme": str(child_st.validation_scheme or "holdout"),
+                    "train_frac": (
+                        1.0
+                        if child_st.train_frac is None
+                        else float(child_st.train_frac)
+                    ),
+                    "k": 5 if child_st.cv_k is None else int(child_st.cv_k),
+                    "seed": 42 if child_st.seed is None else int(child_st.seed),
+                    "max_depth": int(
+                        child_params.get("max_depth", max_depth or 3)
+                    ),
+                    "min_child_size": int(
+                        child_params.get(
+                            "min_child_size", base_cfg.get("min_child_size", 50)
+                        )
+                    ),
+                    "min_child_weight": child_params.get(
+                        "min_child_weight", base_cfg.get("min_child_weight")
+                    ),
+                    "apply_jeffreys": bool(
+                        child_params.get("apply_jeffreys", True)
+                    ),
+                    "pd_floor": child_params.get("pd_floor", 0.0005),
+                }
+            )
+            scheme = str(child_st.validation_scheme or "holdout")
+            stale_eval = (
+                False
+                if scheme == "none"
+                else (
+                    child._cv_report is None
+                    if scheme == "cv"
+                    else child_st.oos_metrics is None
+                )
+            )
+            self._sessions[new_tid] = child
+            self._locks[new_tid] = threading.RLock()
+            self._tree_names[new_tid] = name
+            self._tree_dirty[new_tid] = True
+            self._tree_stale_eval[new_tid] = stale_eval
+            self._tree_configs[new_tid] = child_cfg
+            result_ids.append(new_tid)
+
+        self._active_tree_id = result_ids[-1]
+        self.active_tree_changed.emit(self._active_tree_id)
+        self._emit_session_context(self._active_tree_id)
+        return tuple(result_ids)
+
+    def promote_project_univariate_trees(
+        self,
+        predictors: Sequence[str],
+        *,
+        max_depth: int | None = None,
+    ) -> tuple[str, ...]:
+        """Promote predictors from the project univariate study into real Univ tabs (DEC-59/60)."""
+        study_host = self._require_project_study_session()
+        base_tid = self._project_study_meta.get("base_tree_id")
+        base_cfg = (
+            self._tree_configs.get(str(base_tid), {})
+            if base_tid is not None and str(base_tid) in self._tree_configs
+            else {}
+        )
+        return self._register_promoted_univariate_children(
+            study_host,
+            predictors,
+            src_cfg=base_cfg,
+            max_depth=max_depth,
+        )
+
+    def export_project_univariate_features(
+        self,
+        output_path: str,
+        *,
+        predictors: Sequence[str] | None = None,
+        top_n: int | None = None,
+        rank_by: str = "gini",
+        max_depth: int | None = None,
+        include_pd: bool = True,
+        include_node: bool = False,
+        include_bin: bool = True,
+        include_logit_pd: bool = False,
+        include_target: bool = True,
+        include_id_cols: Sequence[str] | None = None,
+        row_scope: str = "all",
+        include_oot_in_all: bool = False,
+        file_format: str | None = None,
+        unseen_policy: str = "exclude",
+        sql_output_path: str | None = None,
+        table_name: str = "scoring_table",
+        logit_eps: float | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, object]:
+        """Delegate DEC-58 feature export to the cached project univariate study."""
+        study_host = self._require_project_study_session()
+        return dict(
+            study_host.export_univariate_features(
+                output_path,
+                predictors=predictors,
+                top_n=top_n,
+                rank_by=rank_by,
+                max_depth=max_depth,
+                include_pd=include_pd,
+                include_node=include_node,
+                include_bin=include_bin,
+                include_logit_pd=include_logit_pd,
+                include_target=include_target,
+                include_id_cols=include_id_cols,
+                row_scope=row_scope,
+                include_oot_in_all=include_oot_in_all,
+                file_format=file_format,
+                unseen_policy=unseen_policy,
+                sql_output_path=sql_output_path,
+                table_name=table_name,
+                logit_eps=logit_eps,
+                overwrite=overwrite,
+            )
+        )
+
+    def export_project_univariate_sql(
+        self,
+        *,
+        predictors: Sequence[str] | None = None,
+        top_n: int | None = None,
+        rank_by: str = "gini",
+        max_depth: int | None = None,
+        include_pd: bool = True,
+        include_node: bool = False,
+        include_bin: bool = True,
+        include_logit_pd: bool = False,
+        unseen_policy: str = "exclude",
+        table_name: str = "scoring_table",
+        logit_eps: float | None = None,
+        governance_context: Mapping[str, object] | None = None,
+    ) -> str:
+        """Delegate DEC-58 unified ANSI SQL export to the cached project univariate study."""
+        study_host = self._require_project_study_session()
+        return study_host.export_univariate_sql(
+            predictors=predictors,
+            top_n=top_n,
+            rank_by=rank_by,
+            max_depth=max_depth,
+            include_pd=include_pd,
+            include_node=include_node,
+            include_bin=include_bin,
+            include_logit_pd=include_logit_pd,
+            unseen_policy=unseen_policy,
+            table_name=table_name,
+            logit_eps=logit_eps,
+            governance_context=governance_context,
+        )
+
+    def promote_univariate_trees(
+        self,
+        predictors: Sequence[str],
+        *,
+        tree_id: str | None = None,
+        max_depth: int | None = None,
+    ) -> tuple[str, ...]:
+        """Materialize selected univariate trees as real project trees (DEC-57)."""
+        src_tid = self._resolve_tree_id(tree_id)
+        src_session = self._sessions[src_tid]
+        src_cfg = self._tree_configs.get(src_tid, {})
+        return self._register_promoted_univariate_children(
+            src_session,
+            predictors,
+            src_cfg=src_cfg,
+            max_depth=max_depth,
+        )
+
+    def export_univariate_features(
+        self,
+        output_path: str,
+        *,
+        tree_id: str | None = None,
+        predictors: Sequence[str] | None = None,
+        top_n: int | None = None,
+        rank_by: str = "gini",
+        max_depth: int | None = None,
+        include_pd: bool = True,
+        include_node: bool = False,
+        include_bin: bool = True,
+        include_logit_pd: bool = False,
+        include_target: bool = True,
+        include_id_cols: Sequence[str] | None = None,
+        row_scope: str = "all",
+        include_oot_in_all: bool = False,
+        file_format: str | None = None,
+        unseen_policy: str = "exclude",
+        sql_output_path: str | None = None,
+        table_name: str = "scoring_table",
+        logit_eps: float | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, object]:
+        """Delegate DEC-58 univariate feature export to the active Session."""
+        session = self._sessions[self._resolve_tree_id(tree_id)]
+        return dict(
+            session.export_univariate_features(
+                output_path,
+                predictors=predictors,
+                top_n=top_n,
+                rank_by=rank_by,
+                max_depth=max_depth,
+                include_pd=include_pd,
+                include_node=include_node,
+                include_bin=include_bin,
+                include_logit_pd=include_logit_pd,
+                include_target=include_target,
+                include_id_cols=include_id_cols,
+                row_scope=row_scope,
+                include_oot_in_all=include_oot_in_all,
+                file_format=file_format,
+                unseen_policy=unseen_policy,
+                sql_output_path=sql_output_path,
+                table_name=table_name,
+                logit_eps=logit_eps,
+                overwrite=overwrite,
+            )
+        )
+
+    def export_univariate_sql(
+        self,
+        *,
+        tree_id: str | None = None,
+        predictors: Sequence[str] | None = None,
+        top_n: int | None = None,
+        rank_by: str = "gini",
+        max_depth: int | None = None,
+        include_pd: bool = True,
+        include_node: bool = False,
+        include_bin: bool = True,
+        include_logit_pd: bool = False,
+        unseen_policy: str = "exclude",
+        table_name: str = "scoring_table",
+        logit_eps: float | None = None,
+        governance_context: Mapping[str, object] | None = None,
+    ) -> str:
+        """Delegate DEC-58 unified ANSI SQL discretization export to the active Session."""
+        session = self._sessions[self._resolve_tree_id(tree_id)]
+        return session.export_univariate_sql(
+            predictors=predictors,
+            top_n=top_n,
+            rank_by=rank_by,
+            max_depth=max_depth,
+            include_pd=include_pd,
+            include_node=include_node,
+            include_bin=include_bin,
+            include_logit_pd=include_logit_pd,
+            unseen_policy=unseen_policy,
+            table_name=table_name,
+            logit_eps=logit_eps,
+            governance_context=governance_context,
+        )
 
     def get_data_page(
         self, tree_id: str | None = None, *, sample: SampleLiteral | None = None,

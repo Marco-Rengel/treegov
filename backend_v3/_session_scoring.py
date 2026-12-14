@@ -17,6 +17,7 @@ import pandas as pd
 from .chaid_engine import ChaidEngine
 from .ecl import ECLConfig, ECLSummary, calculate_ecl as run_calculate_ecl
 from .exporters import (
+    _sanitize_comment,
     export_model_json as run_export_model_json,
     export_model_xml as run_export_model_xml,
     export_to_decision as run_export_to_decision,
@@ -106,6 +107,8 @@ def _default_governance_metadata(
     mode = _effective_governance_mode(session)
     metadata: dict[str, object] = {
         "governance_mode": mode,
+        "model_scope": str(session._state.model_scope),
+        "univariate_predictor": session._state.univariate_predictor,
         "params_fingerprint": "" if tree is None else str(tree.params_fingerprint),
         "apply_jeffreys": None if params is None else bool(params["apply_jeffreys"]),
         "pd_floor": (
@@ -272,6 +275,42 @@ def compare_champion_challenger(
     return result
 
 
+def _stamp_univariate_scope_header(
+    session: Session, text: str, fmt: str
+) -> str:
+    """Stamp ``Model Scope: UNIVARIATE (<predictor>)`` on univariate rule exports.
+
+    Leaves ``MULTIVARIATE`` exports byte-for-byte untouched (DEC-60 / DEC-27).
+    """
+    st = session._state
+    if st.model_scope != "UNIVARIATE" or not st.univariate_predictor:
+        return text
+    pred_clean = _sanitize_comment(st.univariate_predictor)
+    scope_text = f"Model Scope: UNIVARIATE ({pred_clean})"
+    if fmt in ("sql", "sql_select", "sql_assign"):
+        stamp_line = f"-- {scope_text}"
+    elif fmt == "python":
+        stamp_line = f"# {scope_text}"
+    elif fmt == "decision":
+        stamp_line = scope_text
+    elif fmt == "markdown":
+        stamp_line = f"**{scope_text}**"
+    else:
+        return text
+
+    lines = text.splitlines()
+    if not lines:
+        return stamp_line
+    if fmt == "markdown":
+        # Insert after the top '# TreeGov Decision Tree' heading and blank line.
+        insert_at = 2 if len(lines) >= 2 and lines[1] == "" else 1
+    else:
+        insert_at = 1
+    trailing_nl = text.endswith("\n")
+    updated = "\n".join([*lines[:insert_at], stamp_line, *lines[insert_at:]])
+    return updated + "\n" if trailing_nl else updated
+
+
 def export_to_sql(
     session: Session,
     *,
@@ -288,13 +327,14 @@ def export_to_sql(
             "[session] export_to_sql without cached imputer "
             "(partition() not executed)"
         )
-    return run_export_to_sql(
+    text = run_export_to_sql(
         tree,
         session._imputer.spec,
         unseen_policy=unseen_policy,
         governance_context=governance_context,
         include_surrogates=include_surrogates,
     )
+    return _stamp_univariate_scope_header(session, text, "sql")
 
 
 def export_to_python(
@@ -313,13 +353,14 @@ def export_to_python(
             "[session] export_to_python without cached imputer "
             "(partition() not executed)"
         )
-    return run_export_to_python(
+    text = run_export_to_python(
         tree,
         session._imputer.spec,
         unseen_policy=unseen_policy,
         governance_context=governance_context,
         include_surrogates=include_surrogates,
     )
+    return _stamp_univariate_scope_header(session, text, "python")
 
 
 def export_to_markdown(
@@ -333,12 +374,13 @@ def export_to_markdown(
     tree = session.active_tree
     if tree is None:
         return None
-    return run_export_to_markdown(
+    text = run_export_to_markdown(
         tree,
         unseen_policy=unseen_policy,
         governance_context=governance_context,
         include_surrogates=include_surrogates,
     )
+    return _stamp_univariate_scope_header(session, text, "markdown")
 
 
 def export_model_json(
@@ -481,6 +523,7 @@ def get_rules(
                 governance_context=governance_context,
                 include_surrogates=include_surrogates,
             )
+    text = _stamp_univariate_scope_header(session, text, format)
     session._log.info(
         "[session] get_rules: format=%s node_id=%s node_ids=%s surrogates=%s n_chars=%d",
         format,

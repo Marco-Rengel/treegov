@@ -26,6 +26,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -213,18 +214,21 @@ class ProjectExplorerWidget(QWidget):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(4, 4, 4, 4)
-        root.setSpacing(4)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 0, 0)
+        hdr_frame = QFrame(self)
+        hdr_frame.setObjectName("explorerHeaderBar")
+        hdr_frame.setFrameShape(QFrame.Shape.NoFrame)
+        header = QHBoxLayout(hdr_frame)
+        header.setContentsMargins(4, 2, 4, 2)
         header.setSpacing(2)
 
-        self._lbl_title = QLabel()
+        self._lbl_title = QLabel(hdr_frame)
         self._lbl_title.setObjectName("panelTitle")
         header.addWidget(self._lbl_title, 1)
 
-        self._btn_new = QToolButton()
+        self._btn_new = QToolButton(hdr_frame)
         self._btn_new.setObjectName("btnExplorerNewTree")
         self._btn_new.setAutoRaise(True)
         self._btn_new.setIconSize(QSize(14, 14))
@@ -232,7 +236,7 @@ class ProjectExplorerWidget(QWidget):
         self._btn_new.clicked.connect(self.new_tree_requested.emit)
         header.addWidget(self._btn_new)
 
-        self._btn_duplicate = QToolButton()
+        self._btn_duplicate = QToolButton(hdr_frame)
         self._btn_duplicate.setObjectName("btnExplorerDuplicateTree")
         self._btn_duplicate.setAutoRaise(True)
         self._btn_duplicate.setIconSize(QSize(14, 14))
@@ -240,7 +244,7 @@ class ProjectExplorerWidget(QWidget):
         self._btn_duplicate.clicked.connect(self._on_duplicate_clicked)
         header.addWidget(self._btn_duplicate)
 
-        self._btn_rename = QToolButton()
+        self._btn_rename = QToolButton(hdr_frame)
         self._btn_rename.setObjectName("btnExplorerRenameTree")
         self._btn_rename.setAutoRaise(True)
         self._btn_rename.setIconSize(QSize(14, 14))
@@ -248,7 +252,7 @@ class ProjectExplorerWidget(QWidget):
         self._btn_rename.clicked.connect(self._on_rename_clicked)
         header.addWidget(self._btn_rename)
 
-        self._btn_delete = QToolButton()
+        self._btn_delete = QToolButton(hdr_frame)
         self._btn_delete.setObjectName("btnExplorerDeleteTree")
         self._btn_delete.setAutoRaise(True)
         self._btn_delete.setIconSize(QSize(14, 14))
@@ -256,13 +260,14 @@ class ProjectExplorerWidget(QWidget):
         self._btn_delete.clicked.connect(self._on_delete_clicked)
         header.addWidget(self._btn_delete)
 
-        root.addLayout(header)
+        root.addWidget(hdr_frame)
 
         self._model = QStandardItemModel(self)
         self._model.setColumnCount(3)
 
         self._view = QTreeView(self)
         self._view.setObjectName("projectExplorer")
+        self._view.setFrameShape(QFrame.Shape.NoFrame)
         self._view.setModel(self._model)
         self._view.setHeaderHidden(True)
         self._view.setRootIsDecorated(True)
@@ -310,7 +315,7 @@ class ProjectExplorerWidget(QWidget):
 
     def minimumSizeHint(self) -> QSize:
         """Return compact minimum size hint for left dock layout."""
-        return QSize(145, 120)
+        return QSize(140, 120)
 
     @property
     def tree_view(self) -> QTreeView:

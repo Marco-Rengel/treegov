@@ -34,10 +34,30 @@ TreeGov compite en transparencia, gobernanza y defendibilidad regulatoria. La pr
 
 ## Referencias regulatorias
 
-- Basilea (BCBS CRE 32.4): PD Floors (0.05% para exposiciones no soberanas).
+- Basilea (BCBS CRE 32.4): pisos prudenciales de PD (0.05% para exposiciones no soberanas).
 - EBA/GL/2017/16: validación de parámetros PD/LGD.
-- IFRS 9: clasificación por etapas y ECL.
+- IFRS 9: clasificación por etapas determinista y ECL simplificado de un periodo. **Frontera metodológica:** en modo `BANKING`, la PD por hoja de TreeGov integra suavizado de Jeffreys y el piso prudencial BCBS CRE 32.4 para ordenamiento y segmentación IRB; esta PD prudencial es explícitamente distinta de la PD contable Point-in-Time (PIT) sin piso exigida por IFRS 9 §5.5 / Apéndice A.
 - SR 11-7 / OCC 2011-12: Model Risk Management.
+
+## Filosofía bimodal — Banca regulada vs. Investigación abierta
+
+Los modos de gobernanza en TreeGov no son temas cosméticos; son contratos epistemológicos explícitos impuestos por `classify_governance_mode` y sellados en cada modelo, tabla y exportación (`GovernanceStamp`). Separar **`BANKING`**, **`RESEARCH`** y **`CUSTOM`** protege a ambas audiencias frente a distorsiones metodológicas silenciosas:
+
+- **`BANKING` (Predeterminado Prudencial):** Exige suavizado de Jeffreys (`apply_jeffreys=True`) y el piso prudencial BCBS CRE 32.4 para exposiciones no soberanas (`pd_floor >= 0.0005`), impone categoría y justificación MRM obligatorias (`>= 10` caracteres) en intervenciones manuales de ramas, restringe a banca flujos como el motor ECL IFRS 9 simplificado (`ECL_REQUIRES_BANKING`) y aplica coloreado de riesgo relativo a la raíz. El validador bancario obtiene garantía estructural de que ningún árbol sin suavizado ni piso prudencial se filtre silenciosamente a gobernanza regulatoria.
+- **`RESEARCH` (Modo Estadístico Puro):** Emite probabilidades empíricas crudas (`k/n`) sin suavizado bayesiano ni piso prudencial, cambia las etiquetas de toda la estación de trabajo a terminología estadística neutra (`tr_term`), suprime semáforos crediticios y renderiza encabezados uniformes neutros. Los investigadores en salud, biología o ciencias sociales trabajan directamente sobre frecuencias empíricas intactas sin jerga bancaria ni ajustes prudenciales.
+- **`CUSTOM` (Sello No Regulatorio Explícito):** Cuando un analista se aparta de cualquiera de los dos regímenes canónicos (por ejemplo, fijando un piso soberano de `0.0003` o desactivando el suavizado manteniendo un piso), TreeGov jamás etiqueta silenciosamente el artefacto como `BANKING`; sella el modelo, el HUD de trabajo y cada exportación posterior como `CUSTOM` para que la desviación resulte auditable de inmediato.
+
+En la práctica, esta separación tri-estado previene los dos fallos clásicos de las herramientas analíticas duales: que un banco despliegue sin advertirlo un prototipo estadístico sin pisos prudenciales, o que un investigador reporte tasas suavizadas con Jeffreys y acotadas por piso como si fueran frecuencias empíricas puras.
+
+## El cribado univariado como puente auditable y extensibilidad algorítmica futura
+
+En el *credit scoring* institucional, los árboles de decisión rara vez operan de forma aislada: los equipos de modelado criban rutinariamente cientos o miles de predictores candidatos para seleccionar variables monotónicas y económicamente interpretables antes de estimar una regresión logística regulatoria. El **Estudio de Cribado Univariado Masivo** de TreeGov convierte esa etapa previa en un puente gobernado y libre de fugas:
+
+- **Cribado particionado y libre de fugas:** Cada predictor candidato se evalúa estrictamente desde Training bajo `Holdout`, `K-Fold CV` libre de fugas con imputación por pliegue o `In-Sample` advertido (`scheme="none"`), con guardas MRM de clase mayoritaria (`> 50%`) y modal más banderas deterministas de monotonicidad.
+- **Exportaciones transparentes para regresión logística (cero `WOE`/`IV`):** Los predictores seleccionados exportan variables deterministas ajustadas solo en Training — `pd_<var>`, `node_<var>`, `bin_<var>` y `logit_pd_<var>` acotado — junto con tablas consolidadas de bins y ANSI SQL unificado (`CASE WHEN` + `COALESCE` de Training), evitando transformaciones `WOE`/`IV` opacas que oculten inestabilidad en colas o bins con cero eventos sin piso.
+- **Promoción en un clic con procedencia inmutable:** Cualquier árbol univariado preseleccionado puede promoverse a una pestaña independiente del Workbench portando procedencia inmutable `UNIVARIATE` en Summary, Gains & Risks, Rules y exportaciones.
+
+La misma disciplina Clean Room — fórmulas explícitas trazadas a literatura revisada por pares, contratos inmutables `SplitConfig`, aislamiento AST bidireccional y bloqueo de cajas negras en intérprete — prepara a TreeGov para evolucionar con orden más allá de la versión `v1.0` estable. Futuros algoritmos clásicos y especializados de árboles o particionado podrán incorporarse mediante descriptores estandarizados de motores heredando desde el primer día exactamente las mismas garantías de validación, poda, exportación de reglas, MCP y auditoría MRM, sin sacrificar jamás la transparencia matemática.
 
 ## Metodología de trabajo
 
@@ -61,7 +81,7 @@ TreeGov no es solo una herramienta que *implementa* MRM; el software en sí mism
 
 TreeGov se desarrolla hoy con datasets públicos (German Credit, UCI) y sintéticos. Durante el desarrollo, la regla de privacidad es estricta: nunca se envían datos reales a APIs de IA de terceros. Solo se comparte código *open source*, documentación pública y datos sintéticos.
 
-Cuando TreeGov se use en producción, el escenario es otro: el analista carga su propio *CSV* con datos reales en su escritorio, y el modelo se entrena y evalúa localmente. Los datos nunca salen del equipo del analista. TreeGov no tiene servidor remoto, ni autenticación remota, ni base de datos, ni conexión a internet en tiempo de ejecución. Junto a la GUI de escritorio, TreeGov incluye además un adaptador MCP local sobre `stdio` (`mcp_v3`) para clientes LLM — estrictamente local sin red ni telemetría, confinado exclusivamente a archivos `.csv` dentro de `TREEGOV_MCP_ROOT` (por defecto `CWD`), y con bloqueo de sobrescritura en `score_batch`.
+Cuando TreeGov se use en producción, el escenario es otro: el analista carga su propio *CSV* con datos reales en su escritorio, y el modelo se entrena y evalúa localmente. Los datos nunca salen del equipo del analista. TreeGov no tiene servidor remoto, ni autenticación remota, ni base de datos, ni conexión a internet en tiempo de ejecución. Junto a la GUI de escritorio (incluido el **Estudio de Cribado Univariado Masivo** autónomo para *credit scoring* sobre 1,000+ predictores), TreeGov incluye además un adaptador MCP local sobre `stdio` (`mcp_v3`, **36 herramientas**) para clientes LLM — estrictamente local sin red ni telemetría, confinado bajo `TREEGOV_MCP_ROOT` (por defecto `CWD`) con soporte para exportaciones y scoring CSV/Parquet/SQL/JSON/XML, y con protección anti-sobrescritura de archivos existentes.
 
 Esta distinción tiene consecuencias que el proyecto asume explícitamente:
 
@@ -96,17 +116,19 @@ concretas y auditables en el código.
   (evidencia auditable inmutable); `params_fingerprint` identifica cada
   modelo de forma única; el logger transaccional DEBUG registra cada
   decisión.
-- Gobernanza estricta y validación obligatoria SR 11-7 →
+- Gobernanza estricta y validación transparente SR 11-7 →
   `classify_governance_mode` impone clasificación estricta `BANKING` /
   `RESEARCH` / `CUSTOM` (exigiendo `apply_jeffreys=True` y
-  `pd_floor >= 0.0005` bajo BCBS CRE 32.4 para `BANKING`), mientras
-  `ModelWizard` exige validación obligatoria conforme a SR 11-7
-  (Holdout o CV k-fold; la opción sin validación queda bloqueada).
-  Aunque nació en riesgo de crédito, TreeGov puede utilizarse en
-  dominios no bancarios (salud, ciencias sociales) sin sacrificar el
-  rigor MRM donde importa.
+  `pd_floor >= 0.0005` bajo BCBS CRE 32.4 para `BANKING`, explícitamente
+  separada de la PD contable PIT de IFRS 9), mientras `ModelWizard` y el
+  Estudio de Cribado Univariado Masivo soportan Holdout, K-Fold CV
+  estratificado y el esquema exploratorio completo `scheme="none"` con
+  advertencias MRM obligatorias (`UNVALIDATED — 100% Training`,
+  `Evaluate OOS` bloqueado, `Load OOT` externo disponible). Aunque nació
+  en riesgo de crédito, TreeGov puede utilizarse en dominios no bancarios
+  (salud, ciencias sociales) sin sacrificar el rigor MRM donde importa.
 
-**Estado actual:** Fases 0 a 7, 3.12, Higiene del Repositorio y Remediación de Auditoría MRM completadas (16/16 hallazgos críticos + MEN-05 cerrados, v1.0.0rc9). 752/752 tests PASSED.
+**Estado actual:** Fases 0–9.2 completadas (`1.0.0rc9`, `778/778` tests PASSED, `36` herramientas MCP).
 
 ---
 *[Read in English](philosophy.md)*

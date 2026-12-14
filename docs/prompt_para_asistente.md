@@ -2,7 +2,7 @@
 
 **Propósito:** Este documento permite a un asistente IA nuevo (chat, no agente de código) entender el proyecto, el usuario y la metodología de trabajo en menos de 2 minutos. NO duplica información del repo; es un bootstrap operativo.
 
-**Última actualización:** 07/12/2026
+**Última actualización:** 13/12/2026
 
 ---
 
@@ -91,7 +91,7 @@ Estas son las reglas que **NO debes violar** en tus recomendaciones:
 
 ## 5. Estado actual del proyecto
 
-**Estado vigente (al 07/12/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)**, **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)**, **Fase `8.0` completa (Olas 1–4, `DEC-01..51`, `§34`–`§37`)** y **Fase `9.1` (`DEC-52..55`, `§38`)** están cerradas en **`feat/phase9-1-ux-rules-validation`** (versión **`1.0.0rc9`** preservada conforme al protocolo PyPI) con suite **`731/731 PASSED`** (`43` archivos de test, ejecutado en `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). En **Fase 9.1** se cerraron `DEC-52` (`Session.describe_all_variables`, tool MCP #32, `VariableProfileDTO`, `DefineVariableDialog` maestro-detalle con `Intervals...` CHAID integrado y confirmación `REM-06`), `DEC-53` (`SurrogateRule` persistido en `TreeNode.surrogates` sin alterar `params_fingerprint`, 6 formatos gobernados de reglas con `use_labels`/`include_surrogates` y vocabulario `unseen_policy` alineado a `("exclude", "majority", "error")`, `tests/test_exporters.py` 100% intacto), `DEC-54` (`fixed_label_order`/`hold_training_order` en tabla de ganancias y gráficos con chip `#lblGainsOrderLocked`), `DEC-55` (`scheme="none"`, `get_validation_status()`, fail-fast en `evaluate_oos()`, alertas MRM `UNVALIDATED — 100% Training` en Paso 4/Summary/HUD/Stability y `Load OOT` preservado), además del reemplazo de `2` `assert` heredados en `crt_engine.py`/`validation.py`. Se mantienen **`44` módulos vivos en `frontend_v3/`** (`workbench_shell.py = 550 L`), **`47` SVGs exactos**, paridad **`EN=1034 == ES=1034`**, **`32` tools MCP** (`32 == 32` vía `validate_registry_sync`), `docs/8.0_gui_design_system_v2.md` vigente y `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` promovido a **`AS-BUILT — PHASE 9.1 COMPLETED · PHASES 9.2–9.4 PLANNED`**. **Próximo paso:** revisión humana e integración de `feat/phase9-1-ux-rules-validation` en `main` e inicio de **Fase 9.2 (Massive Univariate Tree Suite for Credit Scoring & Logistic Regression)**. **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
+**Estado vigente (al 13/12/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)**, **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)**, **Fase `8.0` completa (Olas 1–4, `DEC-01..51`, `§34`–`§37`)**, **Fase `9.1` (`DEC-52..55`, `§38`)** y **Fase `9.2` (`DEC-56..65`, `§39`, cierre de `MAY-02`)** están cerradas en **`feat/phase9-2-univariate-suite`** (versión **`1.0.0rc9`** preservada conforme al protocolo PyPI) con suite **`778/778 PASSED`** (`45` archivos de test, ejecutado en `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). En **Fase 9.2** se entregaron el delegado `backend_v3/_session_univariate.py` (`UnivariateCancelledError`, cribado multiesquema `holdout`/`cv`/`none` cerrando `MAY-02`, estudio autónomo desde `DATA_LOADED`, promoción de árboles univariados al Workbench, tabla consolidada de bins, paquetes masivos de reglas y exportación libre de fugas CSV/Parquet/ANSI SQL con cero `WOE`/`IV`), procedencia inmutable `SessionState.model_scope`/`univariate_predictor` (`35` campos), **`36` tools MCP** (`36 == 36`), ventana autónoma no modal `UnivariateDialog(QMainWindow)` escalable a 1,000+ predictores con worker `QThread` seguro, paridad `RESEARCH` vía `tr_term` y sincronización viva de tema, `frontend_v3/univariate_export_dialog.py` (**`45` módulos vivos en `frontend_v3/`**, `workbench_shell.py = 548 L`, `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`), jerarquía tonal, centrado `_add_split_block`, holgura `[-]`/`[+]` en `NodeItem`, coloreado relativo a la raíz, identidad de marca oficial (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`, `load_brand_icon`/`load_brand_pixmap`, **`47` SVGs exactos** intactos), **`EN=1231 == ES=1231`**, creación de `CHANGELOG.md`, reestructuración ejecutiva de `README.md`/`README.es.md` (`<= 210` líneas), sincronización de `docs/philosophy.md`/`philosophy.es.md`, y `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` promovido a **`AS-BUILT — PHASE 9.1 COMPLETED · PHASE 9.2 COMPLETED · PHASES 9.3–9.4 PLANNED`**. **Próximo paso:** revisión humana e integración de `feat/phase9-2-univariate-suite` en `main` e inicio de **Fase 9.3 (Algorithmic Completeness & Extensible Engine Descriptor Architecture)** (incluyendo `cost_matrix`/`priors` en `params_fingerprint` y evaluación/remediación de estratificación ponderada y *agreement* ponderado de surrogates en C&RT). **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
 
 **Narrativa histórica de fases cerradas.** El detalle sub-fase por
 sub-fase, con sus conteos de suite y fechas de cierre, vive en
@@ -406,7 +406,7 @@ el ahorro en correcciones y en tokens de diagnóstico lo compensa.
 
 En el repo `<RUTA_LOCAL_DEL_REPO>`:
 
-1. `README.md` (inglés) / `README.es.md` (español) — visión general.
+1. `README.md` (inglés) / `README.es.md` (español) y `CHANGELOG.md` — visión ejecutiva e historial cronológico.
 2. `.treegovrules` — reglas de gobernanza para agentes IA.
 3. `AGENTS.md` — comandos esenciales + arquitectura + entorno.
 4. `docs/contexto_para_nueva_sesion.md` — estado técnico detallado.
@@ -426,20 +426,23 @@ En el repo `<RUTA_LOCAL_DEL_REPO>`:
 
 ## 9. Primer mensaje sugerido al iniciar chat nuevo
 
-> "Retomamos TreeGov. Soy Marco. Estado al 07/12/2026: Fases 0 a 7.0, Fase
+> "Retomamos TreeGov. Soy Marco. Estado al 13/12/2026: Fases 0 a 7.0, Fase
 > 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB), Fase 2 (Remediación MRM
 > `2A`–`2I`, **16/16 `CRIT` + `MEN-05`** cerrados), **Fase `8.0` completa
-> (Olas 1–4, `§34`–`§37`, `DEC-01..51`)** y **Fase `9.1` (`§38`, `DEC-52..55`)**
-> cerradas en **`feat/phase9-1-ux-rules-validation`** (versión `1.0.0rc9`
-> preservada): `treegov_gui.py` lanza la interfaz v2 (`WorkbenchShell`) por
-> defecto, `44` módulos vivos en `frontend_v3/` (`workbench_shell.py = 550 L`),
-> **`32` tools MCP** (`32 == 32`), **`47` SVGs exactos**,
-> **`EN=1034 == ES=1034`**, `docs/8.0` vigente y `docs/9.0` actualizado a
-> **`AS-BUILT — PHASE 9.1 COMPLETED`**. Suite **`731/731 PASSED`** (`43`
-> archivos en `$env:LOCALAPPDATA\venvs\treegov-311`). Herramienta activa:
-> **Antigravity + Antigravity IDE**. Próximo paso: revisión humana e
-> integración en `main` e inicio de **Fase 9.2 (Massive Univariate Tree Suite
-> for Credit Scoring & Logistic Regression)**."
+> (Olas 1–4, `§34`–`§37`, `DEC-01..51`)**, **Fase `9.1` (`§38`, `DEC-52..55`)**
+> y **Fase `9.2` (`§39`, `DEC-56..65`, cierre `MAY-02`)** cerradas en
+> **`feat/phase9-2-univariate-suite`** (versión `1.0.0rc9` preservada):
+> `treegov_gui.py` lanza la interfaz v2 (`WorkbenchShell`) por defecto con marca
+> oficial (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`), `45`
+> módulos vivos en `frontend_v3/` (`workbench_shell.py = 548 L`,
+> `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`), **`36` tools MCP**
+> (`36 == 36`), **`47` SVGs exactos**, **`EN=1231 == ES=1231`**, `CHANGELOG.md`
+> creado, `docs/8.0` vigente y `docs/9.0` actualizado a **`AS-BUILT — PHASE 9.1
+> COMPLETED · PHASE 9.2 COMPLETED`**. Suite **`778/778 PASSED`** (`45` archivos
+> en `$env:LOCALAPPDATA\venvs\treegov-311`). Herramienta activa: **Antigravity +
+> Antigravity IDE**. Próximo paso: revisión humana e integración en `main` e
+> inicio de **Fase 9.3 (Algorithmic Completeness & Extensible Engine Descriptor
+> Architecture)**."
 
 ---
 

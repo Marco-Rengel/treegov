@@ -130,7 +130,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
     ),
     ToolDescriptor(
         name="get_univariate_trees",
-        description="Univariate trees for all predictors.",
+        description="Fit governed univariate trees across holdout, CV, or in-sample schemes.",
         method_name="get_univariate_trees",
         min_state=FlowState.TRAINED,
     ),
@@ -232,6 +232,31 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         description="Return the cross-validation report DTO if CV evaluation was run.",
         method_name="get_cv_report",
         min_state=FlowState.TRAINED,
+    ),
+    # --- Phase 9.2 Massive Univariate Feature Export & Screening Studio (DEC-58..59) ---
+    ToolDescriptor(
+        name="export_univariate_features",
+        description="Export Training-fitted univariate tree features (CSV/Parquet) and optional ANSI SQL for Logistic Regression.",
+        method_name="export_univariate_features",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="run_univariate_study",
+        description="Run an autonomous project-level univariate screening study directly from DATA_LOADED.",
+        method_name="run_univariate_study",
+        min_state=FlowState.DATA_LOADED,
+    ),
+    ToolDescriptor(
+        name="get_univariate_bins_table",
+        description="Return the detailed per-leaf univariate bins table across selected predictors.",
+        method_name="get_univariate_bins_table",
+        min_state=FlowState.DATA_LOADED,
+    ),
+    ToolDescriptor(
+        name="get_univariate_rules_bundle",
+        description="Return a consolidated multi-predictor univariate rules bundle (SQL, Python, Decision, or Markdown).",
+        method_name="get_univariate_rules_bundle",
+        min_state=FlowState.DATA_LOADED,
     ),
 )
 

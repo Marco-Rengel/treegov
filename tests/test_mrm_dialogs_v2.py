@@ -25,7 +25,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMainWindow  # noqa: E402
 
 from frontend_v3._shell_wiring import (  # noqa: E402
     open_batch_scoring_dialog,
@@ -53,7 +53,10 @@ from frontend_v3.manual_override_dialog_v2 import ManualOverrideDialog  # noqa: 
 from frontend_v3.prune_dialog_v2 import PruneDialog  # noqa: E402
 from frontend_v3.session_coordinator import SessionCoordinator  # noqa: E402
 from frontend_v3.theme import apply_palette, apply_theme  # noqa: E402
-from frontend_v3.univariate_dialog_v2 import UnivariateDialog  # noqa: E402
+from frontend_v3.univariate_dialog_v2 import (  # noqa: E402
+    UnivariateDialog,
+    UnivariateStudioWindow,
+)
 from frontend_v3.view_models import (  # noqa: E402
     GovernanceStamp,
     OOTReportDTO,
@@ -276,16 +279,20 @@ def test_univariate_dialog_v2_sorting_formatting_and_tsv(
     try:
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
-        assert dlg.table.columnCount() == 4
+        assert dlg.wait_for_screening() is True
+        assert isinstance(dlg, QMainWindow)
+        assert UnivariateStudioWindow is UnivariateDialog
+        assert dlg.table.columnCount() == 9
         assert dlg.table.rowCount() == 3
 
-        # Sorted descending by Gini numerically
-        ginis = [float(dlg.table.item(r, 1).text()) for r in range(dlg.table.rowCount())]
+        # Sorted descending by Gini numerically (col 3 = Gini, col 4 = KS, col 6 = Leaves)
+        ginis = [float(dlg.table.item(r, 3).text()) for r in range(dlg.table.rowCount())]
         assert ginis == sorted(ginis, reverse=True)
-        # 4 decimal places with dot separator
+        # 4 decimal places with dot separator; integer Leaves without '.0000'
         for r in range(dlg.table.rowCount()):
-            assert re.fullmatch(r"-?\d+\.\d{4}", dlg.table.item(r, 1).text())
-            assert re.fullmatch(r"-?\d+\.\d{4}", dlg.table.item(r, 2).text())
+            assert re.fullmatch(r"-?\d+\.\d{4}", dlg.table.item(r, 3).text())
+            assert re.fullmatch(r"-?\d+\.\d{4}", dlg.table.item(r, 4).text())
+            assert "." not in dlg.table.item(r, 6).text()
 
         # Integer cutpoints render without '.0000'
         dlg.set_data(
@@ -294,16 +301,16 @@ def test_univariate_dialog_v2_sorting_formatting_and_tsv(
                 {"predictor": "income", "gini": 0.62, "ks": 0.41, "cut_points": [("income", 35000.5)]},
             ]
         )
-        assert dlg.table.item(0, 0).text() == "income"
-        assert dlg.table.item(1, 0).text() == "age"
-        assert "age: 40" in dlg.table.item(1, 3).text()
-        assert "40.0000" not in dlg.table.item(1, 3).text()
-        assert "35000.5000" in dlg.table.item(0, 3).text()
+        assert dlg.table.item(0, 1).text() == "income"
+        assert dlg.table.item(1, 1).text() == "age"
+        assert "age: 40" in dlg.table.item(1, 8).text()
+        assert "40.0000" not in dlg.table.item(1, 8).text()
+        assert "35000.5000" in dlg.table.item(0, 8).text()
 
-        # Copy Table (TSV)
+        # Copy Table (TSV) excludes checkbox column 0
         dlg._btn_copy.click()
         clip = QApplication.clipboard().text()
-        assert "Predictor\tGini\tKS\tCuts" in clip
+        assert "Predictor\tType\tGini\tKS\tAUC\tLeaves\tMonotonicity\tSplits" in clip
         assert "0.6200" in clip
 
         # Live EN -> ES retranslation

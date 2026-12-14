@@ -2244,6 +2244,7 @@ def test_get_summary_structure_matches_contract():
         assert set(model) == {
             "method", "fingerprint", "n_nodes", "n_terminal",
             "max_depth", "class_labels", "target_class", "governance_mode",
+            "model_scope", "univariate_predictor",
         }
         assert model["method"] == "CRT"
         assert model["fingerprint"] == tree.params_fingerprint
@@ -2255,6 +2256,8 @@ def test_get_summary_structure_matches_contract():
         assert model["class_labels"] == list(tree.class_labels)
         assert model["target_class"] == 1
         assert model["governance_mode"] == "BANKING"
+        assert model["model_scope"] == "MULTIVARIATE"
+        assert model["univariate_predictor"] is None
 
         dataset = summary["dataset"]
         assert set(dataset) == {

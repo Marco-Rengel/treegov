@@ -10,12 +10,14 @@ Architectural contract (docs/3.11 §5.1, docs/8.0.c §3.1 & §3.4, CB-S3-02, DEC
   (``#FFFFFF``) with fixed dark ink (``#202124``), subtle table header ink
   (``#5F6368``), and inner grid (``#DADCE0``) plus classic class bar colors in
   both Light and Dark themes.
-- Tri-state header rendering (CB-S3-02):
-  - Internal node: ``$ACCENT`` band with centered ``Node <id>``.
-  - Leaf in ``BANKING``: traffic-light ``$STATUS_OK`` / ``$STATUS_WARN`` /
-    ``$STATUS_CRIT`` on ``event_rates[target_class_index]``.
-  - Leaf in ``RESEARCH``: neutral ``$MODE_RESEARCH_FG`` (zero Basel traffic lights).
-  - Leaf in ``CUSTOM``: amber ``$MODE_CUSTOM_BORDER`` with warning marker ``⚠``.
+- Tri-state header rendering (CB-S3-02, DEC-62):
+  - ``RESEARCH`` mode: uniform neutral ``$MODE_RESEARCH_FG`` across root and
+    all descendants (zero credit-risk traffic lights).
+  - ``BANKING`` / ``CUSTOM`` modes: root ``Node 0`` uses primary ``$ACCENT``;
+    descendant nodes use risk coloring relative to root event rate ``r_0``
+    (``r < 0.7 * r_0`` -> ``$STATUS_OK``, ``0.7 * r_0 <= r <= 1.3 * r_0`` ->
+    ``$STATUS_WARN``, ``r > 1.3 * r_0`` -> ``$STATUS_CRIT``; ``$STATUS_OK``
+    when ``r_0 <= 0``). ``CUSTOM`` leaves retain warning marker ``⚠``.
   - Pruned override nodes display a discrete ``[P]`` marker.
 - Exact Total row format: ``Total ({pct:.2f}) {n:,}`` (no extra ``%``).
 - Metadata helper ``footer_text()`` returns ``Impurity (I_G): {gini_impurity:.3f}``.
@@ -131,6 +133,7 @@ class NodeItem(QGraphicsItem):
         *,
         governance_mode: str = "BANKING",
         active_sample: str = "Training",
+        root_rate: float | None = None,
         palette: Mapping[str, str] | None = None,
         theme: str = _DEFAULT_THEME,
         display_mode: str = "both",
@@ -142,6 +145,9 @@ class NodeItem(QGraphicsItem):
         self._node: NodeViewDTO = node
         self._mode: str = _normalize_mode(governance_mode)
         self._active_sample: str = str(active_sample)
+        self._root_rate: float | None = (
+            None if root_rate is None else float(root_rate)
+        )
         self._palette: dict[str, str] = (
             dict(palette) if palette is not None else dict(PALETTES[theme])
         )
@@ -162,6 +168,10 @@ class NodeItem(QGraphicsItem):
     @property
     def node_dto(self) -> NodeViewDTO:
         return self._node
+
+    @property
+    def root_rate(self) -> float | None:
+        return self._root_rate
 
     @property
     def display_mode(self) -> str:
@@ -214,22 +224,29 @@ class NodeItem(QGraphicsItem):
         self.update()
 
     def header_color_token(self) -> str:
-        """Return semantic palette token for the header band (CB-S3-02)."""
-        if not self._node.is_leaf:
-            return "ACCENT"
+        """Return semantic palette token for the header band (CB-S3-02, DEC-62)."""
         if self._mode == "RESEARCH":
             return "MODE_RESEARCH_FG"
-        if self._mode == "CUSTOM":
-            return "MODE_CUSTOM_BORDER"
+        if self._node.parent_id is None or self._node.depth == 0:
+            return "ACCENT"
         idx = (
             self._node.target_class_index
             if 0 <= self._node.target_class_index < len(self._node.event_rates)
             else 0
         )
-        rate = self._node.event_rates[idx] if self._node.event_rates else 0.0
-        if rate < 0.05:
+        rate = float(self._node.event_rates[idx]) if self._node.event_rates else 0.0
+        r0 = self._root_rate
+        if r0 is not None:
+            if r0 <= 0.0:
+                return "STATUS_OK"
+            if rate < 0.7 * r0:
+                return "STATUS_OK"
+            if rate <= 1.3 * r0:
+                return "STATUS_WARN"
+            return "STATUS_CRIT"
+        if rate < 0.07:
             return "STATUS_OK"
-        if rate < 0.15:
+        if rate <= 0.13:
             return "STATUS_WARN"
         return "STATUS_CRIT"
 
@@ -551,12 +568,12 @@ class NodeItem(QGraphicsItem):
                 grid_pen=grid_pen,
                 reserve_collapse_corner=False,
             )
-            # Stacked bar (7 px, omitted if n == 0; leaves room for [-] button if present).
+            # Stacked bar (7 px, omitted if n == 0; reserves 18 px on the right for [-]/[+] button).
             total_events = sum(self._node.n_events)
             if self._node.n > 0 and total_events > 0:
                 bar_x = 7.0
-                right_pad = 19.0 if self.has_collapse_button else 7.0
-                bar_w = max(20.0, NODE_W - bar_x - right_pad)
+                collapse_reserve = 18.0 if self.has_collapse_button else 0.0
+                bar_w = max(20.0, NODE_W - 2.0 * bar_x - collapse_reserve)
                 cur_x = bar_x
                 for idx, cnt in enumerate(self._node.n_events):
                     if cnt <= 0:

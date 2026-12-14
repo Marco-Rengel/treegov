@@ -147,13 +147,14 @@ def test_layout_structure():
 
 
 def test_hud_panel_bounded_and_toggleable():
-    """Properties HUD dock: width bounded [200, 400] and toggleable when active."""
+    """Properties HUD dock: compact initial hint, flexible expansion (DEC-61), and toggleable."""
     _get_app()
     with tempfile.TemporaryDirectory() as tmp:
         w = _make_shell(tmp)
         try:
-            assert w.properties_hud.minimumWidth() == 200
-            assert w.properties_hud.maximumWidth() == 400
+            assert w.properties_hud.minimumWidth() == 180
+            assert w.properties_hud.maximumWidth() >= 640
+            assert w.properties_hud.sizeHint().width() <= 240
             w.set_governance_mode("BANKING")
             act = w.action_registry["act_toggle_dock_hud"]
             assert act.isCheckable() and act.isEnabled()

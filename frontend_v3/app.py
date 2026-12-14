@@ -23,6 +23,7 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from backend_v3.log_config import get_logger, setup_logging
+from frontend_v3.icons import load_brand_icon
 from frontend_v3.theme import apply_palette, apply_theme, available_themes
 from frontend_v3.workbench_shell import WorkbenchShell
 
@@ -46,6 +47,7 @@ def create_app(argv: Sequence[str] | None = None) -> QApplication:
     app.setStyle("Fusion")
     QCoreApplication.setOrganizationName(_ORG_NAME)
     QCoreApplication.setApplicationName(_APP_NAME)
+    app.setWindowIcon(load_brand_icon(theme=_DEFAULT_THEME))
     return app
 
 

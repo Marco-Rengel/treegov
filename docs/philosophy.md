@@ -34,10 +34,30 @@ TreeGov competes on transparency, governance, and regulatory defensibility. Pred
 
 ## Regulatory references
 
-- Basel (BCBS CRE 32.4): PD floors (0.05% for non-sovereign exposures).
+- Basel (BCBS CRE 32.4): prudential PD floors (0.05% for non-sovereign exposures).
 - EBA/GL/2017/16: PD/LGD parameter validation.
-- IFRS 9: staging and ECL.
+- IFRS 9: deterministic staging and simplified single-period ECL. **Methodological boundary:** in `BANKING` mode, TreeGov's leaf PD embeds Jeffreys smoothing and the BCBS CRE 32.4 prudential floor for IRB rank-ordering and segmentation; this prudential PD is explicitly distinct from unfloored Point-in-Time (PIT) accounting PD required under IFRS 9 §5.5 / Appendix A.
 - SR 11-7 / OCC 2011-12: Model Risk Management.
+
+## Bimodal Philosophy — Regulated Banking vs. Open Research
+
+Governance modes in TreeGov are not cosmetic themes; they are explicit epistemological contracts enforced by `classify_governance_mode` and stamped onto every model, table, and export (`GovernanceStamp`). Separating **`BANKING`**, **`RESEARCH`**, and **`CUSTOM`** protects both audiences from silent methodological distortion:
+
+- **`BANKING` (Prudential Default):** Requires Jeffreys smoothing (`apply_jeffreys=True`) and the BCBS CRE 32.4 non-sovereign PD floor (`pd_floor >= 0.0005`), enforces mandatory MRM category and justification (`>= 10` characters) on manual branch overrides, gates banking-specific workflows such as simplified IFRS 9 ECL (`ECL_REQUIRES_BANKING`), and applies relative-to-root risk coloring. Banking validators gain a structural guarantee that unfloored or unsmoothed trees cannot slip silently into regulated credit-risk governance.
+- **`RESEARCH` (Pure Statistical Mode):** Emits raw empirical probabilities (`k/n`) with zero Bayesian smoothing and zero prudential floor, switches labels across the workbench to neutral statistical terminology (`tr_term`), hides credit-risk traffic lights, and renders uniform neutral node headers. Researchers in health, biology, or social sciences work directly on unmodified empirical frequencies without fighting banking jargon or prudential adjustments.
+- **`CUSTOM` (Explicit Non-Regulatory Stamp):** Whenever an analyst departs from either canonical boundary (for example, supplying a `0.0003` sovereign floor or disabling smoothing while retaining a floor), TreeGov never silently labels the artifact as `BANKING`; it stamps the model, workspace HUD, and every downstream export as `CUSTOM` so the deviation remains auditable at a glance.
+
+In practice, this tri-state separation prevents the two classic failure modes of dual-purpose analytical tools: a bank inadvertently deploying an unvalidated statistical prototype without prudential floors, or an academic researcher unknowingly reporting Bayesian-smoothed and floored rates as raw empirical frequencies.
+
+## Univariate Screening as an Auditable Bridge & Future Algorithmic Extensibility
+
+In institutional credit scoring, decision trees rarely operate in isolation: modeling teams routinely screen hundreds or thousands of candidate predictors to select monotonic, economically interpretable variables before fitting a regulatory logistic regression scorecard. TreeGov's **Massive Univariate Screening Studio** turns that pre-modeling stage into a governed, leakage-free bridge:
+
+- **Partitioned, Leakage-Free Screening:** Every candidate predictor is evaluated strictly from Training data under `Holdout`, leak-free per-fold imputed `K-Fold CV`, or explicitly warned `In-Sample` (`scheme="none"`), with majority-class (`> 50%`) and modal-class MRM guards plus deterministic monotonicity flags.
+- **Transparent Logistic-Regression Exports (Zero `WOE`/`IV`):** Shortlisted predictors export deterministic Training-fitted features — `pd_<var>`, `node_<var>`, `bin_<var>`, and boundary-safe `logit_pd_<var>` — alongside consolidated bin tables and unified ANSI SQL (`CASE WHEN` + Training `COALESCE`), avoiding opaque `WOE`/`IV` ratios that mask extreme-tail instability or unfloored zero-event bins.
+- **One-Click Promotion with Provenance:** Any shortlisted univariate tree can be promoted into an independent Workbench tab carrying immutable `UNIVARIATE` scope provenance across Summary, Gains & Risks, Rules, and exports.
+
+The same Clean-Room discipline — explicit peer-reviewed formulas, immutable `SplitConfig` contracts, bidirectional AST isolation, and interpreter-level black-box blocking — prepares TreeGov for disciplined growth beyond stable `v1.0`. Future classical and specialized tree or partitioning algorithms can be onboarded through standardized engine descriptors while inheriting the exact same validation, pruning, rule-export, MCP, and MRM audit guarantees from day one, without ever compromising mathematical transparency.
 
 ## Work methodology
 
@@ -61,7 +81,7 @@ TreeGov is not just a tool that *implements* MRM; the software itself is *built*
 
 TreeGov is currently developed with public datasets (German Credit, UCI) and synthetic data. During development, the privacy rule is strict: no real data is ever sent to third-party AI APIs. Only *open-source* code, public documentation, and synthetic data are shared.
 
-When TreeGov is used in production, the scenario is different: the analyst loads their own *CSV* with real data on their desktop, and the model is trained and evaluated locally. The data never leaves the analyst's machine. TreeGov has no remote server, no remote authentication, no database, and no internet connection at runtime. Alongside the desktop GUI, TreeGov also provides a local `stdio` MCP adapter (`mcp_v3`) for LLM clients — strictly local with zero network traffic or telemetry, confined exclusively to `.csv` files inside `TREEGOV_MCP_ROOT` (default `CWD`), and protected against overwriting existing files in `score_batch`.
+When TreeGov is used in production, the scenario is different: the analyst loads their own *CSV* with real data on their desktop, and the model is trained and evaluated locally. The data never leaves the analyst's machine. TreeGov has no remote server, no remote authentication, no database, and no internet connection at runtime. Alongside the desktop GUI (including the standalone **Massive Univariate Screening Studio** for credit-scoring workflows across 1,000+ predictors), TreeGov also provides a local `stdio` MCP adapter (`mcp_v3`, **36 tools**) for LLM clients — strictly local with zero network traffic or telemetry, confined exclusively under `TREEGOV_MCP_ROOT` (default `CWD`) across CSV/Parquet/SQL/JSON/XML export and scoring workflows, and protected against overwriting existing output files.
 
 This distinction has consequences that the project explicitly assumes:
 
@@ -95,16 +115,20 @@ decisions that are auditable in the source code.
 - Native governance → `SplitConfig` is a *frozen dataclass* (immutable
   auditable evidence); `params_fingerprint` identifies every model
   uniquely; the DEBUG transactional logger records each decision.
-- Strict governance modes & mandatory SR 11-7 validation →
+- Strict governance modes & transparent SR 11-7 validation →
   `classify_governance_mode` enforces strict `BANKING` / `RESEARCH` /
   `CUSTOM` classification (requiring `apply_jeffreys=True` and
-  `pd_floor >= 0.0005` under BCBS CRE 32.4 for `BANKING`), while
-  `ModelWizard` enforces mandatory SR 11-7 validation (Holdout or k-fold
-  CV; disabling validation is blocked). Although born in credit risk,
-  TreeGov opens seamlessly to non-banking domains (health, social
-  sciences) without sacrificing MRM rigor where it matters.
+  `pd_floor >= 0.0005` under BCBS CRE 32.4 for `BANKING`, explicitly
+  separated from IFRS 9 PIT accounting PDs), while `ModelWizard` and
+  the Massive Univariate Screening Studio support Holdout, stratified
+  K-Fold CV, and exploratory full-dataset `scheme="none"` with
+  non-dismissible MRM warnings (`UNVALIDATED — 100% Training`,
+  `Evaluate OOS` blocked, external `Load OOT` available). Although born
+  in credit risk, TreeGov opens seamlessly to non-banking domains
+  (health, social sciences) without sacrificing MRM rigor where it
+  matters.
 
-**Current Status:** Phases 0 through 7, 3.12, Repo Hygiene and MRM Audit Remediation (16/16 critical findings + MEN-05 closed, v1.0.0rc9). 752/752 tests passing.
+**Current Status:** Phases 0–9.2 completed (`1.0.0rc9`, `778/778` tests passing, `36` MCP tools).
 
 ---
 *[Leer en español](philosophy.es.md)*

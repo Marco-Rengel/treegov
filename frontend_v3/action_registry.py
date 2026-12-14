@@ -177,7 +177,7 @@ class ActionPolicy:
         if action_id == "act_view_cv":
             return True, is_trained and ctx.has_cv and not busy, None
         if action_id == "act_univariate":
-            return True, is_trained and not busy, None
+            return True, is_loaded and not busy, None
 
         # Progressive disclosure validation actions (CB-S2-05 / DEC-12)
         if action_id in {"act_load_oot", "act_batch_scoring", "act_champion_challenger"}:
@@ -631,11 +631,11 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_define_variable", text_key="menu_tree_define_variable", icon_name="define-variable", shortcut="Ctrl+Shift+V"),
     ActionSpec("act_advanced_options", text_key="menu_tree_advanced_options", icon_name="define-split", shortcut="Ctrl+Shift+A"),
     ActionSpec("act_train_grow", text_key="menu_model_train", icon_name="train", shortcut="F5", in_toolbar=True),
+    ActionSpec("act_univariate", text_key="menu_analysis_univariate", icon_name="evaluate-oos"),
     ActionSpec("act_evaluate_oos", text_key="menu_model_evaluate_oos", icon_name="evaluate-oos", shortcut="Ctrl+Shift+E", in_toolbar=True),
     ActionSpec("act_view_cv", text_key="menu_model_view_cv"),
     ActionSpec("act_prune_tree", text_key="menu_model_prune", icon_name="prune", shortcut="Ctrl+Shift+P", in_toolbar=True),
     # Validation & MRM / Analysis (dynamic CB-S2-06)
-    ActionSpec("act_univariate", text_key="menu_analysis_univariate"),
     ActionSpec("act_load_oot", term_concept="act_oot", icon_name="load-oot"),
     ActionSpec("act_batch_scoring", term_concept="act_batch"),
     ActionSpec("act_champion_challenger", term_concept="act_cc"),

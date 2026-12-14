@@ -14,12 +14,16 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtWidgets import QDialog, QFileDialog
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QDialog, QDialogButtonBox, QFileDialog, QFrame, QLabel, QVBoxLayout, QWidget,
+)
 
+from frontend_v3 import __version__ as _APP_VERSION
 from frontend_v3._shell_mrm_wiring import (
     open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
     open_load_oot_dialog, open_manual_override_dialog, open_prune_dialog,
-    open_univariate_dialog,
+    open_univariate_dialog, open_univariate_export_dialog,
 )
 from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
 from frontend_v3.define_variable_dialog import DefineVariableDialog
@@ -28,15 +32,19 @@ from frontend_v3.export_utils_v2 import (
     export_rules_file, export_summary_file, export_tree_html5,
 )
 from frontend_v3.i18n import tr
+from frontend_v3.icons import load_brand_icon, load_brand_pixmap
 from frontend_v3.model_wizard import ModelWizard
 from frontend_v3.terminal_rule_dialog import TerminalRuleSelectionDialog
+from frontend_v3.theme import PALETTES, available_themes
 
 __all__ = [
-    "apply_wizard_spec", "build_dataset_meta_from_coordinator", "export_destination",
-    "launch_model_wizard", "open_advanced_options_dialog", "open_batch_scoring_dialog",
+    "AboutTreeGovDialog", "apply_wizard_spec", "build_dataset_meta_from_coordinator",
+    "export_destination", "launch_model_wizard", "open_about_dialog",
+    "open_advanced_options_dialog", "open_batch_scoring_dialog",
     "open_champion_challenger_dialog", "open_define_variable_dialog", "open_ecl_dialog",
     "open_load_oot_dialog", "open_manual_override_dialog", "open_prune_dialog",
-    "open_select_terminal_rule_dialog", "open_univariate_dialog", "refresh_all_panels",
+    "open_select_terminal_rule_dialog", "open_univariate_dialog",
+    "open_univariate_export_dialog", "refresh_all_panels",
     "show_cv_results", "wire_v2_panels",
 ]
 
@@ -558,3 +566,80 @@ def open_define_variable_dialog(shell: Any, column: str | None = None) -> bool:
         if preds:
             apply_wizard_spec(shell, tid, updated)
     return True
+
+
+class AboutTreeGovDialog(QDialog):
+    """Official branded Help > About TreeGov modal dialog (DEC-65)."""
+
+    def __init__(
+        self,
+        *,
+        theme: str | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        resolved_theme = (
+            theme if theme in available_themes() else available_themes()[0]
+        )
+        self._theme = resolved_theme
+        self.setObjectName("aboutTreeGovDialog")
+        self.setModal(True)
+        self.setFixedWidth(440)
+        self.setWindowTitle(tr("about_title"))
+        self.setWindowIcon(load_brand_icon(theme=self._theme))
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 20, 20, 16)
+        root.setSpacing(12)
+
+        # Clean light card behind official wordmark logo for crisp legibility in Light & Dark.
+        light_pal = PALETTES[available_themes()[0]]
+        banner_frame = QFrame(self)
+        banner_frame.setObjectName("aboutBannerFrame")
+        banner_frame.setStyleSheet(
+            f"QFrame#aboutBannerFrame {{ background-color: {light_pal['BG']}; "
+            f"border: 1px solid {light_pal['BORDER']}; border-radius: 6px; }}"
+        )
+        banner_lay = QVBoxLayout(banner_frame)
+        banner_lay.setContentsMargins(16, 14, 16, 14)
+        self._lbl_logo = QLabel(banner_frame)
+        self._lbl_logo.setObjectName("aboutLogoLabel")
+        self._lbl_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._lbl_logo.setPixmap(
+            load_brand_pixmap("logo", size=360, theme=self._theme)
+        )
+        banner_lay.addWidget(self._lbl_logo)
+        root.addWidget(banner_frame)
+
+        self._lbl_version = QLabel(
+            tr("about_version_license").format(version=_APP_VERSION), self
+        )
+        self._lbl_version.setObjectName("aboutVersionLabel")
+        self._lbl_version.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        root.addWidget(self._lbl_version)
+
+        self._lbl_desc = QLabel(tr("about_description"), self)
+        self._lbl_desc.setObjectName("aboutDescription")
+        self._lbl_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._lbl_desc.setWordWrap(True)
+        root.addWidget(self._lbl_desc)
+
+        self._lbl_mrm = QLabel(tr("about_mrm_refs"), self)
+        self._lbl_mrm.setObjectName("aboutMrmRefs")
+        self._lbl_mrm.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._lbl_mrm.setWordWrap(True)
+        root.addWidget(self._lbl_mrm)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        if (close_btn := buttons.button(QDialogButtonBox.StandardButton.Close)) is not None:
+            close_btn.setText(tr("mrm2_btn_close"))
+        buttons.rejected.connect(self.accept)
+        buttons.accepted.connect(self.accept)
+        root.addWidget(buttons)
+
+
+def open_about_dialog(shell: Any) -> int:
+    """Display the official branded Help > About TreeGov modal dialog (DEC-65)."""
+    theme = getattr(shell, "current_theme", available_themes()[0])
+    dlg = AboutTreeGovDialog(theme=theme, parent=shell)
+    return dlg.exec()

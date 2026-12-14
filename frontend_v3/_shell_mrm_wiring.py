@@ -17,11 +17,12 @@ Architectural contract (docs/8.0.c §5, docs/8.0.e §4-5, DEC-31, DEC-34, DEC-35
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from PySide6.QtGui import QUndoCommand
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QWidget
 
 from frontend_v3.batch_scoring_dialog import BatchScoringDialog
 from frontend_v3.champion_challenger_dialog import ChampionChallengerDialog
@@ -30,6 +31,7 @@ from frontend_v3.i18n import tr
 from frontend_v3.manual_override_dialog_v2 import ManualOverrideDialog
 from frontend_v3.prune_dialog_v2 import PruneDialog
 from frontend_v3.univariate_dialog_v2 import UnivariateDialog
+from frontend_v3.univariate_export_dialog import UnivariateExportDialog
 from frontend_v3.view_models import OOTReportDTO
 
 __all__ = [
@@ -40,6 +42,7 @@ __all__ = [
     "open_manual_override_dialog",
     "open_prune_dialog",
     "open_univariate_dialog",
+    "open_univariate_export_dialog",
 ]
 
 
@@ -121,26 +124,172 @@ def open_prune_dialog(shell: Any, *, modal: bool = True) -> PruneDialog | None:
     return dlg
 
 
+def open_univariate_export_dialog(
+    shell: Any,
+    predictors: Sequence[str],
+    *,
+    tree_id: str | None = None,
+    project_study: bool = False,
+    max_depth: int | None = None,
+    eval_meta: Mapping[str, object] | None = None,
+    parent: QWidget | None = None,
+    modal: bool = True,
+) -> UnivariateExportDialog | None:
+    """Open Layer L2 UnivariateExportDialog (DEC-58) over SessionCoordinator."""
+    coord = shell.coordinator
+    tid = coord.active_tree_id if tree_id is None else tree_id
+    if not project_study and tid is None:
+        return None
+    try:
+        dlg = UnivariateExportDialog(
+            coord,
+            predictors=tuple(predictors),
+            tree_id=tid,
+            project_study=project_study,
+            max_depth=max_depth,
+            eval_meta=eval_meta,
+            theme=shell.current_theme,
+            parent=parent if parent is not None else shell,
+        )
+    except (KeyError, ValueError, RuntimeError) as exc:
+        shell._show_status_message(str(exc))
+        return None
+
+    def _on_exported(res: object) -> None:
+        if isinstance(res, Mapping):
+            out_name = Path(str(res.get("output_path", ""))).name
+            n_rows = int(res.get("n_rows", 0))  # type: ignore[arg-type]
+            shell._show_status_message(
+                tr("uni_exp_status_done_fmt").format(name=out_name, n=n_rows)
+            )
+
+    dlg.export_completed.connect(_on_exported)
+    if modal:
+        dlg.exec()
+    return dlg
+
+
 def open_univariate_dialog(
-    shell: Any, *, modal: bool = True
+    shell: Any, *, modal: bool = False
 ) -> UnivariateDialog | None:
-    """Open Layer L2 UnivariateDialog over SessionCoordinator."""
+    """Open standalone non-modal Univariate Screening Studio window (DEC-56..61)."""
     coord = shell.coordinator
     tid = coord.active_tree_id
-    if tid is None:
+    has_study = bool(
+        hasattr(coord, "has_project_univariate_study")
+        and coord.has_project_univariate_study()
+    )
+    if tid is None and not has_study:
         return None
+
+    existing = getattr(shell, "_univariate_window", None)
+    if isinstance(existing, UnivariateDialog):
+        try:
+            if existing._coordinator is coord:
+                existing.retheme(shell.current_theme)
+                if existing.isMinimized():
+                    existing.showNormal()
+                existing.show()
+                existing.raise_()
+                existing.activateWindow()
+                return existing
+            existing.close()
+        except RuntimeError:
+            pass
+        setattr(shell, "_univariate_window", None)
+
     try:
         dlg = UnivariateDialog(
             coord,
             tree_id=tid,
             theme=shell.current_theme,
-            parent=shell,
+            parent=None,
         )
     except (KeyError, ValueError, RuntimeError) as exc:
         shell._show_status_message(str(exc))
         return None
-    if modal:
-        dlg.exec()
+
+    def _on_open_trees(raw_preds: object) -> None:
+        preds = (
+            tuple(str(p) for p in raw_preds)
+            if isinstance(raw_preds, Sequence)
+            and not isinstance(raw_preds, (str, bytes))
+            else ()
+        )
+        if not preds:
+            return
+        if len(preds) > 10 and hasattr(shell, "_confirm_destructive"):
+            confirmed = shell._confirm_destructive(
+                tr("uni_bulk_open_title"),
+                tr("uni_bulk_open_body").format(n=len(preds)),
+            )
+            if not confirmed:
+                return
+        try:
+            if hasattr(coord, "promote_project_univariate_trees") and (
+                hasattr(coord, "has_project_univariate_study")
+                and coord.has_project_univariate_study()
+            ):
+                created_ids = coord.promote_project_univariate_trees(
+                    preds,
+                    max_depth=dlg.current_max_depth(),
+                )
+            else:
+                created_ids = coord.promote_univariate_trees(
+                    preds,
+                    tree_id=tid,
+                    max_depth=dlg.current_max_depth(),
+                )
+        except (KeyError, ValueError, RuntimeError) as exc:
+            shell._show_status_message(str(exc))
+            return
+        if created_ids:
+            last_tid = created_ids[-1]
+            _refresh_shell(shell, last_tid)
+            shell.workspace.analysis_subtabs.setCurrentIndex(0)
+            if shell.isMinimized():
+                shell.showNormal()
+            shell.raise_()
+            shell.activateWindow()
+            shell._show_status_message(
+                tr("uni_promoted_status_fmt").format(n=len(created_ids))
+            )
+
+    def _on_export_features(raw_preds: object) -> None:
+        preds = (
+            tuple(str(p) for p in raw_preds)
+            if isinstance(raw_preds, Sequence)
+            and not isinstance(raw_preds, (str, bytes))
+            else ()
+        )
+        if not preds:
+            return
+        use_proj = bool(
+            hasattr(coord, "has_project_univariate_study")
+            and coord.has_project_univariate_study()
+        )
+        open_univariate_export_dialog(
+            shell,
+            preds,
+            tree_id=tid,
+            project_study=use_proj,
+            max_depth=dlg.current_max_depth(),
+            eval_meta=dlg.eval_meta,
+            parent=dlg,
+            modal=True,
+        )
+
+    def _on_window_closed() -> None:
+        if getattr(shell, "_univariate_window", None) is dlg:
+            setattr(shell, "_univariate_window", None)
+
+    dlg.open_trees_requested.connect(_on_open_trees)
+    dlg.export_features_requested.connect(_on_export_features)
+    dlg.window_closed.connect(_on_window_closed)
+    setattr(shell, "_univariate_window", dlg)
+    dlg.show()
+    dlg.raise_()
+    dlg.activateWindow()
     return dlg
 
 

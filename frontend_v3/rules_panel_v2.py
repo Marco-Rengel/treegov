@@ -231,9 +231,15 @@ class RulesExportPackager:
     @staticmethod
     def _audit_lines(stamp: GovernanceStamp, unseen_policy: str) -> list[str]:
         mode = stamp.governance_mode
+        scope_line = (
+            [f"Model Scope: UNIVARIATE ({stamp.univariate_predictor or '—'})"]
+            if stamp.model_scope == "UNIVARIATE"
+            else []
+        )
         if mode == "BANKING":
             return [
                 "--- Governance Audit Block ---",
+                *scope_line,
                 f"Governance Mode: {stamp.canonical_label}",
                 f"Params Fingerprint: {stamp.params_fingerprint}",
                 f"Jeffreys Prior: {stamp.apply_jeffreys}",
@@ -245,6 +251,7 @@ class RulesExportPackager:
         if mode == "RESEARCH":
             return [
                 "--- Model Metadata ---",
+                *scope_line,
                 f"Governance Mode: {stamp.canonical_label}",
                 f"Params Fingerprint: {stamp.params_fingerprint}",
                 f"Unseen Policy: {unseen_policy}",
@@ -253,6 +260,7 @@ class RulesExportPackager:
         inv = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
         return [
             "--- WARNING: NON-REGULATORY GOVERNANCE AUDIT BLOCK ---",
+            *scope_line,
             f"Governance Mode: {stamp.canonical_label}",
             f"Relaxed Invariants: {inv}",
             f"Params Fingerprint: {stamp.params_fingerprint}",
@@ -348,6 +356,11 @@ class RulesPanelV2(QWidget):
     def header_band(self) -> QFrame:
         return self._header_band
 
+    @property
+    def scope_chip(self) -> QLabel:
+        """Return the UNIVARIATE scope provenance chip (DEC-60)."""
+        return self._lbl_scope_chip
+
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -366,6 +379,11 @@ class RulesPanelV2(QWidget):
         self._combo_unseen.setObjectName("comboRulesUnseen")
         for code, label in UNSEEN_POLICIES:
             self._combo_unseen.addItem(label, userData=code)
+
+        self._lbl_scope_chip = QLabel()
+        self._lbl_scope_chip.setObjectName("lblRulesScopeChip")
+        self._lbl_scope_chip.setProperty("modelScope", "UNIVARIATE")
+        self._lbl_scope_chip.setVisible(False)
 
         self._lbl_gov_pill = QLabel()
         self._lbl_gov_pill.setObjectName("lblRulesGovPill")
@@ -386,6 +404,7 @@ class RulesPanelV2(QWidget):
         bar.addWidget(self._lbl_unseen)
         bar.addWidget(self._combo_unseen)
         bar.addStretch(1)
+        bar.addWidget(self._lbl_scope_chip)
         bar.addWidget(self._lbl_gov_pill)
         bar.addWidget(self._btn_copy)
         bar.addWidget(self._btn_export)
@@ -618,6 +637,7 @@ class RulesPanelV2(QWidget):
         if dto is None:
             self._has_surrogates = False
             self._code_view.clear()
+            self._lbl_scope_chip.setVisible(False)
             self._custom_banner.setVisible(False)
             self._header_band.setVisible(False)
             self._lbl_header_mode.setText("")
@@ -671,6 +691,7 @@ class RulesPanelV2(QWidget):
     def _render_preview(self) -> None:
         if self._dto is None:
             self._code_view.clear()
+            self._lbl_scope_chip.setVisible(False)
             self._header_band.setVisible(False)
             return
         stamp = self._dto.stamp
@@ -679,6 +700,17 @@ class RulesPanelV2(QWidget):
         self._lbl_gov_pill.setProperty("governanceMode", mode)
         self._lbl_gov_pill.setText(mode_text)
         _repolish(self._lbl_gov_pill)
+
+        if stamp.model_scope == "UNIVARIATE":
+            pred = stamp.univariate_predictor or "—"
+            self._lbl_scope_chip.setText(
+                tr("scope_univariate_chip_fmt").format(predictor=pred)
+            )
+            self._lbl_scope_chip.setToolTip(tr("scope_univariate_chip_tip"))
+            self._lbl_scope_chip.setVisible(True)
+            _repolish(self._lbl_scope_chip)
+        else:
+            self._lbl_scope_chip.setVisible(False)
 
         fmt_code = str(self._dto.format).strip().lower()
         fmt_i18n = _FORMAT_I18N_BY_CODE.get(fmt_code)

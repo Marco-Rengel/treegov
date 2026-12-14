@@ -18,15 +18,14 @@ from typing import Any, Protocol
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QUndoStack
-from PySide6.QtWidgets import (
-    QApplication, QComboBox, QLabel, QMainWindow, QMenu, QSizePolicy, QToolBar, QWidget,
-)
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QMainWindow, QMenu, QSizePolicy, QToolBar, QWidget
 
 from frontend_v3._shell_mrm_wiring import (
     open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
     open_load_oot_dialog, open_manual_override_dialog, open_prune_dialog,
     open_univariate_dialog,
 )
+from frontend_v3._shell_wiring import open_about_dialog
 from frontend_v3.action_registry import (
     ActionRegistry, EXPORT_ACTION_IDS, STANDARD_SHELL_SPECS, SUBTAB_ACTION_IDS,
 )
@@ -192,7 +191,7 @@ class ShellMenuController:
             "act_window_prev_tab": lambda _c=False: h._workspace.step_tree_tab(-1),
             "act_shortcuts_help": lambda _c=False: notice(tr("msg_shortcuts_summary")),
             "act_governance_guide": self.show_governance_guide,
-            "act_about": lambda _c=False: notice(tr("about_title")),
+            "act_about": lambda _c=False: open_about_dialog(self._window),
             "act_cycle_focus": self._cycle_focus,
         }
         for aid in EXPORT_ACTION_IDS:
@@ -329,13 +328,13 @@ class ShellMenuController:
         self._menu_tree = mb.addMenu("")
         self._menu_tree.setObjectName("menu_tree")
         _populate_menu(self._menu_tree, reg, (
-            "act_define_variable", "act_advanced_options", None,
-            "act_train_grow", "act_evaluate_oos", "act_view_cv", "act_prune_tree",
+            "act_define_variable", "act_advanced_options", None, "act_train_grow",
+            "act_univariate", None, "act_evaluate_oos", "act_view_cv", "act_prune_tree",
         ))
         self._menu_validation = mb.addMenu("")
         self._menu_validation.setObjectName("menu_validation")
         _populate_menu(self._menu_validation, reg, (
-            "act_univariate", None, "act_load_oot", "act_batch_scoring",
+            "act_load_oot", "act_batch_scoring",
             "act_champion_challenger", None, "act_ecl", None, "act_view_audit_trail",
         ))
         self._menu_window = mb.addMenu("")
@@ -389,7 +388,7 @@ class ShellMenuController:
         tb2.addSeparator()
         self._sample_combo = QComboBox(tb2)
         self._sample_combo.setObjectName("sampleToolbarCombo")
-        self._sample_combo.setFixedWidth(86)
+        self._sample_combo.setMinimumWidth(122); self._sample_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._sample_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         for sample_val in ("Training", "Testing", "OOT"):
             self._sample_combo.addItem(sample_val, sample_val)

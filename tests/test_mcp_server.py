@@ -28,9 +28,13 @@ def _make_csv(path: Path) -> Path:
 def test_server_tools_registered():
     assert hasattr(server.app, "_tool_manager")
     tools = server.app._tool_manager._tools
-    assert len(tools) == 32
+    assert len(tools) == 36
     assert {
         "describe_all_variables",
+        "export_univariate_features",
+        "run_univariate_study",
+        "get_univariate_bins_table",
+        "get_univariate_rules_bundle",
         "get_rules",
         "get_summary",
         "get_node_cases",

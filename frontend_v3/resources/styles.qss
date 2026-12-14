@@ -21,8 +21,13 @@ QTextEdit#rulesCodeView {
 }
 
 QFrame#hudPanel {
-    background: $SURFACE_ELEVATED;
-    border: 1px solid $BORDER;
+    background: $SURFACE_SUBTLE;
+    border: none;
+}
+
+QFrame#hudPanel QScrollArea,
+QFrame#hudPanel QScrollArea > QWidget > QWidget {
+    background: $SURFACE_SUBTLE;
 }
 
 QMainWindow::separator {
@@ -31,28 +36,46 @@ QMainWindow::separator {
     height: 2px;
 }
 
+QMainWindow::separator:hover {
+    background: $ACCENT;
+}
+
 QSplitter::handle {
     background: $BORDER;
     height: 2px;
     width: 2px;
 }
 
-/* Collapsible docks (Project & Map, Inspector & Governance HUD) */
-QDockWidget {
+QSplitter::handle:hover {
+    background: $ACCENT;
+}
+
+/* Collapsible docks (Project & Map, Inspector & Governance HUD, Univariate Config) */
+QDockWidget,
+QDockWidget#dockProjectMap,
+QDockWidget#dockPropertiesHud,
+QDockWidget#dockUniConfig {
+    background: $SURFACE_SUBTLE;
     color: $FG;
     border: 1px solid $BORDER;
     titlebar-close-icon: none;
     titlebar-normal-icon: none;
 }
 
+QDockWidget#dockProjectMap > QWidget,
+QDockWidget#dockPropertiesHud > QWidget,
+QDockWidget#dockUniConfig > QWidget {
+    background: $SURFACE_SUBTLE;
+}
+
 QDockWidget::title,
 QLabel#dockHeaderTitle {
-    background: $SURFACE;
-    color: $FG_SECONDARY;
+    background: $ACCENT_SUBTLE;
+    color: $FG;
     border-bottom: 1px solid $BORDER;
     font-size: 11px;
     font-weight: 600;
-    padding: 2px 6px;
+    padding: 3px 8px;
     min-height: 18px;
     text-align: left;
 }
@@ -107,6 +130,12 @@ QMenu::separator {
 QTabWidget::pane {
     background: $SURFACE_ELEVATED;
     border: 1px solid $BORDER;
+}
+
+QTabWidget#analysisSubTabs::pane,
+QTabWidget#treeWorkspaceTabs::pane {
+    background: $SURFACE_ELEVATED;
+    border: none;
 }
 
 QTabBar::tab {
@@ -183,10 +212,35 @@ QGroupBox::title {
 }
 
 QLabel#panelTitle {
-    font-size: 12px;
+    background: $ACCENT_SUBTLE;
+    color: $FG;
+    border-bottom: 1px solid $BORDER;
+    font-size: 11px;
     font-weight: 600;
-    color: $ACCENT;
-    margin-bottom: 2px;
+    padding: 3px 8px;
+    margin-bottom: 0px;
+}
+
+QFrame#explorerHeaderBar {
+    background: $ACCENT_SUBTLE;
+    border: none;
+    border-bottom: 1px solid $BORDER;
+}
+
+QFrame#explorerHeaderBar QLabel#panelTitle {
+    background: transparent;
+    border-bottom: none;
+    padding: 2px 4px;
+}
+
+QFrame#explorerHeaderBar QToolButton {
+    background: transparent;
+    border: none;
+    border-radius: 3px;
+}
+
+QFrame#explorerHeaderBar QToolButton:hover {
+    background: $SURFACE_HOVER;
 }
 
 QLabel#treeLargeWarning {
@@ -256,6 +310,13 @@ QFrame[severity="ok"] {
     font-weight: 600;
 }
 
+QFrame[severity="ok"] QLabel {
+    background: transparent;
+    border: none;
+    color: $STATUS_OK;
+    font-weight: 600;
+}
+
 QLabel[severity="warn"],
 QFrame[severity="warn"] {
     color: $STATUS_WARN_FG;
@@ -291,6 +352,12 @@ QFrame[severity="unknown"] {
     border-radius: 4px;
     padding: 2px 6px;
     font-weight: 600;
+}
+
+QFrame[severity="unknown"] QLabel {
+    background: transparent;
+    border: none;
+    color: $STATUS_UNKNOWN;
 }
 
 QProgressBar {
@@ -448,6 +515,58 @@ QRadioButton::indicator:checked:disabled {
     border: 2px solid $DISABLED;
 }
 
+/* Checkboxes and item-view check indicators: crisp visibility in Light and Dark (DEC-61) */
+QCheckBox {
+    spacing: 6px;
+    background: transparent;
+    color: $FG;
+}
+
+QCheckBox::indicator,
+QAbstractItemView::indicator {
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+    border: 1.5px solid $FG_SECONDARY;
+    background-color: $SURFACE_ELEVATED;
+}
+
+QCheckBox::indicator:hover,
+QAbstractItemView::indicator:hover {
+    border: 1.5px solid $ACCENT;
+}
+
+QCheckBox::indicator:checked,
+QAbstractItemView::indicator:checked {
+    background-color: $ACCENT;
+    border: 1.5px solid $ACCENT;
+    color: $ACCENT_FG;
+}
+
+QCheckBox::indicator:checked:hover,
+QAbstractItemView::indicator:checked:hover {
+    background-color: $ACCENT_HOVER;
+    border: 1.5px solid $ACCENT_HOVER;
+}
+
+QCheckBox::indicator:indeterminate,
+QAbstractItemView::indicator:indeterminate {
+    background-color: $ACCENT_SUBTLE;
+    border: 1.5px solid $ACCENT;
+}
+
+QCheckBox::indicator:disabled,
+QAbstractItemView::indicator:disabled {
+    border: 1.5px solid $BORDER_STRONG;
+    background-color: $SURFACE_SUBTLE;
+}
+
+QCheckBox::indicator:checked:disabled,
+QAbstractItemView::indicator:checked:disabled {
+    background-color: $DISABLED;
+    border: 1.5px solid $DISABLED;
+}
+
 /* Scoped compact toolbars (DEC-45: 26 px height, 16x16 icons) */
 QToolBar {
     background: $SURFACE;
@@ -510,12 +629,30 @@ QToolBar#treeCanvasToolbar QComboBox#zoomCombo {
     font-weight: 500;
 }
 
-/* Clean Empty State cards in workspace sub-views */
+/* Clean Empty State backdrops and elevated cards in workspace sub-views */
+QWidget#emptyStateBackdrop,
+QStackedWidget#treeSubStack,
+QStackedWidget#summarySubStack,
+QStackedWidget#gainsSubStack,
+QStackedWidget#rulesSubStack,
+QStackedWidget#dataSubStack {
+    background-color: $SURFACE_SUBTLE;
+}
+
+QWidget#treeCanvasPage {
+    background-color: $SURFACE_ELEVATED;
+}
+
 QFrame#emptyStateCard {
     background-color: $SURFACE_ELEVATED;
     border: 1px solid $BORDER;
     border-radius: 8px;
     padding: 20px 28px;
+}
+
+QLabel#emptyStateMark {
+    background: transparent;
+    margin-bottom: 4px;
 }
 
 QLabel#emptyStateBrand {
@@ -630,7 +767,7 @@ QListWidget:disabled {
 
 /* Tree canvas and scrollbars */
 QGraphicsView {
-    background: $BG;
+    background: $SURFACE_ELEVATED;
     border: none;
 }
 
@@ -775,19 +912,27 @@ QTableWidget::item:hover {
     background-color: $SURFACE_HOVER;
 }
 
-QTreeView#projectExplorer {
-    background-color: $SURFACE_ELEVATED;
+QTreeView#projectExplorer,
+QTreeView#projectExplorerTree {
+    background-color: $SURFACE_SUBTLE;
     color: $FG;
-    border: 1px solid $BORDER;
+    border: none;
     selection-background-color: $ACCENT_SUBTLE;
     selection-color: $FG;
 }
 
-QTreeView#projectExplorer::item {
+QFrame#treeMapContainer {
+    background-color: $SURFACE_SUBTLE;
+    border: none;
+}
+
+QTreeView#projectExplorer::item,
+QTreeView#projectExplorerTree::item {
     padding: 3px 6px;
 }
 
-QTreeView#projectExplorer::item:hover {
+QTreeView#projectExplorer::item:hover,
+QTreeView#projectExplorerTree::item:hover {
     background-color: $SURFACE_HOVER;
 }
 
@@ -801,4 +946,256 @@ QFrame#summaryCard {
 QFrame#summaryCard QLabel {
     color: $FG;
     background: transparent;
+}
+
+/* Explicit UNIVARIATE model scope provenance chip (DEC-60) */
+QLabel[modelScope="UNIVARIATE"] {
+    background-color: $ACCENT_SUBTLE;
+    color: $MODE_BANKING_FG;
+    border: 1px solid $ACCENT;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* Master-Detail Univariate Screening Studio chrome (DEC-59) */
+QFrame#uniStudyConfigBar,
+QFrame#uniFilterBar,
+QFrame#uniInspectorPane {
+    background-color: $SURFACE;
+    border: 1px solid $BORDER;
+    border-radius: 6px;
+}
+
+QFrame#uniInspectorHeader {
+    background-color: $SURFACE_ELEVATED;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+}
+
+QLabel#lblUniInspPredictor {
+    color: $FG;
+    font-size: 13px;
+    font-weight: 700;
+    background: transparent;
+}
+
+QLabel#lblUniInspMetrics,
+QLabel#lblUniInspMono {
+    background: transparent;
+}
+
+QPushButton[primary="true"] {
+    background-color: $ACCENT;
+    color: $ACCENT_FG;
+    border: 1px solid $ACCENT_HOVER;
+    border-radius: 4px;
+    padding: 4px 12px;
+    font-weight: 600;
+}
+
+QPushButton[primary="true"]:hover {
+    background-color: $ACCENT_HOVER;
+}
+
+QPushButton[primary="true"]:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
+QPlainTextEdit#uniInspectorRulePreview {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+    font-size: 11px;
+}
+
+/* Modern toggleable filter chips and studio cards (DEC-61) */
+QPushButton[filterChip="true"] {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG_SECONDARY;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 12px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+QPushButton[filterChip="true"]:hover {
+    background-color: $SURFACE_HOVER;
+    color: $FG;
+    border-color: $ACCENT;
+}
+
+QPushButton[filterChip="true"]:checked {
+    background-color: $ACCENT;
+    color: $ACCENT_FG;
+    border: 1px solid $ACCENT;
+    font-weight: 600;
+}
+
+QPushButton[filterChip="true"]:checked:hover {
+    background-color: $ACCENT_HOVER;
+    border-color: $ACCENT_HOVER;
+}
+
+QPushButton[filterChip="true"]:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
+QFrame#uniTopBar {
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+}
+
+QFrame#univariateConfigPanel {
+    background-color: $SURFACE_SUBTLE;
+    border: none;
+    border-radius: 0px;
+}
+
+QPushButton#btnUniToggleConfig {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+QPushButton#btnUniToggleConfig:hover {
+    background-color: $SURFACE_HOVER;
+    border-color: $ACCENT;
+}
+
+QPushButton#btnUniToggleConfig:checked {
+    background-color: $ACCENT_SUBTLE;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    font-weight: 600;
+}
+
+QFrame#univariateKpiStrip {
+    background: transparent;
+    border: none;
+}
+
+QFrame#uniBarDivider,
+QFrame[barDivider="true"] {
+    background-color: $BORDER_STRONG;
+    border: none;
+}
+
+QFrame#univariateKpiStrip QLabel[role="secondary"] {
+    background: transparent;
+    color: $FG_SECONDARY;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+QFrame#univariateKpiStrip QLabel[numeric="true"] {
+    background: transparent;
+    color: $FG;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+QFrame#univariateKpiStrip QFrame[kpiDivider="true"] {
+    background-color: $BORDER_STRONG;
+    border: none;
+}
+
+QFrame#univariateMajorityWarning {
+    background-color: $STATUS_WARN_BG;
+    color: $STATUS_WARN_FG;
+    border: 1px solid $STATUS_WARN;
+    border-radius: 5px;
+}
+
+QWidget#uniCentralWidget {
+    background-color: $SURFACE_ELEVATED;
+}
+
+QPushButton#btnUniMoreParams {
+    background: transparent;
+    color: $FG_SECONDARY;
+    border: none;
+    padding: 2px 0px;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+QPushButton#btnUniMoreParams:hover {
+    color: $ACCENT;
+}
+
+QFrame#uniMoreParamsFrame {
+    background: transparent;
+    border: none;
+}
+
+QFrame#univariateMajorityWarning QLabel {
+    background: transparent;
+    border: none;
+    color: $STATUS_WARN_FG;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* Official TreeGov brand identity surfaces (DEC-65) */
+QFrame#wizardBrandRail {
+    background-color: $SURFACE_SUBTLE;
+    border: none;
+    border-right: 1px solid $BORDER;
+}
+
+QFrame#wizardBrandRail QLabel#wizardBrandMark {
+    background: transparent;
+}
+
+QFrame#wizardBrandRail QLabel#wizardBrandName {
+    background: transparent;
+    color: $FG;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+QFrame#wizardBrandRail QLabel#wizardBrandSubtitle {
+    background: transparent;
+    color: $FG_SECONDARY;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutVersionLabel {
+    background: transparent;
+    color: $FG;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutDescription {
+    background: transparent;
+    color: $FG_SECONDARY;
+    font-size: 12px;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutMrmRefs {
+    background-color: $SURFACE_SUBTLE;
+    color: $FG;
+    border: 1px solid $BORDER;
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 500;
 }

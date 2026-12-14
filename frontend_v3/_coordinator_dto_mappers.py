@@ -17,17 +17,22 @@ from .view_models import (
     ChampionChallengerDTO,
     DataPageDTO,
     ECLSummaryDTO,
+    EvalBasisLiteral,
     GainsRisksSnapshotDTO,
     GovernanceModeLiteral,
     GovernanceStamp,
     InferredTypeLiteral,
     MeasurementLevelLiteral,
+    MonotonicityFlagLiteral,
     NodeViewDTO,
     OOTReportDTO,
     OverrideRowDTO,
     SampleLiteral,
     SummaryDTO,
     TreeViewSnapshot,
+    UnivariateBinRowDTO,
+    UnivariateRowDTO,
+    UnivariateStatusLiteral,
     ValidationSchemeLiteral,
     VariableProfileDTO,
     VariableRoleLiteral,
@@ -40,9 +45,14 @@ __all__ = [
     "build_data_page_dto",
     "build_ecl_summary_dto",
     "build_gains_risks_dto",
+    "build_governance_stamp",
     "build_oot_report_dto",
     "build_summary_dto",
     "build_tree_snapshot_dto",
+    "build_univariate_bin_row_dto",
+    "build_univariate_bin_rows",
+    "build_univariate_row_dto",
+    "build_univariate_rows",
     "build_variable_profile_dto",
     "build_variable_profiles",
     "compute_quantile_cutpoints",
@@ -840,3 +850,175 @@ def build_cc_dto(
         ),
         stamp=stamp,
     )
+
+
+def _norm_opt_float(raw: object) -> float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    val = _to_native_scalar(raw)
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        return fval if math.isfinite(fval) else None
+    return None
+
+
+def _norm_float(raw: object, default: float = 0.0) -> float:
+    parsed = _norm_opt_float(raw)
+    return default if parsed is None else parsed
+
+
+def _norm_monotonicity(raw: object) -> MonotonicityFlagLiteral:
+    norm = str(raw or "NOT_APPLICABLE").strip().upper()
+    if norm in (
+        "MONOTONIC_INC",
+        "MONOTONIC_DEC",
+        "FLAT",
+        "NON_MONOTONIC",
+        "SINGLE_LEAF",
+        "NOT_APPLICABLE",
+    ):
+        return norm  # type: ignore[return-value]
+    return "NOT_APPLICABLE"
+
+
+def _norm_eval_basis(raw: object) -> EvalBasisLiteral:
+    norm = str(raw or "oos").strip().lower()
+    if norm in ("oos", "cv_kfold", "in_sample"):
+        return norm  # type: ignore[return-value]
+    return "oos"
+
+
+def _norm_univariate_status(raw: object) -> UnivariateStatusLiteral:
+    norm = str(raw or "ok").strip().lower()
+    if norm in ("ok", "no_split", "error"):
+        return norm  # type: ignore[return-value]
+    return "ok"
+
+
+def _norm_gov_mode(raw: object) -> GovernanceModeLiteral:
+    norm = str(raw or "BANKING").strip().upper()
+    if norm in ("BANKING", "RESEARCH", "CUSTOM"):
+        return norm  # type: ignore[return-value]
+    return "CUSTOM"
+
+
+def build_univariate_row_dto(raw: Mapping[str, object]) -> UnivariateRowDTO:
+    """Convert a ``Session.get_univariate_trees()`` row dict into UnivariateRowDTO."""
+    predictor = str(raw.get("predictor", ""))
+    raw_cuts = raw.get("cut_points", ())
+    cuts_out: list[tuple[str, float]] = []
+    if isinstance(raw_cuts, Sequence) and not isinstance(raw_cuts, (str, bytes)):
+        for entry in raw_cuts:
+            if (
+                isinstance(entry, Sequence)
+                and not isinstance(entry, (str, bytes))
+                and len(entry) >= 2
+            ):
+                thr = _norm_opt_float(entry[1])
+                if thr is not None:
+                    cuts_out.append((str(entry[0]), thr))
+            else:
+                thr = _norm_opt_float(entry)
+                if thr is not None:
+                    cuts_out.append((predictor, thr))
+
+    eval_basis = _norm_eval_basis(raw.get("eval_basis"))
+    is_unvalidated = bool(
+        raw.get("is_unvalidated", eval_basis == "in_sample")
+    )
+    raw_warn = raw.get("validation_warning")
+    validation_warning = None if raw_warn is None else str(raw_warn)
+    raw_err = raw.get("error_detail")
+    error_detail = None if raw_err is None else str(raw_err)
+
+    return UnivariateRowDTO(
+        predictor=predictor,
+        predictor_type=_norm_inferred_type(raw.get("predictor_type")),
+        gini=_norm_float(raw.get("gini"), 0.0),
+        ks=_norm_float(raw.get("ks"), 0.0),
+        auc=_norm_opt_float(raw.get("auc")),
+        gini_std=_norm_opt_float(raw.get("gini_std")),
+        ks_std=_norm_opt_float(raw.get("ks_std")),
+        n_leaves=int(raw.get("n_leaves", 0)),  # type: ignore[arg-type]
+        max_depth_actual=int(raw.get("max_depth_actual", 0)),  # type: ignore[arg-type]
+        cut_points=tuple(cuts_out),
+        split_summary=str(raw.get("split_summary", "") or ""),
+        monotonicity_flag=_norm_monotonicity(raw.get("monotonicity_flag")),
+        eval_basis=eval_basis,
+        is_unvalidated=is_unvalidated,
+        validation_warning=validation_warning,
+        governance_mode=_norm_gov_mode(raw.get("governance_mode")),
+        params_fingerprint=str(raw.get("params_fingerprint", "") or ""),
+        status=_norm_univariate_status(raw.get("status")),
+        error_detail=error_detail,
+    )
+
+
+def build_governance_stamp(
+    session: object,
+    *,
+    governance_mode: str,
+    params_fingerprint: str = "",
+    apply_jeffreys: bool | None = None,
+    pd_floor: float | None = None,
+    manual_overrides_count: int = 0,
+) -> GovernanceStamp:
+    """Build a GovernanceStamp mapping immutable scope fields from a duck-typed Session."""
+    raw_scope = getattr(session, "model_scope", None)
+    if raw_scope is None:
+        st = getattr(session, "state", None)
+        raw_scope = getattr(st, "model_scope", "MULTIVARIATE") if st is not None else "MULTIVARIATE"
+    raw_pred = getattr(session, "univariate_predictor", None)
+    if raw_pred is None:
+        st = getattr(session, "state", None)
+        raw_pred = getattr(st, "univariate_predictor", None) if st is not None else None
+    norm_scope = str(raw_scope or "MULTIVARIATE").strip().upper()
+    if norm_scope not in ("MULTIVARIATE", "UNIVARIATE"):
+        norm_scope = "MULTIVARIATE"
+    pred_str = (
+        str(raw_pred).strip()
+        if norm_scope == "UNIVARIATE" and raw_pred is not None and str(raw_pred).strip()
+        else None
+    )
+    return GovernanceStamp.from_summary_fields(
+        governance_mode=governance_mode,
+        params_fingerprint=params_fingerprint,
+        apply_jeffreys=apply_jeffreys,
+        pd_floor=pd_floor,
+        manual_overrides_count=manual_overrides_count,
+        model_scope=norm_scope,
+        univariate_predictor=pred_str,
+    )
+
+
+def build_univariate_bin_row_dto(raw: Mapping[str, object]) -> UnivariateBinRowDTO:
+    """Convert a ``Session.get_univariate_bins_table()`` row dict into UnivariateBinRowDTO."""
+    return UnivariateBinRowDTO(
+        predictor=str(raw.get("predictor", "")),
+        predictor_type=_norm_inferred_type(raw.get("predictor_type")),
+        node_id=int(raw.get("node_id", 0)),  # type: ignore[arg-type]
+        split_rule=str(raw.get("split_rule", "") or ""),
+        n=int(raw.get("n", 0)),  # type: ignore[arg-type]
+        pct_pop=_norm_float(raw.get("pct_pop"), 0.0),
+        n_events=int(raw.get("n_events", 0)),  # type: ignore[arg-type]
+        pd=_norm_float(raw.get("pd"), 0.0),
+        logit_pd=_norm_opt_float(raw.get("logit_pd")),
+        gini=_norm_float(raw.get("gini"), 0.0),
+        ks=_norm_float(raw.get("ks"), 0.0),
+        auc=_norm_opt_float(raw.get("auc")),
+        monotonicity_flag=_norm_monotonicity(raw.get("monotonicity_flag")),
+    )
+
+
+def build_univariate_bin_rows(
+    raw_rows: Sequence[Mapping[str, object]],
+) -> tuple[UnivariateBinRowDTO, ...]:
+    """Convert a sequence of univariate bin dicts into frozen UnivariateBinRowDTOs."""
+    return tuple(build_univariate_bin_row_dto(row) for row in raw_rows)
+
+
+def build_univariate_rows(
+    raw_rows: Sequence[Mapping[str, object]],
+) -> tuple[UnivariateRowDTO, ...]:
+    """Convert a sequence of univariate row dicts into frozen UnivariateRowDTOs."""
+    return tuple(build_univariate_row_dto(row) for row in raw_rows)

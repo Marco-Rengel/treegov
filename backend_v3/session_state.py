@@ -8,9 +8,10 @@ State machine: EMPTY -> DATA_LOADED -> SPEC_FIXED -> PARTITIONED -> TRAINED
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum, auto
+from types import MappingProxyType
 from typing import Any
 
 import numpy as np
@@ -22,8 +23,10 @@ from . import (
     _session_modeling,
     _session_reporting,
     _session_scoring,
+    _session_univariate,
     _session_validation,
 )
+from ._session_univariate import UnivariateCancelledError
 from .chaid_engine import ChaidEngine
 from .crt_engine import CrtEngine
 from .imputation import TrainOnlyImputer
@@ -37,6 +40,7 @@ from .validation import OOSMetrics
 
 __all__ = [
     "FlowState", "PredictorType", "SessionState", "Session", "TargetType",
+    "UnivariateCancelledError",
     "load_project", "save_project", "validate_project_manifest",
 ]
 
@@ -97,6 +101,8 @@ class SessionState:
     validation_scheme: str = "holdout"
     cv_k: int | None = None
     cv_folds: tuple[tuple[tuple[int, ...], tuple[int, ...]], ...] = ()
+    model_scope: str = "MULTIVARIATE"
+    univariate_predictor: str | None = None
 
 
 class Session:
@@ -121,10 +127,14 @@ class Session:
         self._pop_col: str | None = None
         self._pop_ok_values: tuple[str, ...] | None = None
         self._last_train_params: dict | None = None
+        self._last_train_engine: Any = None
         self._cv_report: dict | None = None
         self._cv_engine = None
         self._custom_intervals: dict[str, tuple[float, ...]] | None = None
         self._override_tree_history: list[TreeModel] = []
+        self._univariate_models: dict[str, TreeModel] = {}
+        self._univariate_meta: dict[str, Any] | None = None
+        self._univariate_study_session: Session | None = None
 
     @property
     def state(self) -> SessionState:
@@ -142,6 +152,27 @@ class Session:
         """Dict view of class value -> human label mapping."""
         return dict(self._state.class_labels)
 
+    @property
+    def univariate_models(self) -> Mapping[str, TreeModel]:
+        """Read-only view of the persisted univariate TreeModel catalog."""
+        return MappingProxyType(self._univariate_models)
+
+    @property
+    def model_scope(self) -> str:
+        """Immutable model scope provenance ('MULTIVARIATE' or 'UNIVARIATE')."""
+        return self._state.model_scope
+
+    @property
+    def univariate_predictor(self) -> str | None:
+        """Target predictor name when model_scope == 'UNIVARIATE', else None."""
+        return self._state.univariate_predictor
+
+    def _clear_univariate_catalog(self) -> None:
+        """Atomically clear cached univariate models, metadata, and study cache."""
+        self._univariate_models = {}
+        self._univariate_meta = None
+        self._univariate_study_session = None
+
     def reset_to_data_loaded(self) -> SessionState:
         """Reset session to DATA_LOADED while keeping the cached DataFrame."""
         if self._df is None:
@@ -156,10 +187,12 @@ class Session:
         self._pop_col = None
         self._pop_ok_values = None
         self._last_train_params = None
+        self._last_train_engine = None
         self._cv_report = None
         self._cv_engine = None
         self._custom_intervals = None
         self._override_tree_history = []
+        self._clear_univariate_catalog()
         self._state = SessionState(
             state=FlowState.DATA_LOADED,
             csv_path=self._state.csv_path,
@@ -269,8 +302,214 @@ class Session:
             engine_params=engine_params,
         )
 
-    def get_univariate_trees(self, max_depth: int = 3) -> list[dict]:
-        return _session_modeling.get_univariate_trees(self, max_depth=max_depth)
+    def get_univariate_trees(
+        self,
+        max_depth: int = 3,
+        *,
+        predictors: Sequence[str] | None = None,
+        progress_callback: Callable[[int, int, str], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> list[dict[str, Any]]:
+        return _session_univariate.get_univariate_trees(
+            self,
+            max_depth=max_depth,
+            predictors=predictors,
+            progress_callback=progress_callback,
+            cancel_check=cancel_check,
+        )
+
+    def run_univariate_study(
+        self,
+        *,
+        target_col: str | None = None,
+        target_class: object | None = None,
+        target_label: str | None = None,
+        class_labels: Mapping[object, str] | None = None,
+        predictors: Sequence[str] | None = None,
+        spec: Mapping[str, PredictorType] | None = None,
+        method: str | None = None,
+        max_depth: int = 3,
+        min_child_size: int | None = None,
+        min_child_weight: float | None = None,
+        validation_scheme: str | None = None,
+        train_frac: float | None = None,
+        cv_k: int | None = None,
+        seed: int | None = None,
+        governance_mode: str | None = None,
+        pd_floor: float | None = None,
+        apply_jeffreys: bool | None = None,
+        weight_col: str | None = None,
+        population_col: str | None = None,
+        population_ok_values: Sequence[str] | None = None,
+        engine_params: Mapping[str, object] | None = None,
+        intervals: Mapping[str, Sequence[float]] | None = None,
+        progress_callback: Callable[[int, int, str], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> list[dict[str, Any]]:
+        return _session_univariate.run_univariate_study(
+            self,
+            target_col=target_col,
+            target_class=target_class,
+            target_label=target_label,
+            class_labels=class_labels,
+            predictors=predictors,
+            spec=spec,
+            method=method,
+            max_depth=max_depth,
+            min_child_size=min_child_size,
+            min_child_weight=min_child_weight,
+            validation_scheme=validation_scheme,
+            train_frac=train_frac,
+            cv_k=cv_k,
+            seed=seed,
+            governance_mode=governance_mode,
+            pd_floor=pd_floor,
+            apply_jeffreys=apply_jeffreys,
+            weight_col=weight_col,
+            population_col=population_col,
+            population_ok_values=population_ok_values,
+            engine_params=engine_params,
+            intervals=intervals,
+            progress_callback=progress_callback,
+            cancel_check=cancel_check,
+        )
+
+    def get_univariate_model(self, predictor: str) -> TreeModel:
+        return _session_univariate.get_univariate_model(self, predictor)
+
+    def get_univariate_bins_table(
+        self,
+        predictors: Sequence[str] | None = None,
+        *,
+        logit_eps: float | None = None,
+    ) -> list[dict[str, Any]]:
+        return _session_univariate.get_univariate_bins_table(
+            self, predictors=predictors, logit_eps=logit_eps
+        )
+
+    def export_univariate_bins_csv(
+        self,
+        output_path: str,
+        predictors: Sequence[str] | None = None,
+        *,
+        logit_eps: float | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        return _session_univariate.export_univariate_bins_csv(
+            self,
+            output_path,
+            predictors=predictors,
+            logit_eps=logit_eps,
+            overwrite=overwrite,
+        )
+
+    def get_univariate_rules_bundle(
+        self,
+        predictors: Sequence[str] | None = None,
+        *,
+        fmt: str = "sql",
+        unseen_policy: str = "majority",
+        table_name: str = "dataset",
+        use_labels: bool = True,
+        governance_context: Mapping[str, object] | None = None,
+    ) -> str:
+        return _session_univariate.get_univariate_rules_bundle(
+            self,
+            predictors=predictors,
+            fmt=fmt,
+            unseen_policy=unseen_policy,
+            table_name=table_name,
+            use_labels=use_labels,
+            governance_context=governance_context,
+        )
+
+    def create_univariate_child_session(
+        self,
+        predictor: str,
+        *,
+        max_depth: int | None = None,
+    ) -> Session:
+        return _session_univariate.create_univariate_child_session(
+            self, predictor, max_depth=max_depth
+        )
+
+    def export_univariate_features(
+        self,
+        output_path: str,
+        *,
+        predictors: Sequence[str] | None = None,
+        top_n: int | None = None,
+        rank_by: str = "gini",
+        max_depth: int | None = None,
+        include_pd: bool = True,
+        include_node: bool = False,
+        include_bin: bool = True,
+        include_logit_pd: bool = False,
+        include_target: bool = True,
+        include_id_cols: Sequence[str] | None = None,
+        row_scope: str = "all",
+        include_oot_in_all: bool = False,
+        file_format: str | None = None,
+        unseen_policy: str = "exclude",
+        sql_output_path: str | None = None,
+        table_name: str = "scoring_table",
+        logit_eps: float | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        return _session_univariate.export_univariate_features(
+            self,
+            output_path,
+            predictors=predictors,
+            top_n=top_n,
+            rank_by=rank_by,
+            max_depth=max_depth,
+            include_pd=include_pd,
+            include_node=include_node,
+            include_bin=include_bin,
+            include_logit_pd=include_logit_pd,
+            include_target=include_target,
+            include_id_cols=include_id_cols,
+            row_scope=row_scope,
+            include_oot_in_all=include_oot_in_all,
+            file_format=file_format,
+            unseen_policy=unseen_policy,
+            sql_output_path=sql_output_path,
+            table_name=table_name,
+            logit_eps=logit_eps,
+            overwrite=overwrite,
+        )
+
+    def export_univariate_sql(
+        self,
+        *,
+        predictors: Sequence[str] | None = None,
+        top_n: int | None = None,
+        rank_by: str = "gini",
+        max_depth: int | None = None,
+        include_pd: bool = True,
+        include_node: bool = False,
+        include_bin: bool = True,
+        include_logit_pd: bool = False,
+        unseen_policy: str = "exclude",
+        table_name: str = "scoring_table",
+        logit_eps: float | None = None,
+        governance_context: Mapping[str, object] | None = None,
+    ) -> str:
+        return _session_univariate.export_univariate_sql(
+            self,
+            predictors=predictors,
+            top_n=top_n,
+            rank_by=rank_by,
+            max_depth=max_depth,
+            include_pd=include_pd,
+            include_node=include_node,
+            include_bin=include_bin,
+            include_logit_pd=include_logit_pd,
+            unseen_policy=unseen_policy,
+            table_name=table_name,
+            logit_eps=logit_eps,
+            governance_context=governance_context,
+        )
 
     # -- Validation (OOS, CV, OOT) -----------------------------------------
 

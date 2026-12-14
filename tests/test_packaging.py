@@ -99,6 +99,36 @@ def test_svg_icons_inventory_47():
     )
 
 
+def test_brand_assets_packaged_and_tokenized():
+    """Verify DEC-65 brand assets exist, are declared in pyproject.toml, and stay tokenized."""
+    import re
+
+    data = _load_pyproject()
+    packages = set(data["tool"]["setuptools"].get("packages", []))
+    assert "frontend_v3.resources.brand" in packages, (
+        f"frontend_v3.resources.brand missing from pyproject.toml packages: {packages}"
+    )
+    pkg_data = data["tool"]["setuptools"].get("package-data", {}).get("frontend_v3", [])
+    assert "resources/brand/*" in pkg_data, (
+        f"resources/brand/* missing from package-data: {pkg_data}"
+    )
+
+    brand_dir = _ROOT / "frontend_v3" / "resources" / "brand"
+    mark_path = brand_dir / "treegov_mark.svg"
+    logo_path = brand_dir / "treegov_logo.png"
+    assert mark_path.is_file(), f"Missing brand mark SVG: {mark_path}"
+    assert logo_path.is_file(), f"Missing brand logo PNG: {logo_path}"
+    assert logo_path.stat().st_size > 0, "treegov_logo.png must be non-empty"
+
+    raw_svg = mark_path.read_bytes()
+    assert not raw_svg.startswith(b"\xef\xbb\xbf"), "treegov_mark.svg must not have BOM"
+    assert b"\r\n" not in raw_svg, "treegov_mark.svg must use LF line endings"
+    svg_text = raw_svg.decode("utf-8")
+    assert "currentColor" in svg_text, "treegov_mark.svg must use currentColor"
+    hex_color_re = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
+    assert not hex_color_re.search(svg_text), "treegov_mark.svg must contain zero hardcoded hex"
+
+
 def test_treegov_gui_launches_workbench_shell_by_default():
     """Verify treegov_gui.py and frontend_v3/app.py launch WorkbenchShell by default."""
     import ast
