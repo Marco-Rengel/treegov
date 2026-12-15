@@ -29,9 +29,9 @@
 
 ## Executive summary
 
-TreeGov is an open-source, **Clean-Room** analytical workbench for building, validating, and auditing decision-tree models in regulated risk environments and transparent scientific research. It fills the void left by discontinued classic visual tree stations while addressing the governance deficit of general-purpose scripting libraries (*scikit-learn*, *statsmodels*, or R packages): unlike closed corporate suites or black-box machine learning frameworks, TreeGov embeds regulatory traceability (**SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, **EBA/GL/2017/16**, **IFRS 9**) directly into its data structures, numerical routines, PySide6 desktop workbench, and local MCP interface.
+TreeGov is an open-source, **Clean-Room** analytical workbench for building, validating, and auditing decision-tree models in regulated environments and transparent scientific research. It fills the void left by discontinued classic visual tree stations while addressing the governance deficit of general-purpose scripting libraries (scikit-learn, statsmodels, or R packages): unlike closed corporate suites or black-box machine learning frameworks, TreeGov embeds regulatory traceability (**SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, **EBA/GL/2017/16**, **IFRS 9**) directly into its data structures, numerical routines, PySide6 desktop workbench, and local MCP interface.
 
-The platform implements four white-box decision-tree engines — **CHAID** (classic and **Exhaustive CHAID**), **C&RT**, and **QUEST** — where every statistical formula is written explicitly in auditable Python and traced to its original peer-reviewed publication (`24` academic references and `4` regulatory standards). Governance is explicit and never silent across three distinct states (**`BANKING`**, **`RESEARCH`**, and **`CUSTOM`**): regulatory banking mode enforces Jeffreys estimation and prudential PD floors, research mode emits raw empirical probabilities with domain-neutral terminology for health, biology, or social sciences, and any custom parameter deviation is cryptographically stamped in the model fingerprint. Phase 9.2 extends the workbench with a standalone **Massive Univariate Screening Studio** scalable to **1,000+ candidate predictors** for credit scoring and logistic regression feature engineering, paired with the official TreeGov brand identity.
+The platform implements four white-box decision-tree engines — **CHAID** (classic and **Exhaustive CHAID**), **C&RT**, and **QUEST** — where every statistical formula is written explicitly in auditable Python and traced to its original peer-reviewed publication (`24` academic references and `4` regulatory standards). Governance is explicit and never silent across three distinct states (**`BANKING`**, **`RESEARCH`**, and **`CUSTOM`**): `BANKING` mode enforces Jeffreys estimation and prudential PD floors, `RESEARCH` mode emits raw empirical probabilities with domain-neutral terminology for healthcare, biology, marketing, or social sciences, and any custom parameter deviation classifies as `CUSTOM` and is cryptographically stamped in the model fingerprint. TreeGov also integrates a standalone **Massive Univariate Screening Studio** scalable to **1,000+ candidate predictors** for credit scoring and logistic regression feature engineering, paired with the official TreeGov brand identity.
 
 ---
 
@@ -66,7 +66,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phase 9.2 · Phases 0 → 9.2 Completed<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 778/778 PASSED · 47 SVGs + brand · 36 MCP tools · EN=1,231 == ES=1,231<br/>📅 13 Dec 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.2 Completed<br/>📦 v1.0.0rc9 (release candidate)<br/>🧪 778/778 PASSED · 47 SVGs + brand · 36 MCP tools · EN=1,231 == ES=1,231<br/>📅 13 Dec 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -95,9 +95,9 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 
 | If your team needs... | Use... |
 |---|---|
-| Dozens or hundreds of exploratory ML algorithms | *scikit-learn* |
-| Deep neural networks (*Deep Learning*) | *PyTorch* or *TensorFlow* |
-| Black-box *Gradient Boosting* | *XGBoost* or *LightGBM* |
+| Dozens or hundreds of exploratory ML algorithms | scikit-learn |
+| Deep neural networks (Deep Learning) | PyTorch or TensorFlow |
+| Black-box Gradient Boosting | XGBoost or LightGBM |
 | **Auditable decision trees with native MRM governance** | **TreeGov** |
 
 ---
@@ -127,10 +127,10 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 | **OOS / OOT Validation** | Hanley & McNeil (1982); Hosmer & Lemeshow (1980); Hosmer, Lemeshow & Sturdivant (2013); Brier (1950); Massey (1951); Davis & Goadrich (2006) | Basel; SR 11-7 | Gini, KS, tie-preserving row-order-invariant Hosmer-Lemeshow with external degrees of freedom `df = G_eff` (§5.2.2) and `_HL_EPS = 1e-6`, Brier, ROC/AUC, PR-AUC, binary `w_accuracy`, and CV-compatible `evaluate_oot` |
 | **Stability Monitoring (PSI / CSI / Gini Drop)** | Siddiqi (2006) | Basel / EBA | Leaf-level `PSI` and covariate-level `CSI` with validated `eps`, `(a, b]` intervals (`right=True`), explicit `<MISSING>` bin for `NaN`, constant-continuous drift detection, and `UNDETERMINED` `Gini Drop` guard when `Gini_train <= 0` |
 | **UCI Dataset Validation** | UCI ML Repository | SR 11-7 | Reproducible benchmark verification anchored to `6` public UCI datasets (`German Credit`, `Car Evaluation`, `Balance Scale`, `Breast Cancer WDBC`, `Iris`, `Blood Transfusion`) and hand-verified statistical oracles |
-| **Massive Univariate Screening Studio** | `DEC-56..64` | SR 11-7 | Standalone non-modal Master-Detail `QMainWindow` scalable to **1,000+ candidate predictors** (`Holdout`, leak-free per-fold imputed `K-Fold CV`, warned `In-Sample`), binary/multiclass OvR MRM guards, async `QThread` execution with cancellation, one-click Workbench tab promotion (`UNIVARIATE` scope provenance), and Training-fitted logistic regression exports (`pd_<var>`, `node_<var>`, `bin_<var>`, `logit_pd_<var>`, zero `WOE`/`IV`) to formula-safe CSV, Parquet, Consolidated Bins CSV, Bulk Rules, and unified ANSI SQL |
-| **Governed Production Exports** | `DEC-53` | SR 11-7 / EBA | **6 rule formats** (`SQL CASE WHEN`, `SQL Selecting Cases`, `SQL Assigning Values`, `Python`, `Decision IF...THEN`, `Markdown`) with optional persistent surrogate cascades (`include_surrogates`), human-readable labels (`use_labels`), Training `COALESCE`, `unseen_policy` (`"exclude"`, `"majority"`, `"error"`), exact `SQL (SQLite) == Python == predict_pd` parity, JSON/XML exports with `governance_context`, and script-free HTML5 reports (zero `<script>`) |
-| **Desktop Workbench (PySide6)** | `DEC-01..65` | SR 11-7 | Multi-tree `.tgproj` persistence, 5-step `ModelWizard`, interactive `TD`/`LR`/`RL` tree canvas with relative-to-root risk coloring (`BANKING`/`CUSTOM`) vs. neutral headers (`RESEARCH`), synchronized Cumulative Gains / Response Rate / Lift charts, multi-variable `DefineVariableDialog` (integrated CHAID `Intervals...`), `Hold training order` on Testing/OOT, virtualized `Data Viewer`, Light/Dark themes, and exact bilingual EN/ES parity (`1,231 == 1,231`) |
-| **Batch Scoring, Champion-Challenger & Simplified IFRS 9 ECL** | `DEC-34` | SR 11-7; IFRS 9 §5.5 | Chunked atomic `score_batch` (anti-overwrite & `output_path == csv_path` guards); isolated Champion-Challenger comparison on common routed populations with `mixed_governance_warning`; strictly `BANKING`-only single-period ECL (`PD × LGD × EAD`, deterministic Staging 1/2/3, `% -> decimal` `eir >= 0`, mandatory Stage 3 `PD = 1.0`, combined staged provision) |
+| **Massive Univariate Screening Studio** | — | SR 11-7 | Standalone non-modal Master-Detail `QMainWindow` scalable to **1,000+ candidate predictors** (`Holdout`, leak-free per-fold imputed `K-Fold CV`, warned `In-Sample`), binary/multiclass OvR MRM guards, async `QThread` execution with cancellation, one-click Workbench tab promotion (`UNIVARIATE` scope provenance), and Training-fitted logistic regression exports (`pd_<var>`, `node_<var>`, `bin_<var>`, `logit_pd_<var>`, zero `WOE`/`IV`) to formula-safe CSV, Parquet, Consolidated Bins CSV, Bulk Rules, and unified ANSI SQL |
+| **Governed Production Exports** | — | SR 11-7 / EBA | **6 rule formats** (`SQL CASE WHEN`, `SQL Selecting Cases`, `SQL Assigning Values`, `Python`, `Decision IF...THEN`, `Markdown`) with optional persistent surrogate cascades (`include_surrogates`), human-readable labels (`use_labels`), Training `COALESCE`, `unseen_policy` (`"exclude"`, `"majority"`, `"error"`), exact `SQL (SQLite) == Python == predict_pd` parity, JSON/XML exports with `governance_context`, and script-free HTML5 reports (zero `<script>`) |
+| **Desktop Workbench (PySide6)** | — | SR 11-7 | Multi-tree `.tgproj` persistence, 5-step `ModelWizard`, interactive `TD`/`LR`/`RL` tree canvas with relative-to-root risk coloring (`BANKING`/`CUSTOM`) vs. neutral headers (`RESEARCH`), synchronized Cumulative Gains / Response Rate / Lift charts, multi-variable `DefineVariableDialog` (integrated CHAID `Intervals...`), `Hold training order` on Testing/OOT, virtualized `Data Viewer`, Light/Dark themes, and exact bilingual EN/ES parity (`1,231 == 1,231`) |
+| **Batch Scoring, Champion-Challenger & Simplified IFRS 9 ECL** | — | SR 11-7; IFRS 9 §5.5 | Chunked atomic `score_batch` (anti-overwrite & `output_path == csv_path` guards); isolated Champion-Challenger comparison on common routed populations with `mixed_governance_warning`; strictly `BANKING`-only single-period ECL (`PD × LGD × EAD`, deterministic Staging 1/2/3, `% -> decimal` `eir >= 0`, mandatory Stage 3 `PD = 1.0`, combined staged provision) |
 
 ---
 
@@ -197,8 +197,7 @@ TreeGov/
 │       ├── icons/               # 47 tokenized duotone semantic SVGs
 │       └── brand/               # Official TreeGov vector mark & horizontal logo
 ├── mcp_v3/                      # Headless local stdio MCP adapter (36 synced tools, allow_nan=False, RLock)
-├── docs/                        # Methodology, API, design decisions, philosophy, roadmap, security audit
-│   └── assets/                  # Official TreeGov documentation logo (treegov_logo.png)
+├── docs/                        # Technical documentation & logo assets (see Documentation map below)
 ├── tests/                       # 45 test suites (778/778 passing, hand-verified mathematical oracles, benchmark_1m.py)
 ├── scripts/                     # Public UCI dataset fetch & reproducible validation utilities
 ├── CHANGELOG.md                 # Full chronological release & phase history (Phases 0–9.2)
@@ -332,7 +331,7 @@ For the full chronological history by phase, wave, and release, see [CHANGELOG.m
 - **SR 11-7 / OCC 2011-12:** Supervisory Guidance on Model Risk Management (conceptual soundness, outcomes analysis, ongoing monitoring, and immutable governance documentation).
 - **Basel (BCBS CRE 32.4):** Prudential IRB PD floors (0.05% / 5 bps for corporate, bank, and retail exposures; sovereign exception of 0.03% or exemption must be supplied explicitly and classifies as `CUSTOM`).
 - **EBA/GL/2017/16:** Guidelines on the specification, estimation, and validation of PD/LGD parameters and treatment of defaulted exposures under the IRB approach.
-- **IFRS 9 §5.5 / Appendix A:** Phase 7 (hardened in Block 2C) implements a simplified, single-period, single-scenario ECL engine (`PD × LGD × EAD`) with deterministic Staging 1/2/3, UI `% -> decimal` EIR conversion, non-negative `eir >= 0`, mandatory Stage 3 `PD = 1.0` (credit-impaired/default), and combined staged provision (`total_ecl_staged` / `ecl_applicable`) across backend, GUI, and MCP (`docs/7.0_design_ifrs9.md` §5–§6; `docs/design_decisions.md` §29). Prudential `BANKING` PDs (Jeffreys + BCBS floor) are explicitly separated from unfloored PIT accounting PDs; multi-period curves, macroeconomic scenarios, and asymmetric threshold optimization remain outside scope.
+- **IFRS 9 §5.5 / Appendix A:** TreeGov implements a simplified, single-period, single-scenario ECL engine (`PD × LGD × EAD`) with deterministic Staging 1/2/3, UI `% -> decimal` EIR conversion, non-negative `eir >= 0`, mandatory Stage 3 `PD = 1.0` (credit-impaired/default), and combined staged provision (`total_ecl_staged` / `ecl_applicable`) across backend, GUI, and MCP (`docs/7.0_design_ifrs9.md` §5–§6; `docs/design_decisions.md` §29). Prudential `BANKING` PDs (Jeffreys + BCBS floor) are explicitly separated from unfloored PIT accounting PDs; multi-period curves, macroeconomic scenarios, and asymmetric threshold optimization remain outside scope.
 
 ---
 
