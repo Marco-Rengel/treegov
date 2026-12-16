@@ -331,6 +331,7 @@ def _resolve_train_params(session: Session, tree: TreeModel) -> dict[str, Any]:
     )
     return {
         "target_type": cached.get("target_type", default_tt),
+        "min_parent_size": cached.get("min_parent_size", None),
         "min_child_size": cached.get("min_child_size", 5),
         "min_child_weight": cached.get("min_child_weight", None),
         "pd_floor": cached.get("pd_floor", 0.0005),
@@ -349,6 +350,8 @@ def _extract_engine_params_for_univariate(
     params: Mapping[str, Any],
 ) -> dict[str, object] | None:
     """Resolve explicit or instance-derived engine kwargs (excluding intervals)."""
+    from .engine_registry import get_engine_descriptor
+
     if params.get("engine_params") is not None:
         out = dict(params["engine_params"])
         out.pop("custom_intervals", None)
@@ -357,8 +360,12 @@ def _extract_engine_params_for_univariate(
     last_engine = getattr(session, "_last_train_engine", None)
     if last_engine is None:
         return None
-    engine_cls = type(last_engine)
-    allowed = _session_modeling._allowed_engine_param_keys(engine_cls)
+    try:
+        desc = get_engine_descriptor(method)
+        allowed = {pspec.name for pspec in desc.parameters}
+    except ValueError:
+        engine_cls = type(last_engine)
+        allowed = _session_modeling._allowed_engine_param_keys(engine_cls)
     extracted: dict[str, object] = {}
     for key in sorted(allowed):
         if key == "custom_intervals":
@@ -367,8 +374,6 @@ def _extract_engine_params_for_univariate(
             val = getattr(last_engine, key)
             if not callable(val):
                 extracted[key] = val
-    if method == "CHAID_EXHAUSTIVE":
-        extracted["exhaustive"] = True
     return extracted or None
 
 
@@ -411,6 +416,7 @@ def _make_univariate_builder(
         target_class=st.target_class,
         class_labels=class_labels,
         max_depth=max_depth,
+        min_parent_size=params.get("min_parent_size"),
         min_child_size=params["min_child_size"],
         min_child_weight=params["min_child_weight"],
         pd_floor=params["pd_floor"],
@@ -423,6 +429,7 @@ def _make_univariate_builder(
         logger=get_logger("builder"),
         validation_scheme=st.validation_scheme,
         cv_k=st.cv_k,
+        stratify_by=st.stratify_by,
     )
 
 
@@ -1316,6 +1323,7 @@ def run_univariate_study(
     spec: Mapping[str, PredictorType] | None = None,
     method: str | None = None,
     max_depth: int = 3,
+    min_parent_size: int | None = None,
     min_child_size: int | None = None,
     min_child_weight: float | None = None,
     validation_scheme: str | None = None,
@@ -1659,6 +1667,11 @@ def run_univariate_study(
         n_tr = len(study._X_train) if study._X_train is not None else 0
         resolved_min_child = max(5, min(50, n_tr // 10))
 
+    resolved_min_parent = (
+        _validate_non_bool_int("min_parent_size", min_parent_size, min_val=2)
+        if min_parent_size is not None
+        else cached.get("min_parent_size", None)
+    )
     resolved_min_weight = (
         min_child_weight
         if min_child_weight is not None
@@ -1690,6 +1703,7 @@ def run_univariate_study(
     study_params: dict[str, Any] = {
         "target_type": resolved_target_type,
         "max_depth": depth_limit,
+        "min_parent_size": resolved_min_parent,
         "min_child_size": resolved_min_child,
         "min_child_weight": resolved_min_weight,
         "pd_floor": resolved_pd_floor,

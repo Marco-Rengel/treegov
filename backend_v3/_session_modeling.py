@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .chaid_engine import ChaidEngine
-from .crt_engine import CrtEngine
+from .engine_registry import get_engine_descriptor, instantiate_engine
 from .imputation import TrainOnlyImputer
 from .log_config import get_logger
-from .quest_engine import QuestEngine
+from .pruning import validate_se_multiplier
 from .splitting import stratified_kfold, stratified_split
 from .tree_builder import TreeBuilder
 from .types import TargetType
@@ -34,6 +34,7 @@ def partition(
     *,
     scheme: str = "holdout",
     k: int = 5,
+    stratify_by: str = "count",
 ) -> SessionState:
     """Transition SPEC_FIXED -> PARTITIONED (holdout, stratified K-fold CV, or none)."""
     from .session_state import FlowState
@@ -45,14 +46,32 @@ def partition(
         raise RuntimeError(
             "[session] partition called without dataset, target, or spec"
         )
+    if not isinstance(stratify_by, str) or stratify_by not in ("count", "weight"):
+        raise ValueError(
+            f"[session] stratify_by must be 'count' or 'weight' "
+            f"(received {stratify_by!r})"
+        )
     if scheme == "cv":
-        return session._partition_cv(seed=seed, k=k)
+        if stratify_by == "weight" and session._w_col is None:
+            raise ValueError(
+                "[session] stratify_by='weight' requires a configured weight_col"
+            )
+        return session._partition_cv(seed=seed, k=k, stratify_by=stratify_by)
     if scheme == "none":
+        if stratify_by == "weight":
+            raise ValueError(
+                "[session] stratify_by='weight' is not supported with "
+                "validation_scheme='none'"
+            )
         return session._partition_none(seed=seed)
     if scheme != "holdout":
         raise ValueError(
             f"[session] unknown validation scheme: {scheme!r} "
             "(valid: 'holdout', 'cv', 'none')"
+        )
+    if stratify_by == "weight" and session._w_col is None:
+        raise ValueError(
+            "[session] stratify_by='weight' requires a configured weight_col"
         )
 
     spec_d = dict(st.spec)
@@ -86,7 +105,12 @@ def partition(
 
     y_ok = df[st.target].iloc[ok_indices]
     idx_tr_rel, idx_te_rel = stratified_split(
-        y_ok, train_frac, seed, session._log, weights=w_ok
+        y_ok,
+        train_frac,
+        seed,
+        session._log,
+        weights=w_ok,
+        stratify_by=stratify_by,
     )
     idx_tr = ok_indices[idx_tr_rel]
     idx_te = ok_indices[idx_te_rel]
@@ -115,6 +139,8 @@ def partition(
     )
     if session._w_col is not None:
         evento += "|weighted=true"
+    if stratify_by != "count":
+        evento += f"|stratify_by={stratify_by}"
     if session._pop_col is not None:
         evento += f"|population_col={session._pop_col}|excluded={n_excluded}"
 
@@ -122,6 +148,7 @@ def partition(
     session._cv_report = None
     session._cv_engine = None
     session._last_train_engine = None
+    session._auto_prune_report = None
     session._clear_univariate_catalog()
     if w_full is not None:
         session._w_train = new_w_train
@@ -140,10 +167,13 @@ def partition(
         seed=int(seed),
         n_excluded_population=n_excluded,
         population_breakdown=breakdown,
+        stratify_by=stratify_by,
     )
 
 
-def _partition_cv(session: Session, *, seed: int, k: int) -> SessionState:
+def _partition_cv(
+    session: Session, *, seed: int, k: int, stratify_by: str = "count"
+) -> SessionState:
     """Build stratified K-fold splits and prepare the full OK set for final training."""
     from .session_state import FlowState
 
@@ -184,7 +214,14 @@ def _partition_cv(session: Session, *, seed: int, k: int) -> SessionState:
         new_w_train = w_ok
 
     y_ok = df[st.target].iloc[ok_indices]
-    folds_rel = stratified_kfold(y_ok, k, seed, session._log)
+    folds_rel = stratified_kfold(
+        y_ok,
+        k,
+        seed,
+        session._log,
+        weights=new_w_train,
+        stratify_by=stratify_by,
+    )
     cv_folds = tuple(
         (
             tuple(int(i) for i in ok_indices[idx_tr]),
@@ -206,6 +243,8 @@ def _partition_cv(session: Session, *, seed: int, k: int) -> SessionState:
     evento = f"partition:scheme=cv|k={int(k)}|seed={seed}|train={len(ok_indices)}"
     if session._w_col is not None:
         evento += "|weighted=true"
+    if stratify_by != "count":
+        evento += f"|stratify_by={stratify_by}"
     if session._pop_col is not None:
         evento += f"|population_col={session._pop_col}|excluded={n_excluded}"
 
@@ -220,6 +259,7 @@ def _partition_cv(session: Session, *, seed: int, k: int) -> SessionState:
     session._cv_report = None
     session._cv_engine = None
     session._last_train_engine = None
+    session._auto_prune_report = None
     session._clear_univariate_catalog()
     return session._commit(
         FlowState.PARTITIONED,
@@ -233,6 +273,7 @@ def _partition_cv(session: Session, *, seed: int, k: int) -> SessionState:
         validation_scheme="cv",
         cv_k=int(k),
         cv_folds=cv_folds,
+        stratify_by=stratify_by,
     )
 
 
@@ -312,6 +353,7 @@ def _partition_none(session: Session, *, seed: int) -> SessionState:
     session._cv_report = None
     session._cv_engine = None
     session._last_train_engine = None
+    session._auto_prune_report = None
     session._clear_univariate_catalog()
     return session._commit(
         FlowState.PARTITIONED,
@@ -325,6 +367,7 @@ def _partition_none(session: Session, *, seed: int) -> SessionState:
         validation_scheme="none",
         cv_k=None,
         cv_folds=(),
+        stratify_by="count",
     )
 
 
@@ -349,9 +392,7 @@ def _resolve_engine(
     engine_params: Mapping[str, object] | None,
     custom_intervals: Mapping[str, tuple[float, ...]] | None,
 ) -> object:
-    """Resolve an engine name or instance with opt-in engine_params and intervals."""
-    from .session_state import _ENGINE_FACTORIES
-
+    """Resolve an engine name or instance via the declarative engine registry (DEC-66)."""
     params_dict: dict[str, object] = {}
     if engine_params is not None:
         if not isinstance(engine_params, Mapping):
@@ -366,48 +407,11 @@ def _resolve_engine(
             params_dict[key] = val
 
     if isinstance(engine, str):
-        if engine not in _ENGINE_FACTORIES:
-            raise ValueError(
-                f"[session] unknown engine: {engine!r} "
-                f"(valid: {sorted(_ENGINE_FACTORIES)})"
-            )
-        engine_specs: dict[str, tuple[type, dict[str, object]]] = {
-            "CHAID": (ChaidEngine, {}),
-            "CHAID_EXHAUSTIVE": (ChaidEngine, {"exhaustive": True}),
-            "CRT": (CrtEngine, {}),
-            "QUEST": (QuestEngine, {}),
-        }
-        if engine in engine_specs:
-            engine_cls, base_kwargs = engine_specs[engine]
-            allowed = _allowed_engine_param_keys(engine_cls)
-            unknown = sorted(set(params_dict) - allowed)
-            if unknown:
-                raise ValueError(
-                    f"[session] unknown engine_params for {engine!r}: "
-                    f"{unknown!r} (allowed: {sorted(allowed)!r})"
-                )
-            if (
-                engine == "CHAID_EXHAUSTIVE"
-                and "exhaustive" in params_dict
-                and params_dict["exhaustive"] is not True
-            ):
-                raise ValueError(
-                    "[session] CHAID_EXHAUSTIVE requires exhaustive=True"
-                )
-            merged = {**base_kwargs, **params_dict}
-            if (
-                engine_cls is ChaidEngine
-                and custom_intervals
-                and "custom_intervals" not in merged
-            ):
-                merged["custom_intervals"] = custom_intervals
-            if merged:
-                return engine_cls(**merged)
-        elif params_dict:
-            raise ValueError(
-                f"[session] engine_params not supported for custom factory {engine!r}"
-            )
-        return _ENGINE_FACTORIES[engine]()
+        return instantiate_engine(
+            engine,
+            params_dict or None,
+            custom_intervals=custom_intervals,
+        )
 
     engine_cls = type(engine)
     allowed = _allowed_engine_param_keys(engine_cls)
@@ -451,6 +455,7 @@ def train(
     *,
     target_type: TargetType | str | None = None,
     max_depth: int = 4,
+    min_parent_size: int | None = None,
     min_child_size: int = 50,
     min_child_weight: float | None = None,
     pd_floor: float | None = 0.0005,
@@ -509,6 +514,7 @@ def train(
     new_params: dict[str, object] = {
         "target_type": resolved_target_type,
         "max_depth": max_depth,
+        "min_parent_size": min_parent_size,
         "min_child_size": min_child_size,
         "min_child_weight": min_child_weight,
         "pd_floor": pd_floor,
@@ -525,6 +531,7 @@ def train(
         target_class=target_class,
         class_labels=class_labels_canonical,
         max_depth=max_depth,
+        min_parent_size=min_parent_size,
         min_child_size=min_child_size,
         pd_floor=pd_floor,
         apply_jeffreys=apply_jeffreys,
@@ -537,6 +544,11 @@ def train(
         logger=get_logger("builder"),
         validation_scheme=st.validation_scheme,
         cv_k=st.cv_k,
+        stratify_by=st.stratify_by,
+        cost_matrix=st.cost_matrix or None,
+        priors_mode=st.priors_mode,
+        priors_vector=st.priors_vector,
+        adjust_priors_by_costs=st.adjust_priors_by_costs,
     )
     model = builder.build(session._X_train, session._y_train, dict(st.spec))
 
@@ -555,11 +567,177 @@ def train(
     session._cv_report = None
     session._cv_engine = cv_engine
     session._override_tree_history = []
+    session._auto_prune_report = None
     session._clear_univariate_catalog()
     return session._commit(
         FlowState.TRAINED,
         evento=evento,
         tree=model,
+    )
+
+
+def grow_and_prune(
+    session: Session,
+    engine,
+    *,
+    target_type: TargetType | str | None = None,
+    max_depth: int | None = None,
+    min_parent_size: int | None = None,
+    min_child_size: int = 50,
+    min_child_weight: float | None = None,
+    pd_floor: float | None = 0.0005,
+    apply_jeffreys: bool = True,
+    engine_params: Mapping[str, object] | None = None,
+    se_multiplier: float = 1.0,
+) -> SessionState:
+    """Atomically grow a maximal tree and apply m-SE cost-complexity pruning (DEC-69)."""
+    from . import _session_interventions
+    from .session_state import FlowState
+
+    session._require(FlowState.PARTITIONED, "grow_and_prune")
+    st = session._state
+    if st.spec is None:
+        raise RuntimeError(
+            "[session] grow_and_prune called without spec in SessionState"
+        )
+    if session._X_train is None or session._y_train is None:
+        raise RuntimeError(
+            "[session] grow_and_prune called without cached training data"
+        )
+    target_class = st.target_class
+    if target_class is None:
+        raise RuntimeError(
+            "[session] grow_and_prune called without target_class in SessionState"
+        )
+
+    mult = validate_se_multiplier(se_multiplier)
+    if st.validation_scheme == "none":
+        raise ValueError(
+            "[session] grow_and_prune is disabled for validation_scheme='none' "
+            "(requires 'holdout' or 'cv' to estimate OOS risk and SE)"
+        )
+
+    resolved_engine = _resolve_engine(
+        engine,
+        engine_params=engine_params,
+        custom_intervals=session._custom_intervals,
+    )
+
+    labels_map = dict(st.class_labels)
+    target_label = labels_map[target_class]
+    rest = tuple(
+        labels_map[c] for c in sorted(c for c in labels_map if c != target_class)
+    )
+    class_labels_canonical = (target_label,) + rest
+
+    if target_type is None:
+        resolved_target_type = (
+            TargetType.CATEGORICAL
+            if len(st.target_classes) > 2
+            else TargetType.BINARY
+        )
+    elif isinstance(target_type, TargetType):
+        resolved_target_type = target_type
+    elif isinstance(target_type, str):
+        norm = target_type.strip().lower()
+        if norm == "binary":
+            resolved_target_type = TargetType.BINARY
+        elif norm == "categorical":
+            resolved_target_type = TargetType.CATEGORICAL
+        else:
+            raise ValueError(f"[session] invalid target_type: {target_type!r}")
+    else:
+        raise ValueError(f"[session] invalid target_type: {target_type!r}")
+
+    resolved_max_depth = 20 if max_depth is None else max_depth
+
+    builder = TreeBuilder(
+        resolved_engine,
+        target_type=resolved_target_type,
+        target_class=target_class,
+        class_labels=class_labels_canonical,
+        max_depth=resolved_max_depth,
+        min_parent_size=min_parent_size,
+        min_child_size=min_child_size,
+        pd_floor=pd_floor,
+        apply_jeffreys=apply_jeffreys,
+        weights=session._w_train,
+        weight_col=session._w_col,
+        min_child_weight=min_child_weight,
+        population_col=st.population_col,
+        population_ok_values=st.population_ok_values,
+        seed=st.seed,
+        logger=get_logger("builder"),
+        validation_scheme=st.validation_scheme,
+        cv_k=st.cv_k,
+        stratify_by=st.stratify_by,
+        cost_matrix=st.cost_matrix or None,
+        priors_mode=st.priors_mode,
+        priors_vector=st.priors_vector,
+        adjust_priors_by_costs=st.adjust_priors_by_costs,
+    )
+    method_id = builder._method_name()
+    try:
+        desc = get_engine_descriptor(method_id)
+        supports_pruning = bool(desc.supports_pruning)
+    except KeyError:
+        supports_pruning = False
+    if not supports_pruning:
+        raise ValueError(
+            f"[session] grow_and_prune is not supported for engine {method_id!r} "
+            "(requires supports_pruning=True, e.g., CRT or QUEST)"
+        )
+
+    new_params: dict[str, object] = {
+        "target_type": resolved_target_type,
+        "max_depth": resolved_max_depth,
+        "min_parent_size": min_parent_size,
+        "min_child_size": min_child_size,
+        "min_child_weight": min_child_weight,
+        "pd_floor": pd_floor,
+        "apply_jeffreys": apply_jeffreys,
+    }
+    if engine_params:
+        new_params["engine_params"] = dict(engine_params)
+    cv_engine = (
+        copy.deepcopy(resolved_engine) if st.validation_scheme == "cv" else None
+    )
+
+    model = builder.build(session._X_train, session._y_train, dict(st.spec))
+    result = _session_interventions._compute_auto_prune_result(
+        session,
+        model,
+        se_multiplier=mult,
+        train_params=new_params,
+        cv_engine=cv_engine,
+    )
+    report = _session_interventions._auto_prune_result_to_dict(result)
+    leaves_before = sum(1 for nd in model.nodes if nd.is_leaf)
+    leaves_after = int(result.selected_n_leaves)
+    evento = (
+        f"grow_and_prune:{model.method}|se={result.se_multiplier:.4g}"
+        f"|alpha={result.selected_alpha:.6g}"
+        f"|leaves={leaves_before}->{leaves_after}"
+        f"|basis={result.eval_basis}"
+        f"|fp={result.pruned_model.params_fingerprint}"
+    )
+
+    # Atomic cache commit after build and m-SE auto-pruning both succeeded.
+    session._last_train_params = new_params
+    session._last_train_engine = copy.deepcopy(resolved_engine)
+    session._cv_report = None
+    session._cv_engine = cv_engine
+    session._override_tree_history = []
+    session._auto_prune_report = report
+    session._clear_univariate_catalog()
+    return session._commit(
+        FlowState.TRAINED,
+        evento=evento,
+        tree=model,
+        pruned_tree=result.pruned_model,
+        prune_alpha=float(result.selected_alpha),
+        oos_metrics=None,
+        oot_report=None,
     )
 
 

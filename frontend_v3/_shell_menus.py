@@ -22,8 +22,8 @@ from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QMainWindow, QMen
 
 from frontend_v3._shell_mrm_wiring import (
     open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
-    open_load_oot_dialog, open_manual_override_dialog, open_prune_dialog,
-    open_univariate_dialog,
+    open_grow_and_prune_dialog, open_load_oot_dialog, open_manual_override_dialog,
+    open_prune_dialog, open_univariate_dialog,
 )
 from frontend_v3._shell_wiring import open_about_dialog
 from frontend_v3.action_registry import (
@@ -178,6 +178,7 @@ class ShellMenuController:
             "act_evaluate_oos": h._on_evaluate_oos,
             "act_view_cv": h._on_view_cv,
             "act_prune_tree": lambda _c=False: open_prune_dialog(h),
+            "act_grow_and_prune": lambda _c=False: open_grow_and_prune_dialog(h),
             "act_univariate": lambda _c=False: open_univariate_dialog(h),
             "act_load_oot": lambda _c=False: open_load_oot_dialog(h),
             "act_batch_scoring": lambda _c=False: open_batch_scoring_dialog(h),
@@ -329,7 +330,7 @@ class ShellMenuController:
         self._menu_tree.setObjectName("menu_tree")
         _populate_menu(self._menu_tree, reg, (
             "act_define_variable", "act_advanced_options", None, "act_train_grow",
-            "act_univariate", None, "act_evaluate_oos", "act_view_cv", "act_prune_tree",
+            "act_univariate", None, "act_evaluate_oos", "act_view_cv", "act_prune_tree", "act_grow_and_prune",
         ))
         self._menu_validation = mb.addMenu("")
         self._menu_validation.setObjectName("menu_validation")

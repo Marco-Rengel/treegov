@@ -27,6 +27,19 @@ No Yates continuity correction (original CHAID convention).
 
 **Citation**: Pearson, K. (1900). Philosophical Magazine, Ser. 5, 50(302), 157-175.
 
+### 1.1bis. Likelihood Ratio Chi-Square ($G^2$) (Phase 9.3, DEC-67)
+
+In addition to Pearson's $\chi^2$, `ChaidEngine` supports the exact Likelihood Ratio test statistic (`chi2_method="likelihood_ratio"`) for categorical targets:
+
+    E_ij = R_i · C_j / N
+    G²   = 2 · Σ_{i,j : O_ij > 0} O_ij · ln(O_ij / E_ij)
+    df   = (I − 1)(J − 1)
+    p    = P(χ²_df ≥ G²)
+
+with the exact zero-cell limit $\lim_{O \to 0^+} O \ln(O / E) = 0$. Under sample weights, $O_{ij}$ represents the direct weight-mass sum per cell (scaling linearly with total weight mass $W$, without Rao-Scott or DEFF corrections, consistent with §1.9bis). `G²` is used consistently for pairwise 2×K sub-table merging, Cochran forced-merge ranking, and the global split test (`SplitConfig.statistic_name = "g2"`).
+
+**Citation**: Agresti, A. (2013). *Categorical Data Analysis* (3rd ed.), §3.2.1. Wiley; Biggs, D., de Ville, B. & Suen, E. (1991). *Journal of Applied Statistics*, 18(1), 49-62.
+
 ### 1.2. One-way ANOVA (Fisher's F)
 
 For k groups with n_i observations each:
@@ -50,6 +63,20 @@ For each eligible pair of categories:
 4. Repeat until no pair is mergeable.
 
 On ordinal predictors, only adjacent pairs are considered.
+
+### 1.3bis. Re-splitting of merged categories and configurable Bonferroni adjustment (Phase 9.3, DEC-67)
+
+**Re-splitting of compound groups (`allow_split_merged=True`, classic CHAID only).** Following Kass (1980, §3.4), whenever classic CHAID (`exhaustive=False`) finishes a merge pass and a compound group $G$ contains $|G| \ge 3$ original categories:
+
+1. All valid binary partitions $(G_1, G_2)$ of the categories in $G$ are evaluated: the $|G| - 1$ contiguous cuts for ordinal or binned continuous predictors, all $2^{|G|-1} - 1$ non-trivial bipartitions for nominal predictors with $|G| \le 10$, or supervised rate-ordered adjacent cuts for nominal predictors with $|G| > 10$.
+2. The best binary split $(G_1^*, G_2^*)$ minimizing the 2-group p-value $p(G_1, G_2)$ (under active Pearson $\chi^2$, Likelihood Ratio $G^2$, or 2-group ANOVA $F$) is tested against $\alpha_{\text{merge}}$.
+3. If $p(G_1^*, G_2^*) \le \alpha_{\text{merge}}$ and the resulting partition has not been visited previously (cycle guard bounded by `max_resplit_steps = 100`), $G$ is split into $(G_1^*, G_2^*)$, `MergeDiagnostics.n_resplits` is incremented, and iterative merging resumes until convergence.
+
+This option is rejected fail-fast on `CHAID_EXHAUSTIVE` (`exhaustive=True`), because Exhaustive CHAID already evaluates the full merge trajectory down to $r = 2$.
+
+**Configurable Bonferroni toggle (`bonferroni_adjust`, default `True`).** Setting `bonferroni_adjust=False` sets $M = 1$ and $p_{\text{adj}} = p_{\text{raw}}$, records the override in `TreeModel.params_fingerprint`, logs an explicit `WARNING`, and appends an MRM warning to `Session.get_summary()["governance"]["mrm_warnings"]` documenting family-wise Type I error inflation risk.
+
+**Citation**: Kass, G.V. (1980). *Applied Statistics*, 29(2), 119-127 (§3.4).
 
 ### 1.4. Kass (1980) Bonferroni multipliers
 
@@ -233,6 +260,24 @@ For a node t with K classes and proportions p_k = n_k / n:
 
 I_Gini(t) = 1 − Σₖ p_k²
 
+### 2.1bis. Twoing criterion (Phase 9.3, DEC-67)
+
+For classification targets (`BINARY` or `CATEGORICAL`), `CrtEngine(criterion="twoing")` evaluates candidate binary splits $s$ dividing node $t$ into left child $t_L$ (proportion $P_L$) and right child $t_R$ (proportion $P_R$) using the Breiman et al. (1984, §4.3.2) Twoing objective:
+
+    Φ(s, t) = (P_L · P_R / 4) · ( Σ_{j=0}^{K−1} | p(j | t_L) − p(j | t_R) | )²
+
+Degenerate cuts ($P_L \le 0$ or $P_R \le 0$) score $-\infty$. For binary targets ($K = 2$) under empirical priors, $|p(0|t_L) - p(0|t_R)| + |p(1|t_L) - p(1|t_R)| = 2|p(0|t_L) - p(0|t_R)|$, yielding the exact identity $\Phi(s, t) = \tfrac{1}{2}\,\Delta I_{\text{Gini}}(s, t)$ and selecting the identical optimal cutpoint while naturally favoring balanced superclass partitions for $K \ge 3$ (`SplitConfig.statistic_name = "twoing_gain"`).
+
+### 2.1ter. Ordered Twoing criterion (Phase 9.3, DEC-67)
+
+When the $K$ target classes possess an ascending domain order $c_1 < c_2 < \dots < c_K$, `CrtEngine(criterion="ordered_twoing")` restricts superclass bipartitions to the $K - 1$ contiguous cumulative cuts $C_1(m) = \{c_1, \dots, c_m\}$ versus $C_2(m) = \{c_{m+1}, \dots, c_K\}$ (Breiman et al. 1984, §4.3.3):
+
+    Φ_ord(s, t) = max_{m ∈ {1, …, K−1}}  P_L · P_R · ( Σ_{j=1}^{m} p(c_j | t_L) − Σ_{j=1}^{m} p(c_j | t_R) )²
+
+Because `TreeBuilder` canonically moves `target_class` to index `0`, `TreeBuilder` passes the natural ascending domain permutation `class_order` into `CrtEngine` so cumulative sums are always evaluated strictly along the true domain order $c_1 < \dots < c_K$ (`SplitConfig.statistic_name = "ordered_twoing_gain"`). For $K = 2$, $m = 1$ is unique and $\Phi_{\text{ord}}(s, t) = \Phi(s, t)$ identically. Both Twoing variants are restricted to classification targets and fail fast on `TargetType.CONTINUOUS`.
+
+**Citation**: Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984). *Classification and Regression Trees*, §4.3.2–§4.3.3. Wadsworth.
+
 ### 2.2. Variance impurity
 
 For regression:
@@ -364,6 +409,61 @@ specification.
 J. (1984). *Classification and Regression Trees*. Wadsworth, §5.3.
 
 > See `docs/design_decisions.md` §3.3 for the full decision rationale.
+
+### 2.9bis. Weighted surrogate agreement and predictive association λ_w (Phase 9.3, DEC-70)
+
+When per-row sample weights $w_i > 0$ are provided to `CrtEngine.surrogate_splits()`, quadrant masses over the jointly non-null overlap $U = \{i : x_{i,\text{primary}} \text{ not null} \land x_{i,\text{cand}} \text{ not null}\}$ replace unweighted row counts with weighted probability mass (total mass $W_U = \sum_{i \in U} w_i$):
+
+    p_L = (Σ_{i ∈ U ∩ P_L} w_i) / W_U,      p_R = (Σ_{i ∈ U ∩ P_R} w_i) / W_U
+    majority_to_beat = max(p_L, p_R)
+
+    W_LL = Σ_{i ∈ U ∩ P_L ∩ C_L} w_i,       W_LR = Σ_{i ∈ U ∩ P_L ∩ C_R} w_i
+    W_RL = Σ_{i ∈ U ∩ P_R ∩ C_L} w_i,       W_RR = Σ_{i ∈ U ∩ P_R ∩ C_R} w_i
+    W_LL + W_LR + W_RL + W_RR = W_U
+
+    p_ab = W_ab / W_U      (a, b ∈ {L, R})
+    agreement = max(p_LL + p_RR,  p_LR + p_RL)
+    λ_w = (agreement − majority_to_beat) / (1 − majority_to_beat)
+
+Right-side cumulative sums in continuous/ordinal sweeps use reverse accumulation (`cumsum(arr[::-1])[::-1]`) and nominal exhaustive search uses direct complement masks (`(~masks) @ w_g`) to avoid catastrophic subtraction cancellation. The weighted agreement and predictive association $\lambda_w$ are strictly scale-invariant under $w \mapsto c \cdot w$ ($c > 0$), while `SurrogateSplit.n_used` preserves the physical overlapping row count $|U|$ and unweighted calls (`weights=None`) remain bit-for-bit identical to §2.8–§2.9.
+
+**Citation**: Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984). *Classification and Regression Trees*, §5.3. Wadsworth.
+
+### 2.11. Class priors, altered priors, cost-sensitive growth, and minimum expected cost assignment (Phase 9.3, DEC-68)
+
+**Base class priors and altered priors (Breiman et al. 1984, §4.4).** Let $C \in \mathbb{R}_{\ge 0}^{K \times K}$ be the validated misclassification cost matrix in canonical class order (row $j$ = true class, column $i$ = predicted class, $C(j, j) = 0$, $C(j, i) \ge 0$, at least one off-diagonal entry $> 0$), and let $\pi = (\pi_0, \dots, \pi_{K-1})$ be the base class prior vector (`"training"` $\pi_j = W_j(\text{root})/W(\text{root})$, `"equal"` $\pi_j = 1/K$, or `"custom"` with $\pi_j > 0$ and $|\sum_j \pi_j - 1| \le 10^{-9}$). Defining the total misclassification cost of true class $j$ as $C(j) = \sum_{i=0}^{K-1} C(j, i) > 0$, when `adjust_priors_by_costs=True` and $C$ is non-uniform, the **altered priors** are:
+
+    C(j)   = Σ_{i=0}^{K−1} C(j, i)
+    π'(j)  = [ C(j) · π(j) ] / [ Σ_{k=0}^{K−1} C(k) · π(k) ]
+
+Denoting effective priors $\tilde{\pi} = \pi'$ (when altered priors are enabled with non-uniform $C$) or $\tilde{\pi} = \pi$ otherwise, prior-weighted node masses and conditional probabilities at any node $t$ are:
+
+    p(j, t)   = π̃(j) · W_j(t) / W_j(root)
+    p(t)      = Σ_{j=0}^{K−1} p(j, t)
+    p(j | t)  = p(j, t) / p(t)
+    P_L       = p(t_L) / p(t),      P_R = p(t_R) / p(t)
+
+Under `"training"` priors and uniform costs, $p(j \mid t) = W_j(t)/W(t)$ identically.
+
+**Cost-sensitive growth in C&RT and QUEST.**
+- In **`CrtEngine`**: when `adjust_priors_by_costs=True` (or custom/equal priors with uniform costs), split evaluation uses prior-weighted masses $p(j, t_L), p(j, t_R)$ across Gini, Twoing, and Ordered Twoing. When a non-uniform `cost_matrix` is supplied with `adjust_priors_by_costs=False` under `criterion="gini"`, `CrtEngine` evaluates **Generalized Gini Impurity** (Breiman et al. 1984, §4.4.2):
+
+      I_{G,C}(t)  = Σ_{j=0}^{K−1} Σ_{i=0}^{K−1} C(j, i) · p(j | t) · p(i | t)
+      ΔI_{G,C}(s, t) = I_{G,C}(t) − P_L · I_{G,C}(t_L) − P_R · I_{G,C}(t_R)
+
+  For $K \ge 3$, concavity on the simplex is verified via the tangent-space eigenvalues of $P S P$ ($S = \tfrac{1}{2}(C + C^T)$, $P = I - \tfrac{1}{K}\mathbf{1}\mathbf{1}^T$); non-concave matrices fail fast advising `adjust_priors_by_costs=True`.
+- In **`QuestEngine`**: Stage 1 variable selection remains strictly unbiased on observed data. In Stage 2 ($K = 2$ univariate QDA/LDA), the empirical log-odds $\ln(\pi_1/\pi_0)$ is replaced by the effective cost/prior log-odds $\ln\!\bigl(\frac{C(1,0)\,\pi_1(t)}{C(0,1)\,\pi_0(t)}\bigr)$ (which coincides exactly with altered priors for $K = 2$). For $K > 2$ numeric sweeps and nominal splits, Stage 2 applies the identical prior-weighted / Generalized Gini kernel.
+- Engines without cost-sensitive/prior growth (`CHAID`, `CHAID_EXHAUSTIVE`) reject non-`"training"` `priors` or `adjust_priors_by_costs=True` fail-fast while still applying minimum-expected-cost terminal class assignment when `cost_matrix` is non-uniform.
+
+**Minimum expected cost terminal class assignment & PD calibration invariant.** Across all four engines, the Bayes cost-optimal predicted class index at node $t$ is:
+
+    ŷ(t) = argmin_{i ∈ {0, …, K−1}}  Σ_{j=0}^{K−1} C(j, i) · p(j | t)
+
+with deterministic tie-breaking by smallest canonical class index (`TreeNode.predicted_class_index`). For binary targets ($K = 2$), this corresponds to the Bayes cost-optimal decision threshold $\theta^* = C_{\text{FP}} / (C_{\text{FN}} + C_{\text{FP}})$ (exposed read-only on `ClassificationMatrix.cost_optimal_threshold`). Critically, **`TreeNode.pd_final` is NEVER distorted by `cost_matrix`**: it always remains a calibrated probability vector summing to `1.0` (preserving Jeffreys smoothing and the BCBS CRE 32.4 floor in `BANKING` mode).
+
+**Mandatory SHA-256 `params_fingerprint` inclusion.** Any non-uniform `cost_matrix`, non-`"training"` `priors`, or active `adjust_priors_by_costs=True` is canonically serialized into `TreeModel.params_fingerprint`, while default configurations (uniform/empty costs, `"training"` priors, `adjust_priors_by_costs=False`) omit these keys to preserve existing hashes bit-for-bit.
+
+**Citation**: Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984). *Classification and Regression Trees*, §4.4 & §4.4.2. Wadsworth; Loh, W.-Y. & Shih, Y.-S. (1997). *Statistica Sinica*, 7(4), 815-840.
 
 ### 2.10 Weighted C&RT and numerical stability (Phase 3.2, Block 2E)
 
@@ -1039,6 +1139,32 @@ J. (1984). *Classification and Regression Trees*, Chapter 3. Wadsworth.
 > See `docs/design_decisions.md` §8.1, §8.2, §8.3 and §8.4 for the full
 > rationale of each decision.
 
+### 7.1bis. Automated `m-SE` (`1-SE`) cost-complexity pruning (`Grow Tree and Prune`, Phase 9.3, DEC-69)
+
+Given a maximal tree $T_{\max}$ (step $m = 0$, $\alpha_0 = 0$) and its weak-link cost-complexity sequence $\{(T_m, \alpha_m)\}_{m=0}^{M}$ (where node resubstitution risk incorporates active `cost_matrix` and `priors` via $r_C(t) = \min_i \sum_j C(j, i)\,p(j, t)\,W(\text{root})$, reducing identically to $W(t) - \max_i W_i(t)$ under uniform costs and `"training"` priors), automated subtree selection follows Breiman et al. (1984, §3.4.3 & §11.5):
+
+1. **Per-observation validation loss:** for each routed validation observation $(x_i, y_i)$ with leaf prediction $\hat{y}_{T_m}(x_i)$:
+
+       L_i(T_m) = C(y_i, ŷ_{T_m}(x_i))
+
+   reducing to 0-1 misclassification loss $\mathbf{1}[\hat{y}_{T_m}(x_i) \ne y_i]$ under uniform costs.
+2. **Validation risk and standard error:**
+   - **Holdout (`validation_scheme="holdout"`):** evaluated directly on $(X_{\text{test}}, y_{\text{test}}, w_{\text{test}})$ with total routed weight $W = \sum_i w_i$:
+
+         R(T_m)    = (Σ_i w_i · L_i(T_m)) / W
+         SE(R(T_m)) = sqrt( Σ_i w_i² · (L_i(T_m) − R(T_m))² / W² )
+
+     For unweighted 0-1 loss ($w_i = 1, L_i \in \{0, 1\}$), this reduces identically to the binomial standard error $\sqrt{R(T_m)(1 - R(T_m)) / N_{\text{val}}}$ (Breiman et al. 1984, §3.4.3 eq. 3.6) and is strictly scale-invariant under $w \mapsto c \cdot w$.
+   - **Leak-free Stratified K-Fold CV (`validation_scheme="cv"`):** complexity thresholds $\alpha_m$ from $T_{\max}$ define geometric midpoints $\beta_0 = 0$, $\beta_m = \sqrt{\alpha_m \cdot \alpha_{m+1}}$ ($1 \le m < M$), $\beta_M = \alpha_M$ (scaled by $W_{\text{fold}} / W_{\text{full}}$ to match `Pruner`'s count/mass units). Each fold $v \in \{1, \dots, V\}$ fits a fresh `TrainOnlyImputer`, grows $T_{\max}^{(v)}$, prunes at $\beta_m^{(v)}$, and evaluates out-of-fold losses $L_i^{\text{CV}}(m)$. Pooling all out-of-fold observations across folds yields $R^{\text{CV}}(T_m)$ and $SE(R^{\text{CV}}(T_m))$ by the identical risk and SE formulas (Breiman et al. 1984, §11.5 eq. 11.4).
+   - **Unvalidated scheme (`validation_scheme="none"`):** strictly blocked fail-fast (`ValueError`), as in-sample resubstitution risk decreases monotonically with tree size and cannot validly calibrate the 1-SE rule.
+3. **`m-SE` selection rule (`se_multiplier ∈ [0.0, 2.5]`):** identify $m^* = \arg\min_m R(T_m)$ (tie-break: smallest `n_leaves`, largest $\alpha_m$) with $R_{\min} = R(T_{m^*})$ and $SE_{\min} = SE(R(T_{m^*}))$, compute the ceiling:
+
+       τ = R_min + m_SE · SE_min
+
+   and choose the **smallest subtree** (fewest terminal leaves; tie-break: largest $\alpha_m$) satisfying $R(T_m) \le \tau + 10^{-12}$ (`se_multiplier = 0.0` = Minimum Risk; `se_multiplier = 1.0` = classic Breiman 1-SE rule). Engines with `supports_pruning=False` (`CHAID`, `CHAID_EXHAUSTIVE`) are rejected fail-fast.
+
+**Citation**: Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984). *Classification and Regression Trees*, §3.4.2–§3.4.3 & §11.5. Wadsworth.
+
 ### 7.2 Stratified k-fold cross-validation (Phase 2.1.b)
 
 `backend_v3.splitting.stratified_kfold(y, k, seed)` returns `k` disjoint
@@ -1095,6 +1221,17 @@ so a CV-trained model is never confused with a holdout one.
 for accuracy estimation and model selection. *IJCAI*, 1137–1143 (stratified
 k-fold). Hamilton-Hare per §7. See `docs/design_decisions.md` §6.1 and
 `docs/api.md` (`Session.partition(scheme="cv")`, `Session.get_cv_report`).
+
+### 7.2bis. Opt-in weighted mass stratification (`stratify_by="weight"`, Phase 9.3, DEC-70)
+
+When `weights` are active and highly heterogeneous, count-based Hamilton-Hare stratification (`stratify_by="count"`, default) can leave noticeable weighted-mass drift across partitions. Opting into `stratify_by="weight"` applies a deterministic, strictly scale-invariant ($w \mapsto \lambda w$) Longest-Processing-Time (LPT) assignment (Graham 1969) inside each class $c$:
+
+- **Holdout (`stratified_split`):** observations in class $c$ are ordered by `(-w_i, u_i)` ($u_i \sim U(0, 1)$ from `seed`), reserving Check B2 feasibility ($\ge 2$ physical rows in train and $\ge 2$ in test) and greedily assigning each observation to the side with larger dimensionless relative mass deficit $(W_{c,\text{side}}^* - M_{\text{side}}) / W_{c,\text{side}}^*$.
+- **Stratified K-Fold CV (`stratified_kfold`):** observations in class $c$ are ordered by `(-w_i, u_i)` and assigned to the fold $f \in \{0, \dots, k-1\}$ minimizing `(M_{c,f}, n_{c,f}, f)` while guaranteeing at least one observation per fold.
+
+`Session.get_summary()["partition"]["weight_balance"]` and `Session.get_validation_status()["weight_balance"]` report `max_abs_mass_drift` and emit a diagnostic warning whenever drift exceeds `0.05` (5 percentage points).
+
+**Citation**: Graham, R.L. (1969). *Bounds on Multiprocessing Timing Anomalies*. SIAM Journal on Applied Mathematics, 17(2), 416-429.
 
 ---
 
@@ -1743,6 +1880,7 @@ Impairment, and Appendix A. See `docs/design_decisions.md` §22.1, §22.2 and
 
 ## Full bibliographic references
 
+- Agresti, A. (2013). *Categorical Data Analysis* (3rd ed.), §3.2.1. Wiley.
 - Biggs, D., de Ville, B. & Suen, E. (1991). *A Method of Choosing Multiway Partitions for Classification and Decision Trees*. Journal of Applied Statistics 18(1), 49-62.
 - Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984). *Classification and Regression Trees*. Wadsworth.
 - Brier, G.W. (1950). *Verification of forecasts expressed in terms of probability*. Monthly Weather Review 78(1), 1-3.
@@ -1752,6 +1890,7 @@ Impairment, and Appendix A. See `docs/design_decisions.md` §22.1, §22.2 and
 - Davis, J. & Goadrich, M. (2006). *The relationship between Precision-Recall and ROC curves*. Proceedings of the 23rd International Conference on Machine Learning (ICML), 233-240.
 - Fagerland, M.W., Hosmer, D.W. & Bofin, A.M. (2012). *Multinomial goodness-of-fit tests for logistic regression models*. Statistics in Medicine, 31(30), 4238-4253.
 - Fisher, R.A. (1925). *Statistical Methods for Research Workers*. Oliver & Boyd, Edinburgh.
+- Graham, R.L. (1969). *Bounds on Multiprocessing Timing Anomalies*. SIAM Journal on Applied Mathematics 17(2), 416-429.
 - Hand, D.J. & Till, R.J. (2001). *A simple generalisation of the area under the ROC curve for multiple class classification problems*. Machine Learning, 45(2), 171-186.
 - Hanley, J.A. & McNeil, B.J. (1982). *The meaning and use of the area under a receiver operating characteristic (ROC) curve*. Radiology 143(1), 29-36.
 - Heeringa, S.G., West, B.T. & Berglund, P.A. (2010). *Applied Survey Data Analysis*. Chapman & Hall/CRC.

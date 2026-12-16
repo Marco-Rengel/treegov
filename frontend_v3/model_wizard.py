@@ -39,6 +39,7 @@ from frontend_v3.icons import load_brand_icon
 from frontend_v3.predictors_step import PredictorsStep, validate_algorithm_target
 from frontend_v3.theme import available_themes
 from frontend_v3.validation_step import ValidationStep
+from frontend_v3.view_models import EngineDescriptorDTO
 
 __all__ = ["ModelWizard"]
 
@@ -60,12 +61,22 @@ class ModelWizard(QWizard):
         population_profiles: Mapping[str, Mapping[str, object]] | None = None,
         population_provider: Callable[[str], Mapping[str, object]] | None = None,
         quantile_provider: Callable[[str, int], Sequence[float]] | None = None,
+        engine_descriptors: Mapping[str, EngineDescriptorDTO] | Sequence[EngineDescriptorDTO] | None = None,
         theme: str = _DEFAULT_THEME,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._theme: str = theme
         self._bus_connected: bool = False
+        self._engine_descriptors: dict[str, EngineDescriptorDTO] = {}
+        if isinstance(engine_descriptors, Mapping):
+            for k, v in engine_descriptors.items():
+                if isinstance(v, EngineDescriptorDTO):
+                    self._engine_descriptors[str(k).strip().upper()] = v
+        elif isinstance(engine_descriptors, Sequence):
+            for item in engine_descriptors:
+                if isinstance(item, EngineDescriptorDTO):
+                    self._engine_descriptors[item.engine_id] = item
 
         self.setModal(False)
         self._fusion_style = QStyleFactory.create("Fusion")
@@ -117,7 +128,7 @@ class ModelWizard(QWizard):
             self._refresh_governance_summary
         )
         self.page_validation.validation_changed.connect(
-            self._refresh_governance_summary
+            self._on_validation_changed
         )
         self.page_governance.options_changed.connect(
             self._refresh_governance_summary
@@ -133,12 +144,40 @@ class ModelWizard(QWizard):
 
     # --- Synchronization ---------------------------------------------------
 
+    def _canonical_class_labels(self) -> tuple[str, ...]:
+        labels_map = self.page_data.class_labels()
+        target_cls = self.page_data.target_class()
+        if not labels_map:
+            return ("1", "0")
+        if target_cls in labels_map:
+            rest_keys = [k for k in labels_map if k != target_cls]
+            try:
+                rest_sorted = sorted(rest_keys)  # type: ignore[type-var]
+            except TypeError:
+                rest_sorted = sorted(rest_keys, key=str)
+            return (str(labels_map[target_cls]),) + tuple(
+                str(labels_map[k]) for k in rest_sorted
+            )
+        return tuple(str(v) for v in labels_map.values())
+
+    def _sync_governance_context(self) -> None:
+        eng = self.page_algorithm.selected_engine()
+        self.page_governance.set_engine_context(
+            eng,
+            self.page_data.weight_col() is not None,
+            descriptor=self._engine_descriptors.get(eng),
+            class_labels=self._canonical_class_labels(),
+            validation_scheme=self.page_validation.validation_scheme(),
+        )
+
+    def _on_validation_changed(self) -> None:
+        self._sync_governance_context()
+        self._refresh_governance_summary()
+
     def _on_engine_changed(self, engine: str) -> None:
         self.page_data.set_engine(engine)
         self.page_predictors.set_engine(engine)
-        self.page_governance.set_engine_context(
-            engine, self.page_data.weight_col() is not None
-        )
+        self._sync_governance_context()
         self._refresh_governance_summary()
 
     def _sync_downstream_pages(self) -> None:
@@ -160,11 +199,9 @@ class ModelWizard(QWizard):
         self.page_validation.set_dataset_context(
             n_rows=self.page_data.dataset_n_rows(),
             minority_class_count=self.page_data.minority_class_count(),
+            has_weight_col=self.page_data.weight_col() is not None,
         )
-        self.page_governance.set_engine_context(
-            self.page_algorithm.selected_engine(),
-            self.page_data.weight_col() is not None,
-        )
+        self._sync_governance_context()
         self._refresh_governance_summary()
 
     def _on_page_changed(self, page_id: int) -> None:
@@ -175,12 +212,10 @@ class ModelWizard(QWizard):
             self.page_validation.set_dataset_context(
                 n_rows=self.page_data.dataset_n_rows(),
                 minority_class_count=self.page_data.minority_class_count(),
+                has_weight_col=self.page_data.weight_col() is not None,
             )
         elif page_id == self._page_id_governance:
-            self.page_governance.set_engine_context(
-                self.page_algorithm.selected_engine(),
-                self.page_data.weight_col() is not None,
-            )
+            self._sync_governance_context()
             self._refresh_governance_summary()
 
     def _refresh_governance_summary(self) -> None:
@@ -218,10 +253,19 @@ class ModelWizard(QWizard):
             "train_frac": self.page_validation.train_frac(),
             "k": self.page_validation.cv_k(),
             "seed": self.page_validation.seed(),
+            "stratify_by": self.page_validation.stratify_by(),
             "max_depth": self.page_governance.max_depth(),
+            "min_parent_size": self.page_governance.min_parent_size(),
             "min_child_size": self.page_governance.min_child_size(),
             "min_child_weight": self.page_governance.min_child_weight(),
             "engine_params": self.page_governance.engine_params(),
+            "cost_matrix": self.page_governance.cost_matrix(),
+            "priors": self.page_governance.priors(),
+            "priors_mode": self.page_governance.priors_mode(),
+            "priors_vector": self.page_governance.priors_vector(),
+            "adjust_priors_by_costs": self.page_governance.adjust_priors_by_costs(),
+            "auto_prune": self.page_governance.auto_prune(),
+            "se_multiplier": self.page_governance.se_multiplier(),
             "governance_mode": self.page_governance.governance_mode(),
             "apply_jeffreys": self.page_governance.apply_jeffreys(),
             "pd_floor": self.page_governance.pd_floor(),

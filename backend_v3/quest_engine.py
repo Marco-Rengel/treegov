@@ -88,12 +88,20 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
+from numbers import Integral
 
 import numpy as np
 import pandas as pd
 
-from .crt_engine import _gini_dI, _masks_exhaustivas  # acoplamiento documentado
+from .crt_engine import (  # acoplamiento documentado
+    _generalized_gini_dI,
+    _generalized_gini_impurity_from_probs,
+    _gini_dI,
+    _masks_exhaustivas,
+    _validate_generalized_gini_concavity,
+)
 from .log_config import get_logger
 from .statistics import TestResult, bonferroni_adjust, brown_forsythe, f_oneway, pearson_chi2
 from .types import PredictorType, SplitConfig
@@ -218,6 +226,10 @@ class QuestEngine:
         spec: dict[str, PredictorType],
         *,
         weights: np.ndarray | None = None,
+        effective_priors: Sequence[float] | None = None,
+        root_class_weights: Sequence[float] | None = None,
+        cost_matrix: Sequence[Sequence[float]] | None = None,
+        adjust_priors_by_costs: bool = False,
     ) -> SplitConfig | None:
         """QUEST completo en un nodo: seleccion de variable + corte.
 
@@ -369,13 +381,41 @@ class QuestEngine:
             return None
 
         # --- Etapa 2 ---
+        present_local = info["present"]
+        global_cls_ids = tuple(
+            int(classes[idx_p])
+            if isinstance(classes[idx_p], (Integral, np.integer))
+            and not isinstance(classes[idx_p], (bool, np.bool_))
+            else int(idx_p)
+            for idx_p in present_local
+        )
         if spec[seleccion.predictor] == PredictorType.NOMINAL:
-            corte = self._subset_cut(xd, yc, seleccion.predictor, weights=info["w"])
+            corte = self._subset_cut(
+                xd,
+                yc,
+                seleccion.predictor,
+                weights=info["w"],
+                global_cls_ids=global_cls_ids,
+                effective_priors=effective_priors,
+                root_class_weights=root_class_weights,
+                cost_matrix=cost_matrix,
+                adjust_priors_by_costs=adjust_priors_by_costs,
+            )
             if corte is None:
                 return None
             (branches, child_ns), threshold = corte, None
         else:
-            threshold, branches = self._numeric_cut(xd, yc, info, seleccion.predictor)
+            threshold, branches = self._numeric_cut(
+                xd,
+                yc,
+                info,
+                seleccion.predictor,
+                global_cls_ids=global_cls_ids,
+                effective_priors=effective_priors,
+                root_class_weights=root_class_weights,
+                cost_matrix=cost_matrix,
+                adjust_priors_by_costs=adjust_priors_by_costs,
+            )
             if threshold is None and branches is None:
                 return None
             if branches is not None:       # ordinal simbolico -> grupos
@@ -419,14 +459,22 @@ class QuestEngine:
         *,
         target_type=None,
         weights: np.ndarray | None = None,
+        effective_priors: Sequence[float] | None = None,
+        root_class_weights: Sequence[float] | None = None,
+        cost_matrix: Sequence[Sequence[float]] | None = None,
+        adjust_priors_by_costs: bool = False,
     ) -> SplitConfig | None:
-        """Alias de evaluate() para paridad de API con ChaidEngine/CrtEngine.
-
-        target_type se ignora (QUEST deriva la naturaleza del target de y).
-        Acepta K >= 2 desde la Fase 3.4.b. weights se propaga a evaluate
-        (Fase 3.2.d).
-        """
-        return self.evaluate(X, y, spec, weights=weights)
+        """Alias of evaluate() for API parity with ChaidEngine/CrtEngine."""
+        return self.evaluate(
+            X,
+            y,
+            spec,
+            weights=weights,
+            effective_priors=effective_priors,
+            root_class_weights=root_class_weights,
+            cost_matrix=cost_matrix,
+            adjust_priors_by_costs=adjust_priors_by_costs,
+        )
 
     # ------------------------------------------------------------------
     # preparacion por variable (dropna defensivo; imputacion vive fuera)
@@ -492,7 +540,12 @@ class QuestEngine:
                 cat_codes * K + yc, weights=w, minlength=K * k_cats
             ).reshape(k_cats, K)
             test = pearson_chi2(tab)
-            return xd, yc, {"source": "chi2", "test": test, "w": w}
+            return xd, yc, {
+                "source": "chi2",
+                "test": test,
+                "w": w,
+                "present": tuple(int(p) for p in present),
+            }
 
         # continuo u ordinal: ordinal simbolico se mide sobre los CODIGOS
         # del orden natural (factorize sort=True), que es lo que luego corta
@@ -519,7 +572,8 @@ class QuestEngine:
         else:
             test = f_oneway(*xs_k, weights=tuple(ws_k))
         return xd, yc, {"source": "anova", "test": test, "xs_k": xs_k,
-                        "ws_k": ws_k, "w": w, "xv": xv, "labels": labels}
+                        "ws_k": ws_k, "w": w, "xv": xv, "labels": labels,
+                        "present": tuple(int(p) for p in present)}
 
     def _mk_selection(
         self, nombre: str, source: str, res: TestResult, j_total: int
@@ -544,6 +598,11 @@ class QuestEngine:
         nombre: str,
         *,
         weights: np.ndarray | None = None,
+        global_cls_ids: tuple[int, ...] = (0, 1),
+        effective_priors: Sequence[float] | None = None,
+        root_class_weights: Sequence[float] | None = None,
+        cost_matrix: Sequence[Sequence[float]] | None = None,
+        adjust_priors_by_costs: bool = False,
     ) -> float | None:
         """Raiz de las log-verosimilitudes condicionales gaussianas.
 
@@ -656,9 +715,45 @@ class QuestEngine:
             )
             return _bound_cut(x_bar, x_bar)
 
-        pi1 = w_tot1 / w_tot
-        pi0 = w_tot0 / w_tot
-        log_odds = math.log(pi1 / pi0)
+        if effective_priors is None and cost_matrix is None:
+            pi1 = w_tot1 / w_tot
+            pi0 = w_tot0 / w_tot
+            log_odds = math.log(pi1 / pi0)
+        else:
+            c0, c1 = int(global_cls_ids[0]), int(global_cls_ids[1])
+            if effective_priors is not None:
+                p0_base = float(effective_priors[c0])
+                p1_base = float(effective_priors[c1])
+            else:
+                p0_base = w_tot0 / w_tot
+                p1_base = w_tot1 / w_tot
+            if cost_matrix is not None and not adjust_priors_by_costs:
+                c01 = float(cost_matrix[c0][c1])
+                c10 = float(cost_matrix[c1][c0])
+                if c01 <= 0.0 or c10 <= 0.0:
+                    raise ValueError(
+                        f"[QUEST|{nombre!r}] cost-sensitive QDA requires strictly "
+                        "positive off-diagonal costs C(0,1) > 0 and C(1,0) > 0"
+                    )
+                p0_base *= c01
+                p1_base *= c10
+            if root_class_weights is not None:
+                rw0 = float(root_class_weights[c0])
+                rw1 = float(root_class_weights[c1])
+                if rw0 <= 0.0 or rw1 <= 0.0:
+                    raise ValueError(
+                        f"[QUEST|{nombre!r}] root class weights must be strictly positive"
+                    )
+                eff0 = p0_base * (w_tot0 / rw0)
+                eff1 = p1_base * (w_tot1 / rw1)
+            else:
+                eff0 = p0_base
+                eff1 = p1_base
+            if eff0 <= 0.0 or eff1 <= 0.0:
+                raise ValueError(
+                    f"[QUEST|{nombre!r}] effective class priors must be strictly positive"
+                )
+            log_odds = math.log(eff1 / eff0)
 
         if math.isclose(v0, v1, rel_tol=1e-12):
             if m0 == m1:
@@ -714,25 +809,85 @@ class QuestEngine:
         t_sel = float(r2) if abs(r2 - x_bar) < abs(r1 - x_bar) else float(r1)
         return _bound_cut(t_sel, x_bar)
 
+    def _resolve_stage2_gini_context(
+        self,
+        yc: np.ndarray,
+        w: np.ndarray,
+        k_local: int,
+        nombre: str,
+        *,
+        global_cls_ids: tuple[int, ...],
+        effective_priors: Sequence[float] | None,
+        root_class_weights: Sequence[float] | None,
+        cost_matrix: Sequence[Sequence[float]] | None,
+        adjust_priors_by_costs: bool,
+    ) -> tuple[np.ndarray, np.ndarray | None]:
+        """Return (effective_row_weights, local_cost_matrix_or_None) for Stage-2 Gini."""
+        if effective_priors is None and cost_matrix is None:
+            return w, None
+        counts = np.bincount(yc, weights=w, minlength=k_local)
+        w_total = float(w.sum())
+        c_global = (
+            np.asarray(cost_matrix, dtype=float) if cost_matrix is not None else None
+        )
+        local_cost_mat: np.ndarray | None = None
+        if c_global is not None and not adjust_priors_by_costs:
+            _validate_generalized_gini_concavity(
+                c_global, self._log, f"QUEST|{nombre!r}"
+            )
+            local_cost_mat = c_global[np.ix_(global_cls_ids, global_cls_ids)]
+
+        resolved_priors: np.ndarray | None = None
+        if effective_priors is not None:
+            resolved_priors = np.asarray(effective_priors, dtype=float)
+        elif adjust_priors_by_costs and c_global is not None:
+            k_global = int(c_global.shape[0])
+            emp = np.zeros(k_global, dtype=float)
+            for pos_j, cid in enumerate(global_cls_ids):
+                emp[cid] = float(counts[pos_j]) / w_total
+            row_sums = c_global.sum(axis=1)
+            if np.any(row_sums <= 0.0):
+                raise ValueError(
+                    f"[QUEST|{nombre!r}] adjust_priors_by_costs=True requires "
+                    "strictly positive cost row sums C(j) > 0"
+                )
+            alt = row_sums * emp
+            alt_sum = float(alt.sum())
+            if alt_sum > 0.0:
+                resolved_priors = alt / alt_sum
+
+        if resolved_priors is not None:
+            scales = np.empty(k_local, dtype=float)
+            for pos_j, cid in enumerate(global_cls_ids):
+                root_w = (
+                    float(root_class_weights[cid])
+                    if root_class_weights is not None
+                    else float(counts[pos_j])
+                )
+                if root_w <= 0.0:
+                    raise ValueError(
+                        f"[QUEST|{nombre!r}] root class weight for class {cid} must be > 0"
+                    )
+                scales[pos_j] = float(resolved_priors[cid]) / root_w
+            w_eff = w * scales[yc]
+        else:
+            w_eff = w
+        return w_eff, local_cost_mat
+
     def _gini_sweep_numeric(
         self,
         xv: np.ndarray,
         yc: np.ndarray,
         w: np.ndarray,
         nombre: str,
+        *,
+        global_cls_ids: tuple[int, ...] = (),
+        effective_priors: Sequence[float] | None = None,
+        root_class_weights: Sequence[float] | None = None,
+        cost_matrix: Sequence[Sequence[float]] | None = None,
+        adjust_priors_by_costs: bool = False,
     ) -> float | None:
-        """Barrido de Gini multiclase sobre el predictor ordenado.
-
-        Recorre los bordes entre valores distintos de xv y devuelve el
-        punto medio del borde que maximiza la ganancia de Gini sobre las
-        K clases (yc ya relabelado localmente por _prepare). Devuelve
-        None si todos los valores son iguales (sin corte valido).
-
-        Duplicacion deliberada (~12 lineas) del kernel de barrido de
-        CrtEngine._sweep_values: la extraccion a tree_kernels.py queda
-        diferida y solo se hara si un tercer motor lo necesita (misma
-        deuda ya documentada en la cabecera del modulo).
-        """
+        """Multiclass Gini sweep over sorted numeric predictor values."""
         K = int(np.max(yc)) + 1
         orden = np.argsort(xv, kind="mergesort")
         xs = xv[orden]
@@ -740,8 +895,20 @@ class QuestEngine:
         if bordes.size == 0:
             self._log.info("[QUEST|%r] predictor constante: sin corte", nombre)
             return None
+        cls_ids = global_cls_ids if global_cls_ids else tuple(range(K))
+        w_eff, local_cost_mat = self._resolve_stage2_gini_context(
+            yc,
+            w,
+            K,
+            nombre,
+            global_cls_ids=cls_ids,
+            effective_priors=effective_priors,
+            root_class_weights=root_class_weights,
+            cost_matrix=cost_matrix,
+            adjust_priors_by_costs=adjust_priors_by_costs,
+        )
         ys = yc[orden]
-        ws = w[orden]
+        ws = w_eff[orden]
         w_total = float(ws.sum())
         one_hot = (ys[:, None] == np.arange(K)[None, :]).astype(np.float64)
         w_oh = one_hot * ws[:, None]
@@ -751,8 +918,16 @@ class QuestEngine:
         c_r = cum_rev[bordes + 1]
         counts_parent = cum[-1]
         p_parent = counts_parent / w_total
-        i_parent = max(1.0 - float((p_parent * p_parent).sum()), 0.0)
-        d_i, _, _ = _gini_dI(c_l, c_r, i_parent, w_total)
+        if local_cost_mat is not None:
+            i_parent = float(
+                _generalized_gini_impurity_from_probs(p_parent, local_cost_mat)
+            )
+            d_i, _, _ = _generalized_gini_dI(
+                c_l, c_r, i_parent, w_total, local_cost_mat
+            )
+        else:
+            i_parent = max(1.0 - float((p_parent * p_parent).sum()), 0.0)
+            d_i, _, _ = _gini_dI(c_l, c_r, i_parent, w_total)
         d_i = np.where(np.isfinite(d_i), d_i, -np.inf)
         best = int(np.argmax(d_i))
         if not math.isfinite(float(d_i[best])):
@@ -762,24 +937,49 @@ class QuestEngine:
         return v_low + (v_high - v_low) / 2.0
 
     def _numeric_cut(
-        self, xd: pd.Series, yc: np.ndarray, info: dict, nombre: str
+        self,
+        xd: pd.Series,
+        yc: np.ndarray,
+        info: dict,
+        nombre: str,
+        *,
+        global_cls_ids: tuple[int, ...] = (),
+        effective_priors: Sequence[float] | None = None,
+        root_class_weights: Sequence[float] | None = None,
+        cost_matrix: Sequence[Sequence[float]] | None = None,
+        adjust_priors_by_costs: bool = False,
     ) -> tuple[float | None, tuple | None]:
-        """QDA sobre los valores reales (continuo / ordinal numerico -> umbral)
-        o sobre los codigos del orden natural (ordinal simbolico -> branches).
-        Reutiliza el xv ya calculado en _prepare (misma representacion que la
-        Etapa 1)."""
+        """Compute Stage-2 numeric/ordinal cutpoint via QDA (K=2) or Gini sweep (K>2)."""
         xv = info["xv"]
         labels = info.get("labels")
         if labels is not None and len(labels) < 2:
             return None, None
         K = int(np.max(yc)) + 1
-        # Fase 3.4.b: K=2 -> QDA univariante (paridad). K>2 -> barrido
-        # de Gini sobre el predictor seleccionado (extension documentada,
-        # ver methodology.md §3.8).
+        cls_ids = global_cls_ids if global_cls_ids else tuple(range(K))
         if K == 2:
-            t = self._qda_cutpoint(xv, yc, nombre, weights=info["w"])
+            t = self._qda_cutpoint(
+                xv,
+                yc,
+                nombre,
+                weights=info["w"],
+                global_cls_ids=cls_ids,
+                effective_priors=effective_priors,
+                root_class_weights=root_class_weights,
+                cost_matrix=cost_matrix,
+                adjust_priors_by_costs=adjust_priors_by_costs,
+            )
         else:
-            t = self._gini_sweep_numeric(xv, yc, info["w"], nombre)
+            t = self._gini_sweep_numeric(
+                xv,
+                yc,
+                info["w"],
+                nombre,
+                global_cls_ids=cls_ids,
+                effective_priors=effective_priors,
+                root_class_weights=root_class_weights,
+                cost_matrix=cost_matrix,
+                adjust_priors_by_costs=adjust_priors_by_costs,
+            )
         if t is None:
             return None, None
         if labels is None:
@@ -800,17 +1000,13 @@ class QuestEngine:
         nombre: str,
         *,
         weights: np.ndarray | None = None,
+        global_cls_ids: tuple[int, ...] = (),
+        effective_priors: Sequence[float] | None = None,
+        root_class_weights: Sequence[float] | None = None,
+        cost_matrix: Sequence[Sequence[float]] | None = None,
+        adjust_priors_by_costs: bool = False,
     ) -> tuple[tuple, tuple[int, int]] | None:
-        """Particion binaria por ganancia de Gini (Breiman, Friedman, Olshen &
-        Stone 1984, caps. 2-4: K<=10 exhaustiva; K>10 por tasa supervisada,
-        §4). NOTA: la via K>10 es estilo Breiman et al. (1984) / C&RT, no el
-        trato de dummies+LDA de Loh & Shih (1997) (decision documentada).
-
-        Con `weights` (Fase 3.2.d) la matriz categoria x clase acumula
-        SUMAS DE PESOS (masa directa sin correccion Rao-Scott/DEFF; Heeringa,
-        West & Berglund 2010, §5.3), pero `child_ns` devuelto sigue siendo el
-        CONTEO FISICO de filas por lado.
-        """
+        """Binary nominal subset partition via Gini / Generalized Gini / Altered Priors."""
         # defense in depth: __init__ already rejects values != "rate", but
         # the public attribute could be mutated at runtime
         if self.nominal_high_card != "rate":
@@ -832,13 +1028,30 @@ class QuestEngine:
             return None
         w = weights if weights is not None else np.ones(len(xd))
         K = int(np.max(yc)) + 1
+        cls_ids = global_cls_ids if global_cls_ids else tuple(range(K))
+        w_eff, local_cost_mat = self._resolve_stage2_gini_context(
+            yc,
+            w,
+            K,
+            nombre,
+            global_cls_ids=cls_ids,
+            effective_priors=effective_priors,
+            root_class_weights=root_class_weights,
+            cost_matrix=cost_matrix,
+            adjust_priors_by_costs=adjust_priors_by_costs,
+        )
         counts = np.bincount(
-            codes * K + yc, weights=w, minlength=K * k_cats
+            codes * K + yc, weights=w_eff, minlength=K * k_cats
         ).reshape(k_cats, K).astype(float)
         rows_per_cat = np.bincount(codes, minlength=k_cats)  # conteo FISICO
         n_tot = float(counts.sum())
         p = counts.sum(axis=0) / n_tot
-        i_parent = float(1.0 - (p * p).sum())
+        if local_cost_mat is not None:
+            i_parent = float(
+                _generalized_gini_impurity_from_probs(p, local_cost_mat)
+            )
+        else:
+            i_parent = float(1.0 - (p * p).sum())
 
         if k_cats <= self.max_exhaustive_cardinality:
             masks = _masks_exhaustivas(k_cats)
@@ -846,7 +1059,12 @@ class QuestEngine:
             mf_left = (~masks).astype(float)
             c_r = mf @ counts
             c_l = mf_left @ counts
-            d_i, n_l, n_r = _gini_dI(c_l, c_r, i_parent, n_tot)
+            if local_cost_mat is not None:
+                d_i, n_l, n_r = _generalized_gini_dI(
+                    c_l, c_r, i_parent, n_tot, local_cost_mat
+                )
+            else:
+                d_i, n_l, n_r = _gini_dI(c_l, c_r, i_parent, n_tot)
             d_i = np.where(np.isfinite(d_i), d_i, -np.inf)
             best = int(np.argmax(d_i))
             if not math.isfinite(float(d_i[best])):
@@ -869,7 +1087,12 @@ class QuestEngine:
             cum_rev = np.cumsum(co[::-1], axis=0)[::-1]
             c_l = cum[:-1]
             c_r = cum_rev[1:]
-            d_i, n_l, n_r = _gini_dI(c_l, c_r, i_parent, n_tot)
+            if local_cost_mat is not None:
+                d_i, n_l, n_r = _generalized_gini_dI(
+                    c_l, c_r, i_parent, n_tot, local_cost_mat
+                )
+            else:
+                d_i, n_l, n_r = _gini_dI(c_l, c_r, i_parent, n_tot)
             d_i = np.where(np.isfinite(d_i), d_i, -np.inf)
             bpos = int(np.argmax(d_i))
             if not math.isfinite(float(d_i[bpos])):

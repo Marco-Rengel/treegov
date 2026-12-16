@@ -258,6 +258,19 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         method_name="get_univariate_rules_bundle",
         min_state=FlowState.DATA_LOADED,
     ),
+    # --- Phase 9.3 Engine Registry & Automated 1-SE Pruning (DEC-66, DEC-69, DEC-71) ---
+    ToolDescriptor(
+        name="list_engines",
+        description="Return JSON-safe descriptors and capabilities for all registered white-box engines.",
+        method_name="list_engines",
+        min_state=FlowState.EMPTY,
+    ),
+    ToolDescriptor(
+        name="grow_and_prune",
+        description="Grow a maximal tree and automatically select the optimal subtree via Breiman m-SE pruning.",
+        method_name="grow_and_prune",
+        min_state=FlowState.PARTITIONED,
+    ),
 )
 
 

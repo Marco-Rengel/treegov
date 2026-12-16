@@ -119,6 +119,7 @@ def _evaluate_oos_cv(session: Session, *, n_groups: int) -> dict:
             target_class=st.target_class,
             class_labels=tree.class_labels,
             max_depth=params["max_depth"],
+            min_parent_size=params.get("min_parent_size"),
             min_child_size=params["min_child_size"],
             min_child_weight=params["min_child_weight"],
             pd_floor=params["pd_floor"],
@@ -131,6 +132,11 @@ def _evaluate_oos_cv(session: Session, *, n_groups: int) -> dict:
             logger=get_logger("builder"),
             validation_scheme="cv",
             cv_k=st.cv_k,
+            stratify_by=st.stratify_by,
+            cost_matrix=st.cost_matrix or None,
+            priors_mode=st.priors_mode,
+            priors_vector=st.priors_vector,
+            adjust_priors_by_costs=st.adjust_priors_by_costs,
         )
         model = builder.build(X_tr, y_tr, spec_d)
         p_2d = predict_pd(model, X_val)

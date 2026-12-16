@@ -120,6 +120,91 @@ def _is_empty(val: str | None) -> bool:
     return val.strip() in ("", "None", "[]", "()", "{}")
 
 
+def _parse_literal(raw: str | None) -> object:
+    if raw is None:
+        return None
+    stripped = raw.strip()
+    if not stripped:
+        return None
+    try:
+        return ast.literal_eval(stripped)
+    except (ValueError, SyntaxError):
+        return stripped
+
+
+def _is_truthy_str(raw: str | None) -> bool:
+    return raw is not None and raw.strip().lower() in ("true", "1", "yes")
+
+
+def _is_falsy_str(raw: str | None) -> bool:
+    return raw is not None and raw.strip().lower() in ("false", "0", "no")
+
+
+def _format_weight_balance(raw: str | None) -> str | None:
+    parsed = _parse_literal(raw)
+    if not isinstance(parsed, dict):
+        return None
+    drift = parsed.get("max_abs_mass_drift")
+    parts: list[str] = []
+    if isinstance(drift, (int, float)) and not isinstance(drift, bool) and math.isfinite(float(drift)):
+        parts.append(
+            tr("v2p_sum_rpt_weight_drift_fmt").format(pct=f"{float(drift) * 100.0:.2f}")
+        )
+    warn = parsed.get("warning")
+    if warn:
+        parts.append(str(warn))
+    return " · ".join(parts) if parts else None
+
+
+def _format_auto_prune(raw: str | None) -> str | None:
+    parsed = _parse_literal(raw)
+    if not isinstance(parsed, dict):
+        return None
+    se_m = parsed.get("se_multiplier", 1.0)
+    basis = str(parsed.get("eval_basis", "holdout"))
+    alpha = parsed.get("selected_alpha", 0.0)
+    leaves = parsed.get("selected_n_leaves", 0)
+    risk = parsed.get("selected_risk")
+    se_lbl = (
+        tr("wiz2_adv_prune_min_risk")
+        if isinstance(se_m, (int, float)) and float(se_m) <= 1e-12
+        else f"{float(se_m):g}-SE"  # type: ignore[arg-type]
+    )
+    risk_txt = (
+        f", risk={float(risk):.4f}"
+        if isinstance(risk, (int, float)) and not isinstance(risk, bool) and math.isfinite(float(risk))
+        else ""
+    )
+    return (
+        f"{se_lbl} ({basis}): alpha={float(alpha):.4f}, "  # type: ignore[arg-type]
+        f"leaves={int(leaves)}{risk_txt}"  # type: ignore[arg-type]
+    )
+
+
+def _format_priors_value(raw: str | None, adjust_by_costs: bool) -> str | None:
+    if _is_empty(raw):
+        return None
+    stripped = str(raw).strip()
+    low = stripped.lower()
+    if low == "training":
+        base = tr("wiz2_adv_priors_training")
+    elif low == "equal":
+        base = tr("wiz2_adv_priors_equal")
+    else:
+        parsed = _parse_literal(stripped)
+        if isinstance(parsed, (list, tuple)) and parsed:
+            nums = ", ".join(
+                f"{float(v):.4f}" if isinstance(v, (int, float)) else str(v)
+                for v in parsed
+            )
+            base = f"{tr('wiz2_adv_priors_custom')} [{nums}]"
+        else:
+            base = stripped
+    if adjust_by_costs:
+        return f"{base} ({tr('v2p_sum_rpt_priors_adj_costs')})"
+    return base
+
+
 def _clean_list_str(raw: str) -> str:
     """Format stringified Python lists/tuples cleanly without quotes/brackets."""
     stripped = raw.strip()
@@ -221,6 +306,10 @@ def _build_summary_sections(
         "governance_mode",
         "model_scope",
         "univariate_predictor",
+        "cost_matrix_active",
+        "criterion",
+        "chi2_method",
+        "allow_split_merged",
     }
     consumed_ds: set[str] = {"path", "cost_matrix", "population_ok_values"}
 
@@ -228,6 +317,30 @@ def _build_summary_sections(
     if not _is_empty(method):
         sec1_rows.append((tr("v2p_sum_rpt_method"), str(method)))
         consumed_mp.update({"method", "engine"})
+
+    criterion = mp.get("criterion")
+    if not _is_empty(criterion):
+        crit_map = {
+            "gini": tr("wiz2_adv_crt_gini"),
+            "twoing": tr("wiz2_adv_crt_twoing"),
+            "ordered_twoing": tr("wiz2_adv_crt_ordered_twoing"),
+        }
+        sec1_rows.append(
+            (tr("v2p_sum_rpt_criterion"), crit_map.get(str(criterion).strip().lower(), str(criterion)))
+        )
+
+    chi2_method = mp.get("chi2_method")
+    if not _is_empty(chi2_method):
+        chi2_map = {
+            "pearson": tr("wiz2_adv_chi2_pearson"),
+            "likelihood_ratio": tr("wiz2_adv_chi2_lr"),
+        }
+        sec1_rows.append(
+            (tr("v2p_sum_rpt_chi2_method"), chi2_map.get(str(chi2_method).strip().lower(), str(chi2_method)))
+        )
+
+    if _is_truthy_str(mp.get("allow_split_merged")):
+        sec1_rows.append((tr("wiz2_adv_allow_split_merged"), tr("summary_yes")))
 
     target = ds.get("target")
     if not _is_empty(target):
@@ -354,6 +467,21 @@ def _build_summary_sections(
         sec2_rows.append((tr("v2p_sum_rpt_excluded_pop"), str(n_excl)))
     consumed_vi.add("n_excluded_population")
 
+    strat_by = vi.get("stratify_by")
+    wb_str = _format_weight_balance(vi.get("weight_balance"))
+    if not _is_empty(strat_by) and (
+        str(strat_by).strip().lower() != "count" or wb_str is not None
+    ):
+        strat_disp = (
+            tr("wiz2_s3_stratify_weight")
+            if str(strat_by).strip().lower() == "weight"
+            else tr("wiz2_s3_stratify_count")
+        )
+        sec2_rows.append((tr("v2p_sum_rpt_stratify_by"), strat_disp))
+    if wb_str is not None:
+        sec2_rows.append((tr("v2p_sum_rpt_weight_balance"), wb_str))
+    consumed_vi.update({"stratify_by", "weight_balance"})
+
     for k, v in dto.validation_info:
         kl = str(k).strip().lower()
         if kl not in consumed_vi and kl not in _METRIC_KEYS and not _is_empty(v):
@@ -398,6 +526,7 @@ def _build_summary_sections(
         )
 
     for ga_key, label_key in (
+        ("min_parent_size", "v2p_sum_rpt_min_parent_size"),
         ("min_child_size", "v2p_sum_rpt_min_child_size"),
         ("min_child_weight", "v2p_sum_rpt_min_child_weight"),
         ("max_depth_param", "v2p_sum_rpt_max_depth_param"),
@@ -406,6 +535,42 @@ def _build_summary_sections(
         if not _is_empty(val):
             sec3_rows.append((tr(label_key), str(val)))
         consumed_ga.add(ga_key)
+
+    bonf_raw = ga.get("bonferroni_adjust")
+    if _is_falsy_str(bonf_raw):
+        sec3_rows.append((tr("v2p_sum_rpt_bonferroni_warn"), tr("wiz2_adv_bonferroni_warn")))
+    consumed_ga.add("bonferroni_adjust")
+
+    adj_costs = _is_truthy_str(ga.get("adjust_priors_by_costs"))
+    priors_raw = ga.get("priors")
+    if not _is_empty(priors_raw) and (
+        str(priors_raw).strip().lower() != "training" or adj_costs
+    ):
+        priors_disp = _format_priors_value(priors_raw, adj_costs)
+        if priors_disp is not None:
+            sec3_rows.append((tr("v2p_sum_rpt_priors"), priors_disp))
+    consumed_ga.update({"priors", "adjust_priors_by_costs"})
+
+    cm_active = _is_truthy_str(ga.get("cost_matrix_active")) or _is_truthy_str(
+        mp.get("cost_matrix_active")
+    )
+    if cm_active:
+        sec3_rows.append(
+            (tr("v2p_sum_rpt_cost_matrix"), tr("v2p_sum_rpt_cost_matrix_active"))
+        )
+    consumed_ga.add("cost_matrix_active")
+
+    ap_disp = _format_auto_prune(ga.get("auto_prune"))
+    if ap_disp is not None:
+        sec3_rows.append((tr("v2p_sum_rpt_auto_prune"), ap_disp))
+    consumed_ga.add("auto_prune")
+
+    raw_warns = _parse_literal(ga.get("mrm_warnings"))
+    if isinstance(raw_warns, (list, tuple)) and raw_warns:
+        warn_joined = " ; ".join(str(w) for w in raw_warns if str(w).strip())
+        if warn_joined:
+            sec3_rows.append((tr("v2p_sum_rpt_mrm_warnings"), warn_joined))
+    consumed_ga.add("mrm_warnings")
 
     for k, v in dto.governance_audit:
         kl = str(k).strip().lower()

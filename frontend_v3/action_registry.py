@@ -66,6 +66,7 @@ _SAMPLE_LOCKED_ACTIONS: frozenset[str] = frozenset(
         "act_advanced_options",
         "act_train_grow",
         "act_prune_tree",
+        "act_grow_and_prune",
         "act_undo",
         "act_redo",
     }
@@ -168,6 +169,16 @@ class ActionPolicy:
             if sample_locked:
                 return True, False, _sample_lock_tip(ctx.active_sample)
             return True, is_trained and not busy, None
+        if action_id == "act_grow_and_prune":
+            if sample_locked:
+                return True, False, _sample_lock_tip(ctx.active_sample)
+            if not is_trained:
+                return True, False, None
+            if not ctx.supports_pruning:
+                return True, False, tr("act_grow_prune_unsupported_engine_tip")
+            if ctx.validation_scheme == "none":
+                return True, False, tr("act_grow_prune_unvalidated_tip")
+            return True, not busy, None
 
         # Evaluation & diagnostics
         if action_id == "act_evaluate_oos":
@@ -635,6 +646,7 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_evaluate_oos", text_key="menu_model_evaluate_oos", icon_name="evaluate-oos", shortcut="Ctrl+Shift+E", in_toolbar=True),
     ActionSpec("act_view_cv", text_key="menu_model_view_cv"),
     ActionSpec("act_prune_tree", text_key="menu_model_prune", icon_name="prune", shortcut="Ctrl+Shift+P", in_toolbar=True),
+    ActionSpec("act_grow_and_prune", text_key="menu_model_grow_and_prune", icon_name="prune"),
     # Validation & MRM / Analysis (dynamic CB-S2-06)
     ActionSpec("act_load_oot", term_concept="act_oot", icon_name="load-oot"),
     ActionSpec("act_batch_scoring", term_concept="act_batch"),

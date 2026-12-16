@@ -39,7 +39,7 @@ counterparts exactly (parity invariant).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 import math
 import re
@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .tree_builder import _is_uniform_cost_matrix, predict_node_class
 from .validation import _pair_auc_ks, _validate_int_labels, compute_oos_metrics
 
 if TYPE_CHECKING:  # type-checkers only; no runtime imports from these modules
@@ -261,6 +262,9 @@ class ClassificationMatrix:
     w_accuracy: float | None = None
     # Bloque 2D (CRIT-08): etiquetas canonicas de clase en K>2 (vacio en K=2).
     class_labels: tuple[str, ...] = ()
+    # Phase 9.3 (DEC-68): read-only Bayes cost-optimal threshold C_FP / (C_FN + C_FP)
+    # when a non-uniform binary cost_matrix is active (None otherwise).
+    cost_optimal_threshold: float | None = None
 
 
 def _validated_routed(
@@ -726,6 +730,7 @@ def build_classification_matrix(
     *,
     threshold: float = 0.5,
     weights: np.ndarray | None = None,
+    cost_matrix: Sequence[Sequence[float]] | None = None,
 ) -> ClassificationMatrix:
     """Confusion matrix at a fixed PD threshold (deterministic; Siddiqi 2006).
 
@@ -822,6 +827,13 @@ def build_classification_matrix(
     w_total = w_tp + w_tn + w_fp + w_fn
     w_accuracy = (w_tp + w_tn) / w_total if w_total > 0.0 else None
 
+    cost_opt_thr: float | None = None
+    if cost_matrix and not _is_uniform_cost_matrix(cost_matrix) and len(cost_matrix) == 2:
+        c_fn = float(cost_matrix[0][1])
+        c_fp = float(cost_matrix[1][0])
+        if c_fn + c_fp > 0.0:
+            cost_opt_thr = float(c_fp / (c_fn + c_fp))
+
     return ClassificationMatrix(
         threshold=float(threshold),
         n_total=n_total,
@@ -846,6 +858,7 @@ def build_classification_matrix(
         w_bad_capture_rate=w_recall,
         accuracy=accuracy,
         w_accuracy=w_accuracy,
+        cost_optimal_threshold=cost_opt_thr,
     )
 
 
@@ -856,6 +869,8 @@ def build_classification_matrix_multiclass(
     *,
     weights: np.ndarray | None = None,
     class_labels: tuple[str, ...] = (),
+    cost_matrix: Sequence[Sequence[float]] | None = None,
+    predicted_class_per_leaf: Mapping[int, int] | None = None,
 ) -> ClassificationMatrix:
     """Multiclass classification matrix (Phase 3.5.b, decision D19).
 
@@ -928,10 +943,17 @@ def build_classification_matrix_multiclass(
     w_r = w[routed] if w is not None else np.ones(n_total, dtype=float)
 
     # Matriz K x K: filas = clase verdadera, columnas = clase predicha.
+    use_costs = bool(cost_matrix) and not _is_uniform_cost_matrix(cost_matrix)
     cm = np.zeros((K, K), dtype=int)
     cm_w = np.zeros((K, K), dtype=float)
     for i in range(n_total):
-        pred = int(np.argmax(pd_mat[int(leaf_ids[i])]))
+        lid = int(leaf_ids[i])
+        if predicted_class_per_leaf is not None and lid in predicted_class_per_leaf:
+            pred = int(predicted_class_per_leaf[lid])
+        elif use_costs:
+            pred = predict_node_class(pd_mat[lid], cost_matrix)
+        else:
+            pred = int(np.argmax(pd_mat[lid]))
         true_k = int(y_r[i])
         cm[true_k, pred] += 1
         cm_w[true_k, pred] += w_r[i]

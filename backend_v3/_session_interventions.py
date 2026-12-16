@@ -6,15 +6,31 @@ Implements validate-then-commit atomicity for ``prune`` and ``intervene_node``.
 
 from __future__ import annotations
 
+import copy
 import datetime
+import math
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
+from .engine_registry import get_engine_descriptor
+from .imputation import TrainOnlyImputer
 from .log_config import get_logger
-from .pruning import Pruner
-from .tree_builder import TreeModel, classify_governance_mode
+from .pruning import (
+    AutoPruneResult,
+    PruneRiskStep,
+    Pruner,
+    validate_se_multiplier,
+)
+from .tree_builder import (
+    TreeBuilder,
+    TreeModel,
+    _is_uniform_cost_matrix,
+    classify_governance_mode,
+)
 
 if TYPE_CHECKING:
     from .session_state import Session, SessionState
@@ -34,6 +50,7 @@ def prune(session: Session, alpha: float) -> SessionState:
         f"->{len(pruned.nodes)}"
     )
     session._cv_report = None
+    session._auto_prune_report = None
     return session._commit(
         st.state,
         evento=evento,
@@ -42,6 +59,299 @@ def prune(session: Session, alpha: float) -> SessionState:
         oos_metrics=None,
         oot_report=None,
     )
+
+
+def _auto_prune_result_to_dict(result: AutoPruneResult) -> dict[str, Any]:
+    """Convert an AutoPruneResult into a strictly JSON-safe plain dict."""
+    return {
+        "selected_alpha": float(result.selected_alpha),
+        "selected_n_leaves": int(result.selected_n_leaves),
+        "selected_risk": float(result.selected_risk),
+        "min_risk_alpha": float(result.min_risk_alpha),
+        "min_risk": float(result.min_risk),
+        "min_risk_se": float(result.min_risk_se),
+        "se_multiplier": float(result.se_multiplier),
+        "threshold_risk": float(result.threshold_risk),
+        "eval_basis": str(result.eval_basis),
+        "steps": [
+            {
+                "alpha": float(s.alpha),
+                "n_leaves": int(s.n_leaves),
+                "r_subtree": float(s.r_subtree),
+                "val_risk": float(s.val_risk),
+                "val_se": float(s.val_se),
+                "within_se_rule": bool(s.within_se_rule),
+            }
+            for s in result.steps
+        ],
+    }
+
+
+def _compute_auto_prune_result(
+    session: Session,
+    tree: TreeModel,
+    *,
+    se_multiplier: float,
+    train_params: Mapping[str, object] | None,
+    cv_engine: Any,
+) -> AutoPruneResult:
+    """Compute automated m-SE pruning result on Holdout or leak-free K-Fold CV."""
+    mult = validate_se_multiplier(se_multiplier)
+    st = session._state
+
+    try:
+        desc = get_engine_descriptor(tree.method)
+        supports_pruning = bool(desc.supports_pruning)
+    except KeyError:
+        supports_pruning = False
+    if not supports_pruning:
+        raise ValueError(
+            f"[session] auto_prune is not supported for engine {tree.method!r} "
+            "(requires supports_pruning=True, e.g., CRT or QUEST)"
+        )
+
+    if st.validation_scheme == "none":
+        raise ValueError(
+            "[session] auto_prune is disabled for validation_scheme='none' "
+            "(requires 'holdout' or 'cv' to estimate OOS risk and SE)"
+        )
+
+    pruner = Pruner(logger=get_logger("pruning"))
+    active_cm = (
+        st.cost_matrix
+        if (st.cost_matrix and not _is_uniform_cost_matrix(st.cost_matrix))
+        else None
+    )
+
+    if st.validation_scheme == "holdout":
+        if session._X_test is None or session._y_test is None:
+            raise RuntimeError(
+                "[session] auto_prune requires cached holdout test data"
+            )
+        y_val_internal = session._translate_y_to_internal(session._y_test)
+        return pruner.evaluate_holdout_sequence(
+            tree,
+            session._X_test,
+            y_val_internal,
+            weights=session._w_test,
+            cost_matrix=active_cm,
+            se_multiplier=mult,
+        )
+
+    if st.validation_scheme != "cv":
+        raise ValueError(
+            f"[session] unsupported validation_scheme for auto_prune: "
+            f"{st.validation_scheme!r}"
+        )
+
+    if session._df is None or st.target is None or st.spec is None:
+        raise RuntimeError(
+            "[session] CV auto_prune called without dataset, target, or spec"
+        )
+    if not st.cv_folds:
+        raise RuntimeError("[session] CV auto_prune called without cv_folds")
+    if cv_engine is None or train_params is None:
+        raise RuntimeError(
+            "[session] CV auto_prune called without cached training configuration"
+        )
+
+    base_seq = pruner.sequence(tree)
+    n_leaves_max = sum(1 for nd in tree.nodes if nd.is_leaf)
+    r_max = math.fsum(
+        pruner._errores_nodo_modelo(tree, nd) for nd in tree.nodes if nd.is_leaf
+    )
+
+    candidates: list[tuple[float, int, float, TreeModel]] = [
+        (0.0, int(n_leaves_max), float(r_max), tree)
+    ]
+    for step in base_seq:
+        candidates.append(
+            (
+                float(step.alpha),
+                int(step.n_leaves),
+                float(step.r_subtree),
+                pruner.prune(tree, step.alpha),
+            )
+        )
+
+    n_cand = len(candidates)
+    betas: list[float] = [0.0] * n_cand
+    if n_cand >= 2:
+        alphas_seq = [c[0] for c in candidates]
+        for idx_m in range(1, n_cand - 1):
+            a_curr = max(alphas_seq[idx_m], 0.0)
+            a_next = max(alphas_seq[idx_m + 1], 0.0)
+            betas[idx_m] = math.sqrt(a_curr * a_next)
+        betas[n_cand - 1] = max(alphas_seq[n_cand - 1], 0.0)
+
+    root_full = tree.nodes[tree.root_id]
+    w_full_root = (
+        math.fsum(root_full.w_events) if root_full.w_events else float(root_full.n)
+    )
+
+    spec_d = dict(st.spec)
+    X_all = session._df[[c for c in session._df.columns if c != st.target]]
+    w_full = (
+        None
+        if session._w_col is None
+        else session._df[session._w_col].to_numpy(dtype=float)
+    )
+
+    pooled_losses: list[list[np.ndarray]] = [[] for _ in range(n_cand)]
+    pooled_weights: list[list[np.ndarray]] = [[] for _ in range(n_cand)]
+
+    for train_idx, val_idx in st.cv_folds:
+        idx_tr = np.asarray(train_idx, dtype=int)
+        idx_val = np.asarray(val_idx, dtype=int)
+        X_tr = X_all.iloc[idx_tr].reset_index(drop=True)
+        X_val = X_all.iloc[idx_val].reset_index(drop=True)
+        y_tr = session._coerce_target_series(
+            session._df[st.target].iloc[idx_tr]
+        ).reset_index(drop=True)
+        y_val = session._coerce_target_series(
+            session._df[st.target].iloc[idx_val]
+        ).to_numpy()
+
+        imp = TrainOnlyImputer(logger=get_logger("imputation"))
+        imp.fit(X_tr, spec_d)
+        X_tr_imp = imp.transform(X_tr)
+        X_val_imp = imp.transform(X_val)
+
+        w_tr = None if w_full is None else w_full[idx_tr]
+        w_val = None if w_full is None else w_full[idx_val]
+
+        builder = TreeBuilder(
+            copy.deepcopy(cv_engine),
+            target_type=train_params["target_type"],  # type: ignore[arg-type]
+            target_class=st.target_class,  # type: ignore[arg-type]
+            class_labels=tree.class_labels,
+            max_depth=train_params["max_depth"],  # type: ignore[arg-type]
+            min_parent_size=train_params.get("min_parent_size"),  # type: ignore[arg-type]
+            min_child_size=int(train_params["min_child_size"]),  # type: ignore[arg-type]
+            min_child_weight=train_params["min_child_weight"],  # type: ignore[arg-type]
+            pd_floor=train_params["pd_floor"],  # type: ignore[arg-type]
+            apply_jeffreys=bool(train_params["apply_jeffreys"]),
+            weights=w_tr,
+            weight_col=session._w_col,
+            population_col=st.population_col,
+            population_ok_values=st.population_ok_values,
+            seed=st.seed,
+            logger=get_logger("builder"),
+            validation_scheme="cv",
+            cv_k=st.cv_k,
+            stratify_by=st.stratify_by,
+            cost_matrix=st.cost_matrix or None,
+            priors_mode=st.priors_mode,
+            priors_vector=st.priors_vector,
+            adjust_priors_by_costs=st.adjust_priors_by_costs,
+        )
+        fold_tree = builder.build(X_tr_imp, y_tr, spec_d)
+        root_fold = fold_tree.nodes[fold_tree.root_id]
+        w_fold_root = (
+            math.fsum(root_fold.w_events)
+            if root_fold.w_events
+            else float(root_fold.n)
+        )
+        scale = w_fold_root / w_full_root if w_full_root > 0.0 else 1.0
+        y_val_internal = session._translate_y_to_internal(y_val)
+
+        for idx_m in range(n_cand):
+            fold_sub = (
+                fold_tree
+                if idx_m == 0
+                else pruner.prune(fold_tree, max(betas[idx_m] * scale, 0.0))
+            )
+            losses_m, w_r_m = pruner.compute_validation_losses(
+                fold_sub,
+                X_val_imp,
+                y_val_internal,
+                weights=w_val,
+                cost_matrix=active_cm,
+            )
+            pooled_losses[idx_m].append(losses_m)
+            pooled_weights[idx_m].append(w_r_m)
+
+    raw_steps: list[PruneRiskStep] = []
+    for idx_m, (alpha_m, n_leaves_m, r_sub_m, _) in enumerate(candidates):
+        all_l = np.concatenate(pooled_losses[idx_m])
+        all_w = np.concatenate(pooled_weights[idx_m])
+        val_risk, val_se = pruner.risk_and_se_from_losses(all_l, all_w)
+        raw_steps.append(
+            PruneRiskStep(
+                alpha=alpha_m,
+                n_leaves=n_leaves_m,
+                r_subtree=r_sub_m,
+                val_risk=val_risk,
+                val_se=val_se,
+                within_se_rule=False,
+            )
+        )
+
+    selected_raw, min_raw, threshold_risk = pruner.select_by_se_rule(
+        raw_steps, se_multiplier=mult
+    )
+    annotated_steps = tuple(
+        replace(
+            step_item,
+            within_se_rule=(float(step_item.val_risk) <= threshold_risk + 1e-12),
+        )
+        for step_item in raw_steps
+    )
+    selected_idx = raw_steps.index(selected_raw)
+    selected_model = candidates[selected_idx][3]
+    return AutoPruneResult(
+        selected_alpha=float(selected_raw.alpha),
+        selected_n_leaves=int(selected_raw.n_leaves),
+        selected_risk=float(selected_raw.val_risk),
+        min_risk_alpha=float(min_raw.alpha),
+        min_risk=float(min_raw.val_risk),
+        min_risk_se=float(min_raw.val_se),
+        se_multiplier=float(mult),
+        threshold_risk=float(threshold_risk),
+        eval_basis="cv_kfold",
+        pruned_model=selected_model,
+        steps=annotated_steps,
+    )
+
+
+def auto_prune(
+    session: Session, *, se_multiplier: float = 1.0
+) -> dict[str, Any]:
+    """Select and commit optimal pruned subtree via Breiman m-SE rule (DEC-69)."""
+    from .session_state import FlowState
+
+    session._require(FlowState.TRAINED, "auto_prune")
+    st = session._state
+    if st.tree is None:
+        raise RuntimeError("[session] auto_prune called without trained tree")
+
+    result = _compute_auto_prune_result(
+        session,
+        st.tree,
+        se_multiplier=se_multiplier,
+        train_params=session._last_train_params,
+        cv_engine=session._cv_engine,
+    )
+    report = _auto_prune_result_to_dict(result)
+    leaves_before = sum(1 for nd in st.tree.nodes if nd.is_leaf)
+    leaves_after = int(result.selected_n_leaves)
+    evento = (
+        f"auto_prune:se={result.se_multiplier:.4g}"
+        f"|alpha={result.selected_alpha:.6g}"
+        f"|leaves={leaves_before}->{leaves_after}"
+        f"|basis={result.eval_basis}"
+    )
+    session._cv_report = None
+    session._auto_prune_report = report
+    session._commit(
+        st.state,
+        evento=evento,
+        pruned_tree=result.pruned_model,
+        prune_alpha=float(result.selected_alpha),
+        oos_metrics=None,
+        oot_report=None,
+    )
+    return copy.deepcopy(report)
 
 
 def get_prune_sequence(session: Session) -> list[dict[str, Any]]:
@@ -94,6 +404,10 @@ def _reindex_tree(
         class_labels=model.class_labels,
         target_class=model.target_class,
         target_class_index=model.target_class_index,
+        cost_matrix=model.cost_matrix,
+        priors_mode=model.priors_mode,
+        priors_vector=model.priors_vector,
+        adjust_priors_by_costs=model.adjust_priors_by_costs,
     )
 
 
@@ -193,6 +507,7 @@ def intervene_node(
 
         session._override_tree_history.append(tree)
         session._cv_report = None
+        session._auto_prune_report = None
         return session._commit(
             session._state.state,
             evento=evento,
@@ -228,6 +543,7 @@ def intervene_node(
 
         session._override_tree_history.pop()
         session._cv_report = None
+        session._auto_prune_report = None
         return session._commit(
             session._state.state,
             evento=evento,

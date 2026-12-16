@@ -18,11 +18,14 @@ from typing import Literal
 __all__ = [
     "BASEL_PD_FLOOR_MIN",
     "ActionContext",
+    "AutoPruneSummaryDTO",
     "BatchScoreSummaryDTO",
     "ChampionChallengerDTO",
     "DataPageDTO",
     "DialogBannerDTO",
     "ECLSummaryDTO",
+    "EngineDescriptorDTO",
+    "EngineParameterSpecDTO",
     "GainsRisksSnapshotDTO",
     "GovernanceModeLiteral",
     "GovernanceStamp",
@@ -76,6 +79,10 @@ EvalBasisLiteral = Literal["oos", "cv_kfold", "in_sample"]
 UnivariateStatusLiteral = Literal["ok", "no_split", "error"]
 BannerSeverityLiteral = Literal[
     "info", "warning", "error", "banking", "research", "custom"
+]
+EngineParamTypeLiteral = Literal["int", "float", "bool", "enum"]
+EngineFamilyLiteral = Literal[
+    "chi_square", "impurity", "unbiased_statistical", "specialized"
 ]
 
 _VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
@@ -263,6 +270,7 @@ class ActionContext:
     manual_overrides_count: int
     target_type: TargetTypeLiteral
     validation_scheme: ValidationSchemeLiteral = "holdout"
+    supports_pruning: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -598,3 +606,74 @@ class ProjectManifestDTO:
     dataset_sha256: str | None
     trees: tuple[tuple[str, Mapping[str, object]], ...]
     utc_timestamp: str
+
+
+# ---------------------------------------------------------------------------
+# C. Declarative Engine Registry & Auto-Prune DTOs (Phase 9.3, DEC-66/69/71)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class EngineParameterSpecDTO:
+    """Immutable declarative hyperparameter specification for one white-box engine."""
+
+    name: str
+    param_type: EngineParamTypeLiteral
+    default: int | float | bool | str
+    min_value: int | float | None = None
+    max_value: int | float | None = None
+    strict_min: bool = False
+    strict_max: bool = False
+    choices: tuple[str, ...] = ()
+    step: float | None = None
+    decimals: int | None = None
+    ui_group: str = "engine"
+    affects_fingerprint: bool = True
+    description: str = ""
+    citation: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class EngineDescriptorDTO:
+    """Immutable declarative capability and parameter contract for one engine."""
+
+    engine_id: str
+    display_name: str
+    family: EngineFamilyLiteral
+    supports_pruning: bool = False
+    supports_surrogates: bool = False
+    supports_costs: bool = True
+    supports_cost_sensitive_growth: bool = False
+    supports_priors: bool = False
+    supports_intervals: bool = False
+    supports_interactive_split: bool = True
+    supports_multiclass: bool = True
+    supports_sample_weights: bool = True
+    supported_target_types: tuple[str, ...] = ("BINARY", "CATEGORICAL")
+    supported_predictor_types: tuple[str, ...] = (
+        "CONTINUOUS",
+        "ORDINAL",
+        "NOMINAL",
+    )
+    advanced_tabs: tuple[str, ...] = ("stopping", "costs")
+    parameters: tuple[EngineParameterSpecDTO, ...] = ()
+    citations: tuple[str, ...] = ()
+    icon_name: str = "engine-crt"
+
+
+@dataclass(frozen=True, slots=True)
+class AutoPruneSummaryDTO:
+    """Immutable automated m-SE cost-complexity pruning summary DTO (DEC-69)."""
+
+    selected_alpha: float
+    selected_n_leaves: int
+    selected_risk: float
+    min_risk_alpha: float
+    min_risk: float
+    min_risk_se: float
+    se_multiplier: float
+    threshold_risk: float
+    eval_basis: str
+    steps: tuple[tuple[float, int, float, float, float, bool], ...] = ()
+    tree_id: str = ""
+    stamp: GovernanceStamp | None = None

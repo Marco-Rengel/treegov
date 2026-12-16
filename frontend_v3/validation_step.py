@@ -20,6 +20,7 @@ import html
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QComboBox,
     QFormLayout,
     QFrame,
     QGroupBox,
@@ -65,6 +66,7 @@ class ValidationStep(QWizardPage):
         self._theme: str = theme
         self._n_rows: int = 0
         self._minority_count: int | None = None
+        self._has_weight_col: bool = False
 
         self._build_ui()
         self.retranslate_ui()
@@ -173,7 +175,7 @@ class ValidationStep(QWizardPage):
 
         layout.addWidget(self._group_scheme)
 
-        # Reproducible seed.
+        # Reproducible seed & optional weight-mass stratification (DEC-70).
         seed_form = QFormLayout()
         self._lbl_seed = QLabel()
         self._spin_seed = QSpinBox()
@@ -181,6 +183,14 @@ class ValidationStep(QWizardPage):
         self._spin_seed.setRange(0, 2_147_483_647)
         self._spin_seed.setValue(DEFAULT_SEED)
         seed_form.addRow(self._lbl_seed, self._spin_seed)
+
+        self._lbl_stratify_by = QLabel()
+        self._lbl_stratify_by.setObjectName("lblStratifyBy")
+        self._combo_stratify_by = QComboBox()
+        self._combo_stratify_by.setObjectName("comboStratifyBy")
+        self._combo_stratify_by.addItem("", "count")
+        self._combo_stratify_by.addItem("", "weight")
+        seed_form.addRow(self._lbl_stratify_by, self._combo_stratify_by)
         layout.addLayout(seed_form)
 
         # Inline CV minority validation error.
@@ -199,6 +209,9 @@ class ValidationStep(QWizardPage):
         self._slider_train.valueChanged.connect(self._on_slider_changed)
         self._spin_cv_k.valueChanged.connect(self._on_cv_k_changed)
         self._spin_seed.valueChanged.connect(lambda _v: self.validation_changed.emit())
+        self._combo_stratify_by.currentIndexChanged.connect(
+            lambda _i: self.validation_changed.emit()
+        )
 
     # --- Context updates ---------------------------------------------------
 
@@ -207,10 +220,13 @@ class ValidationStep(QWizardPage):
         *,
         n_rows: int,
         minority_class_count: int | None = None,
+        has_weight_col: bool = False,
     ) -> None:
-        """Update dataset row count and minority class count for live validation."""
+        """Update dataset row count, minority count, and weight availability."""
         self._n_rows = max(0, int(n_rows))
         self._minority_count = minority_class_count
+        self._has_weight_col = bool(has_weight_col)
+        self._sync_stratify_control()
         self._refresh_summaries()
         self._validate_cv_minority()
         self.completeChanged.emit()
@@ -250,6 +266,41 @@ class ValidationStep(QWizardPage):
     def seed(self) -> int:
         return int(self._spin_seed.value())
 
+    def stratify_by(self) -> str:
+        """Return ``'weight'`` when weight stratification is enabled and selected, else ``'count'``."""
+        if not self._combo_stratify_by.isEnabled():
+            return "count"
+        val = str(self._combo_stratify_by.currentData() or "count").strip().lower()
+        return "weight" if val == "weight" else "count"
+
+    def set_stratify_by(self, mode: str) -> None:
+        norm = str(mode or "count").strip().lower()
+        if norm not in ("count", "weight"):
+            raise ValueError(
+                f"Unsupported stratify_by mode: {mode!r} (valid: 'count', 'weight')"
+            )
+        idx = self._combo_stratify_by.findData(norm)
+        if idx >= 0:
+            self._combo_stratify_by.setCurrentIndex(idx)
+
+    def _sync_stratify_control(self) -> None:
+        is_none = self._rb_none.isChecked()
+        can_weight = self._has_weight_col and not is_none
+        self._combo_stratify_by.setEnabled(can_weight)
+        self._lbl_stratify_by.setEnabled(can_weight)
+        if not can_weight:
+            idx = self._combo_stratify_by.findData("count")
+            if idx >= 0 and self._combo_stratify_by.currentIndex() != idx:
+                self._combo_stratify_by.setCurrentIndex(idx)
+        if not self._has_weight_col:
+            tip = tr("wiz2_s3_stratify_disabled_no_weight_tip")
+        elif is_none:
+            tip = tr("wiz2_s3_stratify_disabled_none_tip")
+        else:
+            tip = tr("wiz2_s3_stratify_active_tip")
+        self._combo_stratify_by.setToolTip(tip)
+        self._lbl_stratify_by.setToolTip(tip)
+
     # --- Internal logic ----------------------------------------------------
 
     def _sync_scheme_controls(self) -> None:
@@ -276,6 +327,7 @@ class ValidationStep(QWizardPage):
             widget.setEnabled(is_cv)
 
         self._none_warning_box.setVisible(is_none)
+        self._sync_stratify_control()
 
         self._refresh_summaries()
         self._validate_cv_minority()
@@ -353,5 +405,9 @@ class ValidationStep(QWizardPage):
         self._lbl_train.setText(tr("step3_train_label"))
         self._lbl_cv_k.setText(tr("step3_cv_k_label"))
         self._lbl_seed.setText(tr("step3_seed_label"))
+        self._lbl_stratify_by.setText(tr("wiz2_s3_stratify_label"))
+        self._combo_stratify_by.setItemText(0, tr("wiz2_s3_stratify_count"))
+        self._combo_stratify_by.setItemText(1, tr("wiz2_s3_stratify_weight"))
+        self._sync_stratify_control()
         self._refresh_summaries()
         self._validate_cv_minority()

@@ -58,12 +58,14 @@ import json
 import logging
 import math
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass
-from numbers import Integral
+from numbers import Integral, Real
 
 import numpy as np
 import pandas as pd
 
+from .engine_registry import get_engine_descriptor
 from .log_config import get_logger
 from .types import (
     GovernanceMode,
@@ -76,6 +78,8 @@ from .types import (
 __all__ = [
     "BASEL_PD_FLOOR_MIN",
     "classify_governance_mode",
+    "compute_altered_priors",
+    "predict_node_class",
     "SurrogateRule",
     "TreeNode",
     "TreeModel",
@@ -83,6 +87,155 @@ __all__ = [
 ]
 
 BASEL_PD_FLOOR_MIN: float = 0.0005
+
+
+def _is_uniform_cost_matrix(
+    cm: Sequence[Sequence[float]] | None,
+) -> bool:
+    """Return True if cost_matrix is empty/None or unit off-diagonal (0 diagonal, 1 off-diagonal)."""
+    if not cm:
+        return True
+    k_cls = len(cm)
+    for i in range(k_cls):
+        row = cm[i]
+        if len(row) != k_cls:
+            return False
+        for j in range(k_cls):
+            val = float(row[j])
+            if i == j:
+                if abs(val) > 1e-12:
+                    return False
+            elif abs(val - 1.0) > 1e-12:
+                return False
+    return True
+
+
+def _validate_cost_matrix(
+    cm: Sequence[Sequence[float]] | None,
+    *,
+    expected_k: int | None = None,
+) -> tuple[tuple[float, ...], ...]:
+    """Validate and normalize a K x K misclassification cost matrix."""
+    if not cm:
+        return ()
+    k_cls = len(cm)
+    if k_cls < 2:
+        raise ValueError(
+            f"[tree_builder] cost_matrix must be at least 2x2 (received {k_cls} rows)"
+        )
+    if expected_k is not None and k_cls != expected_k:
+        raise ValueError(
+            f"[tree_builder] cost_matrix shape {k_cls}x{k_cls} does not match "
+            f"K={expected_k} target classes"
+        )
+    rows: list[tuple[float, ...]] = []
+    has_positive_off_diag = False
+    for i, row in enumerate(cm):
+        if len(row) != k_cls:
+            raise ValueError(
+                f"[tree_builder] cost_matrix must be square ({k_cls}x{k_cls}); "
+                f"row {i} has length {len(row)}"
+            )
+        norm_row: list[float] = []
+        for j, val in enumerate(row):
+            if (
+                isinstance(val, (bool, np.bool_))
+                or not isinstance(val, (Real, np.integer, np.floating))
+            ):
+                raise ValueError(
+                    f"[tree_builder] cost_matrix[{i}][{j}] must be a finite float "
+                    f"(received {val!r})"
+                )
+            fval = float(val)
+            if not math.isfinite(fval):
+                raise ValueError(
+                    f"[tree_builder] cost_matrix[{i}][{j}] must be finite "
+                    f"(received {val!r})"
+                )
+            if fval < 0.0:
+                raise ValueError(
+                    f"[tree_builder] cost_matrix[{i}][{j}] must be >= 0 (received {fval})"
+                )
+            if i == j and fval != 0.0:
+                raise ValueError(
+                    f"[tree_builder] cost_matrix[{i}][{i}] diagonal must be 0.0 "
+                    f"(received {fval})"
+                )
+            if i != j and fval > 0.0:
+                has_positive_off_diag = True
+            norm_row.append(fval)
+        rows.append(tuple(norm_row))
+    if not has_positive_off_diag:
+        raise ValueError(
+            "[tree_builder] cost_matrix must have at least one strictly positive "
+            "off-diagonal entry"
+        )
+    return tuple(rows)
+
+
+def compute_altered_priors(
+    base_priors: Sequence[float],
+    cost_matrix: Sequence[Sequence[float]] | None,
+) -> tuple[float, ...]:
+    """Compute Breiman et al. (1984, section 4.4) altered class priors.
+
+    Formula:
+        C(j)     = sum_i C(j, i)
+        pi'(j)   = (C(j) * pi(j)) / sum_k (C(k) * pi(k))
+
+    When ``cost_matrix`` is empty or uniform, returns ``base_priors`` unchanged.
+    """
+    k_cls = len(base_priors)
+    if k_cls < 2:
+        raise ValueError(
+            f"[tree_builder] base_priors must have at least 2 classes (got {k_cls})"
+        )
+    priors = [float(p) for p in base_priors]
+    if any(not math.isfinite(p) or p <= 0.0 for p in priors):
+        raise ValueError(
+            "[tree_builder] base_priors entries must be finite and strictly positive"
+        )
+    if not cost_matrix or _is_uniform_cost_matrix(cost_matrix):
+        total_base = math.fsum(priors)
+        return tuple(p / total_base for p in priors)
+    cm = _validate_cost_matrix(cost_matrix, expected_k=k_cls)
+    row_costs = [math.fsum(row) for row in cm]
+    for j, c_j in enumerate(row_costs):
+        if c_j <= 0.0:
+            raise ValueError(
+                f"[tree_builder] altered priors require strictly positive row "
+                f"cost sum C({j}) > 0 (got {c_j})"
+            )
+    weighted = [row_costs[j] * priors[j] for j in range(k_cls)]
+    denom = math.fsum(weighted)
+    if denom <= 0.0 or not math.isfinite(denom):
+        raise ValueError("[tree_builder] invalid altered priors normalization denominator")
+    return tuple(w_j / denom for w_j in weighted)
+
+
+def predict_node_class(
+    pd_vec: Sequence[float],
+    cost_matrix: Sequence[Sequence[float]] | None = None,
+) -> int:
+    """Return Bayes minimum-expected-cost predicted class index (Breiman et al. 1984).
+
+    Formula:
+        y_hat(t) = argmin_i sum_j C(j, i) * p(j | t)
+
+    Ties break deterministically by smallest canonical class index. Under empty
+    or uniform unit costs, reduces identically to ``argmax_i p(i | t)``.
+    """
+    probs = np.asarray(pd_vec, dtype=float)
+    if probs.ndim != 1 or probs.size < 2 or not np.all(np.isfinite(probs)):
+        raise ValueError(
+            "[tree_builder] pd_vec must be a finite 1-D probability vector of length >= 2"
+        )
+    if not cost_matrix or _is_uniform_cost_matrix(cost_matrix):
+        return int(np.argmax(probs))
+    cm = _validate_cost_matrix(cost_matrix, expected_k=int(probs.size))
+    c_arr = np.asarray(cm, dtype=float)
+    expected_costs = probs @ c_arr  # expected_costs[i] = sum_j p(j|t) * C(j, i)
+    return int(np.argmin(expected_costs))
 
 
 def classify_governance_mode(
@@ -148,6 +301,10 @@ class TreeNode:
     # Phase 9.1 (DEC-53): optional surrogate split rules persisted on internal
     # nodes when the active engine provides surrogate_splits (Breiman 1984 §5.3).
     surrogates: tuple[SurrogateRule, ...] = ()
+    # Phase 9.3 (DEC-68): Bayes cost/prior-optimal predicted canonical class
+    # index when non-uniform cost_matrix or non-"training" priors are active.
+    # None defaults to argmax(pd_final) for full backward compatibility.
+    predicted_class_index: int | None = None
 
     @property
     def gini_impurity(self) -> float:
@@ -181,6 +338,12 @@ class TreeModel:
     class_labels: tuple[str, ...]  # canonical order: index 0 = target_class
     target_class: int | str        # class of interest, as entered by analyst
     target_class_index: int        # always 0 by construction (invariant)
+    # Phase 9.3 (DEC-68): immutable cost/prior configuration metadata for
+    # downstream cost-weighted pruning and reporting.
+    cost_matrix: tuple[tuple[float, ...], ...] = ()
+    priors_mode: str = "training"
+    priors_vector: tuple[float, ...] = ()
+    adjust_priors_by_costs: bool = False
 
     def __post_init__(self) -> None:
         if not self.nodes:
@@ -228,6 +391,15 @@ class TreeModel:
                         f"[TreeModel] nodo {nd.node_id}: w_events invalido "
                         f"(len={len(nd.w_events)}, modelo={K})"
                     )
+            if nd.predicted_class_index is not None and (
+                isinstance(nd.predicted_class_index, bool)
+                or not isinstance(nd.predicted_class_index, Integral)
+                or not (0 <= int(nd.predicted_class_index) < K)
+            ):
+                raise ValueError(
+                    f"[TreeModel] node {nd.node_id}: invalid predicted_class_index "
+                    f"{nd.predicted_class_index!r} for K={K}"
+                )
             if nd.is_leaf:
                 if nd.split is not None or nd.child_ids:
                     raise ValueError(
@@ -291,6 +463,7 @@ class TreeBuilder:
         target_class: int | str,
         class_labels: tuple[str, ...],
         max_depth: int | None = 4,
+        min_parent_size: int | None = None,
         min_child_size: int = 50,
         pd_floor: float | None = 0.0005,
         apply_jeffreys: bool = True,
@@ -303,6 +476,11 @@ class TreeBuilder:
         population_ok_values: tuple[str, ...] = (),
         validation_scheme: str = "holdout",
         cv_k: int | None = None,
+        stratify_by: str = "count",
+        cost_matrix: Sequence[Sequence[float]] | None = None,
+        priors_mode: str = "training",
+        priors_vector: Sequence[float] = (),
+        adjust_priors_by_costs: bool = False,
     ) -> None:
         """max_depth=None -> modo grow_full (crece hasta min_child_size).
 
@@ -374,7 +552,69 @@ class TreeBuilder:
             isinstance(max_depth, bool) or not isinstance(max_depth, Integral)
             or int(max_depth) < 1
         ):
-            raise ValueError(f"max_depth debe ser entero >= 1 o None: {max_depth!r}")
+            raise ValueError(f"max_depth must be integer >= 1 or None: {max_depth!r}")
+        if min_parent_size is not None and (
+            isinstance(min_parent_size, bool)
+            or not isinstance(min_parent_size, Integral)
+            or int(min_parent_size) < 2
+        ):
+            raise ValueError(
+                "[tree_builder] min_parent_size must be an integer >= 2 or None "
+                f"(received {min_parent_size!r})"
+            )
+        if not isinstance(stratify_by, str) or stratify_by not in ("count", "weight"):
+            raise ValueError(
+                "[tree_builder] stratify_by must be 'count' or 'weight' "
+                f"(received {stratify_by!r})"
+            )
+        if not isinstance(priors_mode, str) or priors_mode not in (
+            "training",
+            "equal",
+            "custom",
+        ):
+            raise ValueError(
+                "[tree_builder] priors_mode must be 'training', 'equal', or 'custom' "
+                f"(received {priors_mode!r})"
+            )
+        if not isinstance(adjust_priors_by_costs, bool):
+            raise ValueError(
+                "[tree_builder] adjust_priors_by_costs must be a boolean "
+                f"(received {adjust_priors_by_costs!r})"
+            )
+        norm_priors_vec: tuple[float, ...] = ()
+        if priors_mode == "custom":
+            if not priors_vector:
+                raise ValueError(
+                    "[tree_builder] priors_mode='custom' requires a non-empty priors_vector"
+                )
+            parsed_priors: list[float] = []
+            for idx_p, p_val in enumerate(priors_vector):
+                if (
+                    isinstance(p_val, (bool, np.bool_))
+                    or not isinstance(p_val, (Real, np.integer, np.floating))
+                ):
+                    raise ValueError(
+                        f"[tree_builder] priors_vector[{idx_p}] must be a finite float "
+                        f"(received {p_val!r})"
+                    )
+                pf = float(p_val)
+                if not math.isfinite(pf) or pf <= 0.0:
+                    raise ValueError(
+                        f"[tree_builder] priors_vector[{idx_p}] must be finite and > 0 "
+                        f"(received {p_val!r})"
+                    )
+                parsed_priors.append(pf)
+            p_sum = math.fsum(parsed_priors)
+            if abs(p_sum - 1.0) > 1e-9:
+                raise ValueError(
+                    f"[tree_builder] priors_vector must sum to 1.0 +/- 1e-9 (sum={p_sum:.12g})"
+                )
+            norm_priors_vec = tuple(parsed_priors)
+        elif priors_vector:
+            raise ValueError(
+                f"[tree_builder] priors_vector must be empty when priors_mode={priors_mode!r}"
+            )
+        norm_cost_matrix = _validate_cost_matrix(cost_matrix)
         if (isinstance(min_child_size, bool)
                 or not isinstance(min_child_size, Integral)
                 or int(min_child_size) < 1):
@@ -452,6 +692,9 @@ class TreeBuilder:
         # None -> modo grow_full (el docstring lo promete desde Fase 1.2;
         # antes int(None) lanzaba TypeError: bug corregido en Fase 2.1)
         self.max_depth = None if max_depth is None else int(max_depth)
+        self.min_parent_size: int | None = (
+            None if min_parent_size is None else int(min_parent_size)
+        )
         self.min_child_size = int(min_child_size)
         self.pd_floor = None if pd_floor is None else float(pd_floor)
         self.apply_jeffreys = apply_jeffreys
@@ -465,6 +708,11 @@ class TreeBuilder:
         self._population_ok_values = pop_ok_norm
         self._validation_scheme = validation_scheme
         self._cv_k = cv_k
+        self._stratify_by = stratify_by
+        self._cost_matrix: tuple[tuple[float, ...], ...] = norm_cost_matrix
+        self._priors_mode: str = priors_mode
+        self._priors_vector: tuple[float, ...] = norm_priors_vec
+        self._adjust_priors_by_costs: bool = adjust_priors_by_costs
         self._log = logger if logger is not None else get_logger("builder")
 
     # ------------------------------------------------------------------
@@ -515,6 +763,18 @@ class TreeBuilder:
                 "arbol exige al menos 2 clases"
             )
         class_to_index = {c: i for i, c in enumerate(ordered_classes)}
+        # Natural ascending ordinal order of canonical class codes for
+        # Ordered Twoing (Breiman et al. 1984 section 4.3.3; DEC-67).
+        if isinstance(yv.dtype, pd.CategoricalDtype) and yv.cat.ordered:
+            natural_domain = tuple(
+                c for c in yv.cat.categories if c in class_to_index
+            )
+        else:
+            natural_domain = observed
+        natural_code_order = tuple(class_to_index[c] for c in natural_domain)
+        use_ordered_twoing = (
+            getattr(self._engine, "criterion", None) == "ordered_twoing"
+        )
         # Per-row canonical codes (0 = class of interest).
         ycodes = yv.map(class_to_index).to_numpy(dtype=np.int64)
         if len(self._class_labels) != K:
@@ -539,6 +799,60 @@ class TreeBuilder:
             "[builder] ponderado=%s weight_col=%s min_child_weight=%s",
             self._weights is not None, self._weight_col, self._min_child_weight,
         )
+
+        # Phase 9.3 (DEC-68): validate engine capabilities and resolve base/altered priors.
+        method_name = self._method_name()
+        try:
+            eng_desc = get_engine_descriptor(method_name)
+            supports_priors = bool(eng_desc.supports_priors)
+            supports_cost_growth = bool(eng_desc.supports_cost_sensitive_growth)
+        except KeyError:
+            supports_priors = False
+            supports_cost_growth = False
+
+        if self._priors_mode != "training" or self._adjust_priors_by_costs:
+            if not supports_priors:
+                raise ValueError(
+                    f"[tree_builder] engine {method_name!r} does not support "
+                    "class priors or adjust_priors_by_costs (supported engines: CRT, QUEST)"
+                )
+
+        if self._cost_matrix:
+            _validate_cost_matrix(self._cost_matrix, expected_k=K)
+        if self._priors_mode == "custom" and len(self._priors_vector) != K:
+            raise ValueError(
+                f"[tree_builder] priors_vector length ({len(self._priors_vector)}) "
+                f"does not match K={K} observed classes"
+            )
+
+        non_uniform_costs = bool(self._cost_matrix) and not _is_uniform_cost_matrix(
+            self._cost_matrix
+        )
+        root_w_counts = (
+            np.bincount(ycodes, minlength=K).astype(float)
+            if self._weights is None
+            else np.bincount(ycodes, weights=w, minlength=K).astype(float)
+        )
+        root_w_total = float(root_w_counts.sum())
+        if self._priors_mode == "training":
+            base_priors = tuple(float(c / root_w_total) for c in root_w_counts)
+        elif self._priors_mode == "equal":
+            base_priors = tuple(1.0 / K for _ in range(K))
+        else:
+            base_priors = self._priors_vector
+
+        if self._adjust_priors_by_costs and non_uniform_costs:
+            effective_priors = compute_altered_priors(base_priors, self._cost_matrix)
+        else:
+            effective_priors = base_priors
+
+        has_prior_or_cost_growth = (
+            (non_uniform_costs and supports_cost_growth)
+            or (self._priors_mode != "training" and supports_priors)
+        )
+        track_predicted_class = non_uniform_costs or self._priors_mode != "training"
+        root_class_weights_tuple = tuple(float(c) for c in root_w_counts)
+        active_cost_matrix = self._cost_matrix if non_uniform_costs else ()
 
         fingerprint = self._fingerprint(spec, class_labels_tuple)
         nodos: list[TreeNode] = []
@@ -600,22 +914,62 @@ class TreeBuilder:
             else:
                 pd_f_tuple = pd_j_tuple
 
+            pred_cls_idx: int | None = None
+            if track_predicted_class:
+                if self._priors_mode == "training":
+                    pred_probs: Sequence[float] = pd_f_tuple
+                else:
+                    joint = np.array(
+                        [
+                            base_priors[j] * (float(w_counts[j]) / root_class_weights_tuple[j])
+                            if root_class_weights_tuple[j] > 0.0
+                            else 0.0
+                            for j in range(K)
+                        ],
+                        dtype=float,
+                    )
+                    j_sum = float(joint.sum())
+                    pred_probs = (
+                        tuple(float(v / j_sum) for v in joint)
+                        if j_sum > 0.0
+                        else pd_f_tuple
+                    )
+                pred_cls_idx = predict_node_class(
+                    pred_probs, active_cost_matrix if non_uniform_costs else None
+                )
+
             razon: str | None = None
             cfg: SplitConfig | None = None
             partes: list[np.ndarray] | None = None
 
             if self.max_depth is not None and depth >= self.max_depth:
                 razon = "max_depth"
+            elif self.min_parent_size is not None and n < self.min_parent_size:
+                razon = "min_parent"
             elif n < 2 * self.min_child_size:
                 razon = "min_child"
             else:
+                split_kwargs: dict[str, object] = {
+                    "target_type": self._target_type,
+                    "weights": None if self._weights is None else w[idx],
+                }
+                if use_ordered_twoing:
+                    split_kwargs["class_order"] = natural_code_order
+                if has_prior_or_cost_growth:
+                    split_kwargs["effective_priors"] = effective_priors
+                    split_kwargs["root_class_weights"] = root_class_weights_tuple
+                    split_kwargs["cost_matrix"] = (
+                        active_cost_matrix if non_uniform_costs else None
+                    )
+                    split_kwargs["adjust_priors_by_costs"] = bool(
+                        self._adjust_priors_by_costs
+                    )
                 cfg = self._engine.best_split(
                     X.iloc[idx],
                     pd.Series(ycodes[idx], index=yv.iloc[idx].index),
                     spec,
-                    target_type=self._target_type,
-                    weights=None if self._weights is None else w[idx],
-                )  # excepciones PROPAGAN (fail-fast, no capturamos)
+                    **split_kwargs,
+                )  # exceptions propagate fail-fast
                 if cfg is None:
                     razon = "sin_split"
                 else:
@@ -639,6 +993,7 @@ class TreeBuilder:
                     pd_final=pd_f_tuple, class_labels=class_labels_tuple,
                     is_leaf=True, split=None, child_ids=(), leaf_reason=razon,
                     w_events=w_events_tuple,
+                    predicted_class_index=pred_cls_idx,
                 ))
                 self._log.debug(
                     "[builder] nodo %d HOJA (%s) n=%d n_events=%s pd=%s",
@@ -654,13 +1009,18 @@ class TreeBuilder:
                 hasattr(self._engine, "surrogate_splits")
                 and getattr(self._engine, "max_surrogates", 0) > 0
             ):
+                surr_kwargs: dict[str, object] = {
+                    "target_type": self._target_type,
+                    "weights": None if self._weights is None else w[idx],
+                }
+                if use_ordered_twoing:
+                    surr_kwargs["class_order"] = natural_code_order
                 raw_surrogates = self._engine.surrogate_splits(
                     cfg,
                     X.iloc[idx],
                     pd.Series(ycodes[idx], index=yv.iloc[idx].index),
                     spec,
-                    target_type=self._target_type,
-                    weights=None if self._weights is None else w[idx],
+                    **surr_kwargs,
                 )
                 surrogates_tuple = tuple(
                     SurrogateRule(
@@ -678,6 +1038,7 @@ class TreeBuilder:
                 pd_final=pd_f_tuple, class_labels=class_labels_tuple,
                 is_leaf=False, split=cfg, child_ids=child_ids, leaf_reason=None,
                 w_events=w_events_tuple, surrogates=surrogates_tuple,
+                predicted_class_index=pred_cls_idx,
             ))
             self._log.info(
                 "[builder] nodo %d divide con %r en %d ramas (ids %s)",
@@ -686,13 +1047,19 @@ class TreeBuilder:
             for cid, part in zip(child_ids, partes):  # type: ignore[arg-type]
                 cola.append((cid, node_id, depth + 1, part))
 
-        metodo = self._method_name()
+        metodo = method_name
         modelo = TreeModel(
             root_id=0, nodes=tuple(nodos), method=metodo,
             params_fingerprint=fingerprint,
             class_labels=class_labels_tuple,
             target_class=self._target_class,
             target_class_index=0,
+            cost_matrix=active_cost_matrix,
+            priors_mode=self._priors_mode,
+            priors_vector=self._priors_vector if self._priors_mode == "custom" else (),
+            adjust_priors_by_costs=bool(
+                self._adjust_priors_by_costs and non_uniform_costs
+            ),
         )
         self._log.info(
             "[builder] arbol %s: %d nodos (%d hojas), fingerprint=%s",
@@ -757,6 +1124,9 @@ class TreeBuilder:
         return partes
 
     def _method_name(self) -> str:
+        explicit_id = getattr(self._engine, "engine_id", None)
+        if isinstance(explicit_id, str) and explicit_id.strip():
+            return explicit_id.strip()
         cls = type(self._engine).__name__
         if cls == "ChaidEngine":
             return "CHAID_EXHAUSTIVE" if getattr(self._engine, "exhaustive", False) else "CHAID"
@@ -794,6 +1164,10 @@ class TreeBuilder:
             k: str(v) for k, v in sorted(vars(self._engine).items())
             if not k.startswith("_") and not callable(v)
         }
+        extras_fn = getattr(self._engine, "_fingerprint_extras", None)
+        if callable(extras_fn):
+            for k, v in sorted(extras_fn().items()):
+                engine_params[str(k)] = str(v)
         payload = {
             "method": self._method_name(),
             "engine_params": engine_params,
@@ -817,9 +1191,27 @@ class TreeBuilder:
             "population_col": self._population_col,
             "population_ok_values": list(self._population_ok_values),
         }
+        if self.min_parent_size is not None:
+            payload["min_parent_size"] = self.min_parent_size
         if self._validation_scheme != "holdout":
             payload["validation_scheme"] = self._validation_scheme
         if self._cv_k is not None:
             payload["cv_k"] = self._cv_k
+        if self._stratify_by != "count":
+            payload["stratify_by"] = self._stratify_by
+        if self._cost_matrix and not _is_uniform_cost_matrix(self._cost_matrix):
+            payload["cost_matrix"] = [
+                [float(v) for v in row] for row in self._cost_matrix
+            ]
+        if self._priors_mode != "training":
+            payload["priors_mode"] = self._priors_mode
+            if self._priors_mode == "custom":
+                payload["priors_vector"] = [float(v) for v in self._priors_vector]
+        if (
+            self._adjust_priors_by_costs
+            and self._cost_matrix
+            and not _is_uniform_cost_matrix(self._cost_matrix)
+        ):
+            payload["adjust_priors_by_costs"] = True
         blob = json.dumps(payload, sort_keys=True).encode("utf-8")
         return hashlib.sha256(blob).hexdigest()[:16]

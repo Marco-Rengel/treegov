@@ -16,11 +16,12 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QLocale, Qt, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
+    QDoubleSpinBox,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -87,6 +88,7 @@ class PruneDialog(QDialog):
     """Modal Layer L2 Cost-Complexity Pruning dialog."""
 
     prune_alpha_requested = Signal(float)
+    auto_prune_requested = Signal(float)
 
     def __init__(
         self,
@@ -96,6 +98,8 @@ class PruneDialog(QDialog):
         stamp: GovernanceStamp | None = None,
         sequence: Sequence[Mapping[str, object]] | None = None,
         apply_directly: bool = False,
+        supports_pruning: bool | None = None,
+        validation_scheme: str | None = None,
         theme: str = _DEFAULT_THEME,
         parent: QWidget | None = None,
     ) -> None:
@@ -107,6 +111,9 @@ class PruneDialog(QDialog):
         self._theme = theme if theme in available_themes() else _DEFAULT_THEME
         self._selected_alpha: float | None = None
         self._bus_connected = False
+        self._supports_pruning, self._validation_scheme = self._resolve_auto_prune_caps(
+            supports_pruning, validation_scheme
+        )
 
         if sequence is not None:
             self._sequence: tuple[dict[str, object], ...] = tuple(
@@ -130,6 +137,29 @@ class PruneDialog(QDialog):
 
         language_bus.language_changed.connect(self._on_language_changed)
         self._bus_connected = True
+
+    def _resolve_auto_prune_caps(
+        self,
+        supports_pruning: bool | None,
+        validation_scheme: str | None,
+    ) -> tuple[bool, str]:
+        sup = supports_pruning
+        scheme = validation_scheme
+        if (sup is None or scheme is None) and self._coordinator is not None and hasattr(
+            self._coordinator, "build_action_context"
+        ):
+            try:
+                ctx = self._coordinator.build_action_context(self._tree_id)
+                if sup is None:
+                    sup = bool(getattr(ctx, "supports_pruning", False))
+                if scheme is None:
+                    scheme = str(getattr(ctx, "validation_scheme", "holdout"))
+            except (KeyError, ValueError, RuntimeError):
+                pass
+        return (
+            bool(sup) if sup is not None else False,
+            str(scheme or "holdout").strip().lower(),
+        )
 
     def _resolve_stamp(self, stamp: GovernanceStamp | None) -> GovernanceStamp:
         if stamp is not None:
@@ -212,6 +242,28 @@ class PruneDialog(QDialog):
         self._lbl_error.setVisible(False)
         layout.addWidget(self._lbl_error)
 
+        # Automated Breiman m-SE pruning strip (CRT / QUEST on Holdout or CV, DEC-69).
+        auto_row = QHBoxLayout()
+        self._lbl_se_mult = QLabel(self)
+        self._spin_se_mult = QDoubleSpinBox(self)
+        self._spin_se_mult.setObjectName("spinPruneSeMultiplier")
+        self._spin_se_mult.setLocale(QLocale.c())
+        self._spin_se_mult.setDecimals(2)
+        self._spin_se_mult.setRange(0.0, 2.5)
+        self._spin_se_mult.setSingleStep(0.25)
+        self._spin_se_mult.setValue(1.0)
+        self._btn_auto_prune = QPushButton(self)
+        self._btn_auto_prune.setObjectName("btnAutoPruneSe")
+        self._btn_auto_prune.clicked.connect(self._on_auto_prune)
+        can_auto = self._supports_pruning and self._validation_scheme != "none"
+        self._spin_se_mult.setEnabled(can_auto)
+        self._btn_auto_prune.setEnabled(can_auto)
+        auto_row.addWidget(self._lbl_se_mult)
+        auto_row.addWidget(self._spin_se_mult)
+        auto_row.addWidget(self._btn_auto_prune)
+        auto_row.addStretch(1)
+        layout.addLayout(auto_row)
+
         btn_row = QHBoxLayout()
         self._btn_copy = QPushButton(self)
         self._btn_copy.setObjectName("btnCopyPruneTsv")
@@ -271,6 +323,22 @@ class PruneDialog(QDialog):
     def _on_copy_tsv(self) -> None:
         copy_table_to_tsv(self._table)
 
+    def _on_auto_prune(self) -> None:
+        if not (self._supports_pruning and self._validation_scheme != "none"):
+            return
+        se_val = float(self._spin_se_mult.value())
+        self._lbl_error.setVisible(False)
+        if self._apply_directly and self._coordinator is not None:
+            try:
+                dto = self._coordinator.auto_prune(self._tree_id, se_multiplier=se_val)
+                self._selected_alpha = float(dto.selected_alpha)
+            except (KeyError, ValueError, RuntimeError) as exc:
+                self._lbl_error.setText(str(exc))
+                self._lbl_error.setVisible(True)
+                return
+        self.auto_prune_requested.emit(se_val)
+        self.accept()
+
     def _on_apply(self) -> None:
         row = self._table.currentRow()
         if not (0 <= row < len(self._sequence)):
@@ -309,6 +377,16 @@ class PruneDialog(QDialog):
         self._btn_copy.setText(tr("mrm2_btn_copy_tsv"))
         self._btn_apply.setText(tr("prune_btn_apply"))
         self._btn_close.setText(tr("mrm2_btn_close"))
+        self._lbl_se_mult.setText(tr("wiz2_adv_prune_se_mult"))
+        self._btn_auto_prune.setText(tr("prune_btn_auto_se"))
+        if not self._supports_pruning:
+            auto_tip = tr("act_grow_prune_unsupported_engine_tip")
+        elif self._validation_scheme == "none":
+            auto_tip = tr("act_grow_prune_unvalidated_tip")
+        else:
+            auto_tip = tr("prune_btn_auto_se_tip")
+        self._btn_auto_prune.setToolTip(auto_tip)
+        self._spin_se_mult.setToolTip(auto_tip)
 
         mode = self._stamp.governance_mode
         pill_keys = {

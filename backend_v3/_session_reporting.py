@@ -6,6 +6,7 @@ All functions are read-only queries returning plain-Python DTOs (no state mutati
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
@@ -18,7 +19,7 @@ from .reporting import (
     build_classification_matrix_multiclass,
     build_gains_table,
 )
-from .tree_builder import classify_governance_mode
+from .tree_builder import _is_uniform_cost_matrix, classify_governance_mode
 from .types import TargetType
 from .validation import predict_leaf_assignment
 
@@ -174,6 +175,12 @@ def get_classification_matrix(
     leaf_assignment = predict_leaf_assignment(
         tree, X, unseen_policy=unseen_policy
     )
+    st = session._state
+    active_cost = (
+        st.cost_matrix
+        if (st.cost_matrix and not _is_uniform_cost_matrix(st.cost_matrix))
+        else None
+    )
     if n_classes == 2:
         pd_per_leaf = {
             nd.node_id: nd.pd_final[0] for nd in tree.nodes if nd.is_leaf
@@ -184,10 +191,16 @@ def get_classification_matrix(
             pd_per_leaf,
             threshold=threshold,
             weights=session._partition_weights(partition),
+            cost_matrix=active_cost,
         )
     else:
         pd_per_leaf = {
             nd.node_id: tuple(nd.pd_final) for nd in tree.nodes if nd.is_leaf
+        }
+        pred_per_leaf = {
+            nd.node_id: int(nd.predicted_class_index)
+            for nd in tree.nodes
+            if nd.is_leaf and nd.predicted_class_index is not None
         }
         y_internal = session._translate_y_to_internal(y)
         result = build_classification_matrix_multiclass(
@@ -196,6 +209,8 @@ def get_classification_matrix(
             pd_per_leaf,
             weights=session._partition_weights(partition),
             class_labels=tree.class_labels,
+            cost_matrix=active_cost,
+            predicted_class_per_leaf=pred_per_leaf or None,
         )
     session._log.info(
         "[session] get_classification_matrix: partition=%s K=%d",
@@ -203,6 +218,104 @@ def get_classification_matrix(
         n_classes,
     )
     return asdict(result)
+
+
+_WEIGHT_DRIFT_WARN_THRESHOLD: float = 0.05
+_WEIGHT_DRIFT_WARNING_MSG: str = (
+    "Weighted mass drift exceeds 5 percentage points — consider stratify_by='weight'"
+)
+_BONFERRONI_DISABLED_WARNING: str = (
+    "CHAID Bonferroni multiplicity adjustment disabled — inflated Type I error risk"
+)
+
+
+def _compute_weight_balance(session: Session) -> dict[str, Any] | None:
+    """Compute weighted mass-balance diagnostics for holdout or CV partitions (DEC-70)."""
+    st = session._state
+    if (
+        session._w_col is None
+        or session._df is None
+        or st.target is None
+        or st.validation_scheme not in ("holdout", "cv")
+    ):
+        return None
+    df = session._df
+    w_all = df[session._w_col].to_numpy(dtype=float)
+    y_all = df[st.target].to_numpy()
+    labels_map = dict(st.class_labels)
+
+    if st.validation_scheme == "holdout":
+        if st.train_idx is None or st.test_idx is None or st.train_frac is None:
+            return None
+        tr_idx = np.asarray(st.train_idx, dtype=int)
+        te_idx = np.asarray(st.test_idx, dtype=int)
+        if tr_idx.size == 0 or te_idx.size == 0:
+            return None
+        y_tr, w_tr = y_all[tr_idx], w_all[tr_idx]
+        y_te, w_te = y_all[te_idx], w_all[te_idx]
+        all_idx = np.concatenate([tr_idx, te_idx])
+        classes = list(np.unique(y_all[all_idx]))
+        per_class_share: dict[str, float] = {}
+        drifts: list[float] = []
+        target_frac = float(st.train_frac)
+        for cls in classes:
+            w_c_tr = float(w_tr[y_tr == cls].sum())
+            w_c_te = float(w_te[y_te == cls].sum())
+            w_c_tot = w_c_tr + w_c_te
+            if w_c_tot <= 0.0:
+                continue
+            share = w_c_tr / w_c_tot
+            native_cls = session._cell_native(cls)
+            lbl = str(labels_map.get(native_cls, str(native_cls)))
+            per_class_share[lbl] = float(share)
+            drifts.append(abs(share - target_frac))
+        max_drift = float(max(drifts)) if drifts else 0.0
+        warning = (
+            _WEIGHT_DRIFT_WARNING_MSG
+            if max_drift > _WEIGHT_DRIFT_WARN_THRESHOLD
+            else None
+        )
+        return {
+            "stratify_by": str(st.stratify_by),
+            "per_class_train_weight_share": per_class_share,
+            "max_abs_mass_drift": max_drift,
+            "warning": warning,
+        }
+
+    # validation_scheme == "cv"
+    if not st.cv_folds:
+        return None
+    k_folds = len(st.cv_folds)
+    target_fold_share = 1.0 / float(k_folds)
+    val_indices_list = [np.asarray(val_idx, dtype=int) for _, val_idx in st.cv_folds]
+    all_ok_idx = np.concatenate(val_indices_list)
+    total_w = float(w_all[all_ok_idx].sum())
+    if total_w <= 0.0:
+        return None
+    per_fold_share = [
+        float(w_all[val_idx].sum() / total_w) for val_idx in val_indices_list
+    ]
+    classes = list(np.unique(y_all[all_ok_idx]))
+    drifts = []
+    for cls in classes:
+        w_c_tot = float(w_all[all_ok_idx][y_all[all_ok_idx] == cls].sum())
+        if w_c_tot <= 0.0:
+            continue
+        for val_idx in val_indices_list:
+            w_cf = float(w_all[val_idx][y_all[val_idx] == cls].sum())
+            drifts.append(abs(w_cf / w_c_tot - target_fold_share))
+    max_drift = float(max(drifts)) if drifts else 0.0
+    warning = (
+        _WEIGHT_DRIFT_WARNING_MSG
+        if max_drift > _WEIGHT_DRIFT_WARN_THRESHOLD
+        else None
+    )
+    return {
+        "stratify_by": str(st.stratify_by),
+        "per_fold_weight_share": per_fold_share,
+        "max_abs_mass_drift": max_drift,
+        "warning": warning,
+    }
 
 
 def get_summary(session: Session) -> dict | None:
@@ -250,6 +363,34 @@ def get_summary(session: Session) -> dict | None:
     else:
         target_class = session._cell_native(target_class)
 
+    mrm_warnings: list[str] = []
+    last_eng = getattr(session, "_last_train_engine", None)
+    bonf_disabled = False
+    if last_eng is not None and getattr(last_eng, "bonferroni_adjust", True) is False:
+        bonf_disabled = True
+    elif (
+        isinstance(params.get("engine_params"), dict)
+        and params["engine_params"].get("bonferroni_adjust") is False
+    ):
+        bonf_disabled = True
+    if bonf_disabled:
+        mrm_warnings.append(_BONFERRONI_DISABLED_WARNING)
+
+    weight_balance = _compute_weight_balance(session)
+    cost_matrix_active = bool(
+        st.cost_matrix and not _is_uniform_cost_matrix(st.cost_matrix)
+    )
+    priors_summary: str | list[float] = (
+        [float(v) for v in st.priors_vector]
+        if st.priors_mode == "custom"
+        else str(st.priors_mode)
+    )
+    auto_prune_summary = (
+        None
+        if session._auto_prune_report is None
+        else copy.deepcopy(session._auto_prune_report)
+    )
+
     summary = {
         "model": {
             "method": tree.method,
@@ -262,6 +403,7 @@ def get_summary(session: Session) -> dict | None:
             "governance_mode": governance_mode,
             "model_scope": str(st.model_scope),
             "univariate_predictor": st.univariate_predictor,
+            "cost_matrix_active": cost_matrix_active,
         },
         "dataset": {
             "path": st.csv_path,
@@ -289,10 +431,17 @@ def get_summary(session: Session) -> dict | None:
             "has_cv": has_cv,
             "is_unvalidated": is_unvalidated,
             "validation_warning": validation_warning,
+            "stratify_by": str(st.stratify_by),
+            "weight_balance": weight_balance,
         },
         "governance": {
             "apply_jeffreys": apply_jeffreys,
             "pd_floor": None if pd_floor is None else float(pd_floor),
+            "min_parent_size": (
+                None
+                if params.get("min_parent_size") is None
+                else int(params["min_parent_size"])
+            ),
             "min_child_size": (
                 None
                 if params.get("min_child_size") is None
@@ -308,6 +457,12 @@ def get_summary(session: Session) -> dict | None:
                 if params.get("max_depth") is None
                 else int(params["max_depth"])
             ),
+            "bonferroni_adjust": not bonf_disabled,
+            "priors": priors_summary,
+            "adjust_priors_by_costs": bool(st.adjust_priors_by_costs),
+            "cost_matrix_active": cost_matrix_active,
+            "auto_prune": auto_prune_summary,
+            "mrm_warnings": mrm_warnings,
         },
         "validation": {
             "oos_metrics": oos_oot.get("oos"),
@@ -356,6 +511,8 @@ def get_validation_status(session: Session) -> dict[str, Any]:
         "n_oot": st.n_oot,
         "is_unvalidated": is_unvalidated,
         "validation_warning": validation_warning,
+        "stratify_by": str(st.stratify_by),
+        "weight_balance": _compute_weight_balance(session),
     }
 
 

@@ -13,10 +13,15 @@ import math
 from collections.abc import Mapping, Sequence
 
 from .view_models import (
+    AutoPruneSummaryDTO,
     BatchScoreSummaryDTO,
     ChampionChallengerDTO,
     DataPageDTO,
     ECLSummaryDTO,
+    EngineDescriptorDTO,
+    EngineFamilyLiteral,
+    EngineParameterSpecDTO,
+    EngineParamTypeLiteral,
     EvalBasisLiteral,
     GainsRisksSnapshotDTO,
     GovernanceModeLiteral,
@@ -39,11 +44,14 @@ from .view_models import (
 )
 
 __all__ = [
+    "build_auto_prune_summary_dto",
     "build_batch_summary_dto",
     "build_cc_dto",
     "build_column_profiles",
     "build_data_page_dto",
     "build_ecl_summary_dto",
+    "build_engine_descriptor_dto",
+    "build_engine_parameter_spec_dto",
     "build_gains_risks_dto",
     "build_governance_stamp",
     "build_oot_report_dto",
@@ -465,7 +473,15 @@ def build_tree_snapshot_dto(
     for nd in nodes:
         parent = None if nd.parent_id is None else nodes[int(nd.parent_id)]
         rates = tuple(float(p) for p in nd.pd_final)
-        best_idx = max(range(len(rates)), key=lambda i: rates[i]) if rates else 0
+        raw_pred_idx = getattr(nd, "predicted_class_index", None)
+        if (
+            isinstance(raw_pred_idx, int)
+            and not isinstance(raw_pred_idx, bool)
+            and 0 <= raw_pred_idx < len(nd.class_labels)
+        ):
+            best_idx = raw_pred_idx
+        else:
+            best_idx = max(range(len(rates)), key=lambda i: rates[i]) if rates else 0
         pred_cls = str(nd.class_labels[best_idx]) if nd.class_labels else ""
         s_n, s_rate = None, None
         if sample_stats is not None and nd.node_id in sample_stats:
@@ -1022,3 +1038,174 @@ def build_univariate_rows(
 ) -> tuple[UnivariateRowDTO, ...]:
     """Convert a sequence of univariate row dicts into frozen UnivariateRowDTOs."""
     return tuple(build_univariate_row_dto(row) for row in raw_rows)
+
+
+def _norm_param_type(raw: object) -> EngineParamTypeLiteral:
+    norm = str(raw or "float").strip().lower()
+    if norm in ("int", "float", "bool", "enum"):
+        return norm  # type: ignore[return-value]
+    return "float"
+
+
+def _norm_engine_family(raw: object) -> EngineFamilyLiteral:
+    norm = str(raw or "specialized").strip().lower()
+    if norm in ("chi_square", "impurity", "unbiased_statistical", "specialized"):
+        return norm  # type: ignore[return-value]
+    return "specialized"
+
+
+def _norm_bound(raw: object) -> int | float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    val = _to_native_scalar(raw)
+    if isinstance(val, int) and not isinstance(val, bool):
+        return int(val)
+    if isinstance(val, float) and math.isfinite(val):
+        return float(val)
+    return None
+
+
+def build_engine_parameter_spec_dto(
+    raw: Mapping[str, object],
+) -> EngineParameterSpecDTO:
+    """Convert a serialized EngineParameterSpec dict into EngineParameterSpecDTO."""
+    ptype = _norm_param_type(raw.get("param_type"))
+    raw_default = raw.get("default")
+    default_val: int | float | bool | str
+    if ptype == "bool":
+        default_val = bool(raw_default)
+    elif ptype == "int":
+        default_val = int(raw_default) if isinstance(raw_default, (int, float)) and not isinstance(raw_default, bool) else 0
+    elif ptype == "float":
+        default_val = _norm_float(raw_default, 0.0)
+    else:
+        default_val = str(raw_default or "")
+
+    raw_choices = raw.get("choices", ())
+    choices = (
+        tuple(str(c) for c in raw_choices)
+        if isinstance(raw_choices, (list, tuple))
+        else ()
+    )
+    raw_dec = raw.get("decimals")
+    decimals = (
+        int(raw_dec)
+        if isinstance(raw_dec, int) and not isinstance(raw_dec, bool)
+        else None
+    )
+    return EngineParameterSpecDTO(
+        name=str(raw.get("name", "")),
+        param_type=ptype,
+        default=default_val,
+        min_value=_norm_bound(raw.get("min_value")),
+        max_value=_norm_bound(raw.get("max_value")),
+        strict_min=bool(raw.get("strict_min", False)),
+        strict_max=bool(raw.get("strict_max", False)),
+        choices=choices,
+        step=_norm_opt_float(raw.get("step")),
+        decimals=decimals,
+        ui_group=str(raw.get("ui_group", "engine") or "engine"),
+        affects_fingerprint=bool(raw.get("affects_fingerprint", True)),
+        description=str(raw.get("description", "") or ""),
+        citation=str(raw.get("citation", "") or ""),
+    )
+
+
+def build_engine_descriptor_dto(
+    raw: Mapping[str, object],
+) -> EngineDescriptorDTO:
+    """Convert ``descriptor_to_dict(...)`` into a frozen EngineDescriptorDTO."""
+    raw_params = raw.get("parameters", ())
+    params = (
+        tuple(
+            build_engine_parameter_spec_dto(item)
+            for item in raw_params
+            if isinstance(item, Mapping)
+        )
+        if isinstance(raw_params, (list, tuple))
+        else ()
+    )
+    raw_targets = raw.get("supported_target_types", ("BINARY", "CATEGORICAL"))
+    raw_preds = raw.get(
+        "supported_predictor_types", ("CONTINUOUS", "ORDINAL", "NOMINAL")
+    )
+    raw_tabs = raw.get("advanced_tabs", ("stopping", "costs"))
+    raw_cites = raw.get("citations", ())
+    return EngineDescriptorDTO(
+        engine_id=str(raw.get("engine_id", "")).strip().upper(),
+        display_name=str(raw.get("display_name", "")),
+        family=_norm_engine_family(raw.get("family")),
+        supports_pruning=bool(raw.get("supports_pruning", False)),
+        supports_surrogates=bool(raw.get("supports_surrogates", False)),
+        supports_costs=bool(raw.get("supports_costs", True)),
+        supports_cost_sensitive_growth=bool(
+            raw.get("supports_cost_sensitive_growth", False)
+        ),
+        supports_priors=bool(raw.get("supports_priors", False)),
+        supports_intervals=bool(raw.get("supports_intervals", False)),
+        supports_interactive_split=bool(
+            raw.get("supports_interactive_split", True)
+        ),
+        supports_multiclass=bool(raw.get("supports_multiclass", True)),
+        supports_sample_weights=bool(raw.get("supports_sample_weights", True)),
+        supported_target_types=(
+            tuple(str(t) for t in raw_targets)
+            if isinstance(raw_targets, (list, tuple))
+            else ("BINARY", "CATEGORICAL")
+        ),
+        supported_predictor_types=(
+            tuple(str(p) for p in raw_preds)
+            if isinstance(raw_preds, (list, tuple))
+            else ("CONTINUOUS", "ORDINAL", "NOMINAL")
+        ),
+        advanced_tabs=(
+            tuple(str(t) for t in raw_tabs)
+            if isinstance(raw_tabs, (list, tuple))
+            else ("stopping", "costs")
+        ),
+        parameters=params,
+        citations=(
+            tuple(str(c) for c in raw_cites)
+            if isinstance(raw_cites, (list, tuple))
+            else ()
+        ),
+        icon_name=str(raw.get("icon_name", "engine-crt") or "engine-crt"),
+    )
+
+
+def build_auto_prune_summary_dto(
+    raw: Mapping[str, object],
+    *,
+    tree_id: str = "",
+    stamp: GovernanceStamp | None = None,
+) -> AutoPruneSummaryDTO:
+    """Convert ``Session.auto_prune()`` result dict into AutoPruneSummaryDTO."""
+    raw_steps = raw.get("steps", ())
+    steps_out: list[tuple[float, int, float, float, float, bool]] = []
+    if isinstance(raw_steps, (list, tuple)):
+        for item in raw_steps:
+            if isinstance(item, Mapping):
+                steps_out.append(
+                    (
+                        _norm_float(item.get("alpha"), 0.0),
+                        int(item.get("n_leaves", 0)),  # type: ignore[arg-type]
+                        _norm_float(item.get("r_subtree"), 0.0),
+                        _norm_float(item.get("val_risk"), 0.0),
+                        _norm_float(item.get("val_se"), 0.0),
+                        bool(item.get("within_se_rule", False)),
+                    )
+                )
+    return AutoPruneSummaryDTO(
+        selected_alpha=_norm_float(raw.get("selected_alpha"), 0.0),
+        selected_n_leaves=int(raw.get("selected_n_leaves", 0)),  # type: ignore[arg-type]
+        selected_risk=_norm_float(raw.get("selected_risk"), 0.0),
+        min_risk_alpha=_norm_float(raw.get("min_risk_alpha"), 0.0),
+        min_risk=_norm_float(raw.get("min_risk"), 0.0),
+        min_risk_se=_norm_float(raw.get("min_risk_se"), 0.0),
+        se_multiplier=_norm_float(raw.get("se_multiplier"), 1.0),
+        threshold_risk=_norm_float(raw.get("threshold_risk"), 0.0),
+        eval_basis=str(raw.get("eval_basis", "holdout") or "holdout"),
+        steps=tuple(steps_out),
+        tree_id=str(tree_id),
+        stamp=stamp,
+    )

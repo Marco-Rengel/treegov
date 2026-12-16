@@ -348,12 +348,16 @@ def launch_model_wizard(shell: Any) -> ModelWizard | None:
         except (KeyError, ValueError, RuntimeError):
             return False
 
+    engine_descs = (
+        coord.list_engines() if hasattr(coord, "list_engines") else None
+    )
     wiz = ModelWizard(
         meta,
         target_provider=lambda col: _adapt_target_profile(coord.describe_variable(col, role="target", tree_id=tid)),
         weight_validator=_weight_ok,
         population_provider=lambda col: _adapt_population_profile(coord.describe_variable(col, role="population", tree_id=tid)),
         quantile_provider=lambda col, k: coord.compute_variable_intervals(col, k, tree_id=tid),
+        engine_descriptors=engine_descs,
         theme=shell.current_theme,
         parent=shell,
     )
@@ -468,13 +472,47 @@ def open_advanced_options_dialog(shell: Any) -> bool:
     coord = shell.coordinator
     if (tid := coord.active_tree_id) is None: return False
     cfg = coord.get_tree_config(tid)
+    eng_id = str(cfg.get("engine", "CHAID")).strip().upper()
+    eng_arg: object = eng_id
+    if hasattr(coord, "get_engine_descriptor"):
+        try:
+            eng_arg = coord.get_engine_descriptor(eng_id)
+        except (KeyError, ValueError):
+            eng_arg = eng_id
+
+    cls_labels_arg: tuple[str, ...] | None = None
+    raw_lbls = cfg.get("class_labels")
+    target_cls = cfg.get("target_class")
+    if isinstance(raw_lbls, Mapping) and raw_lbls:
+        if target_cls in raw_lbls:
+            rest_k = [k for k in raw_lbls if k != target_cls]
+            try:
+                rest_sorted = sorted(rest_k)  # type: ignore[type-var]
+            except TypeError:
+                rest_sorted = sorted(rest_k, key=str)
+            cls_labels_arg = (str(raw_lbls[target_cls]),) + tuple(
+                str(raw_lbls[k]) for k in rest_sorted
+            )
+        else:
+            cls_labels_arg = tuple(str(v) for v in raw_lbls.values())
+
+    raw_mp = cfg.get("min_parent_size")
     dlg = AdvancedOptionsDialog(
-        str(cfg.get("engine", "CHAID")).strip().upper(),
-        max_depth=int(cfg.get("max_depth", 4)),
-        min_child_size=int(cfg.get("min_child_size", 50)),
+        eng_arg,  # type: ignore[arg-type]
+        max_depth=int(cfg.get("max_depth", 4)),  # type: ignore[arg-type]
+        min_parent_size=None if raw_mp is None else int(raw_mp),  # type: ignore[arg-type]
+        min_child_size=int(cfg.get("min_child_size", 50)),  # type: ignore[arg-type]
         min_child_weight=cfg.get("min_child_weight"),  # type: ignore[arg-type]
         has_weight_col=bool(cfg.get("weight_col")),
         engine_params=cfg.get("engine_params") if isinstance(cfg.get("engine_params"), Mapping) else None,
+        class_labels=cls_labels_arg,
+        cost_matrix=cfg.get("cost_matrix"),  # type: ignore[arg-type]
+        priors_mode=str(cfg.get("priors_mode", "training") or "training"),
+        priors_vector=cfg.get("priors_vector"),  # type: ignore[arg-type]
+        adjust_priors_by_costs=bool(cfg.get("adjust_priors_by_costs", False)),
+        auto_prune=bool(cfg.get("auto_prune", False)),
+        se_multiplier=float(cfg.get("se_multiplier", 1.0)),  # type: ignore[arg-type]
+        validation_scheme=str(cfg.get("scheme", "holdout") or "holdout"),
         theme=shell.current_theme, parent=shell,
     )
     if dlg.exec() != QDialog.DialogCode.Accepted: return False
