@@ -940,7 +940,7 @@ def test_ola3l_gains_charts_payload_sorting_and_rules_header(
     # GainsCharts hides empty label and draws all 3 curves (cumulative / response / lift).
     panel = GainsRisksPanelV2(theme="light")
     panel.set_snapshot(dto)
-    assert panel._sub_buttons[1].text() == "Charts (Gains / Response / Lift)"
+    assert panel._sub_buttons[1].text() == "Charts (Gains / Lift)"
     charts = panel.gains_charts
     assert charts._empty_label.isHidden() is True
     for kind in ("cumulative", "response", "lift"):
@@ -999,7 +999,7 @@ def test_ola3l_gains_charts_payload_sorting_and_rules_header(
     # Spanish sub-view title parity check.
     set_language("es")
     panel.retranslate_ui()
-    assert panel._sub_buttons[1].text() == "Gráficos (Ganancias / Respuesta / Lift)"
+    assert panel._sub_buttons[1].text() == "Gráficos (Ganancias / Lift)"
     set_language("en")
     panel.close()
 

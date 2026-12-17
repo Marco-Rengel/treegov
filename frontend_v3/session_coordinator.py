@@ -30,11 +30,13 @@ from backend_v3.session_state import (
 from backend_v3.tree_builder import classify_governance_mode
 
 from ._coordinator_dto_mappers import (
+    build_auto_prune_summary_dto,
     build_batch_summary_dto,
     build_cc_dto,
     build_column_profiles,
     build_data_page_dto,
     build_ecl_summary_dto,
+    build_engine_descriptor_dto,
     build_gains_risks_dto,
     build_governance_stamp,
     build_oot_report_dto,
@@ -50,10 +52,12 @@ from ._coordinator_dto_mappers import (
 )
 from .view_models import (
     ActionContext,
+    AutoPruneSummaryDTO,
     BatchScoreSummaryDTO,
     ChampionChallengerDTO,
     DataPageDTO,
     ECLSummaryDTO,
+    EngineDescriptorDTO,
     GainsRisksSnapshotDTO,
     GovernanceStamp,
     InterventionResultDTO,
@@ -222,10 +226,40 @@ class SessionCoordinator(QObject):
         """Return whether OOS/OOT evaluations are stale for ``tree_id``."""
         return bool(self._tree_stale_eval[self._resolve_tree_id(tree_id)])
 
+    def is_pruned(self, tree_id: str | None = None) -> bool:
+        """Return True if the active tree currently has a committed pruned subtree."""
+        return self._sessions[self._resolve_tree_id(tree_id)].state.pruned_tree is not None
+
     def get_prune_alpha(self, tree_id: str | None = None) -> float:
         """Return the currently applied cost-complexity alpha (0.0 if unpruned)."""
         raw = self._sessions[self._resolve_tree_id(tree_id)].state.prune_alpha
         return 0.0 if raw is None else float(raw)
+
+    # -- Declarative Engine Registry Bridge (DEC-66 / DEC-71) --------------
+
+    def list_engines(self) -> tuple[EngineDescriptorDTO, ...]:
+        """Return immutable EngineDescriptorDTOs for all registered white-box engines."""
+        host = (
+            self._sessions[self._active_tree_id]
+            if self._active_tree_id is not None and self._active_tree_id in self._sessions
+            else Session()
+        )
+        return tuple(
+            build_engine_descriptor_dto(entry) for entry in host.list_engines()
+        )
+
+    def list_engine_descriptors(self) -> tuple[EngineDescriptorDTO, ...]:
+        """Alias for ``list_engines()`` returning all registered EngineDescriptorDTOs."""
+        return self.list_engines()
+
+    def get_engine_descriptor(self, engine_id: str) -> EngineDescriptorDTO:
+        """Return the immutable EngineDescriptorDTO for ``engine_id``."""
+        host = (
+            self._sessions[self._active_tree_id]
+            if self._active_tree_id is not None and self._active_tree_id in self._sessions
+            else Session()
+        )
+        return build_engine_descriptor_dto(host.get_engine_descriptor(engine_id))
 
     # -- Internal helpers --------------------------------------------------
 
@@ -462,6 +496,32 @@ class SessionCoordinator(QObject):
             self._emit_session_context(self._active_tree_id)
         return sample != "Training"
 
+    @staticmethod
+    def _engine_detail_for(session: Session) -> str:
+        """Build a concise engine + active criterion display label for HUD/summary."""
+        tree = session.active_tree
+        if tree is None:
+            return ""
+        method = str(tree.method).strip().upper()
+        last_eng = getattr(session, "_last_train_engine", None)
+        last_params = session._last_train_params or {}
+        raw_ep = last_params.get("engine_params")
+        ep_map = raw_ep if isinstance(raw_ep, Mapping) else {}
+        if method == "CRT":
+            crit = getattr(last_eng, "criterion", None) if last_eng is not None else None
+            crit_s = str(crit if crit is not None else ep_map.get("criterion", "gini")).strip().lower()
+            crit_map = {"gini": "Gini", "twoing": "Twoing", "ordered_twoing": "Ordered Twoing"}
+            return f"C&RT ({crit_map.get(crit_s, crit_s)})"
+        if method in ("CHAID", "CHAID_EXHAUSTIVE"):
+            chi2_m = getattr(last_eng, "chi2_method", None) if last_eng is not None else None
+            chi2_s = str(chi2_m if chi2_m is not None else ep_map.get("chi2_method", "pearson")).strip().lower()
+            tag = "Ex-CHAID" if method == "CHAID_EXHAUSTIVE" else "CHAID"
+            stat_lbl = "G²" if chi2_s == "likelihood_ratio" else "Pearson"
+            return f"{tag} ({stat_lbl})"
+        if method == "QUEST":
+            return "QUEST"
+        return str(tree.method)
+
     def list_tree_summaries(self) -> tuple[ProjectTreeSummaryDTO, ...]:
         out: list[ProjectTreeSummaryDTO] = []
         for tid, session in self._sessions.items():
@@ -482,6 +542,7 @@ class SessionCoordinator(QObject):
                 is_dirty=self._tree_dirty[tid], is_stale_eval=self._tree_stale_eval[tid],
                 manual_overrides_count=stamp.manual_overrides_count,
                 validation_scheme=scheme,
+                engine_detail=self._engine_detail_for(session),
             ))
         return tuple(out)
 
@@ -509,6 +570,13 @@ class SessionCoordinator(QObject):
             "unknown" if tree is None
             else ("binary" if len(tree.class_labels) == 2 else "multiclass")
         )
+        supports_pruning = False
+        if tree is not None:
+            try:
+                eng_desc = session.get_engine_descriptor(str(tree.method))
+                supports_pruning = bool(eng_desc.get("supports_pruning", False))
+            except (KeyError, ValueError):
+                supports_pruning = False
         return ActionContext(
             flow_state=_flow_to_literal(st.state),  # type: ignore[arg-type]
             active_sample=self._active_sample, governance_mode=stamp.governance_mode,
@@ -523,6 +591,7 @@ class SessionCoordinator(QObject):
             manual_overrides_count=stamp.manual_overrides_count,
             target_type=target_type,  # type: ignore[arg-type]
             validation_scheme=scheme,
+            supports_pruning=supports_pruning,
         )
 
     def build_project_manifest(self) -> ProjectManifestDTO:
@@ -701,6 +770,24 @@ class SessionCoordinator(QObject):
                 if isinstance(raw_spec, Mapping)
                 else None
             )
+            raw_cm = wizard_spec.get("cost_matrix")
+            resolved_cm: tuple[tuple[float, ...], ...] | None = None
+            if raw_cm:
+                resolved_cm = tuple(
+                    tuple(float(v) for v in row)
+                    for row in raw_cm  # type: ignore[union-attr]
+                )
+            raw_priors = wizard_spec.get("priors")
+            if raw_priors is None:
+                p_mode = str(wizard_spec.get("priors_mode", "training") or "training").strip().lower()
+                p_vec = wizard_spec.get("priors_vector")
+                if p_mode == "custom" and p_vec:
+                    resolved_priors: object = tuple(float(v) for v in p_vec)  # type: ignore[union-attr]
+                else:
+                    resolved_priors = p_mode
+            else:
+                resolved_priors = raw_priors
+
             session.fix_spec(
                 str(wizard_spec["target"]), spec=resolved_spec,
                 predictors=wizard_spec.get("predictors"),  # type: ignore[arg-type]
@@ -709,29 +796,63 @@ class SessionCoordinator(QObject):
                 weight_col=wizard_spec.get("weight_col"),  # type: ignore[arg-type]
                 population_col=wizard_spec.get("population_col"),  # type: ignore[arg-type]
                 population_ok_values=wizard_spec.get("population_ok_values"),  # type: ignore[arg-type]
-                cost_matrix=wizard_spec.get("cost_matrix"),  # type: ignore[arg-type]
+                cost_matrix=resolved_cm,
                 intervals=wizard_spec.get("intervals"),  # type: ignore[arg-type]
+                priors=resolved_priors,  # type: ignore[arg-type]
+                adjust_priors_by_costs=bool(wizard_spec.get("adjust_priors_by_costs", False)),
             )
             scheme = str(wizard_spec.get("scheme", "holdout")).strip().lower()
+            stratify_by = str(wizard_spec.get("stratify_by") or "count").strip().lower()
             session.partition(
                 train_frac=float(wizard_spec.get("train_frac", 0.7)),
                 seed=int(wizard_spec.get("seed", 42)),
                 scheme=scheme,
                 k=int(wizard_spec.get("k", 5)),
+                stratify_by=stratify_by,
             )
-            session.train(
-                wizard_spec.get("engine", "CRT"),
-                target_type=wizard_spec.get("target_type"),  # type: ignore[arg-type]
-                max_depth=int(wizard_spec.get("max_depth", 4)),
-                min_child_size=int(wizard_spec.get("min_child_size", 50)),
-                min_child_weight=wizard_spec.get("min_child_weight"),  # type: ignore[arg-type]
-                pd_floor=wizard_spec.get("pd_floor", 0.0005),  # type: ignore[arg-type]
-                apply_jeffreys=bool(wizard_spec.get("apply_jeffreys", True)),
-                engine_params=wizard_spec.get("engine_params"),  # type: ignore[arg-type]
+            raw_min_parent = wizard_spec.get("min_parent_size")
+            min_parent_size: int | None = (
+                None if raw_min_parent is None else int(raw_min_parent)  # type: ignore[arg-type]
             )
+            use_auto_prune = bool(wizard_spec.get("auto_prune", False))
+            if use_auto_prune:
+                se_mult = float(wizard_spec.get("se_multiplier", 1.0))  # type: ignore[arg-type]
+                raw_md = wizard_spec.get("max_depth")
+                md_opt = None if raw_md is None else int(raw_md)  # type: ignore[arg-type]
+                session.grow_and_prune(
+                    wizard_spec.get("engine", "CRT"),
+                    target_type=wizard_spec.get("target_type"),  # type: ignore[arg-type]
+                    max_depth=md_opt,
+                    min_parent_size=min_parent_size,
+                    min_child_size=int(wizard_spec.get("min_child_size", 50)),
+                    min_child_weight=wizard_spec.get("min_child_weight"),  # type: ignore[arg-type]
+                    pd_floor=wizard_spec.get("pd_floor", 0.0005),  # type: ignore[arg-type]
+                    apply_jeffreys=bool(wizard_spec.get("apply_jeffreys", True)),
+                    engine_params=wizard_spec.get("engine_params"),  # type: ignore[arg-type]
+                    se_multiplier=se_mult,
+                )
+            else:
+                session.train(
+                    wizard_spec.get("engine", "CRT"),
+                    target_type=wizard_spec.get("target_type"),  # type: ignore[arg-type]
+                    max_depth=int(wizard_spec.get("max_depth", 4)),
+                    min_parent_size=min_parent_size,
+                    min_child_size=int(wizard_spec.get("min_child_size", 50)),
+                    min_child_weight=wizard_spec.get("min_child_weight"),  # type: ignore[arg-type]
+                    pd_floor=wizard_spec.get("pd_floor", 0.0005),  # type: ignore[arg-type]
+                    apply_jeffreys=bool(wizard_spec.get("apply_jeffreys", True)),
+                    engine_params=wizard_spec.get("engine_params"),  # type: ignore[arg-type]
+                )
             self._tree_configs[tid] = dict(wizard_spec)
             self._tree_dirty[tid] = True
-            self._tree_stale_eval[tid] = scheme != "none"
+            if use_auto_prune and scheme in ("holdout", "cv"):
+                try:
+                    session.evaluate_oos()
+                    self._tree_stale_eval[tid] = False
+                except (KeyError, ValueError, RuntimeError):
+                    self._tree_stale_eval[tid] = True
+            else:
+                self._tree_stale_eval[tid] = scheme != "none"
             if scheme == "none" and self._active_sample == "Testing":
                 self._active_sample = "Training"
             return self._snapshot_for(tid, "Training")
@@ -808,6 +929,11 @@ class SessionCoordinator(QObject):
     def get_prune_sequence(self, tree_id: str | None = None) -> tuple[dict[str, object], ...]:
         return tuple(self._sessions[self._resolve_tree_id(tree_id)].get_prune_sequence())
 
+    def get_unpruned_tree_stats(self, tree_id: str | None = None) -> dict[str, object] | None:
+        """Return base unpruned tree T_0 stats (alpha=0.0, n_leaves, r_subtree) if trained."""
+        raw = self._sessions[self._resolve_tree_id(tree_id)].get_unpruned_tree_stats()
+        return None if raw is None else dict(raw)
+
     def prune_tree(self, alpha: float, *, tree_id: str | None = None) -> TreeViewSnapshot:
         tid = self._resolve_tree_id(tree_id)
         self._sessions[tid].prune(alpha)
@@ -816,6 +942,117 @@ class SessionCoordinator(QObject):
         snap = self.get_tree_snapshot(tid)
         self._emit_session_context(tid)
         return snap
+
+    def unprune_tree(self, tree_id: str | None = None) -> TreeViewSnapshot:
+        """Restore the exact unpruned trained tree unconditionally (DEC-72)."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        session.unprune()
+        self._tree_dirty[tid] = True
+        scheme = str(session.state.validation_scheme or "holdout").strip().lower()
+        if scheme in ("holdout", "cv"):
+            try:
+                session.evaluate_oos()
+                self._tree_stale_eval[tid] = False
+            except (KeyError, ValueError, RuntimeError):
+                self._tree_stale_eval[tid] = True
+        else:
+            self._tree_stale_eval[tid] = False
+        snap = self.get_tree_snapshot(tid)
+        self._emit_session_context(tid)
+        return snap
+
+    def auto_prune(
+        self, tree_id: str | None = None, *, se_multiplier: float = 1.0
+    ) -> AutoPruneSummaryDTO:
+        """Apply automated Breiman m-SE cost-complexity pruning on a trained tree (DEC-69)."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        report = session.auto_prune(se_multiplier=float(se_multiplier))
+        self._tree_dirty[tid] = True
+        scheme = str(session.state.validation_scheme or "holdout").strip().lower()
+        if scheme in ("holdout", "cv"):
+            try:
+                session.evaluate_oos()
+                self._tree_stale_eval[tid] = False
+            except (KeyError, ValueError, RuntimeError):
+                self._tree_stale_eval[tid] = True
+        else:
+            self._tree_stale_eval[tid] = False
+        dto = build_auto_prune_summary_dto(
+            report, tree_id=tid, stamp=self._stamp_for(tid)
+        )
+        self.get_tree_snapshot(tid)
+        self._emit_session_context(tid)
+        return dto
+
+    def auto_prune_tree(
+        self, se_multiplier: float = 1.0, *, tree_id: str | None = None
+    ) -> AutoPruneSummaryDTO:
+        """Alias for ``auto_prune(tree_id=..., se_multiplier=...)`` (DEC-69)."""
+        return self.auto_prune(tree_id=tree_id, se_multiplier=se_multiplier)
+
+    def grow_and_prune(
+        self,
+        tree_id: str | None = None,
+        *,
+        se_multiplier: float = 1.0,
+        engine: str | None = None,
+        max_depth: int | None = None,
+        min_parent_size: int | None = None,
+        min_child_size: int | None = None,
+        min_child_weight: float | None = None,
+        engine_params: Mapping[str, object] | None = None,
+        async_run: bool = False,
+    ) -> TreeViewSnapshot | str:
+        """Atomically grow a maximal tree and apply m-SE pruning (DEC-69, DEC-71)."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        stored_cfg = self._tree_configs.get(tid, {})
+        if stored_cfg and stored_cfg.get("target") and stored_cfg.get("predictors"):
+            merged = dict(stored_cfg)
+            if engine is not None:
+                merged["engine"] = engine
+            if max_depth is not None:
+                merged["max_depth"] = int(max_depth)
+            if min_parent_size is not None:
+                merged["min_parent_size"] = int(min_parent_size)
+            if min_child_size is not None:
+                merged["min_child_size"] = int(min_child_size)
+            if min_child_weight is not None:
+                merged["min_child_weight"] = float(min_child_weight)
+            if engine_params is not None:
+                merged["engine_params"] = dict(engine_params)
+            merged["auto_prune"] = True
+            merged["se_multiplier"] = float(se_multiplier)
+            return self.run_wizard_pipeline(tid, merged, async_run=async_run)
+
+        if session.state.state is FlowState.PARTITIONED:
+            session.grow_and_prune(
+                engine or "CRT",
+                max_depth=max_depth,
+                min_parent_size=min_parent_size,
+                min_child_size=50 if min_child_size is None else int(min_child_size),
+                min_child_weight=min_child_weight,
+                engine_params=engine_params,
+                se_multiplier=float(se_multiplier),
+            )
+            self._tree_dirty[tid] = True
+            scheme = str(session.state.validation_scheme or "holdout").strip().lower()
+            if scheme in ("holdout", "cv"):
+                try:
+                    session.evaluate_oos()
+                    self._tree_stale_eval[tid] = False
+                except (KeyError, ValueError, RuntimeError):
+                    self._tree_stale_eval[tid] = True
+            else:
+                self._tree_stale_eval[tid] = False
+            snap = self.get_tree_snapshot(tid)
+            self._emit_session_context(tid)
+            return snap
+
+        self.auto_prune(tid, se_multiplier=se_multiplier)
+        return self.get_tree_snapshot(tid)
 
     def intervene_prune_branch(
         self, node_id: int, category: str, reason: str, *, tree_id: str | None = None
@@ -1892,12 +2129,39 @@ class SessionCoordinator(QObject):
 
     def get_summary(self, tree_id: str | None = None) -> SummaryDTO:
         tid = self._resolve_tree_id(tree_id)
-        raw = self._sessions[tid].get_summary()
+        session = self._sessions[tid]
+        raw = session.get_summary()
         if raw is None:
             raise ValueError("[coordinator] get_summary requires a trained model")
+        enriched = dict(raw)
+        model_sec = dict(raw.get("model") or {})
+        last_eng = getattr(session, "_last_train_engine", None)
+        last_params = session._last_train_params or {}
+        raw_ep = last_params.get("engine_params")
+        ep_map = raw_ep if isinstance(raw_ep, Mapping) else {}
+        method_upper = str(model_sec.get("method") or "").strip().upper()
+        if method_upper == "CRT":
+            crit = getattr(last_eng, "criterion", None) if last_eng is not None else None
+            if crit is None:
+                crit = ep_map.get("criterion")
+            if crit is not None:
+                model_sec["criterion"] = str(crit)
+        elif method_upper in ("CHAID", "CHAID_EXHAUSTIVE"):
+            chi2_m = getattr(last_eng, "chi2_method", None) if last_eng is not None else None
+            if chi2_m is None:
+                chi2_m = ep_map.get("chi2_method")
+            if chi2_m is not None:
+                model_sec["chi2_method"] = str(chi2_m)
+            if method_upper == "CHAID":
+                asm = getattr(last_eng, "allow_split_merged", None) if last_eng is not None else None
+                if asm is None:
+                    asm = ep_map.get("allow_split_merged")
+                if asm is True:
+                    model_sec["allow_split_merged"] = True
+        enriched["model"] = model_sec
         dto = build_summary_dto(
             tree_id=tid, tree_name=self._tree_names[tid],
-            raw=raw, stamp=self._stamp_for(tid),
+            raw=enriched, stamp=self._stamp_for(tid),
         )
         self.summary_ready.emit(dto)
         return dto

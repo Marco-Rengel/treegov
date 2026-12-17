@@ -57,6 +57,7 @@ from scipy.stats import chi2, f
 __all__ = [
     "TestResult",
     "pearson_chi2",
+    "likelihood_ratio_g2",
     "f_oneway",
     "brown_forsythe",
     "stirling_second_kind",
@@ -309,6 +310,120 @@ def pearson_chi2(table: ArrayLike) -> TestResult:
     stat = float(np.sum((obs - expected) ** 2 / expected))
     gl = (obs.shape[0] - 1) * (obs.shape[1] - 1)
     return TestResult(stat, (gl,), float(chi2.sf(stat, gl)))
+
+
+def likelihood_ratio_g2(
+    observed: ArrayLike,
+    expected: ArrayLike | None = None,
+) -> TestResult:
+    """Likelihood Ratio chi-square (G-squared) test for contingency tables.
+
+    Explicit white-box formula (DEC-67):
+
+        G^2 = 2 * sum_{O_ij > 0} O_ij * ln(O_ij / E_ij)
+        df  = (I - 1) * (J - 1)   (or k - 1 for 1D goodness-of-fit vectors)
+        p   = P(Chi2_df >= G^2) = scipy.stats.chi2.sf(G^2, df)
+
+    Zero cells follow the exact continuous limit lim_{O -> 0+} O * ln(O / E) = 0
+    without emitting divide-by-zero or log(0) warnings. Small negative floating
+    noise (e.g. -1e-16) is clamped to 0.0.
+
+    When ``expected`` is None, ``observed`` is validated as a 2D contingency
+    table (>= 2x2) with strictly positive row and column marginals and expected
+    frequencies are computed as ``E_ij = R_i * C_j / N`` (matching
+    ``pearson_chi2``). When ``expected`` is provided explicitly, it must match
+    the shape of ``observed`` and be strictly positive wherever ``observed > 0``.
+
+    Weighted tables operate on direct weight-mass sums without Rao-Scott or
+    DEFF survey-design adjustments (Heeringa, West & Berglund 2010, section 5.4).
+
+    References:
+      Biggs, D., de Ville, B. & Suen, E. (1991). "A Method of Choosing Multiway
+        Partitions for Classification and Decision Trees". Journal of Applied
+        Statistics 18(1), 49-62.
+      Agresti, A. (2013). Categorical Data Analysis (3rd ed.), section 3.2.1.
+        Wiley.
+    """
+    try:
+        obs = np.asarray(observed, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"[likelihood_ratio_g2] observed is not convertible to numeric array: {exc}"
+        ) from exc
+    if not np.all(np.isfinite(obs)):
+        raise ValueError(
+            "[likelihood_ratio_g2] observed contains NaN or infinite values"
+        )
+    if np.any(obs < 0.0):
+        raise ValueError(
+            "[likelihood_ratio_g2] negative observed frequencies are not allowed"
+        )
+
+    if expected is None:
+        if obs.ndim != 2 or obs.shape[0] < 2 or obs.shape[1] < 2:
+            raise ValueError(
+                "[likelihood_ratio_g2] requires a 2D table of at least 2x2 "
+                f"(shape={obs.shape})"
+            )
+        row = obs.sum(axis=1)
+        col = obs.sum(axis=0)
+        if np.any(row <= 0.0) or np.any(col <= 0.0):
+            raise ValueError(
+                "[likelihood_ratio_g2] zero row or column marginals: "
+                "expected frequency would be 0"
+            )
+        n_total = float(row.sum())
+        exp = np.outer(row, col) / n_total
+        df = (obs.shape[0] - 1) * (obs.shape[1] - 1)
+    else:
+        try:
+            exp = np.asarray(expected, dtype=float)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"[likelihood_ratio_g2] expected is not convertible to numeric array: {exc}"
+            ) from exc
+        if exp.shape != obs.shape:
+            raise ValueError(
+                "[likelihood_ratio_g2] observed and expected shapes differ: "
+                f"{obs.shape} vs {exp.shape}"
+            )
+        if not np.all(np.isfinite(exp)):
+            raise ValueError(
+                "[likelihood_ratio_g2] expected contains NaN or infinite values"
+            )
+        if np.any(exp < 0.0):
+            raise ValueError(
+                "[likelihood_ratio_g2] negative expected frequencies are not allowed"
+            )
+        if obs.ndim == 2:
+            if obs.shape[0] < 2 or obs.shape[1] < 2:
+                raise ValueError(
+                    "[likelihood_ratio_g2] 2D table must be at least 2x2 "
+                    f"(shape={obs.shape})"
+                )
+            df = (obs.shape[0] - 1) * (obs.shape[1] - 1)
+        elif obs.ndim == 1:
+            if obs.size < 2:
+                raise ValueError(
+                    "[likelihood_ratio_g2] 1D array must have length >= 2 "
+                    f"(shape={obs.shape})"
+                )
+            df = obs.size - 1
+        else:
+            raise ValueError(
+                "[likelihood_ratio_g2] observed must be 1D or 2D "
+                f"(ndim={obs.ndim})"
+            )
+        if np.any((obs > 0.0) & (exp <= 0.0)):
+            raise ValueError(
+                "[likelihood_ratio_g2] expected must be > 0 wherever observed > 0"
+            )
+
+    pos = obs > 0.0
+    ratio = np.divide(obs, exp, out=np.ones_like(obs, dtype=float), where=pos)
+    terms = np.where(pos, obs * np.log(ratio), 0.0)
+    stat = max(2.0 * float(np.sum(terms)), 0.0)
+    return TestResult(stat, (df,), float(chi2.sf(stat, df)))
 
 
 def f_oneway(*groups: ArrayLike, weights: ArrayLike | None = None) -> TestResult:

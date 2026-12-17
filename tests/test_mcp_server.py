@@ -28,8 +28,10 @@ def _make_csv(path: Path) -> Path:
 def test_server_tools_registered():
     assert hasattr(server.app, "_tool_manager")
     tools = server.app._tool_manager._tools
-    assert len(tools) == 36
+    assert len(tools) == 38
     assert {
+        "list_engines",
+        "grow_and_prune",
         "describe_all_variables",
         "export_univariate_features",
         "run_univariate_study",

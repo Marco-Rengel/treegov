@@ -3105,6 +3105,52 @@ comportamiento. La suite final es 660/660.
 
 **References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (`DEC-56..65`); `docs/api.md`; `docs/roadmap.md`; `docs/audit_log.md` (Phase 9.2 closure, 13/12/2026); `CHANGELOG.md`.
 
+---
+
+## §40. Phase 9.3: Extensible Engine Registry, Algorithmic Completeness, Active Cost/Prior Sensitivity, Automated 1-SE Pruning & Live MRM Hardening (`DEC-66` – `DEC-72`)
+
+**Date:** 16/12/2026 (`feat/phase9-3-algorithmic-completeness`, official name **TreeGov**, version **`1.0.0rc9`** preserved per PyPI Rule #6b).
+
+**Context.** Building on Phase 9.2 (`§39`, `DEC-56..65`), Phase 9.3 closes the white-box algorithmic completeness backlog (`ALG-02` / `BR-08`, `ALG-06`, and prior Phase 3.2/3.11 deferrals in `§13.3`, `§13.6.2`, and `§18.8`) while eliminating hardcoded engine dispatch across `backend_v3/`, `mcp_v3/`, and `frontend_v3/` via a declarative extensible Engine Descriptor Registry, and hardening live MRM workbench ergonomics (`DEC-72`) while keeping `tests/test_exporters.py` 100% untouched and preserving bit-for-bit `params_fingerprint` compatibility on all default configurations.
+
+**Decision.**
+
+1. **`DEC-66` — Declarative Extensible Engine Descriptor Registry (`backend_v3/engine_registry.py`):**
+   - Added pure white-box module `backend_v3/engine_registry.py` (`0` Qt, `0` black-box ML imports; `backend_v3/` now `29` modules) defining frozen, hashable `EngineParameterSpec` and `EngineDescriptor`, `EngineRegistry`, and public helpers `get_engine_descriptor`, `list_engine_descriptors`, `register_engine`, `unregister_engine`, `validate_engine_params`, `instantiate_engine`, and `descriptor_to_dict`.
+   - Declares real capabilities (`supports_pruning`, `supports_surrogates`, `supports_costs`, `supports_cost_sensitive_growth`, `supports_priors`, `supports_intervals`, `supports_interactive_split`, `supports_multiclass`, `supports_sample_weights`, `advanced_tabs`, typed `parameters`, and public-literature `citations`) for all four built-in engines (`CHAID`, `CHAID_EXHAUSTIVE`, `CRT`, `QUEST`) and allows post-v1.0 white-box engines to plug into `Session`, `TreeBuilder`, `exporters.py`, `mcp_v3`, `SessionCoordinator`, and `AdvancedOptionsDialog` (`GenericEngineTab`) without modifying core dispatch.
+   - Exposed `Session.list_engines()` and `Session.get_engine_descriptor(engine_id)` on `backend_v3/session_state.py` (available from `FlowState.EMPTY`).
+
+2. **`DEC-67` — Stopping Rules (`min_parent_size`), CHAID ($G^2$ / Kass Re-Split / Configurable Bonferroni) & C&RT (`Twoing` / `Ordered Twoing`):**
+   - Added `min_parent_size: int | None = None` (`>= 2`, physical rows, `leaf_reason="min_parent"`) across `TreeBuilder`, `Session.train`, `Session.grow_and_prune`, `Session.run_univariate_study`, CV fold builders, and `Session.get_summary()["governance"]["min_parent_size"]`.
+   - Added `likelihood_ratio_g2(table)` (`G² = 2 Σ O ln(O/E)`, Agresti 2013 §3.2.1) in `backend_v3/statistics.py` and extended `ChaidEngine` with `chi2_method ∈ {"pearson", "likelihood_ratio"}` (`statistic_name="g2"`), `allow_split_merged: bool = False` (Kass 1980 §3.4 re-splitting of merged compound groups with cycle guard and fail-fast rejection on `CHAID_EXHAUSTIVE`), and `bonferroni_adjust: bool = True` (setting `M=1` with structured MRM warning log and `mrm_warnings` entry in `get_summary()` when disabled).
+   - Extended `CrtEngine` with `criterion ∈ {"gini", "twoing", "ordered_twoing"}` (`twoing_gain`, `ordered_twoing_gain`, Breiman et al. 1984 §4.3.2–§4.3.3), passing domain `class_order` from `TreeBuilder` so `ordered_twoing` evaluates cumulative cuts strictly along natural class order even when `target_class` is canonically index `0`.
+
+3. **`DEC-68` — Active `cost_matrix`, Class `priors`, Altered Priors & Mandatory SHA-256 `params_fingerprint` Inclusion (Superseding `§18.8`):**
+   - Extended `SessionState` (`35 → 39` fields, adding `priors_mode`, `priors_vector`, `adjust_priors_by_costs`, and `stratify_by`) and `Session.fix_spec` with `priors` (`"training"`, `"equal"`, or custom positive vector summing to `1.0 ± 1e-9`) and `adjust_priors_by_costs: bool = False` (Breiman et al. 1984 §4.4 altered priors $\pi'(j) = C(j)\pi(j) / \sum_k C(k)\pi(k)$), rejecting non-`"training"` priors fail-fast on engines with `supports_priors=False`.
+   - Activated minimum-expected-cost terminal class assignment (`predict_node_class`, `TreeNode.predicted_class_index`, preserving calibrated `TreeNode.pd_final` and Basel PD floor intact) across all four engines, Generalized Gini / prior-weighted growth in `CrtEngine`, Bayes cost-optimal log-prior shift in `QuestEngine._qda_cutpoint`, and cost/prior-weighted node risk in `Pruner`.
+   - Formulated mandatory canonical SHA-256 `params_fingerprint` inclusion for non-uniform `cost_matrix`, non-`"training"` `priors`, `adjust_priors_by_costs=True`, `min_parent_size`, `stratify_by="weight"`, and non-default engine options, while guaranteeing **bit-for-bit identical hashes** on all defaults.
+
+4. **`DEC-69` — Automated `1-SE` Cost-Complexity Pruning (`Pruner`, `Session.auto_prune`, `Session.grow_and_prune`):**
+   - Added frozen `PruneRiskStep` and `AutoPruneResult` plus pure `Pruner.select_by_se_rule` and `Pruner.evaluate_holdout_sequence` in `backend_v3/pruning.py` implementing Breiman et al. (1984 §3.4.3 & §11.5) $R(T) \le R_{\min} + m_{\text{SE}} \cdot SE(R_{\min})$ (`se_multiplier ∈ [0.0, 2.5]`, weight-scale-invariant SE, exact binomial parity for unweighted 0-1 loss) across Holdout and leak-free K-Fold CV ($\beta_m = \sqrt{\alpha_m \alpha_{m+1}}$), fail-fast blocked on `scheme="none"` and non-prunable engines.
+   - Added atomic `Session.auto_prune(se_multiplier=1.0)` and `Session.grow_and_prune(...)` preserving maximal $T_{\max}$ in `st.tree` while committing $T_{\text{selected}}$ in `st.pruned_tree`.
+
+5. **`DEC-70` — Weighted C&RT Surrogate Agreement & Opt-In Weighted Mass Stratification (Superseding `§13.3` & Closing `§13.6.2`):**
+   - Updated `CrtEngine.surrogate_splits` (`_best_agreement`, `_agreement_nominal`) to compute scale-invariant weighted quadrant masses ($W_{LL}, W_{LR}, W_{RL}, W_{RR}$) with reverse cumulative sums for numerical stability and exact bit-for-bit parity when `weights is None` (Breiman et al. 1984 §5.3).
+   - Added opt-in `stratify_by: Literal["count", "weight"] = "count"` to `backend_v3/splitting.py` (`stratified_split`, `stratified_kfold`) and `Session.partition` using deterministic scale-invariant Longest-Processing-Time (LPT, Graham 1969) assignment preserving Check B2 and exposing `weight_balance` (`max_abs_mass_drift`, 5 pp drift warning) in `get_summary()["partition"]` and `get_validation_status()`.
+
+6. **`DEC-71` — Dynamic Descriptor-Driven `AdvancedOptionsDialog` (`_advanced_tabs.py`), L1 DTOs & `38` MCP Tools:**
+   - Added frozen L1 DTOs `EngineParameterSpecDTO`, `EngineDescriptorDTO`, and `AutoPruneSummaryDTO` in `frontend_v3/view_models.py` (`21 → 24` DTOs) and `SessionCoordinator.list_engine_descriptors()` / `get_engine_descriptor()` / `auto_prune()` / `grow_and_prune()`.
+   - Split reusable L2 option tabs into `frontend_v3/_advanced_tabs.py` (`StoppingTab`, `ChaidTab`, `CrtTab`, `QuestTab`, `GenericEngineTab`, `PruningTab`, `PriorsTab`, `CostsTab`), advancing live `frontend_v3/` to **`46` modules** (`0` `backend_v3` imports in L0–L3, `0` inline hex colors, `QLocale.c()`).
+   - Expanded `mcp_v3` from `36` to **`38` synchronized tools** (`38 == 38` via `validate_registry_sync`), adding `list_engines` and `grow_and_prune` plus backward-compatible opt-in parameters on `fix_spec`, `partition`, and `train`.
+
+7. **`DEC-72` — Live MRM Audit Hardening, Explicit `Session.unprune()`, Summary Hydration & Executive UX Polish:**
+   - Clamped IEEE 754 negative-zero noise (`-0.0 → +0.0`) in `Pruner._paso()` / `Pruner.sequence()` under large sample weights, added explicit idempotent `Session.unprune()` (and `SessionCoordinator.is_pruned` / `unprune_tree`) enabling exact `Ctrl+Z` undo and base $T_0$ restoration in `PruneDialog` plus an imbalanced-portfolio diagnostic banner when CCP collapses directly to 1 leaf at $\alpha \le 10^{-12}$.
+   - Hydrated `SummaryDTO.validation_info` and `SummaryPanelV2` Section 4 with live Holdout/CV/OOT metrics (and automatic OOS/CV rehydration after auto-prune), enabled ghost-free `New Tree... (Ctrl+N)`, synchronized algorithm identity across `ProjectExplorer` / `PropertiesHUD` / `TreeCanvas`, moved global `sample_combo` to compact `#projectToolBar` while preserving shell budgets (`workbench_shell.py = 549/550 L`, `_shell_workspace.py = 497/500 L`, `_shell_menus.py = 542/545 L`), added predicted-class row highlight in `NodeItem`, upgraded `CostsTab`/`PriorsTab` to single-click framed `NoButtons` spinbox editors, and refined `AboutTreeGovDialog` into an executive 2-column institutional card (`marcrengel@gmail.com`).
+
+**Consequences.** Phase 9.3 closes with **`823 passed, 0 failed`** across **`47` test files** (`+45` tests over Phase 9.2), `tests/test_exporters.py` 100% untouched, **`38` MCP tools** (`38 == 38`), **`46` live `frontend_v3/` modules**, **`29` `backend_v3/` modules**, **`24` frozen DTOs**, **`39` `SessionState` fields**, **`47` exact icon SVGs** + `frontend_v3/resources/brand/`, exact **`EN=1328 == ES=1328`** i18n parity (`0` AST duplicates), `0` Clean Room (`DEC-29`) / hex / `assert` / `WOE` violations, and version **`1.0.0rc9`** preserved. Sole remaining milestone before `v1.0.0` Stable is Phase 9.4 (Interactive Tree Growth & Node-Level Editing).
+
+**References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (`DEC-66..72`); `docs/methodology.md`; `docs/api.md`; `docs/roadmap.md`; `docs/audit_log.md` (Phase 9.3 closure, 16/12/2026); `CHANGELOG.md`.
+
 ## Maintenance
 
 This document is authoritative for any decision that affects:
@@ -3239,6 +3285,21 @@ live theme sync, `frontend_v3/univariate_export_dialog.py` (`45` live `frontend_
 brand identity (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`, `load_brand_icon`/
 `load_brand_pixmap` preserving `47` exact SVGs), **`EN=1231 == ES=1231`**, `workbench_shell.py = 548 L`,
 `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`, and **`778 passed, 0 failed`** across `45`
-test files.)
+test files; on 16/12/2026 to add §40 — Phase 9.3 (`feat/phase9-3-algorithmic-completeness`,
+`DEC-66..72`): declarative `backend_v3/engine_registry.py` (`EngineDescriptor`, `EngineParameterSpec`,
+`EngineRegistry`, `29` `backend_v3/` modules), `min_parent_size`, CHAID $G^2$ (Agresti 2013) /
+`allow_split_merged` (Kass 1980 §3.4) / configurable `bonferroni_adjust`, C&RT `Twoing` &
+`Ordered Twoing` (Breiman et al. 1984 §4.3.2–§4.3.3), active `cost_matrix` + class `priors` +
+altered priors (§4.4) with mandatory SHA-256 `params_fingerprint` inclusion (superseding §18.8),
+automated `1-SE` pruning (`auto_prune`, `grow_and_prune`, §3.4.3) + exact `Session.unprune()`,
+weighted C&RT surrogate agreement (superseding §13.3) + opt-in LPT weighted mass stratification
+(`stratify_by="weight"`, Graham 1969, closing §13.6.2), dynamic `AdvancedOptionsDialog`
+(`frontend_v3/_advanced_tabs.py` with `GenericEngineTab`, `46` live `frontend_v3/` modules, `24`
+frozen DTOs, `39` `SessionState` fields), **`38` MCP tools** (`38 == 38`: `list_engines`,
+`grow_and_prune`), live MRM hardening (`DEC-72`: `-0.0` CCP clamp, Summary Section 4 hydration,
+ghost-free `New Tree...`, synchronized algorithm identity, persistent `sample_combo`, predicted-class
+node shading, single-click cost/prior editors, executive `AboutTreeGovDialog`), **`EN=1328 == ES=1328`**,
+`47` exact icon SVGs, `workbench_shell.py = 549 L`, `_shell_workspace.py = 497 L`,
+`_shell_menus.py = 542 L`, and **`823 passed, 0 failed`** across `47` test files.)
 
 ---

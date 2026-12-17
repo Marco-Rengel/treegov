@@ -208,6 +208,9 @@ def test_model_wizard_5_steps_light_dark_retheme_and_spec(qapp: QApplication) ->
     assert wiz.page_governance.engine_params() == {
         "alpha_merge": 0.05,
         "alpha_split": 0.05,
+        "chi2_method": "pearson",
+        "allow_split_merged": False,
+        "bonferroni_adjust": True,
     }
     wiz.accept()
     assert len(emitted) == 1
@@ -425,19 +428,43 @@ def test_ola3e_intervals_dialog_real_quantiles_live_refresh_and_reset(
 
 
 def test_dec20_advanced_options_zero_simulation_per_engine(qapp: QApplication) -> None:
-    forbidden_terms = ("cost", "prior", "score", "1-se", "min_parent")
+    """Verify Zero Simulation: only real Phase 9.3 backend params and capability-gated tabs."""
+    forbidden_terms = ("scorecard", "woe", "information value")
 
-    for engine, expected_keys in (
-        ("CHAID", {"alpha_merge", "alpha_split"}),
-        ("CHAID_EXHAUSTIVE", {"alpha_merge", "alpha_split"}),
-        ("CRT", {"min_impurity_decrease", "max_surrogates"}),
-        ("QUEST", {"alpha", "bonferroni_family", "qda_root_restriction"}),
+    for engine, expected_keys, expected_tabs in (
+        (
+            "CHAID",
+            {"alpha_merge", "alpha_split", "chi2_method", "allow_split_merged", "bonferroni_adjust"},
+            ("stopping", "chaid", "costs"),
+        ),
+        (
+            "CHAID_EXHAUSTIVE",
+            {"alpha_merge", "alpha_split", "chi2_method", "bonferroni_adjust"},
+            ("stopping", "chaid", "costs"),
+        ),
+        (
+            "CRT",
+            {"criterion", "min_impurity_decrease", "max_surrogates"},
+            ("stopping", "crt", "pruning", "priors", "costs"),
+        ),
+        (
+            "QUEST",
+            {"alpha", "bonferroni_family", "qda_root_restriction"},
+            ("stopping", "quest", "pruning", "priors", "costs"),
+        ),
     ):
         dlg = AdvancedOptionsDialog(engine, has_weight_col=True, theme="light")
+        assert dlg.tab_ids() == expected_tabs
         assert set(dlg.engine_params().keys()) == expected_keys
         common = dlg.common_params()
-        assert set(common.keys()) == {"max_depth", "min_child_size", "min_child_weight"}
+        assert set(common.keys()) == {
+            "max_depth",
+            "min_parent_size",
+            "min_child_size",
+            "min_child_weight",
+        }
         assert common["max_depth"] == 4
+        assert common["min_parent_size"] is None
         assert common["min_child_size"] == 50
         assert common["min_child_weight"] is None
 

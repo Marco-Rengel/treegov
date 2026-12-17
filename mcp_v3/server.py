@@ -275,6 +275,13 @@ app = FastMCP("TreeGov")
 
 
 @app.tool()
+def list_engines() -> list[dict]:
+    """Return JSON-safe descriptors and capabilities for all registered white-box engines."""
+    with _session_lock:
+        return _jsonable(_get_session().list_engines())
+
+
+@app.tool()
 def get_session_state() -> dict:
     """Current FlowState and a summary of the session."""
     with _session_lock:
@@ -364,13 +371,20 @@ def fix_spec(
     population_col: str | None = None,
     population_ok_values: list[str] | None = None,
     cost_matrix: list[list[float]] | None = None,
+    priors: str | list[float] | dict[str, float] | None = None,
+    adjust_priors_by_costs: bool = False,
 ) -> dict:
-    """Fix target, class labels, predictors, weight_col, population_col."""
+    """Fix target, class labels, predictors, weights, population, costs, and priors."""
     if not isinstance(class_labels, Mapping):
-        raise ValueError("[mcp] class_labels debe ser un diccionario")
+        raise ValueError("[mcp] class_labels must be a dictionary")
     if population_ok_values is not None and len(population_ok_values) == 0:
         raise ValueError(
-            "[mcp] population_ok_values no puede ser una lista vacía"
+            "[mcp] population_ok_values cannot be an empty list"
+        )
+    if not isinstance(adjust_priors_by_costs, bool):
+        raise ValueError(
+            "[mcp] adjust_priors_by_costs must be a boolean "
+            f"(received: {adjust_priors_by_costs!r})"
         )
     p_ok = (
         tuple(population_ok_values)
@@ -391,11 +405,35 @@ def fix_spec(
             coerced_k = _coerce_target_value(k, observed)
             if coerced_k in parsed_labels:
                 raise ValueError(
-                    "[mcp] claves duplicadas en class_labels tras normalización"
+                    "[mcp] duplicate keys in class_labels after normalization"
                 )
             parsed_labels[coerced_k] = v
 
         parsed_tc = _coerce_target_value(target_class, observed)
+
+        parsed_priors: Any = priors
+        if isinstance(priors, Mapping):
+            coerced_priors: dict[Any, float] = {}
+            for k, v in priors.items():
+                coerced_k = _coerce_target_value(k, observed)
+                if coerced_k in coerced_priors:
+                    raise ValueError(
+                        "[mcp] duplicate keys in priors mapping after normalization"
+                    )
+                coerced_priors[coerced_k] = _validate_float(
+                    f"priors[{k!r}]", v, min_val=0.0, strict_min=True
+                )
+            parsed_priors = coerced_priors
+        elif isinstance(priors, Sequence) and not isinstance(priors, (str, bytes)):
+            parsed_priors = [
+                _validate_float(f"priors[{idx}]", val, min_val=0.0, strict_min=True)
+                for idx, val in enumerate(priors)
+            ]
+        elif priors is not None and not isinstance(priors, str):
+            raise ValueError(
+                "[mcp] priors must be 'training', 'equal', a list of floats, "
+                "a mapping, or None"
+            )
 
         return _jsonable(
             session.fix_spec(
@@ -407,6 +445,8 @@ def fix_spec(
                 population_col=population_col,
                 population_ok_values=p_ok,
                 cost_matrix=cost,
+                priors=parsed_priors if parsed_priors is not None else "training",
+                adjust_priors_by_costs=adjust_priors_by_costs,
             )
         )
 
@@ -417,6 +457,7 @@ def partition(
     seed: int = 42,
     scheme: str = "holdout",
     k: int = 5,
+    stratify_by: str = "count",
 ) -> dict:
     """Stratified holdout, K-fold CV, or full-dataset (none) partition."""
     if not isinstance(scheme, str):
@@ -430,6 +471,15 @@ def partition(
             f"[mcp] invalid partition scheme: {scheme!r} "
             "(valid: 'holdout', 'cv', 'none')"
         )
+    if not isinstance(stratify_by, str) or stratify_by.strip().lower() not in (
+        "count",
+        "weight",
+    ):
+        raise ValueError(
+            f"[mcp] invalid stratify_by: {stratify_by!r} "
+            "(valid: 'count', 'weight')"
+        )
+    stratify_norm = stratify_by.strip().lower()
     seed = _validate_int("seed", seed)
     if scheme_norm == "holdout":
         train_frac = _validate_float(
@@ -443,7 +493,11 @@ def partition(
         with _session_lock:
             return _jsonable(
                 _get_session().partition(
-                    train_frac, seed, scheme=scheme_norm, k=k
+                    train_frac,
+                    seed,
+                    scheme=scheme_norm,
+                    k=k,
+                    stratify_by=stratify_norm,
                 )
             )
     if scheme_norm == "cv":
@@ -451,12 +505,18 @@ def partition(
         with _session_lock:
             return _jsonable(
                 _get_session().partition(
-                    train_frac, seed, scheme=scheme_norm, k=k
+                    train_frac,
+                    seed,
+                    scheme=scheme_norm,
+                    k=k,
+                    stratify_by=stratify_norm,
                 )
             )
     with _session_lock:
         return _jsonable(
-            _get_session().partition(1.0, seed, scheme="none")
+            _get_session().partition(
+                1.0, seed, scheme="none", stratify_by=stratify_norm
+            )
         )
 
 
@@ -470,18 +530,26 @@ def reset_to_data_loaded() -> dict:
 # --- Grupo C: Entrenamiento y evaluación ---
 
 
-@app.tool()
-def train(
-    engine: str,
-    target_type: str = "binary",
-    max_depth: int = 4,
-    min_child_size: int = 50,
-    min_child_weight: float | None = None,
-    governance_mode: str = "banking",
-    pd_floor: float | None = None,
-    apply_jeffreys: bool | None = None,
-) -> dict:
-    """Train the tree using a named engine under banking, research, or custom mode."""
+def _resolve_mcp_train_args(
+    *,
+    target_type: str,
+    governance_mode: str,
+    pd_floor: float | None,
+    apply_jeffreys: bool | None,
+    min_parent_size: int | None,
+    min_child_size: int,
+    min_child_weight: float | None,
+    engine_params: dict[str, Any] | None,
+) -> tuple[
+    TargetType,
+    float | None,
+    bool,
+    int | None,
+    int,
+    float | None,
+    dict[str, object] | None,
+]:
+    """Validate common target_type, governance, stopping, and engine_params inputs."""
     if not isinstance(target_type, str):
         raise ValueError(
             f"[mcp] invalid target_type: {target_type!r} "
@@ -560,17 +628,78 @@ def train(
             "(valid: 'banking', 'research', 'custom')"
         )
 
-    max_depth = _validate_int("max_depth", max_depth, min_val=1, max_val=20)
-    min_child_size = _validate_int(
+    validated_min_parent: int | None = None
+    if min_parent_size is not None:
+        validated_min_parent = _validate_int(
+            "min_parent_size", min_parent_size, min_val=2
+        )
+    validated_min_child = _validate_int(
         "min_child_size", min_child_size, min_val=1
     )
+    validated_min_weight: float | None = None
     if min_child_weight is not None:
-        min_child_weight = _validate_float(
+        validated_min_weight = _validate_float(
             "min_child_weight",
             min_child_weight,
             min_val=0.0,
             strict_min=True,
         )
+    validated_engine_params: dict[str, object] | None = None
+    if engine_params is not None:
+        if not isinstance(engine_params, Mapping):
+            raise ValueError("[mcp] engine_params must be a dictionary or None")
+        validated_engine_params = {}
+        for key, val in engine_params.items():
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError(
+                    f"[mcp] engine_params keys must be non-empty strings (received: {key!r})"
+                )
+            validated_engine_params[key] = val
+
+    return (
+        tt,
+        resolved_pd_floor,
+        resolved_jeffreys,
+        validated_min_parent,
+        validated_min_child,
+        validated_min_weight,
+        validated_engine_params,
+    )
+
+
+@app.tool()
+def train(
+    engine: str,
+    target_type: str = "binary",
+    max_depth: int = 4,
+    min_child_size: int = 50,
+    min_child_weight: float | None = None,
+    governance_mode: str = "banking",
+    pd_floor: float | None = None,
+    apply_jeffreys: bool | None = None,
+    min_parent_size: int | None = None,
+    engine_params: dict[str, Any] | None = None,
+) -> dict:
+    """Train the tree using a named engine under banking, research, or custom mode."""
+    (
+        tt,
+        resolved_pd_floor,
+        resolved_jeffreys,
+        validated_min_parent,
+        validated_min_child,
+        validated_min_weight,
+        validated_engine_params,
+    ) = _resolve_mcp_train_args(
+        target_type=target_type,
+        governance_mode=governance_mode,
+        pd_floor=pd_floor,
+        apply_jeffreys=apply_jeffreys,
+        min_parent_size=min_parent_size,
+        min_child_size=min_child_size,
+        min_child_weight=min_child_weight,
+        engine_params=engine_params,
+    )
+    max_depth = _validate_int("max_depth", max_depth, min_val=1, max_val=20)
 
     with _session_lock:
         return _jsonable(
@@ -578,12 +707,75 @@ def train(
                 engine=engine,
                 target_type=tt,
                 max_depth=max_depth,
-                min_child_size=min_child_size,
-                min_child_weight=min_child_weight,
+                min_parent_size=validated_min_parent,
+                min_child_size=validated_min_child,
+                min_child_weight=validated_min_weight,
                 pd_floor=resolved_pd_floor,
                 apply_jeffreys=resolved_jeffreys,
+                engine_params=validated_engine_params,
             )
         )
+
+
+@app.tool()
+def grow_and_prune(
+    engine: str,
+    target_type: str = "binary",
+    max_depth: int | None = None,
+    min_parent_size: int | None = None,
+    min_child_size: int = 50,
+    min_child_weight: float | None = None,
+    governance_mode: str = "banking",
+    pd_floor: float | None = None,
+    apply_jeffreys: bool | None = None,
+    engine_params: dict[str, Any] | None = None,
+    se_multiplier: float = 1.0,
+) -> dict:
+    """Grow a maximal tree and automatically apply Breiman m-SE cost-complexity pruning."""
+    (
+        tt,
+        resolved_pd_floor,
+        resolved_jeffreys,
+        validated_min_parent,
+        validated_min_child,
+        validated_min_weight,
+        validated_engine_params,
+    ) = _resolve_mcp_train_args(
+        target_type=target_type,
+        governance_mode=governance_mode,
+        pd_floor=pd_floor,
+        apply_jeffreys=apply_jeffreys,
+        min_parent_size=min_parent_size,
+        min_child_size=min_child_size,
+        min_child_weight=min_child_weight,
+        engine_params=engine_params,
+    )
+    validated_max_depth: int | None = None
+    if max_depth is not None:
+        validated_max_depth = _validate_int(
+            "max_depth", max_depth, min_val=1, max_val=20
+        )
+    validated_se = _validate_float(
+        "se_multiplier", se_multiplier, min_val=0.0, max_val=2.5
+    )
+
+    with _session_lock:
+        session = _get_session()
+        st = session.grow_and_prune(
+            engine=engine,
+            target_type=tt,
+            max_depth=validated_max_depth,
+            min_parent_size=validated_min_parent,
+            min_child_size=validated_min_child,
+            min_child_weight=validated_min_weight,
+            pd_floor=resolved_pd_floor,
+            apply_jeffreys=resolved_jeffreys,
+            engine_params=validated_engine_params,
+            se_multiplier=validated_se,
+        )
+        out = _jsonable(st)
+        out["auto_prune"] = _jsonable(session._auto_prune_report)
+        return out
 
 
 @app.tool()

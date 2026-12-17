@@ -297,6 +297,28 @@ class NodeItem(QGraphicsItem):
             return
         super().mousePressEvent(event)
 
+    def predicted_class_row_index(self) -> int | None:
+        """Return the class row index matching predicted_class (fallback: argmax rate)."""
+        labels = self._node.class_labels
+        if not labels:
+            return None
+        pred = str(self._node.predicted_class or "")
+        if pred:
+            for idx, lbl in enumerate(labels):
+                if str(lbl) == pred:
+                    return idx
+        if self._node.event_rates:
+            limit = min(len(labels), len(self._node.event_rates))
+            if limit > 0:
+                return max(range(limit), key=lambda i: self._node.event_rates[i])
+        return 0
+
+    def _predicted_row_highlight_color(self) -> QColor:
+        """Return palette-derived neutral highlight color for the predicted-class row."""
+        col = QColor(PALETTES[_DEFAULT_THEME]["BORDER"])
+        col.setAlpha(105)
+        return col
+
     def _paint_table_section(
         self,
         painter: QPainter,
@@ -335,12 +357,17 @@ class NodeItem(QGraphicsItem):
         painter.setFont(body_font)
         body_fm = QFontMetricsF(body_font)
 
+        pred_idx = self.predicted_class_row_index()
+        pred_bg = self._predicted_row_highlight_color()
+
         n_classes = len(self._node.class_labels)
         max_rows = min(n_classes, 3)
         y = body_top
         for idx in range(max_rows):
             if y + row_h > sep_bot_y:
                 break
+            if pred_idx is not None and idx == pred_idx:
+                painter.fillRect(QRectF(5.0, y, NODE_W - 10.0, row_h), pred_bg)
             swatch_color = QColor(_CLASS_BAR_COLORS[idx % len(_CLASS_BAR_COLORS)])
             painter.fillRect(QRectF(7.0, y + (row_h - 8.0) / 2.0, 8.0, 8.0), swatch_color)
 
@@ -412,8 +439,13 @@ class NodeItem(QGraphicsItem):
         painter.setFont(body_font)
         body_fm = QFontMetricsF(body_font)
 
+        pred_idx = self.predicted_class_row_index()
+        pred_bg = self._predicted_row_highlight_color()
+
         for idx in range(n_classes):
             y = body_top + idx * row_step
+            if pred_idx is not None and idx == pred_idx:
+                painter.fillRect(QRectF(5.0, y, NODE_W - 10.0, row_step), pred_bg)
             rate = (
                 max(0.0, min(1.0, float(self._node.event_rates[idx])))
                 if idx < len(self._node.event_rates)

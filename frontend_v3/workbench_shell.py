@@ -286,6 +286,7 @@ class WorkbenchShell(QMainWindow):
             self._properties_hud.set_governance(
                 stamp, is_stale_eval=active_summary.is_stale_eval,
                 has_model=active_summary.flow_state in {"TRAINED", "OOT_READY"}, validation_scheme=active_summary.validation_scheme,
+                engine_label=active_summary.engine_detail or active_summary.engine,
             )
         elif active_summary is None and not self._governance_active:
             self._properties_hud.clear()
@@ -406,7 +407,7 @@ class WorkbenchShell(QMainWindow):
         return tr("default_tree_name_fmt").format(n=idx)
 
     def _on_new_tree(self) -> None:
-        self._coordinator.select_active_tree(self._coordinator.create_tree_session(self._next_default_tree_name()))
+        launch_model_wizard(self, new_tree=True)
 
     def _on_revert_project(self) -> None:
         saved = getattr(self._coordinator, "_saved_path", None)

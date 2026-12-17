@@ -29,6 +29,11 @@ from . import (
 from ._session_univariate import UnivariateCancelledError
 from .chaid_engine import ChaidEngine
 from .crt_engine import CrtEngine
+from .engine_registry import (
+    descriptor_to_dict,
+    get_engine_descriptor as _get_engine_descriptor,
+    list_engine_descriptors as _list_engine_descriptors,
+)
 from .imputation import TrainOnlyImputer
 from .log_config import get_logger
 from .project_io import load_project, save_project, validate_project_manifest
@@ -103,6 +108,10 @@ class SessionState:
     cv_folds: tuple[tuple[tuple[int, ...], tuple[int, ...]], ...] = ()
     model_scope: str = "MULTIVARIATE"
     univariate_predictor: str | None = None
+    stratify_by: str = "count"
+    priors_mode: str = "training"
+    priors_vector: tuple[float, ...] = ()
+    adjust_priors_by_costs: bool = False
 
 
 class Session:
@@ -135,6 +144,7 @@ class Session:
         self._univariate_models: dict[str, TreeModel] = {}
         self._univariate_meta: dict[str, Any] | None = None
         self._univariate_study_session: Session | None = None
+        self._auto_prune_report: dict[str, Any] | None = None
 
     @property
     def state(self) -> SessionState:
@@ -192,6 +202,7 @@ class Session:
         self._cv_engine = None
         self._custom_intervals = None
         self._override_tree_history = []
+        self._auto_prune_report = None
         self._clear_univariate_catalog()
         self._state = SessionState(
             state=FlowState.DATA_LOADED,
@@ -202,6 +213,18 @@ class Session:
         )
         self._log.info("[session] reset_to_data_loaded | estado=DATA_LOADED")
         return self._state
+
+    # -- Declarative engine registry queries (DEC-66) ----------------------
+
+    def list_engines(self) -> list[dict[str, Any]]:
+        """Return JSON-safe descriptors for all registered white-box engines."""
+        return [
+            descriptor_to_dict(desc) for desc in _list_engine_descriptors()
+        ]
+
+    def get_engine_descriptor(self, engine_id: str) -> dict[str, Any]:
+        """Return the JSON-safe EngineDescriptor dict for ``engine_id``."""
+        return descriptor_to_dict(_get_engine_descriptor(engine_id))
 
     # -- Data ingestion, profiling, and specification ----------------------
 
@@ -255,13 +278,16 @@ class Session:
         population_ok_values: tuple[str, ...] | None = None,
         cost_matrix: tuple[tuple[float, ...], ...] | None = None,
         intervals: Mapping[str, Sequence[float]] | None = None,
+        priors: str | Sequence[float] | Mapping[object, float] | None = "training",
+        adjust_priors_by_costs: bool = False,
     ) -> SessionState:
         return _session_data.fix_spec(
             self, target, spec, predictors=predictors,
             target_class=target_class, class_labels=class_labels,
             weight_col=weight_col, population_col=population_col,
             population_ok_values=population_ok_values, cost_matrix=cost_matrix,
-            intervals=intervals,
+            intervals=intervals, priors=priors,
+            adjust_priors_by_costs=adjust_priors_by_costs,
         )
 
     def _population_ok_indices(self) -> np.ndarray:
@@ -272,13 +298,19 @@ class Session:
     def partition(
         self, train_frac: float = 0.7, seed: int = 42,
         *, scheme: str = "holdout", k: int = 5,
+        stratify_by: str = "count",
     ) -> SessionState:
         return _session_modeling.partition(
-            self, train_frac, seed, scheme=scheme, k=k
+            self, train_frac, seed, scheme=scheme, k=k,
+            stratify_by=stratify_by,
         )
 
-    def _partition_cv(self, *, seed: int, k: int) -> SessionState:
-        return _session_modeling._partition_cv(self, seed=seed, k=k)
+    def _partition_cv(
+        self, *, seed: int, k: int, stratify_by: str = "count"
+    ) -> SessionState:
+        return _session_modeling._partition_cv(
+            self, seed=seed, k=k, stratify_by=stratify_by
+        )
 
     def _partition_none(self, *, seed: int) -> SessionState:
         return _session_modeling._partition_none(self, seed=seed)
@@ -289,6 +321,7 @@ class Session:
         *,
         target_type: TargetType | str | None = None,
         max_depth: int = 4,
+        min_parent_size: int | None = None,
         min_child_size: int = 50,
         min_child_weight: float | None = None,
         pd_floor: float | None = 0.0005,
@@ -297,9 +330,38 @@ class Session:
     ) -> SessionState:
         return _session_modeling.train(
             self, engine, target_type=target_type, max_depth=max_depth,
+            min_parent_size=min_parent_size,
             min_child_size=min_child_size, min_child_weight=min_child_weight,
             pd_floor=pd_floor, apply_jeffreys=apply_jeffreys,
             engine_params=engine_params,
+        )
+
+    def grow_and_prune(
+        self,
+        engine,
+        *,
+        target_type: TargetType | str | None = None,
+        max_depth: int | None = None,
+        min_parent_size: int | None = None,
+        min_child_size: int = 50,
+        min_child_weight: float | None = None,
+        pd_floor: float | None = 0.0005,
+        apply_jeffreys: bool = True,
+        engine_params: Mapping[str, object] | None = None,
+        se_multiplier: float = 1.0,
+    ) -> SessionState:
+        return _session_modeling.grow_and_prune(
+            self,
+            engine,
+            target_type=target_type,
+            max_depth=max_depth,
+            min_parent_size=min_parent_size,
+            min_child_size=min_child_size,
+            min_child_weight=min_child_weight,
+            pd_floor=pd_floor,
+            apply_jeffreys=apply_jeffreys,
+            engine_params=engine_params,
+            se_multiplier=se_multiplier,
         )
 
     def get_univariate_trees(
@@ -329,6 +391,7 @@ class Session:
         spec: Mapping[str, PredictorType] | None = None,
         method: str | None = None,
         max_depth: int = 3,
+        min_parent_size: int | None = None,
         min_child_size: int | None = None,
         min_child_weight: float | None = None,
         validation_scheme: str | None = None,
@@ -356,6 +419,7 @@ class Session:
             spec=spec,
             method=method,
             max_depth=max_depth,
+            min_parent_size=min_parent_size,
             min_child_size=min_child_size,
             min_child_weight=min_child_weight,
             validation_scheme=validation_scheme,
@@ -588,8 +652,19 @@ class Session:
     def prune(self, alpha: float) -> SessionState:
         return _session_interventions.prune(self, alpha)
 
+    def unprune(self) -> SessionState:
+        return _session_interventions.unprune(self)
+
+    def auto_prune(self, *, se_multiplier: float = 1.0) -> dict[str, Any]:
+        return _session_interventions.auto_prune(
+            self, se_multiplier=se_multiplier
+        )
+
     def get_prune_sequence(self) -> list[dict[str, Any]]:
         return _session_interventions.get_prune_sequence(self)
+
+    def get_unpruned_tree_stats(self) -> dict[str, Any] | None:
+        return _session_interventions.get_unpruned_tree_stats(self)
 
     def _reindex_tree(self, model: TreeModel, nodes: Sequence, new_fp: str) -> TreeModel:
         return _session_interventions._reindex_tree(self, model, nodes, new_fp)

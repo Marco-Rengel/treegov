@@ -59,12 +59,25 @@ _UNSET: object = object()
 TREE_ID_ROLE: int = int(Qt.ItemDataRole.UserRole) + 1
 TREE_NAME_ROLE: int = int(Qt.ItemDataRole.UserRole) + 2
 GOV_MODE_ROLE: int = int(Qt.ItemDataRole.UserRole) + 3
+TREE_ENGINE_ROLE: int = int(Qt.ItemDataRole.UserRole) + 4
+TREE_TRAINED_ROLE: int = int(Qt.ItemDataRole.UserRole) + 5
+
+_UNTRAINED_FLOW_STATES: frozenset[str] = frozenset(
+    {"EMPTY", "DATA_LOADED", "SPEC_FIXED", "PARTITIONED"}
+)
 
 _ENGINE_ICON_MAP: dict[str, str] = {
     "CRT": "engine-crt",
     "CHAID": "engine-chaid",
     "CHAID_EXHAUSTIVE": "engine-chaid-exhaustive",
     "QUEST": "engine-quest",
+}
+
+_ENGINE_TAG_MAP: dict[str, str] = {
+    "CRT": "C&RT",
+    "CHAID": "CHAID",
+    "CHAID_EXHAUSTIVE": "Ex-CHAID",
+    "QUEST": "QUEST",
 }
 
 _GOV_BADGE_KEYS: dict[str, str] = {
@@ -80,12 +93,41 @@ _GOV_PILL_KEYS: dict[str, str] = {
 }
 
 
-def _format_tree_display(name: str, mode: object) -> str:
-    """Format hierarchical tree label ``Name [B|R|C⚠]`` when governance mode exists."""
+def _compact_engine_tag(engine: object) -> str:
+    """Return compact inline engine tag (e.g., C&RT, CHAID, Ex-CHAID, QUEST) or ''."""
+    if not isinstance(engine, str):
+        return ""
+    norm = engine.strip().upper()
+    if not norm:
+        return ""
+    return _ENGINE_TAG_MAP.get(norm, engine.strip())
+
+
+def _is_trained_summary(dto: ProjectTreeSummaryDTO) -> bool:
+    """Return True when the tree summary represents a trained model."""
+    return bool(
+        _compact_engine_tag(dto.engine)
+        and dto.flow_state not in _UNTRAINED_FLOW_STATES
+    )
+
+
+def _format_tree_display(
+    name: str,
+    mode: object,
+    engine: object = "",
+    *,
+    is_trained: bool | None = None,
+) -> str:
+    """Format hierarchical tree label ``Name · Engine [B|R|C⚠]`` or ``Name (untrained)``."""
+    tag = _compact_engine_tag(engine)
+    trained = bool(tag) if is_trained is None else (bool(is_trained) and bool(tag))
+    if not trained:
+        return f"{name} ({tr('explorer_status_untrained')})"
+    core = f"{name} · {tag}"
     if isinstance(mode, str) and mode:
         badge = tr(_GOV_BADGE_KEYS.get(mode, "gov_badge_custom"))
-        return f"{name} [{badge}]"
-    return name
+        return f"{core} [{badge}]"
+    return core
 
 
 class TreeNameValidatorDelegate(QStyledItemDelegate):
@@ -172,7 +214,14 @@ class TreeNameValidatorDelegate(QStyledItemDelegate):
         raw_name: str,
     ) -> None:
         mode = index.data(GOV_MODE_ROLE)
-        display_text = _format_tree_display(raw_name, mode)
+        engine = index.data(TREE_ENGINE_ROLE)
+        trained_val = index.data(TREE_TRAINED_ROLE)
+        display_text = _format_tree_display(
+            raw_name,
+            mode,
+            engine,
+            is_trained=None if trained_val is None else bool(trained_val),
+        )
         model.setData(index, display_text, Qt.ItemDataRole.DisplayRole)
         model.setData(index, raw_name, TREE_NAME_ROLE)
 
@@ -419,18 +468,29 @@ class ProjectExplorerWidget(QWidget):
             active_index: QModelIndex | None = None
             for dto in self._trees:
                 badge = self._badge_text(dto.governance_mode)
-                display_label = _format_tree_display(dto.name, dto.governance_mode)
+                is_trained = _is_trained_summary(dto)
+                display_label = _format_tree_display(
+                    dto.name,
+                    dto.governance_mode,
+                    dto.engine,
+                    is_trained=is_trained,
+                )
                 name_item = QStandardItem(display_label)
                 name_item.setEditable(True)
                 name_item.setData(dto.tree_id, TREE_ID_ROLE)
                 name_item.setData(dto.name, TREE_NAME_ROLE)
                 name_item.setData(dto.governance_mode, GOV_MODE_ROLE)
+                name_item.setData(dto.engine, TREE_ENGINE_ROLE)
+                name_item.setData(is_trained, TREE_TRAINED_ROLE)
                 name_item.setIcon(
                     load_icon(self._engine_icon_name(dto.engine), theme=self._theme)
                 )
-                name_item.setToolTip(
-                    f"{dto.name} ({self._mode_tooltip(dto.governance_mode)})"
+                tip_detail = (
+                    self._mode_tooltip(dto.governance_mode)
+                    if is_trained
+                    else tr("explorer_status_untrained")
                 )
+                name_item.setToolTip(f"{dto.name} ({tip_detail})")
 
                 badge_item = QStandardItem(badge)
                 badge_item.setEditable(False)

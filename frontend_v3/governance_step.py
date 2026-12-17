@@ -19,7 +19,7 @@ Architectural contract (docs/8.0.c section 4.5, docs/8.0.e section 2.2, DEC-11, 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import QLocale, Qt, Signal
 from PySide6.QtWidgets import (
@@ -35,16 +35,22 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
     QWizardPage,
 )
 
+from frontend_v3._advanced_tabs import builtin_engine_descriptor, is_uniform_cost_matrix
 from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
 from frontend_v3.i18n import tr
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
-from frontend_v3.view_models import BASEL_PD_FLOOR_MIN, GovernanceStamp
+from frontend_v3.view_models import (
+    BASEL_PD_FLOOR_MIN,
+    EngineDescriptorDTO,
+    GovernanceStamp,
+)
 
 __all__ = ["GovernanceStep"]
 
@@ -81,14 +87,39 @@ class GovernanceStep(QWizardPage):
         self._theme: str = theme
         self._last_spec: dict[str, object] = {}
         self._engine: str = "CRT"
+        self._descriptor: EngineDescriptorDTO | None = None
         self._has_weight_col: bool = False
+        self._class_labels: tuple[str, ...] = ("1", "0")
+        self._validation_scheme: str = "holdout"
         self._max_depth: int = 4
+        self._min_parent_size: int | None = None
         self._min_child_size: int = 50
         self._min_child_weight: float | None = None
+        self._cost_matrix: tuple[tuple[float, ...], ...] | None = None
+        self._priors_mode: str = "training"
+        self._priors_vector: tuple[float, ...] = ()
+        self._adjust_priors_by_costs: bool = False
+        self._auto_prune: bool = False
+        self._se_multiplier: float = 1.0
         self._engine_params_by_engine: dict[str, dict[str, object]] = {
-            "CHAID": {"alpha_merge": 0.05, "alpha_split": 0.05},
-            "CHAID_EXHAUSTIVE": {"alpha_merge": 0.05, "alpha_split": 0.05},
-            "CRT": {"min_impurity_decrease": 1e-9, "max_surrogates": 3},
+            "CHAID": {
+                "alpha_merge": 0.05,
+                "alpha_split": 0.05,
+                "chi2_method": "pearson",
+                "allow_split_merged": False,
+                "bonferroni_adjust": True,
+            },
+            "CHAID_EXHAUSTIVE": {
+                "alpha_merge": 0.05,
+                "alpha_split": 0.05,
+                "chi2_method": "pearson",
+                "bonferroni_adjust": True,
+            },
+            "CRT": {
+                "criterion": "gini",
+                "min_impurity_decrease": 1e-9,
+                "max_surrogates": 3,
+            },
             "QUEST": {
                 "alpha": 0.05,
                 "bonferroni_family": 2,
@@ -244,24 +275,50 @@ class GovernanceStep(QWizardPage):
         # Summary card styled 100% via QSS (#summaryCard + #wizardAccentLabel).
         self._summary_card = QFrame()
         self._summary_card.setObjectName("summaryCard")
+        self._summary_card.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
         card_layout = QVBoxLayout(self._summary_card)
+        card_layout.setContentsMargins(10, 8, 10, 8)
+        card_layout.setSpacing(4)
         self._lbl_summary_title = QLabel()
         self._lbl_summary_title.setObjectName("wizardAccentLabel")
         card_layout.addWidget(self._lbl_summary_title)
 
         grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(3)
         self._sum_caps: dict[str, QLabel] = {}
         self._sum_vals: dict[str, QLabel] = {}
         for row_idx, key in enumerate(
-            ("engine", "target", "predictors", "validation", "stopping", "governance")
+            (
+                "engine",
+                "target",
+                "predictors",
+                "validation",
+                "stopping",
+                "advanced",
+                "governance",
+            )
         ):
             cap = QLabel()
             cap.setProperty("role", "secondary")
+            cap.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
             val = QLabel("—")
+            val.setWordWrap(True)
+            val.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+            val.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+            )
             if key in ("engine", "target", "governance"):
                 val.setObjectName("wizardAccentLabel")
-            grid.addWidget(cap, row_idx, 0, Qt.AlignmentFlag.AlignLeft)
-            grid.addWidget(val, row_idx, 1, Qt.AlignmentFlag.AlignLeft)
+            grid.addWidget(
+                cap,
+                row_idx,
+                0,
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+            )
+            grid.addWidget(val, row_idx, 1)
             self._sum_caps[key] = cap
             self._sum_vals[key] = val
         grid.setColumnStretch(1, 1)
@@ -329,6 +386,9 @@ class GovernanceStep(QWizardPage):
     def max_depth(self) -> int:
         return self._max_depth
 
+    def min_parent_size(self) -> int | None:
+        return self._min_parent_size
+
     def min_child_size(self) -> int:
         return self._min_child_size
 
@@ -338,30 +398,121 @@ class GovernanceStep(QWizardPage):
     def engine_params(self) -> dict[str, object]:
         return dict(self._engine_params_by_engine.get(self._engine, {}))
 
-    def set_engine_context(self, engine: str, has_weight_col: bool) -> None:
-        """Synchronize active engine and weight availability from Steps 1 & 2."""
+    def cost_matrix(self) -> tuple[tuple[float, ...], ...] | None:
+        return self._cost_matrix
+
+    def priors_mode(self) -> str:
+        return self._priors_mode
+
+    def priors_vector(self) -> tuple[float, ...]:
+        return self._priors_vector
+
+    def priors(self) -> str | tuple[float, ...]:
+        if self._priors_mode == "custom" and self._priors_vector:
+            return self._priors_vector
+        return self._priors_mode
+
+    def adjust_priors_by_costs(self) -> bool:
+        return bool(self._adjust_priors_by_costs) and self._cost_matrix is not None
+
+    def auto_prune(self) -> bool:
+        return bool(self._auto_prune) and self._validation_scheme != "none"
+
+    def se_multiplier(self) -> float:
+        return float(self._se_multiplier)
+
+    def _effective_descriptor(self) -> EngineDescriptorDTO:
+        if (
+            self._descriptor is not None
+            and self._descriptor.engine_id == self._engine
+        ):
+            return self._descriptor
+        return builtin_engine_descriptor(self._engine)
+
+    def set_engine_context(
+        self,
+        engine: str,
+        has_weight_col: bool,
+        *,
+        descriptor: EngineDescriptorDTO | None = None,
+        class_labels: Sequence[str] | None = None,
+        validation_scheme: str | None = None,
+    ) -> None:
+        """Synchronize active engine, descriptor, classes, and validation scheme."""
         self._engine = str(engine).strip().upper()
+        self._descriptor = descriptor
         self._has_weight_col = bool(has_weight_col)
+        if validation_scheme is not None:
+            self._validation_scheme = str(validation_scheme).strip().lower()
+        if class_labels is not None:
+            new_labels = tuple(str(c) for c in class_labels)
+            if len(new_labels) >= 2 and len(new_labels) != len(self._class_labels):
+                self._cost_matrix = None
+                self._priors_vector = ()
+                if self._priors_mode == "custom":
+                    self._priors_mode = "training"
+                self._adjust_priors_by_costs = False
+            if len(new_labels) >= 2:
+                self._class_labels = new_labels
+
+        desc = self._effective_descriptor()
+        if not desc.supports_pruning or self._validation_scheme == "none":
+            self._auto_prune = False
+        if not desc.supports_priors:
+            self._priors_mode = "training"
+            self._priors_vector = ()
+            self._adjust_priors_by_costs = False
         self._render_summary()
 
     def _on_open_advanced(self) -> None:
+        desc = self._effective_descriptor()
         dlg = AdvancedOptionsDialog(
-            self._engine,
+            desc,
             max_depth=self._max_depth,
+            min_parent_size=self._min_parent_size,
             min_child_size=self._min_child_size,
             min_child_weight=self._min_child_weight,
             has_weight_col=self._has_weight_col,
             engine_params=self._engine_params_by_engine.get(self._engine, {}),
+            class_labels=self._class_labels,
+            cost_matrix=self._cost_matrix,
+            priors_mode=self._priors_mode,
+            priors_vector=self._priors_vector or None,
+            adjust_priors_by_costs=self._adjust_priors_by_costs,
+            auto_prune=self._auto_prune,
+            se_multiplier=self._se_multiplier,
+            validation_scheme=self._validation_scheme,
             theme=self._theme,
             parent=self,
         )
         if dlg.exec() == QDialog.DialogCode.Accepted:
             common = dlg.common_params()
-            self._max_depth = int(common["max_depth"])
-            self._min_child_size = int(common["min_child_size"])
+            self._max_depth = int(common["max_depth"])  # type: ignore[arg-type]
+            raw_mp = common.get("min_parent_size")
+            self._min_parent_size = None if raw_mp is None else int(raw_mp)  # type: ignore[arg-type]
+            self._min_child_size = int(common["min_child_size"])  # type: ignore[arg-type]
             raw_w = common["min_child_weight"]
-            self._min_child_weight = None if raw_w is None else float(raw_w)
+            self._min_child_weight = None if raw_w is None else float(raw_w)  # type: ignore[arg-type]
             self._engine_params_by_engine[self._engine] = dlg.engine_params()
+
+            pr_params = dlg.pruning_params()
+            self._auto_prune = bool(pr_params.get("auto_prune", False))
+            self._se_multiplier = float(pr_params.get("se_multiplier", 1.0))  # type: ignore[arg-type]
+
+            priors_p = dlg.priors_params()
+            self._priors_mode = str(priors_p.get("priors_mode", "training"))
+            raw_pvec = priors_p.get("priors_vector", ())
+            self._priors_vector = (
+                tuple(float(v) for v in raw_pvec)
+                if isinstance(raw_pvec, (list, tuple))
+                else ()
+            )
+            self._adjust_priors_by_costs = bool(
+                priors_p.get("adjust_priors_by_costs", False)
+            )
+            cm = dlg.cost_matrix()
+            self._cost_matrix = None if (cm is None or is_uniform_cost_matrix(cm)) else cm
+
             self._render_summary()
             self.options_changed.emit()
 
@@ -462,16 +613,45 @@ class GovernanceStep(QWizardPage):
         else:
             frac = float(spec.get("train_frac", 0.70))
             val_txt = f"{tr('step3_scheme_partition')} ({int(round(frac * 100))}%, seed={seed})"
+        strat = str(spec.get("stratify_by", "count")).strip().lower()
+        if strat == "weight" and scheme in ("holdout", "cv"):
+            val_txt = f"{val_txt} · {tr('wiz2_s3_stratify_weight')}"
         self._sum_vals["validation"].setText(val_txt)
 
-        stop_parts = [
-            f"max_depth={self._max_depth}",
-            f"min_child_size={self._min_child_size}",
-        ]
+        stop_parts = [f"max_depth={self._max_depth}"]
+        if self._min_parent_size is not None:
+            stop_parts.append(f"min_parent_size={self._min_parent_size}")
+        stop_parts.append(f"min_child_size={self._min_child_size}")
         eff_weight = self.min_child_weight()
         if eff_weight is not None:
             stop_parts.append(f"min_child_weight={eff_weight:g}")
         self._sum_vals["stopping"].setText(" · ".join(stop_parts))
+
+        adv_parts: list[str] = []
+        if self.auto_prune():
+            if self._se_multiplier <= 1e-12:
+                adv_parts.append(tr("wiz2_s4_sum_autoprune_0se"))
+            else:
+                adv_parts.append(
+                    tr("wiz2_s4_sum_autoprune_se_fmt").format(
+                        se=f"{self._se_multiplier:.2f}"
+                    )
+                )
+        if self._priors_mode != "training" or self.adjust_priors_by_costs():
+            if self._priors_mode == "equal":
+                p_base = tr("wiz2_s4_sum_priors_equal")
+            elif self._priors_mode == "custom":
+                p_base = tr("wiz2_s4_sum_priors_custom")
+            else:
+                p_base = tr("wiz2_s4_sum_priors_training")
+            if self.adjust_priors_by_costs():
+                p_base = tr("wiz2_s4_sum_priors_cost_adj_fmt").format(base=p_base)
+            adv_parts.append(p_base)
+        if self._cost_matrix is not None:
+            adv_parts.append(tr("wiz2_s4_sum_costs_custom"))
+        self._sum_vals["advanced"].setText(
+            " · ".join(adv_parts) if adv_parts else tr("wiz2_s4_sum_adv_default")
+        )
 
         mode = self.governance_mode()
         self._sum_vals["governance"].setText(tr(_PILL_KEY_BY_MODE[mode]))
@@ -524,5 +704,6 @@ class GovernanceStep(QWizardPage):
         self._sum_caps["predictors"].setText(f"{tr('step2_selected')}:")
         self._sum_caps["validation"].setText(tr("wiz2_s4_summary_validation"))
         self._sum_caps["stopping"].setText(tr("wiz2_s4_summary_stopping"))
+        self._sum_caps["advanced"].setText(tr("wiz2_s4_summary_advanced"))
         self._sum_caps["governance"].setText(f"{tr('step4_govmode_title')}:")
         self._sync_governance_state()

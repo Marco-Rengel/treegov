@@ -10,9 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [
-    {name = "Marco Rengel"},
-]
+authors = [{name = "Marco Rengel", email = "marcrengel@gmail.com"}]
 keywords = ["credit-risk", "decision-trees", "chaid", "crt", "quest", "mrm", "ifrs9"]
 classifiers = [
     "Development Status :: 4 - Beta",

@@ -91,7 +91,13 @@ from scipy.stats import chi2 as _chi2_dist
 from scipy.stats import f as _f_dist
 
 from .log_config import get_logger
-from .statistics import TestResult, bonferroni_adjust, kass_multiplier, pearson_chi2
+from .statistics import (
+    TestResult,
+    bonferroni_adjust,
+    kass_multiplier,
+    likelihood_ratio_g2,
+    pearson_chi2,
+)
 from .types import PredictorType, SplitConfig, TargetType
 
 __all__ = [
@@ -184,7 +190,7 @@ class MergeStep:
 
 @dataclass(frozen=True)
 class MergeDiagnostics:
-    """Diagnostico auditable del ultimo evaluate() del motor."""
+    """Auditable diagnostic snapshot from the last evaluate() call."""
 
     n_categories: int
     n_final_groups: int
@@ -192,6 +198,7 @@ class MergeDiagnostics:
     cochran_ok: bool
     n_rows_dropped_nan: int
     exhaustive_steps: tuple[MergeStep, ...]
+    n_resplits: int = 0
 
 
 class ChaidEngine:
@@ -213,14 +220,40 @@ class ChaidEngine:
         alpha_merge: float = 0.05,
         alpha_split: float = 0.05,
         exhaustive: bool = False,
+        chi2_method: str = "pearson",
+        allow_split_merged: bool = False,
+        bonferroni_adjust: bool = True,
         custom_intervals: Mapping[str, Sequence[float]] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         for nombre, a in (("alpha_merge", alpha_merge), ("alpha_split", alpha_split)):
             if isinstance(a, bool) or not (0.0 < float(a) < 1.0):
-                raise ValueError(f"{nombre} debe estar en (0, 1) (recibido {a!r})")
+                raise ValueError(f"{nombre} must be in (0, 1) (received {a!r})")
         if not isinstance(exhaustive, bool):
-            raise TypeError(f"exhaustive debe ser bool (recibido {exhaustive!r})")
+            raise TypeError(f"exhaustive must be bool (received {exhaustive!r})")
+        if not isinstance(chi2_method, str) or chi2_method not in (
+            "pearson",
+            "likelihood_ratio",
+        ):
+            raise ValueError(
+                "[CHAID] chi2_method must be 'pearson' or 'likelihood_ratio' "
+                f"(received {chi2_method!r})"
+            )
+        if not isinstance(allow_split_merged, bool):
+            raise TypeError(
+                "[CHAID] allow_split_merged must be bool "
+                f"(received {allow_split_merged!r})"
+            )
+        if exhaustive and allow_split_merged:
+            raise ValueError(
+                "[CHAID] allow_split_merged=True is only supported in classic "
+                "CHAID (exhaustive=False)"
+            )
+        if not isinstance(bonferroni_adjust, bool):
+            raise TypeError(
+                "[CHAID] bonferroni_adjust must be bool "
+                f"(received {bonferroni_adjust!r})"
+            )
         normalized_intervals: dict[str, tuple[float, ...]] | None = None
         if custom_intervals is not None:
             normalized_intervals = validate_custom_intervals(custom_intervals)
@@ -229,6 +262,11 @@ class ChaidEngine:
         self.alpha_merge = float(alpha_merge)
         self.alpha_split = float(alpha_split)
         self.exhaustive = exhaustive
+        # Store Phase 9.3 extensions privately with read-only properties so
+        # default configurations preserve Phase 9.2 params_fingerprint bit-for-bit.
+        self._chi2_method: str = chi2_method
+        self._allow_split_merged: bool = allow_split_merged
+        self._bonferroni_adjust: bool = bonferroni_adjust
         self._custom_intervals = normalized_intervals
         if normalized_intervals is not None:
             self.custom_intervals = tuple(
@@ -236,6 +274,32 @@ class ChaidEngine:
             )
         self._log = logger if logger is not None else get_logger("chaid")
         self._diagnostics: MergeDiagnostics | None = None
+
+    @property
+    def chi2_method(self) -> str:
+        """Contingency test statistic ('pearson' or 'likelihood_ratio')."""
+        return self._chi2_method
+
+    @property
+    def allow_split_merged(self) -> bool:
+        """Whether Kass (1980 section 3.4) re-splitting of merged groups is enabled."""
+        return self._allow_split_merged
+
+    @property
+    def bonferroni_adjust(self) -> bool:
+        """Whether Kass combinatorial Bonferroni multiplicity adjustment is enabled."""
+        return self._bonferroni_adjust
+
+    def _fingerprint_extras(self) -> dict[str, str]:
+        """Return non-default Phase 9.3 parameters for SHA-256 fingerprint inclusion."""
+        extras: dict[str, str] = {}
+        if self._chi2_method != "pearson":
+            extras["chi2_method"] = self._chi2_method
+        if self._allow_split_merged:
+            extras["allow_split_merged"] = "True"
+        if not self._bonferroni_adjust:
+            extras["bonferroni_adjust"] = "False"
+        return extras
 
     @property
     def diagnostics(self) -> MergeDiagnostics:
@@ -402,6 +466,12 @@ class ChaidEngine:
         states: list[tuple[tuple[int, ...], ...]] = [tuple(groups)]
         step_cochran_ok: list[bool] = []
         n_forced = 0
+        n_resplits = 0
+        resplit_steps = 0
+        max_resplit_steps = 100
+        visited_states: set[tuple[tuple[int, ...], ...]] = (
+            {self._canonical_groups(groups)} if self._allow_split_merged else set()
+        )
 
         if self.exhaustive:
             steps.append(self._record_step(groups, c, matrix, continuo, ordinal, (), math.nan, counts))
@@ -411,64 +481,91 @@ class ChaidEngine:
                 )[0]
             )
 
-        while len(groups) > 1:
-            r = len(groups)
+        while True:
+            while len(groups) > 1:
+                r = len(groups)
 
-            # -- Cochran (1954): fusion forzosa activa, solo target categorico --
-            if not continuo and r > 2:
-                tabla = self._groups_table(matrix, groups)
-                expected = self._expected(tabla)
-                violada, n_lt1, frac_lt5 = _cochran_status(expected)
-                if violada:
-                    i_sel, j_sel = self._forced_pair(matrix, groups, ordinal)
-                    self._log.warning(
-                        "[CHAID|%r][Cochran] fusion forzada de grupos %d y %d "
-                        "(E<1: %d celdas, E<5: %.1f%% > 20%%)",
-                        predictor, i_sel, j_sel, n_lt1, 100.0 * frac_lt5,
-                    )
-                    p_forced = self._pair_p_value(matrix, groups, i_sel, j_sel)
+                # -- Cochran (1954): active forced merge for categorical targets --
+                if not continuo and r > 2:
+                    tabla = self._groups_table(matrix, groups)
+                    expected = self._expected(tabla)
+                    violada, n_lt1, frac_lt5 = _cochran_status(expected)
+                    if violada:
+                        i_sel, j_sel = self._forced_pair(matrix, groups, ordinal)
+                        self._log.warning(
+                            "[CHAID|%r][Cochran] forced merge of groups %d and %d "
+                            "(E<1: %d cells, E<5: %.1f%% > 20%%)",
+                            predictor, i_sel, j_sel, n_lt1, 100.0 * frac_lt5,
+                        )
+                        p_forced = self._pair_p_value(matrix, groups, i_sel, j_sel)
+                        groups = self._fuse(groups, i_sel, j_sel)
+                        n_forced += 1
+                        if self._allow_split_merged:
+                            visited_states.add(self._canonical_groups(groups))
+                        if self.exhaustive:
+                            steps.append(
+                                self._record_step(groups, c, matrix, continuo, ordinal,
+                                                  (i_sel, j_sel), p_forced, counts)
+                            )
+                            states.append(tuple(groups))
+                            step_cochran_ok.append(
+                                not _cochran_status(
+                                    self._expected(self._groups_table(matrix, groups))
+                                )[0]
+                            )
+                        continue
+
+                # -- significance step: merge the pair with LARGEST p-value --
+                pv = self._pair_pvalues(matrix, groups, ordinal, continuo, counts)
+                idx = int(np.argmax(pv, axis=None))  # -inf on non-eligible pairs
+                i_sel, j_sel = np.unravel_index(idx, pv.shape)
+                p_max = float(pv[i_sel, j_sel])
+
+                if self.exhaustive:
+                    if r == 2:
+                        break  # never converge to r = 1
                     groups = self._fuse(groups, i_sel, j_sel)
-                    n_forced += 1
-                    if self.exhaustive:
-                        steps.append(
-                            self._record_step(groups, c, matrix, continuo, ordinal,
-                                              (i_sel, j_sel), p_forced, counts)
-                        )
-                        states.append(tuple(groups))
-                        step_cochran_ok.append(
-                            not _cochran_status(
-                                self._expected(self._groups_table(matrix, groups))
-                            )[0]
-                        )
+                    steps.append(
+                        self._record_step(groups, c, matrix, continuo, ordinal,
+                                          (i_sel, j_sel), p_max, counts)
+                    )
+                    states.append(tuple(groups))
+                    step_cochran_ok.append(
+                        True if continuo else not _cochran_status(
+                            self._expected(self._groups_table(matrix, groups))
+                        )[0]
+                    )
                     continue
+                if p_max > self.alpha_merge:
+                    groups = self._fuse(groups, i_sel, j_sel)
+                    if self._allow_split_merged:
+                        visited_states.add(self._canonical_groups(groups))
+                    continue
+                break
 
-            # -- paso de significancia: fusionar el par con MAYOR p --
-            pv = self._pair_pvalues(matrix, groups, ordinal, continuo, counts)
-            idx = int(np.argmax(pv, axis=None))  # -inf en no elegibles
-            i_sel, j_sel = np.unravel_index(idx, pv.shape)
-            p_max = float(pv[i_sel, j_sel])
+            if (
+                self.exhaustive
+                or not self._allow_split_merged
+                or resplit_steps >= max_resplit_steps
+            ):
+                break
 
-            if self.exhaustive:
-                if r == 2:
-                    break  # nunca se converge a r = 1
-                groups = self._fuse(groups, i_sel, j_sel)
-                steps.append(
-                    self._record_step(groups, c, matrix, continuo, ordinal,
-                                      (i_sel, j_sel), p_max, counts)
-                )
-                states.append(tuple(groups))
-                step_cochran_ok.append(
-                    True if continuo else not _cochran_status(
-                        self._expected(self._groups_table(matrix, groups))
-                    )[0]
-                )
-                continue
-            if p_max > self.alpha_merge:
-                groups = self._fuse(groups, i_sel, j_sel)
-                continue
-            break
+            # Kass (1980 section 3.4): re-split compound groups with >= 3 categories
+            resplit_groups = self._try_resplit_compound(
+                matrix, groups, ordinal, continuo, counts, visited_states
+            )
+            if resplit_groups is None:
+                break
+            groups = resplit_groups
+            visited_states.add(self._canonical_groups(groups))
+            n_resplits += 1
+            resplit_steps += 1
+            self._log.debug(
+                "[CHAID|%r] Kass section 3.4 re-split #%d -> r=%d groups",
+                predictor, n_resplits, len(groups),
+            )
 
-        # -- seleccion del estado final --
+        # -- final state selection --
         if self.exhaustive:
             eligible = [t for t in range(len(steps)) if step_cochran_ok[t]]
             pool = eligible if eligible else range(len(steps))
@@ -480,60 +577,71 @@ class ChaidEngine:
         r = len(groups)
         if r < 2:
             self._log.info(
-                "[CHAID|%r] la fusion convergio a r=1: predictor sin split", predictor
+                "[CHAID|%r] merge converged to r=1: no split for predictor", predictor
             )
             return self._finish_none(
-                predictor, c, 1, n_forced, True, n_dropped, tuple(steps)
+                predictor, c, 1, n_forced, True, n_dropped, tuple(steps), n_resplits
             )
 
-        # -- evaluacion global de la particion elegida + ajuste de Kass --
+        # -- global evaluation of chosen partition + Kass Bonferroni adjustment --
         res = self._global_test(matrix, groups, continuo, counts)
         if math.isinf(res.statistic):
-            # Separacion perfecta con varianza interna nula: F no es finito y
-            # SplitConfig exige statistic finito; se reporta como no split.
             self._log.warning(
-                "[CHAID|%r] F global infinito (separacion perfecta, SSW=0): "
-                "no representable en SplitConfig; se reporta None",
+                "[CHAID|%r] infinite global F (perfect separation, SSW=0): "
+                "not representable in SplitConfig; returning None",
                 predictor,
             )
             return self._finish_none(
-                predictor, c, r, n_forced, True, n_dropped, tuple(steps)
+                predictor, c, r, n_forced, True, n_dropped, tuple(steps), n_resplits
             )
-        m_kass = kass_multiplier(c, r, ordinal=ordinal)
-        p_adj = bonferroni_adjust(res.p_value, m_kass)
+        if self._bonferroni_adjust:
+            m_kass = kass_multiplier(c, r, ordinal=ordinal)
+            p_adj = bonferroni_adjust(res.p_value, m_kass)
+        else:
+            m_kass = 1
+            p_adj = float(res.p_value)
+            self._log.warning(
+                "[CHAID|%r] Bonferroni multiplicity adjustment disabled "
+                "(Kass 1980): family-wise Type I error inflation risk (M=1)",
+                predictor,
+            )
 
-        # -- Cochran de la tabla final (flag de auditoria; el r=2 irreductible) --
+        # -- Cochran check on final table (audit flag; irreducible r=2) --
         if continuo:
-            cochran_ok = True  # la regla de Cochran solo aplica a tablas
+            cochran_ok = True
         else:
             tabla_fin = self._groups_table(matrix, groups)
             cochran_ok = not _cochran_status(self._expected(tabla_fin))[0]
             if not cochran_ok:
                 self._log.warning(
-                    "[CHAID|%r][Cochran] violacion irreductible en la tabla FINAL "
-                    "(r=%d); p-valores asintoticos cuestionables",
+                    "[CHAID|%r][Cochran] irreducible violation in FINAL table "
+                    "(r=%d); asymptotic p-values questionable",
                     predictor, r,
                 )
 
         if p_adj > self.alpha_split:
             self._log.info(
-                "[CHAID|%r] descartado: p_adj=%.6g > alpha_split=%.6g",
+                "[CHAID|%r] rejected: p_adj=%.6g > alpha_split=%.6g",
                 predictor, p_adj, self.alpha_split,
             )
             return self._finish_none(
-                predictor, c, r, n_forced, cochran_ok, n_dropped, tuple(steps)
+                predictor, c, r, n_forced, cochran_ok, n_dropped, tuple(steps), n_resplits
             )
 
         branches_labels = tuple(tuple(labels[i] for i in g) for g in groups)
-        # child_ns es SIEMPRE el conteo fisico de filas por rama (nunca
-        # sumas de pesos): sus valores son enteros y suman N filas del nodo.
+        # child_ns always reports PHYSICAL row counts per branch.
         child_ns = tuple(int(counts[list(g)].sum()) for g in groups)
+        stat_name = (
+            "f"
+            if continuo
+            else ("g2" if self._chi2_method == "likelihood_ratio" else "chi2")
+        )
 
         config = SplitConfig(
             predictor=predictor,
             method="CHAID_EXHAUSTIVE" if self.exhaustive else "CHAID",
             statistic=res.statistic,
-            statistic_name="f" if continuo else "chi2",
+            statistic_name=stat_name,
             df=res.df,
             parent_n=n_total,
             child_ns=child_ns,
@@ -551,12 +659,13 @@ class ChaidEngine:
             cochran_ok=cochran_ok,
             n_rows_dropped_nan=n_dropped,
             exhaustive_steps=tuple(steps),
+            n_resplits=n_resplits,
         )
         self._log.info(
             "[CHAID|%r] split: r=%d %s=%.6g p=%.6g M=%d p_adj=%.6g merges=%d "
-            "(forzadas=%d) cochran_ok=%s",
+            "(forced=%d, resplits=%d) cochran_ok=%s",
             predictor, r, config.statistic_name, config.statistic, res.p_value,
-            m_kass, p_adj, c - r, n_forced, cochran_ok,
+            m_kass, p_adj, c - r, n_forced, n_resplits, cochran_ok,
         )
         return config
 
@@ -880,10 +989,21 @@ class ChaidEngine:
         col_tot = obs.sum(axis=1)                             # (P, K)
         n_tot = row_tot.sum(axis=1)                           # (P,)
         expected = row_tot[:, :, None] * col_tot[:, None, :] / n_tot[:, None, None]
-        diff2 = (obs - expected) ** 2
-        term = np.divide(diff2, expected, out=np.zeros_like(diff2),
-                         where=expected > 0.0)
-        stat = term.sum(axis=(1, 2))
+        if self._chi2_method == "likelihood_ratio":
+            pos = obs > 0.0
+            ratio = np.divide(
+                obs,
+                expected,
+                out=np.ones_like(obs, dtype=float),
+                where=pos & (expected > 0.0),
+            )
+            term = np.where(pos, obs * np.log(ratio), 0.0)
+            stat = np.maximum(2.0 * term.sum(axis=(1, 2)), 0.0)
+        else:
+            diff2 = (obs - expected) ** 2
+            term = np.divide(diff2, expected, out=np.zeros_like(diff2),
+                             where=expected > 0.0)
+            stat = term.sum(axis=(1, 2))
         p = _chi2_dist.sf(stat, k - 1)
         out = np.full((r, r), -np.inf)
         out[i0, i1] = p
@@ -961,17 +1081,120 @@ class ChaidEngine:
         del new[b]
         return new
 
+    @staticmethod
+    def _canonical_groups(
+        groups: list[tuple[int, ...]],
+    ) -> tuple[tuple[int, ...], ...]:
+        """Return canonical sorted partition state for anti-cycle tracking."""
+        return tuple(sorted(tuple(sorted(g)) for g in groups))
+
+    def _try_resplit_compound(
+        self,
+        matrix: np.ndarray,
+        groups: list[tuple[int, ...]],
+        ordinal: bool,
+        continuo: bool,
+        counts: np.ndarray,
+        visited_states: set[tuple[tuple[int, ...], ...]],
+    ) -> list[tuple[int, ...]] | None:
+        """Evaluate Kass (1980 section 3.4) re-splitting of merged groups with >= 3 categories."""
+        best_key: tuple[float, tuple[int, ...], tuple[int, ...]] | None = None
+        best_groups: list[tuple[int, ...]] | None = None
+
+        for g_idx, grp in enumerate(groups):
+            m = len(grp)
+            if m < 3:
+                continue
+            sorted_g = tuple(sorted(grp))
+            candidates: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
+            if ordinal:
+                for cut in range(1, m):
+                    candidates.append((sorted_g[:cut], sorted_g[cut:]))
+            elif m <= 10:
+                for bitmask in range(1, 1 << (m - 1)):
+                    g1 = tuple(
+                        sorted_g[i]
+                        for i in range(m)
+                        if i == 0 or not (bitmask & (1 << (i - 1)))
+                    )
+                    g2 = tuple(
+                        sorted_g[i]
+                        for i in range(m)
+                        if i > 0 and (bitmask & (1 << (i - 1)))
+                    )
+                    candidates.append((g1, g2))
+            else:
+                if continuo:
+                    scores = [
+                        float(matrix[cat, 1] / matrix[cat, 0])
+                        if matrix[cat, 0] > 0.0
+                        else 0.0
+                        for cat in sorted_g
+                    ]
+                else:
+                    scores = [
+                        float(matrix[cat, 0] / matrix[cat].sum())
+                        if matrix[cat].sum() > 0.0
+                        else 0.0
+                        for cat in sorted_g
+                    ]
+                ordered_idx = sorted(
+                    range(m), key=lambda pos: (scores[pos], sorted_g[pos])
+                )
+                ordered_cats = [sorted_g[pos] for pos in ordered_idx]
+                for cut in range(1, m):
+                    g1 = tuple(sorted(ordered_cats[:cut]))
+                    g2 = tuple(sorted(ordered_cats[cut:]))
+                    candidates.append((g1, g2))
+
+            for raw_g1, raw_g2 in candidates:
+                if (
+                    float(counts[list(raw_g1)].sum()) <= 0.0
+                    or float(counts[list(raw_g2)].sum()) <= 0.0
+                ):
+                    continue
+                if ordinal:
+                    g1, g2 = raw_g1, raw_g2
+                else:
+                    g1, g2 = (
+                        (raw_g1, raw_g2) if raw_g1 < raw_g2 else (raw_g2, raw_g1)
+                    )
+                if continuo:
+                    p_val = float(
+                        self._pair_pvalues_f(matrix, [g1, g2], counts)[0, 1]
+                    )
+                else:
+                    p_val = float(
+                        self._pair_pvalues_chi2(matrix, [g1, g2])[0, 1]
+                    )
+                if not math.isfinite(p_val) or p_val > self.alpha_merge:
+                    continue
+                cand_groups = (
+                    list(groups[:g_idx]) + [g1, g2] + list(groups[g_idx + 1 :])
+                )
+                if self._canonical_groups(cand_groups) in visited_states:
+                    continue
+                if not continuo and len(cand_groups) > 2:
+                    cand_table = self._groups_table(matrix, cand_groups)
+                    if _cochran_status(self._expected(cand_table))[0]:
+                        continue
+                key = (p_val, g1, g2)
+                if best_key is None or key < best_key:
+                    best_key = key
+                    best_groups = cand_groups
+
+        return best_groups
+
     def _global_test(
         self, matrix: np.ndarray, groups: list[tuple[int, ...]],
         continuo: bool, counts: np.ndarray | None = None,
     ) -> TestResult:
-        """Evaluacion global de la particion actual (statistics.py).
-
-        `counts`: conteos fisicos de filas por categoria; se usan para los
-        grados de libertad cuando la matriz contiene sumas de pesos.
-        """
+        """Global evaluation of the current partition via statistics.py."""
         if not continuo:
-            return pearson_chi2(self._groups_table(matrix, groups))
+            table = self._groups_table(matrix, groups)
+            if self._chi2_method == "likelihood_ratio":
+                return likelihood_ratio_g2(table)
+            return pearson_chi2(table)
         return self._f_from_sufficients(matrix, groups, counts)
 
     @staticmethod
@@ -1027,8 +1250,11 @@ class ChaidEngine:
         res = self._global_test(matrix, groups, continuo, counts)
         stat_inf = math.isinf(res.statistic)
         p_global = res.p_value
-        m = kass_multiplier(c, len(groups), ordinal=ordinal)
-        p_adj = bonferroni_adjust(p_global, m)
+        if self._bonferroni_adjust:
+            m = kass_multiplier(c, len(groups), ordinal=ordinal)
+            p_adj = bonferroni_adjust(p_global, m)
+        else:
+            p_adj = p_global
         if stat_inf:
             # F infinito: p = 0 exacto, p_adj = 0 (coherente con evaluate())
             p_global = 0.0
@@ -1097,8 +1323,9 @@ class ChaidEngine:
         cochran_ok: bool,
         n_dropped: int,
         steps: tuple[MergeStep, ...],
+        n_resplits: int = 0,
     ) -> None:
-        """Salida None con diagnostico actualizado."""
+        """Return None with updated MergeDiagnostics."""
         self._diagnostics = MergeDiagnostics(
             n_categories=c,
             n_final_groups=r,
@@ -1106,6 +1333,7 @@ class ChaidEngine:
             cochran_ok=cochran_ok,
             n_rows_dropped_nan=n_dropped,
             exhaustive_steps=steps,
+            n_resplits=n_resplits,
         )
         return None
 

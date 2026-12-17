@@ -2244,7 +2244,7 @@ def test_get_summary_structure_matches_contract():
         assert set(model) == {
             "method", "fingerprint", "n_nodes", "n_terminal",
             "max_depth", "class_labels", "target_class", "governance_mode",
-            "model_scope", "univariate_predictor",
+            "model_scope", "univariate_predictor", "cost_matrix_active",
         }
         assert model["method"] == "CRT"
         assert model["fingerprint"] == tree.params_fingerprint
@@ -2280,6 +2280,7 @@ def test_get_summary_structure_matches_contract():
             "scheme", "train_frac", "seed", "cv_k", "n_train",
             "n_test", "n_oot", "n_excluded_population",
             "has_oos", "has_cv", "is_unvalidated", "validation_warning",
+            "stratify_by", "weight_balance",
         }
         assert partition["scheme"] == "holdout"
         assert partition["train_frac"] == 0.7
@@ -2293,17 +2294,28 @@ def test_get_summary_structure_matches_contract():
         assert partition["has_cv"] is False
         assert partition["is_unvalidated"] is False
         assert partition["validation_warning"] is None
+        assert partition["stratify_by"] == "count"
+        assert partition["weight_balance"] is None
 
         governance = summary["governance"]
         assert set(governance) == {
-            "apply_jeffreys", "pd_floor", "min_child_size",
-            "min_child_weight", "max_depth_param",
+            "apply_jeffreys", "pd_floor", "min_parent_size", "min_child_size",
+            "min_child_weight", "max_depth_param", "bonferroni_adjust",
+            "priors", "adjust_priors_by_costs", "cost_matrix_active",
+            "auto_prune", "mrm_warnings",
         }
         assert governance["apply_jeffreys"] is True
         assert governance["pd_floor"] == 0.0005
+        assert governance["min_parent_size"] is None
         assert governance["min_child_size"] == 5
         assert governance["min_child_weight"] is None
         assert governance["max_depth_param"] == 4
+        assert governance["bonferroni_adjust"] is True
+        assert governance["priors"] == "training"
+        assert governance["adjust_priors_by_costs"] is False
+        assert governance["cost_matrix_active"] is False
+        assert governance["auto_prune"] is None
+        assert governance["mrm_warnings"] == []
 
         report = s.get_oos_oot_report()
         assert report is not None

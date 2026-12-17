@@ -8,6 +8,7 @@ calling ``session._commit(...)``.
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -17,6 +18,7 @@ import pandas as pd
 
 from .chaid_engine import validate_custom_intervals
 from .profiling import _infer_column, infer_spec
+from .tree_builder import _is_uniform_cost_matrix
 from .types import PredictorType
 
 if TYPE_CHECKING:
@@ -321,6 +323,83 @@ def _population_ok_indices(session: Session) -> np.ndarray:
     return np.flatnonzero(mask)
 
 
+def _normalize_priors(
+    priors: str | Sequence[float] | Mapping[object, float] | None,
+    *,
+    ordered_classes: tuple[object, ...],
+    class_labels: Mapping[object, str],
+) -> tuple[str, tuple[float, ...]]:
+    """Validate and normalize class priors into (priors_mode, priors_vector)."""
+    if priors is None:
+        return "training", ()
+    if isinstance(priors, str):
+        norm = priors.strip().lower()
+        if norm == "training":
+            return "training", ()
+        if norm == "equal":
+            return "equal", ()
+        raise ValueError(
+            f"[session] invalid priors mode: {priors!r} "
+            "(valid: 'training', 'equal', or custom probabilities)"
+        )
+
+    k_classes = len(ordered_classes)
+    raw_vals: list[object]
+    if isinstance(priors, Mapping):
+        obs_set = set(ordered_classes)
+        key_set = set(priors.keys())
+        if key_set == obs_set:
+            raw_vals = [priors[c] for c in ordered_classes]
+        else:
+            label_values = [class_labels[c] for c in ordered_classes]
+            if len(set(label_values)) == k_classes and key_set == set(label_values):
+                raw_vals = [priors[class_labels[c]] for c in ordered_classes]
+            else:
+                raise ValueError(
+                    "[session] priors mapping keys must cover all observed target "
+                    f"classes {ordered_classes!r} (received {sorted(key_set, key=repr)!r})"
+                )
+    elif not isinstance(priors, (str, bytes)) and isinstance(priors, Sequence):
+        if len(priors) != k_classes:
+            raise ValueError(
+                f"[session] priors sequence length ({len(priors)}) must match "
+                f"number of target classes ({k_classes})"
+            )
+        raw_vals = list(priors)
+    else:
+        raise TypeError(
+            "[session] priors must be 'training', 'equal', a sequence of floats, "
+            "or a mapping of class -> float"
+        )
+
+    parsed: list[float] = []
+    for idx, val in enumerate(raw_vals):
+        if (
+            isinstance(val, (bool, np.bool_))
+            or not isinstance(val, (int, float, np.integer, np.floating))
+        ):
+            raise ValueError(
+                f"[session] priors[{idx}] must be a finite float (received {val!r})"
+            )
+        fval = float(val)
+        if not math.isfinite(fval):
+            raise ValueError(
+                f"[session] priors[{idx}] must be finite (received {val!r})"
+            )
+        if fval <= 0.0:
+            raise ValueError(
+                f"[session] priors[{idx}] must be strictly positive (received {fval})"
+            )
+        parsed.append(fval)
+
+    total = math.fsum(parsed)
+    if abs(total - 1.0) > 1e-9:
+        raise ValueError(
+            f"[session] custom priors must sum to 1.0 +/- 1e-9 (sum={total:.12g})"
+        )
+    return "custom", tuple(parsed)
+
+
 def fix_spec(
     session: Session,
     target: str,
@@ -334,6 +413,8 @@ def fix_spec(
     population_ok_values: tuple[str, ...] | None = None,
     cost_matrix: tuple[tuple[float, ...], ...] | None = None,
     intervals: Mapping[str, Sequence[float]] | None = None,
+    priors: str | Sequence[float] | Mapping[object, float] | None = "training",
+    adjust_priors_by_costs: bool = False,
 ) -> SessionState:
     """Transition DATA_LOADED -> SPEC_FIXED under strict validate-then-commit."""
     from .session_state import FlowState
@@ -542,7 +623,7 @@ def fix_spec(
     if not resolved_spec:
         raise ValueError("[session] empty spec")
 
-    # Validate cost_matrix (N x N, finite >= 0, zero diagonal) before commit.
+    # Validate cost_matrix (K x K, finite >= 0, zero diagonal, >= 1 positive off-diagonal).
     normalized_cost_matrix: tuple[tuple[float, ...], ...] = ()
     if cost_matrix:
         n_classes = len(class_labels)
@@ -551,32 +632,65 @@ def fix_spec(
         ):
             raise ValueError(
                 f"[session] cost_matrix must be {n_classes}x{n_classes} "
-                f"(N = number of target classes); received shape "
+                f"(K = number of target classes); received shape "
                 f"{len(cost_matrix)}x{[len(r) for r in cost_matrix]}"
             )
+        has_positive_off_diag = False
         for i, row in enumerate(cost_matrix):
             for j, v in enumerate(row):
                 if (
-                    isinstance(v, bool)
-                    or not isinstance(v, (int, float))
+                    isinstance(v, (bool, np.bool_))
+                    or not isinstance(v, (int, float, np.integer, np.floating))
                     or not np.isfinite(v)
                 ):
                     raise ValueError(
                         f"[session] cost_matrix[{i}][{j}] is not a finite float: "
                         f"{v!r}"
                     )
-                if v < 0:
+                fv = float(v)
+                if fv < 0.0:
                     raise ValueError(
-                        f"[session] cost_matrix[{i}][{j}] is negative: {v}"
+                        f"[session] cost_matrix[{i}][{j}] is negative: {fv}"
                     )
-                if i == j and v != 0:
+                if i == j and fv != 0.0:
                     raise ValueError(
                         f"[session] cost_matrix[{i}][{i}] must be 0 "
-                        f"(fixed diagonal); received: {v}"
+                        f"(fixed diagonal); received: {fv}"
                     )
+                if i != j and fv > 0.0:
+                    has_positive_off_diag = True
+        if not has_positive_off_diag:
+            raise ValueError(
+                "[session] cost_matrix must contain at least one strictly "
+                "positive off-diagonal misclassification cost"
+            )
         normalized_cost_matrix = tuple(
             tuple(float(v) for v in row) for row in cost_matrix
         )
+
+    # Validate class priors and adjust_priors_by_costs (DEC-68).
+    if not isinstance(adjust_priors_by_costs, bool):
+        raise ValueError(
+            "[session] adjust_priors_by_costs must be a boolean "
+            f"(received {adjust_priors_by_costs!r})"
+        )
+    ordered_classes = (target_class,) + tuple(c for c in values if c != target_class)
+    priors_mode, priors_vector = _normalize_priors(
+        priors,
+        ordered_classes=ordered_classes,
+        class_labels=class_labels,
+    )
+    if (
+        adjust_priors_by_costs
+        and normalized_cost_matrix
+        and not _is_uniform_cost_matrix(normalized_cost_matrix)
+    ):
+        for row_idx, row in enumerate(normalized_cost_matrix):
+            if math.fsum(row) <= 0.0:
+                raise ValueError(
+                    f"[session] adjust_priors_by_costs=True requires strictly "
+                    f"positive row sum C({row_idx}) > 0 in cost_matrix"
+                )
 
     # Validate opt-in custom CHAID intervals before commit (EXT-03 / REM-07).
     new_custom_intervals: dict[str, tuple[float, ...]] | None = None
@@ -612,6 +726,7 @@ def fix_spec(
     session._pop_ok_values = new_pop_ok_values
     session._custom_intervals = new_custom_intervals
     session._last_train_engine = None
+    session._auto_prune_report = None
     session._clear_univariate_catalog()
     return session._commit(
         FlowState.SPEC_FIXED,
@@ -624,4 +739,7 @@ def fix_spec(
         population_col=new_pop_col,
         population_ok_values=new_pop_ok_values or (),
         cost_matrix=normalized_cost_matrix,
+        priors_mode=priors_mode,
+        priors_vector=priors_vector,
+        adjust_priors_by_costs=adjust_priors_by_costs,
     )

@@ -284,8 +284,10 @@ def test_node_item_geometry_white_sheet_tristate_and_projection(
     painter = QPainter(img)
     item_proj.paint(painter, None, None)
     painter.end()
-    # Center body pixel is fixed white sheet (#FFFFFF) even under dark theme.
-    assert img.pixelColor(int(NODE_W // 2), 60).name().upper() == "#FFFFFF"
+    # Non-predicted row background stays fixed white sheet (#FFFFFF) even under dark theme,
+    # while the predicted-class row (row 1 = Good at y=55) carries a subtle highlight band (DEC-72).
+    assert img.pixelColor(int(NODE_W // 2), 42).name().upper() == "#FFFFFF"
+    assert img.pixelColor(int(NODE_W // 2), 55).name().upper() != "#FFFFFF"
 
 
 def test_selection_controller_symmetric_rem14_find_and_cycle_guard(

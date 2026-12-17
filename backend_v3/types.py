@@ -25,6 +25,9 @@ __all__ = [
     "SplitConfig",
     "SurrogateRule",
     "GovernanceMode",
+    "is_allowed_method",
+    "register_method_name",
+    "unregister_method_name",
 ]
 
 
@@ -72,11 +75,54 @@ class GovernanceMode(Enum):
 
 MethodName = Literal["CHAID", "CHAID_EXHAUSTIVE", "CRT", "QUEST"]
 _ALLOWED_METHODS: frozenset[str] = frozenset({"CHAID", "CHAID_EXHAUSTIVE", "CRT", "QUEST"})
+_REGISTERED_METHODS: set[str] = set()
 
-StatisticName = Literal["chi2", "f", "gini_gain", "variance_gain"]
-# nº de grados de libertad esperado por estadistico: chi2 -> (gl,); F -> (df1, df2);
-# ganancias de impureza -> () (no hay gl)
-_DF_LEN: dict[str, int] = {"chi2": 1, "f": 2, "gini_gain": 0, "variance_gain": 0}
+
+def register_method_name(method: str) -> None:
+    """Register an additional white-box engine_id accepted by SplitConfig (DEC-66)."""
+    if (
+        not isinstance(method, str)
+        or not method.strip()
+        or method != method.strip().upper()
+    ):
+        raise ValueError(
+            f"[types] method name must be a non-empty uppercase string: {method!r}"
+        )
+    _REGISTERED_METHODS.add(method)
+
+
+def unregister_method_name(method: str) -> None:
+    """Remove a dynamically registered engine_id (built-in methods remain allowed)."""
+    _REGISTERED_METHODS.discard(method)
+
+
+def is_allowed_method(method: object) -> bool:
+    """Return True if method is a built-in or registered white-box engine_id."""
+    return isinstance(method, str) and (
+        method in _ALLOWED_METHODS or method in _REGISTERED_METHODS
+    )
+
+
+StatisticName = Literal[
+    "chi2",
+    "g2",
+    "f",
+    "gini_gain",
+    "twoing_gain",
+    "ordered_twoing_gain",
+    "variance_gain",
+]
+# Expected degrees-of-freedom arity per statistic:
+# chi2 / g2 -> (df,); F -> (df1, df2); impurity gains -> ()
+_DF_LEN: dict[str, int] = {
+    "chi2": 1,
+    "g2": 1,
+    "f": 2,
+    "gini_gain": 0,
+    "twoing_gain": 0,
+    "ordered_twoing_gain": 0,
+    "variance_gain": 0,
+}
 
 _EPS: float = 1e-12
 
@@ -127,35 +173,44 @@ class SplitConfig:
     def __post_init__(self) -> None:
         r = self._require
 
-        r(self.method in _ALLOWED_METHODS,
-          f"method desconocido: {self.method!r} (validos: {sorted(_ALLOWED_METHODS)})")
+        r(is_allowed_method(self.method),
+          f"unknown method: {self.method!r} "
+          f"(valid: {sorted(_ALLOWED_METHODS | _REGISTERED_METHODS)})")
         r(self.statistic_name in _DF_LEN,
-          f"statistic_name desconocido: {self.statistic_name!r}")
+          f"unknown statistic_name: {self.statistic_name!r}")
 
         head = f"[{self.method}|{self.predictor!r}]"
 
         if isinstance(self.method, str) and self.method.startswith("CHAID"):
-            r(self.statistic_name in ("chi2", "f"),
-              f"{head} CHAID usa chi2 o f, no {self.statistic_name!r}")
-            r(self.p_value is not None, f"{head} CHAID exige p_value")
-            r(self.p_value_adjusted is not None, f"{head} CHAID exige p_value_adjusted")
-            r(self.bonferroni_multiplier is not None, f"{head} CHAID exige bonferroni_multiplier")
-            r(self.n_merges is not None, f"{head} CHAID exige n_merges")
-            r(self.impurity_gain is None, f"{head} CHAID no puede llevar impurity_gain")
-            r(self.threshold is None, f"{head} CHAID corta por grupos, no por threshold")
-            r(self.branches is not None, f"{head} CHAID exige branches")
+            r(self.statistic_name in ("chi2", "g2", "f"),
+              f"{head} CHAID uses chi2, g2, or f, not {self.statistic_name!r}")
+            r(self.p_value is not None, f"{head} CHAID requires p_value")
+            r(self.p_value_adjusted is not None, f"{head} CHAID requires p_value_adjusted")
+            r(self.bonferroni_multiplier is not None, f"{head} CHAID requires bonferroni_multiplier")
+            r(self.n_merges is not None, f"{head} CHAID requires n_merges")
+            r(self.impurity_gain is None, f"{head} CHAID cannot carry impurity_gain")
+            r(self.threshold is None, f"{head} CHAID splits by branches, not threshold")
+            r(self.branches is not None, f"{head} CHAID requires branches")
         elif self.method == "CRT":
-            r(self.statistic_name in ("gini_gain", "variance_gain"),
-              f"{head} CRT usa gini_gain o variance_gain, no {self.statistic_name!r}")
-            r(self.impurity_gain is not None, f"{head} CRT exige impurity_gain")
+            r(
+                self.statistic_name in (
+                    "gini_gain",
+                    "twoing_gain",
+                    "ordered_twoing_gain",
+                    "variance_gain",
+                ),
+                f"{head} CRT uses gini_gain, twoing_gain, ordered_twoing_gain, "
+                f"or variance_gain, not {self.statistic_name!r}",
+            )
+            r(self.impurity_gain is not None, f"{head} CRT requires impurity_gain")
             r(self.p_value is None and self.p_value_adjusted is None,
-              f"{head} CRT no admite p-valores")
+              f"{head} CRT does not admit p-values")
             r(self.bonferroni_multiplier is None and self.n_merges is None,
-              f"{head} CRT no admite campos de fusion/Bonferroni")
+              f"{head} CRT does not admit merge/Bonferroni fields")
         elif self.method == "QUEST":
             r(self.statistic_name in ("chi2", "f"),
-              f"{head} QUEST reporta la estadistica de seleccion (chi2 o f)")
-            r(self.impurity_gain is None, f"{head} QUEST no usa impurity_gain")
+              f"{head} QUEST reports selection statistic (chi2 or f)")
+            r(self.impurity_gain is None, f"{head} QUEST does not use impurity_gain")
 
         # --- estadistico y grados de libertad ---
         stat = float(self.statistic)
@@ -190,10 +245,15 @@ class SplitConfig:
         if self.impurity_gain is not None:
             ig = float(self.impurity_gain)
             r(math.isfinite(ig) and ig > -_EPS,
-              f"{head} impurity_gain invalido: {self.impurity_gain!r}")
-            if self.statistic_name in ("gini_gain", "variance_gain"):
+              f"{head} invalid impurity_gain: {self.impurity_gain!r}")
+            if self.statistic_name in (
+                "gini_gain",
+                "twoing_gain",
+                "ordered_twoing_gain",
+                "variance_gain",
+            ):
                 r(abs(ig - stat) <= 1e-9,
-                  f"{head} impurity_gain ({ig}) debe coincidir con statistic ({stat})")
+                  f"{head} impurity_gain ({ig}) must match statistic ({stat})")
 
         # --- forma geometrica: exactamente uno de threshold / branches ---
         r((self.threshold is None) != (self.branches is None),

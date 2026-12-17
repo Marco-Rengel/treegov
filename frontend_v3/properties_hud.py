@@ -166,6 +166,7 @@ class PropertiesHudWidget(QFrame):
         self._has_model: bool = False
         self._is_stale_eval: bool = False
         self._validation_scheme: str = "holdout"
+        self._engine_label: str = ""
         self._dataset_name: str | None = None
         self._dataset_rows: int | None = None
         self._dataset_cols: int | None = None
@@ -247,6 +248,9 @@ class PropertiesHudWidget(QFrame):
         self._gov_grid = _make_kv_grid()
         self._gov_grid.setContentsMargins(0, 2, 0, 2)
 
+        self._lbl_engine_cap, self._lbl_engine_val = _make_pair()
+        self._lbl_engine_val.setObjectName("hudEngineValue")
+
         self._lbl_fp_cap, self._lbl_fp_val = _make_pair()
         self._lbl_fp_val.setObjectName("hudFingerprint")
         self._lbl_fp_val.setTextInteractionFlags(
@@ -269,14 +273,16 @@ class PropertiesHudWidget(QFrame):
         self._lbl_floor_cap, self._lbl_floor_val = _make_pair(numeric=True)
         self._lbl_overrides_cap, self._lbl_overrides_val = _make_pair(numeric=True)
 
-        self._gov_grid.addWidget(self._lbl_fp_cap, 0, 0)
-        self._gov_grid.addWidget(fp_val_host, 0, 1)
-        self._gov_grid.addWidget(self._lbl_jeffreys_cap, 1, 0)
-        self._gov_grid.addWidget(self._lbl_jeffreys_val, 1, 1)
-        self._gov_grid.addWidget(self._lbl_floor_cap, 2, 0)
-        self._gov_grid.addWidget(self._lbl_floor_val, 2, 1)
-        self._gov_grid.addWidget(self._lbl_overrides_cap, 3, 0)
-        self._gov_grid.addWidget(self._lbl_overrides_val, 3, 1)
+        self._gov_grid.addWidget(self._lbl_engine_cap, 0, 0)
+        self._gov_grid.addWidget(self._lbl_engine_val, 0, 1)
+        self._gov_grid.addWidget(self._lbl_fp_cap, 1, 0)
+        self._gov_grid.addWidget(fp_val_host, 1, 1)
+        self._gov_grid.addWidget(self._lbl_jeffreys_cap, 2, 0)
+        self._gov_grid.addWidget(self._lbl_jeffreys_val, 2, 1)
+        self._gov_grid.addWidget(self._lbl_floor_cap, 3, 0)
+        self._gov_grid.addWidget(self._lbl_floor_val, 3, 1)
+        self._gov_grid.addWidget(self._lbl_overrides_cap, 4, 0)
+        self._gov_grid.addWidget(self._lbl_overrides_val, 4, 1)
         gov_lay.addLayout(self._gov_grid)
 
         self._custom_warn_card = QFrame()
@@ -420,6 +426,7 @@ class PropertiesHudWidget(QFrame):
         is_stale_eval: bool = False,
         has_model: bool = True,
         validation_scheme: str | None = None,
+        engine_label: str | None = None,
     ) -> None:
         """Update the MRM Governance card from an immutable GovernanceStamp."""
         self._stamp = stamp
@@ -427,6 +434,10 @@ class PropertiesHudWidget(QFrame):
         self._has_model = bool(has_model and stamp is not None)
         if validation_scheme is not None:
             self._validation_scheme = str(validation_scheme).strip().lower()
+        if engine_label is not None:
+            self._engine_label = str(engine_label).strip()
+        elif not self._has_model:
+            self._engine_label = ""
         self._render_governance()
         self._render_node()
 
@@ -452,11 +463,17 @@ class PropertiesHudWidget(QFrame):
     ) -> None:
         """Update governance/staleness and dataset info from tree summary DTOs."""
         if summary_dto is not None:
+            eng_lbl = (
+                (summary.engine_detail or summary.engine)
+                if summary is not None
+                else None
+            )
             self.set_governance(
                 summary_dto.stamp,
                 is_stale_eval=False if summary is None else summary.is_stale_eval,
                 has_model=True,
                 validation_scheme=summary_dto.validation_scheme,
+                engine_label=eng_lbl,
             )
             info_map = dict(summary_dto.dataset_info)
             raw_file = (
@@ -476,6 +493,7 @@ class PropertiesHudWidget(QFrame):
         self._is_stale_eval = summary.is_stale_eval
         self._has_model = summary.flow_state in {"TRAINED", "OOT_READY"}
         self._validation_scheme = str(summary.validation_scheme).strip().lower()
+        self._engine_label = str(summary.engine_detail or summary.engine or "").strip()
         self._render_governance()
 
     def set_node(self, node: NodeViewDTO | None) -> None:
@@ -490,6 +508,7 @@ class PropertiesHudWidget(QFrame):
         self._has_model = False
         self._is_stale_eval = False
         self._validation_scheme = "holdout"
+        self._engine_label = ""
         self._node = None
         self._render_all()
 
@@ -517,6 +536,7 @@ class PropertiesHudWidget(QFrame):
             self._lbl_research_chip.setVisible(False)
             self._custom_warn_card.setVisible(False)
             self._set_prudential_rows_visible(True)
+            self._lbl_engine_val.setText(none_txt)
             self._full_fingerprint = ""
             self._lbl_fp_val.setText(none_txt)
             self._lbl_fp_val.setToolTip("")
@@ -547,6 +567,7 @@ class PropertiesHudWidget(QFrame):
 
         if self._stamp is None:
             self._lbl_scope_chip.setVisible(False)
+            self._lbl_engine_val.setText(none_txt)
             self._full_fingerprint = ""
             self._lbl_fp_val.setText(none_txt)
             self._lbl_fp_val.setToolTip("")
@@ -562,6 +583,9 @@ class PropertiesHudWidget(QFrame):
             return
 
         stamp = self._stamp
+        self._lbl_engine_val.setText(
+            self._engine_label if (self._has_model and self._engine_label) else none_txt
+        )
         if stamp.model_scope == "UNIVARIATE":
             pred = stamp.univariate_predictor or "—"
             self._lbl_scope_chip.setText(
@@ -707,6 +731,7 @@ class PropertiesHudWidget(QFrame):
     def retranslate_ui(self, _lang: str | None = None) -> None:
         """Refresh all localized captions and mode-dependent terminology."""
         self._grp_gov.setTitle(tr("panel_governance"))
+        self._lbl_engine_cap.setText(tr("hud_lbl_engine"))
         self._lbl_fp_cap.setText(f"{tr('governance_fingerprint')}:")
         self._btn_copy_fp.setToolTip(tr("menu_edit_copy"))
         self._lbl_jeffreys_cap.setText(tr("summary_field_apply_jeffreys"))
