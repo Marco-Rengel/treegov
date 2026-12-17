@@ -651,7 +651,7 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_load_oot", term_concept="act_oot", icon_name="load-oot"),
     ActionSpec("act_batch_scoring", term_concept="act_batch"),
     ActionSpec("act_champion_challenger", term_concept="act_cc"),
-    ActionSpec("act_ecl", text_key="menu_analysis_ecl"),
+    ActionSpec("act_ecl", text_key="menu_analysis_ecl", icon_name="gov-banking"),
     ActionSpec("act_view_audit_trail", term_concept="act_audit_trail", icon_name="audit-shield", shortcut="Ctrl+Shift+M"),
     # Window
     ActionSpec("act_window_split", text_key="menu_window_split_side_by_side", icon_name="split-view", shortcut="Ctrl+\\", checkable=True, in_toolbar=True),

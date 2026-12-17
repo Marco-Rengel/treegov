@@ -486,33 +486,33 @@ def test_rem03_project_explorer_delegate_and_tristate_badges():
 
         item = explorer.item_for_tree("tree-1")
         assert isinstance(item, QStandardItem)
-        assert item.text() == "BankingTree [B]"
+        assert item.text() == "BankingTree · C&RT [B]"
         idx = item.index()
         editor = QLineEdit()
 
         # Empty name rejected & reverted
         editor.setText("")
         explorer.delegate.setModelData(editor, explorer.item_model, idx)
-        assert item.text() == "BankingTree [B]"
+        assert item.text() == "BankingTree · C&RT [B]"
         assert item.data(TREE_NAME_ROLE) == "BankingTree"
         assert len(errors) == 1
 
         # Whitespace-only rejected & reverted
         editor.setText("    ")
         explorer.delegate.setModelData(editor, explorer.item_model, idx)
-        assert item.text() == "BankingTree [B]"
+        assert item.text() == "BankingTree · C&RT [B]"
         assert len(errors) == 2
 
         # Case-insensitive duplicate rejected & reverted
         editor.setText("researchtree")
         explorer.delegate.setModelData(editor, explorer.item_model, idx)
-        assert item.text() == "BankingTree [B]"
+        assert item.text() == "BankingTree · C&RT [B]"
         assert len(errors) == 3
 
-        # Valid rename accepted & emits signal
+        # Valid rename accepted & emits signal while preserving inline engine tag
         editor.setText("  BankingTree_v2  ")
         explorer.delegate.setModelData(editor, explorer.item_model, idx)
-        assert item.text() == "BankingTree_v2 [B]"
+        assert item.text() == "BankingTree_v2 · C&RT [B]"
         assert item.data(TREE_NAME_ROLE) == "BankingTree_v2"
         assert item.data(TREE_ID_ROLE) == "tree-1"
         assert renames == [("tree-1", "BankingTree_v2")]
@@ -1051,6 +1051,8 @@ def test_ola2d_qt_ampersand_escaping_in_menus_docks_and_tabs(tmp_path: Path):
         assert tr("tab_gains_risks") == "Gains & Risks"
 
         # Expected titles: menus/tabs escape '&' -> '&&', docks & tooltips keep clean single '&'
+        assert shell.top_level_menus[4].title() == "Validation && MRM"
+        shell.set_governance_mode("RESEARCH")
         assert shell.top_level_menus[4].title() == "Analysis"
         shell.set_governance_mode("BANKING")
         assert shell.top_level_menus[4].title() == "Validation && MRM"
@@ -1114,12 +1116,12 @@ def test_ola2d1_real_show_hides_banking_chrome_in_empty_and_reveals_on_mode(tmp_
         hud_pill = shell.properties_hud.findChild(QLabel, "hudGovPill")
         assert toolbar_pill is not None and status_pill is not None and hud_pill is not None
 
-        # QToolBar QAction + widget stay hidden after real show() in EMPTY
+        # QToolBar QAction + widget stay hidden after real show() in EMPTY,
+        # while Menu 5 aligns with the active default BANKING mode (DEC-72 polish).
         assert shell.toolbar_gov_pill_action.isVisible() is False
         assert toolbar_pill.isVisible() is False
         assert status_pill.isVisible() is False
-        assert shell.top_level_menus[4].title() == "Analysis"
-        assert "MRM" not in shell.top_level_menus[4].title()
+        assert shell.top_level_menus[4].title() == "Validation && MRM"
 
         # In EMPTY, act_toggle_dock_hud is disabled and cannot open an empty HUD dock
         act_hud = shell.action_registry["act_toggle_dock_hud"]
@@ -1237,21 +1239,29 @@ def test_dec49_b6_toolbar_5_groups_orientation_display_mode_and_b7_b8(tmp_path: 
         assert exp_view.isColumnHidden(2) is True
         assert exp_view.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
 
-        # B6: treeCanvasToolbar contains all 5 groups + sampleToolbarCombo + zoomCombo.
+        # DEC-72: global projectToolbar holds sampleToolbarCombo + cross-view model/MRM actions;
+        # treeCanvasToolbar stays dedicated strictly to tree canvas visualization controls.
+        proj_tb = shell.findChild(QToolBar, "projectToolbar")
         tree_tb = shell.findChild(QToolBar, "treeCanvasToolbar")
-        assert tree_tb is not None
-        tb_action_ids = {a.objectName() for a in tree_tb.actions() if a.objectName()}
-        for expected_id in (
+        assert proj_tb is not None and tree_tb is not None
+        proj_ids = {a.objectName() for a in proj_tb.actions() if a.objectName()}
+        tree_ids = {a.objectName() for a in tree_tb.actions() if a.objectName()}
+        for expected_proj in (
             "act_new_tree", "act_train_grow", "act_prune_tree",
             "act_define_variable", "act_advanced_options",
-            "act_evaluate_oos", "act_load_oot", "act_view_audit_trail",
+            "act_evaluate_oos", "act_load_oot", "act_ecl",
+            "act_univariate", "act_view_audit_trail",
+        ):
+            assert expected_proj in proj_ids, f"Missing {expected_proj} in projectToolbar"
+        for expected_tree in (
             "act_node_table", "act_node_chart", "act_node_both",
             "act_orient_td", "act_orient_lr", "act_orient_rl",
             "act_select_terminal_all", "act_find_node",
             "act_zoom_out", "act_zoom_in", "act_zoom_fit",
         ):
-            assert expected_id in tb_action_ids, f"Missing {expected_id} in treeCanvasToolbar"
-        assert tree_tb.findChild(QComboBox, "sampleToolbarCombo") is not None
+            assert expected_tree in tree_ids, f"Missing {expected_tree} in treeCanvasToolbar"
+        assert proj_tb.findChild(QComboBox, "sampleToolbarCombo") is not None
+        assert tree_tb.findChild(QComboBox, "sampleToolbarCombo") is None
         assert tree_tb.findChild(QComboBox, "zoomCombo") is shell.zoom_combo
 
         # Triggering orientation & node display actions updates TreeCanvas and TreeMapV2.
@@ -1325,3 +1335,65 @@ def test_l3_modules_ast_clean_room_no_hex_no_assert():
                 assert root not in _BLOCKED_ROOTS, (
                     f"Forbidden import from {node.module!r} in {path.name}"
                 )
+
+
+def test_hotfix_about_dialog_executive_card_en_es():
+    """Executive AboutTreeGovDialog renders institutional card & clickable links in EN and ES."""
+    from PySide6.QtWidgets import QFrame, QPushButton
+
+    from frontend_v3._shell_wiring import AboutTreeGovDialog
+
+    app = _get_app()
+    prev_lang = get_language()
+    try:
+        cases = (
+            ("en", "light", "Author", "Contact", "Repository", "MRM Alignment", "Close"),
+            ("es", "dark", "Autor", "Contacto", "Repositorio", "Marco MRM", "Cerrar"),
+        )
+        for lang, theme, k_author, k_contact, k_repo, k_mrm, close_txt in cases:
+            set_language(lang)
+            dlg = AboutTreeGovDialog(theme=theme)
+            try:
+                dlg.show()
+                app.processEvents()
+                assert dlg.width() == 480
+                assert dlg.findChild(QFrame, "aboutBannerFrame") is not None
+                assert dlg.findChild(QFrame, "aboutMetaCard") is not None
+                logo = dlg.findChild(QLabel, "aboutLogoLabel")
+                assert logo is not None and logo.pixmap() is not None and not logo.pixmap().isNull()
+
+                val_contact = dlg.findChild(QLabel, "aboutValContact")
+                val_repo = dlg.findChild(QLabel, "aboutValRepository")
+                assert val_contact is not None and val_contact.openExternalLinks() is True
+                assert val_repo is not None and val_repo.openExternalLinks() is True
+                assert "mailto:marcrengel@gmail.com" in val_contact.text()
+                assert "https://github.com/Marco-Rengel/treegov" in val_repo.text()
+
+                close_btn = dlg.findChild(QPushButton, "btnAboutClose")
+                assert close_btn is not None and close_btn.text() == close_txt
+
+                all_text = " ".join(
+                    lbl.text() for lbl in dlg.findChildren(QLabel) if lbl.text()
+                )
+                for expected in (
+                    "Marco Rengel",
+                    "marcrengel@gmail.com",
+                    "https://github.com/Marco-Rengel/treegov",
+                    "1.0.0rc9",
+                    "Apache 2.0",
+                    "SR 11-7",
+                    "BCBS CRE 32.4",
+                    "EBA/GL/2017/16",
+                    "IFRS 9",
+                    k_author,
+                    k_contact,
+                    k_repo,
+                    k_mrm,
+                ):
+                    assert expected in all_text, f"Missing {expected!r} in {lang} AboutTreeGovDialog"
+            finally:
+                dlg.close()
+                dlg.deleteLater()
+                app.processEvents()
+    finally:
+        set_language(prev_lang)

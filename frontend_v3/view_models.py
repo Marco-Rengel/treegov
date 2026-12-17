@@ -290,6 +290,7 @@ class ProjectTreeSummaryDTO:
     is_stale_eval: bool
     manual_overrides_count: int
     validation_scheme: ValidationSchemeLiteral = "holdout"
+    engine_detail: str = ""
 
 
 @dataclass(frozen=True, slots=True)

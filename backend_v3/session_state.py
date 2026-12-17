@@ -652,6 +652,9 @@ class Session:
     def prune(self, alpha: float) -> SessionState:
         return _session_interventions.prune(self, alpha)
 
+    def unprune(self) -> SessionState:
+        return _session_interventions.unprune(self)
+
     def auto_prune(self, *, se_multiplier: float = 1.0) -> dict[str, Any]:
         return _session_interventions.auto_prune(
             self, se_multiplier=se_multiplier
@@ -659,6 +662,9 @@ class Session:
 
     def get_prune_sequence(self) -> list[dict[str, Any]]:
         return _session_interventions.get_prune_sequence(self)
+
+    def get_unpruned_tree_stats(self) -> dict[str, Any] | None:
+        return _session_interventions.get_unpruned_tree_stats(self)
 
     def _reindex_tree(self, model: TreeModel, nodes: Sequence, new_fp: str) -> TreeModel:
         return _session_interventions._reindex_tree(self, model, nodes, new_fp)

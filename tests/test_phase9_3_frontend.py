@@ -693,3 +693,610 @@ def test_phase9_3_static_guardrails_budgets_and_i18n_parity() -> None:
     # Exact EN == ES i18n parity
     assert set(_STRINGS["en"]) == set(_STRINGS["es"])
     assert len(_STRINGS["en"]) == len(_STRINGS["es"])
+
+
+# ---------------------------------------------------------------------------
+# 7. Phase 9.3D (DEC-72) — Live MRM Audit Hardening & Workbench Polish
+# ---------------------------------------------------------------------------
+
+
+def _write_imbalanced_credit_csv(path: Path, *, n_rows: int = 240) -> Path:
+    """Create an imbalanced (<15% event rate) dataset where CCP alpha=0 collapses to 1 leaf."""
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["bad", "income", "score", "segment"])
+        for i in range(n_rows):
+            income = 20000.0 + (i % 25) * 2000.0
+            score = 500.0 + (i % 30) * 10.0
+            segment = ("A", "B", "C")[i % 3]
+            bad = 1 if (income < 32000.0 and i % 4 == 0) else (1 if i % 29 == 0 else 0)
+            writer.writerow([bad, income, score, segment])
+    return path
+
+
+def test_dec72_summary_section4_hydration_unprune_undo_and_status(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    from frontend_v3._shell_mrm_wiring import open_prune_dialog
+    from frontend_v3.i18n import tr
+
+    prev_lang = get_language()
+    set_language("en")
+    csv_path = _write_imbalanced_credit_csv(tmp_path / "imbal.csv")
+    settings = QSettings(str(tmp_path / "shell_dec72_sum.ini"), QSettings.Format.IniFormat)
+    coord = SessionCoordinator()
+    shell = WorkbenchShell(coord, settings=settings, theme="light")
+    try:
+        tid = coord.open_dataset(str(csv_path), tree_name="Imbal CRT")
+        base_spec: dict[str, object] = {
+            "engine": "CRT",
+            "target": "bad",
+            "target_type": "BINARY",
+            "spec": {"income": "CONTINUOUS", "score": "CONTINUOUS", "segment": "NOMINAL"},
+            "predictors": ["income", "score", "segment"],
+            "target_class": 1,
+            "class_labels": {1: "Bad", 0: "Good"},
+            "scheme": "holdout",
+            "train_frac": 0.70,
+            "seed": 42,
+            "max_depth": 4,
+            "min_parent_size": 24,
+            "min_child_size": 10,
+            "apply_jeffreys": True,
+            "pd_floor": 0.0005,
+        }
+        shell.run_wizard_spec(tid, base_spec)
+        full_nodes = len(coord.get_tree_snapshot(tid).nodes)
+        assert full_nodes > 1
+
+        # BUG-01: SummaryPanelV2 Section 4 displays live OOS metrics & Section 3 displays min_parent_size
+        rep_after_train = shell.workspace.summary_panel.report_text()
+        assert tr("v2p_sum_rpt_no_metrics") not in rep_after_train
+        assert "Gini" in rep_after_train
+        assert "Brier" in rep_after_train
+        assert "Min Parent Size" in rep_after_train and "24" in rep_after_train
+
+        # PruneDialog shows base T_0 row, imbalanced collapse banner, and never '-0.0000'
+        dlg = open_prune_dialog(shell, modal=False)
+        assert isinstance(dlg, PruneDialog)
+        assert "Unpruned" in dlg.table.item(0, 0).text()
+        for r in range(dlg.table.rowCount()):
+            assert "-0.0000" not in dlg.table.item(r, 0).text()
+        note_lbl = dlg.findChild(QLabel, "pruneImbalancedNote")
+        assert note_lbl is not None and not note_lbl.isHidden()
+
+        # Apply Auto-Prune from PruneDialog -> status bar reports real node count (never 0)
+        dlg._btn_auto_prune.click()
+        status_msg = shell.statusBar().currentMessage()
+        assert "(0 nodes)" not in status_msg and "(0 nodos)" not in status_msg
+        assert coord.is_stale_eval(tid) is False
+
+        # Section 4 stays hydrated with fresh OOS metrics immediately after auto_prune
+        rep_after_ap = shell.workspace.summary_panel.report_text()
+        assert tr("v2p_sum_rpt_no_metrics") not in rep_after_ap
+        assert "Brier" in rep_after_ap
+
+        # Ctrl+Z undo restores exact full unpruned tree even when alpha_k == 0.0
+        assert shell.undo_stack.canUndo() is True
+        shell.undo_stack.undo()
+        assert coord.is_pruned(tid) is False
+        assert len(coord.get_tree_snapshot(tid).nodes) == full_nodes
+
+        # Manual prune at alpha=0.0 then restore via base T_0 row in PruneDialog
+        dlg2 = open_prune_dialog(shell, modal=False)
+        assert isinstance(dlg2, PruneDialog)
+        dlg2.table.selectRow(dlg2.table.rowCount() - 1)
+        dlg2._btn_apply.click()
+        assert coord.is_pruned(tid) is True
+        assert len(coord.get_tree_snapshot(tid).nodes) < full_nodes
+
+        dlg3 = open_prune_dialog(shell, modal=False)
+        assert isinstance(dlg3, PruneDialog)
+        dlg3.table.selectRow(0)  # base T_0 Unpruned row
+        dlg3._btn_apply.click()
+        assert coord.is_pruned(tid) is False
+        assert len(coord.get_tree_snapshot(tid).nodes) == full_nodes
+
+        # K-Fold CV summary Section 4 hydrates mean ± std metrics cleanly
+        tid_cv = coord.create_tree_session("CV Tree")
+        shell.run_wizard_spec(tid_cv, {**base_spec, "scheme": "cv", "k": 3})
+        rep_cv = shell.workspace.summary_panel.report_text()
+        assert tr("v2p_sum_rpt_no_metrics") not in rep_cv
+        assert "±" in rep_cv
+    finally:
+        shell.undo_stack.clear()
+        shell.close()
+        shell.deleteLater()
+        qapp.processEvents()
+        set_language(prev_lang)
+
+
+def test_dec72_new_tree_ghost_free_identity_and_global_sample_combo(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QGraphicsTextItem, QLabel, QToolBar
+
+    prev_lang = get_language()
+    set_language("en")
+    csv_path = _write_weighted_credit_csv(tmp_path / "identity.csv")
+    settings = QSettings(str(tmp_path / "shell_dec72_id.ini"), QSettings.Format.IniFormat)
+    coord = SessionCoordinator()
+    shell = WorkbenchShell(coord, settings=settings, theme="light")
+    try:
+        shell.show()
+        qapp.processEvents()
+
+        # 1. act_new_tree is the first action of the Tree menu
+        tree_menu = shell.top_level_menus[3]
+        assert tree_menu.objectName() == "menu_tree"
+        menu_actions = tree_menu.actions()
+        assert menu_actions[0].objectName() == "act_new_tree"
+        assert menu_actions[1].isSeparator() is True
+
+        # 2. Compact tree tabs (documentMode + <=26px) & global sampleToolbarCombo
+        assert shell.workspace.tree_tabs.documentMode() is True
+        assert shell.workspace.tree_tabs.maximumHeight() <= 26
+        proj_tb = shell.findChild(QToolBar, "projectToolbar")
+        tree_tb = shell.findChild(QToolBar, "treeCanvasToolbar")
+        assert proj_tb is not None and tree_tb is not None
+        sample_cb = proj_tb.findChild(QComboBox, "sampleToolbarCombo")
+        assert sample_cb is not None
+        assert tree_tb.findChild(QComboBox, "sampleToolbarCombo") is None
+
+        # 3. Train initial tree and verify ghost-free New Tree... Cancel & Finish
+        tid1 = coord.open_dataset(str(csv_path), tree_name="Tree 1")
+        spec_crt: dict[str, object] = {
+            "engine": "CRT",
+            "target": "bad",
+            "target_type": "BINARY",
+            "spec": {"income": "CONTINUOUS", "age": "CONTINUOUS", "score": "CONTINUOUS"},
+            "predictors": ["income", "age", "score"],
+            "target_class": 1,
+            "class_labels": {1: "Bad", 0: "Good"},
+            "scheme": "holdout",
+            "train_frac": 0.70,
+            "seed": 42,
+            "max_depth": 3,
+            "min_child_size": 10,
+            "engine_params": {"criterion": "twoing"},
+            "apply_jeffreys": True,
+            "pd_floor": 0.0005,
+        }
+        shell.run_wizard_spec(tid1, spec_crt)
+        assert len(coord.list_tree_summaries()) == 1
+
+        # Trigger New Tree -> opens ModelWizard without creating a ghost tab
+        shell._on_new_tree()
+        assert len(coord.list_tree_summaries()) == 1
+        wiz = shell._active_wizard
+        assert isinstance(wiz, ModelWizard)
+        # Cancel creates zero ghost tabs
+        wiz.reject()
+        qapp.processEvents()
+        assert len(coord.list_tree_summaries()) == 1
+
+        # Trigger New Tree -> Finish creates Tree 2 atomically and trains Ex-CHAID
+        shell._on_new_tree()
+        wiz2 = shell._active_wizard
+        assert isinstance(wiz2, ModelWizard)
+        wiz2.finished_with_spec.emit(
+            {
+                **spec_crt,
+                "engine": "CHAID_EXHAUSTIVE",
+                "engine_params": {"chi2_method": "likelihood_ratio"},
+            }
+        )
+        wiz2.accept()
+        qapp.processEvents()
+        summaries = coord.list_tree_summaries()
+        assert len(summaries) == 2
+
+        # 4. Algorithm identity synchronized in ProjectExplorer, PropertiesHUD, and TreeCanvas
+        exp_item_1 = shell.project_explorer.item_for_tree(tid1)
+        tid2 = summaries[1].tree_id
+        exp_item_2 = shell.project_explorer.item_for_tree(tid2)
+        assert exp_item_1 is not None and "· C&RT [B]" in exp_item_1.text()
+        assert exp_item_2 is not None and "· Ex-CHAID [B]" in exp_item_2.text()
+
+        hud_eng = shell.properties_hud.findChild(QLabel, "hudEngineValue")
+        assert hud_eng is not None
+        assert "Ex-CHAID (G²)" in hud_eng.text()
+
+        coord.select_active_tree(tid1)
+        shell._sync_from_coordinator()
+        assert "C&RT (Twoing)" in hud_eng.text()
+
+        # TreeCanvas banner includes compact engine label
+        canvas_texts = [
+            it.toPlainText()
+            for it in shell.workspace.tree_canvas._scene.items()
+            if isinstance(it, QGraphicsTextItem)
+        ]
+        assert any("bad (Bad) · C&RT —" in txt for txt in canvas_texts)
+
+        # Sample combo stays visible across all 5 analytical subtabs
+        for sub_idx in range(5):
+            shell.workspace.select_subtab(sub_idx)
+            qapp.processEvents()
+            assert sample_cb.isVisible() is True
+    finally:
+        shell.close()
+        shell.deleteLater()
+        qapp.processEvents()
+        set_language(prev_lang)
+
+
+def test_dec72_node_item_predicted_class_highlight_uniform_and_asymmetric(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtGui import QImage, QPainter
+
+    from frontend_v3.node_item import NODE_H, NODE_W, NodeItem
+    from frontend_v3.view_models import NodeViewDTO
+
+    def _render_row_colors(predicted: str, mode: str) -> tuple[str, str]:
+        nd = NodeViewDTO(
+            node_id=1, parent_id=0, depth=1, child_ids=(), is_leaf=True,
+            n=100, pct_total=0.5, n_events=(20, 80), w_events=(20.0, 80.0),
+            event_rates=(0.20, 0.80), class_labels=("Bad", "Good"),
+            target_class_index=0, predicted_class=predicted,
+            gini_impurity=0.32, split_feature=None, split_stat_label=None,
+            edge_label_from_parent="<= 500", leaf_reason="max_depth",
+            sample_n=None, sample_event_rate=None, is_pruned_override=False,
+        )
+        item = NodeItem(nd, governance_mode="BANKING", display_mode=mode, theme="light")
+        img = QImage(int(NODE_W), int(NODE_H), QImage.Format.Format_ARGB32)
+        p = QPainter(img)
+        item.paint(p, None, None)
+        p.end()
+        if mode == "chart":
+            # Chart rows start at HEADER_H + 6 = 28, step ~18: row 0 ~34, row 1 ~52 (x=212 is right margin)
+            return img.pixelColor(212, 34).name().upper(), img.pixelColor(212, 52).name().upper()
+        # Table / Both: body_top = 36, row_h = 13..15 -> row 0 at y=42, row 1 at y=55 (x=108 is blank between cols)
+        return img.pixelColor(108, 42).name().upper(), img.pixelColor(108, 55).name().upper()
+
+    for disp_mode in ("both", "table", "chart"):
+        # Uniform costs -> modal class "Good" (row 1) highlighted, row 0 stays pure white
+        r0_u, r1_u = _render_row_colors("Good", disp_mode)
+        assert r0_u == "#FFFFFF" and r1_u != "#FFFFFF"
+        # Asymmetric costs (DEC-68) -> Bayes predicted class "Bad" (row 0) highlighted, row 1 stays white
+        r0_a, r1_a = _render_row_colors("Bad", disp_mode)
+        assert r0_a != "#FFFFFF" and r1_a == "#FFFFFF"
+
+
+def test_dec72_advanced_options_escaping_spinboxes_headers_and_step5_summary(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    from frontend_v3.i18n import tr
+
+    prev_lang = get_language()
+    set_language("en")
+    coord = SessionCoordinator()
+    crt_desc = coord.get_engine_descriptor("CRT")
+    dlg = AdvancedOptionsDialog(
+        crt_desc,
+        class_labels=("Bad", "Good"),
+        has_weight_col=True,
+        validation_scheme="holdout",
+        theme="light",
+    )
+    try:
+        # 1. Qt mnemonic escaping for C&RT tab and Grow & Prune checkbox
+        crt_idx = dlg.tab_ids().index("crt")
+        assert dlg.tab_widget.tabText(crt_idx) == "C&&RT"
+        chk_auto = dlg.findChild(QCheckBox, "chkAutoPrune")
+        assert chk_auto is not None
+        assert "Grow && Prune" in chk_auto.text()
+
+        # Calm accurate MRM wording on dlg_edit_trained_body (EN & ES)
+        assert "SHA-256" in tr("dlg_edit_trained_body", "en")
+        assert "retrain" in tr("dlg_edit_trained_body", "en").lower()
+        assert "SHA-256" in tr("dlg_edit_trained_body", "es")
+        assert "reentrenar" in tr("dlg_edit_trained_body", "es").lower()
+
+        # 2. CostsTab: explicit Actual/Predicted headers, example note, single-click QDoubleSpinBox
+        tbl_costs = dlg.findChild(QTableWidget, "tblCostMatrix")
+        lbl_ex = dlg.findChild(QLabel, "lblCostsExampleNote")
+        assert tbl_costs is not None and lbl_ex is not None
+        assert tbl_costs.verticalHeaderItem(0).text() == "Actual: Bad"
+        assert tbl_costs.horizontalHeaderItem(1).text() == "Predicted: Good"
+        assert "Bad" in lbl_ex.text() and "Good" in lbl_ex.text()
+        assert tbl_costs.cellWidget(0, 0) is None
+        sp_01 = tbl_costs.cellWidget(0, 1)
+        sp_10 = tbl_costs.cellWidget(1, 0)
+        assert isinstance(sp_01, QDoubleSpinBox) and isinstance(sp_10, QDoubleSpinBox)
+
+        # 3. PriorsTab: single-click QDoubleSpinBox + conditional disabled hint
+        tbl_priors = dlg.findChild(QTableWidget, "tblCustomPriors")
+        lbl_hint = dlg.findChild(QLabel, "lblAdjustPriorsHint")
+        rb_custom = dlg.findChild(QRadioButton, "rbPriorsCustom")
+        assert tbl_priors is not None and lbl_hint is not None and rb_custom is not None
+        sp_p0 = tbl_priors.cellWidget(0, 1)
+        assert isinstance(sp_p0, QDoubleSpinBox)
+        assert sp_p0.isEnabled() is False
+        assert not lbl_hint.isHidden()  # visible when costs are uniform
+
+        # Editing cost spinbox hides disabled hint & enables Adjust Priors
+        sp_01.setValue(5.0)
+        assert dlg.cost_matrix() == ((0.0, 5.0), (1.0, 0.0))
+        assert lbl_hint.isHidden() is True
+
+        rb_custom.setChecked(True)
+        assert sp_p0.isEnabled() is True
+
+        # Switch to Spanish and verify Real:/Predicho: headers & Crecer y Podar
+        set_language("es")
+        dlg.retranslate_ui()
+        assert "Crecer y Podar" in chk_auto.text()
+        assert tbl_costs.verticalHeaderItem(0).text() == "Real: Bad"
+        assert tbl_costs.horizontalHeaderItem(1).text() == "Predicho: Good"
+
+        # 4. Step 5 GovernanceStep summary separates Stopping & localized Advanced row
+        set_language("en")
+        wiz = ModelWizard(
+            _sample_wizard_meta(),
+            target_profiles=_sample_target_profiles(),
+            theme="light",
+        )
+        gov = wiz.page_governance
+        assert gov._sum_vals["advanced"].text() == "Default"
+        gov._min_parent_size = 40
+        gov._auto_prune = True
+        gov._se_multiplier = 1.5
+        gov._priors_mode = "equal"
+        gov._cost_matrix = ((0.0, 5.0), (1.0, 0.0))
+        gov._adjust_priors_by_costs = True
+        gov._render_summary()
+        stop_txt = gov._sum_vals["stopping"].text()
+        adv_txt = gov._sum_vals["advanced"].text()
+        assert "min_parent_size=40" in stop_txt
+        assert "costs=" not in stop_txt and "auto_prune=" not in stop_txt
+        assert "Auto-Prune (1.50-SE)" in adv_txt
+        assert "Equal priors (1/K) + cost-adjusted" in adv_txt
+        assert "Custom costs" in adv_txt
+
+        # Switch to Spanish and verify 100% localization (zero raw English tokens)
+        set_language("es")
+        gov.retranslate_ui()
+        assert gov._sum_caps["advanced"].text() == "Avanzado:"
+        adv_es = gov._sum_vals["advanced"].text()
+        assert "Auto-Poda (1.50-SE)" in adv_es
+        assert "Priors iguales (1/K) + ajustados por costos" in adv_es
+        assert "Costos personalizados" in adv_es
+        assert "costs=custom" not in adv_es and "auto_prune" not in adv_es
+        wiz.close()
+        wiz.deleteLater()
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+        qapp.processEvents()
+        set_language(prev_lang)
+
+
+def test_dec72_polish_four_ux_refinements(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """DEC-72 polish: Step 5 sizing, NoButtons tables, GainsRisks combo/subtab, untrained slot & menu."""
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtWidgets import (
+        QAbstractSpinBox,
+        QComboBox,
+        QLabel,
+        QLineEdit,
+        QSizePolicy,
+    )
+
+    from frontend_v3.gains_risks_panel_v2 import GainsRisksPanelV2
+    from frontend_v3.workbench_shell import WorkbenchShell
+
+    prev_lang = get_language()
+    set_language("en")
+
+    # 1. Step 5 summary card unconstrained Preferred vertical sizing & word wrap on all values
+    wiz = ModelWizard(
+        _sample_wizard_meta(),
+        target_profiles=_sample_target_profiles(),
+        theme="light",
+    )
+    gov = wiz.page_governance
+    assert gov._summary_card.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
+    assert gov._summary_card.maximumHeight() > 100_000
+    assert gov._summary_card.sizeHint().height() > 0
+    for val_lbl in gov._sum_vals.values():
+        assert val_lbl.wordWrap() is True
+        assert val_lbl.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+        assert val_lbl.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
+    wiz.close()
+    wiz.deleteLater()
+
+    # 2. CostsTab & PriorsTab: 34px rows, NoButtons framed right-aligned spinboxes, Prior col >= 150
+    coord = SessionCoordinator()
+    crt_desc = coord.get_engine_descriptor("CRT")
+    dlg = AdvancedOptionsDialog(
+        crt_desc,
+        class_labels=("Bad", "Good"),
+        has_weight_col=True,
+        validation_scheme="holdout",
+        theme="light",
+    )
+    tbl_costs = dlg.findChild(QTableWidget, "tblCostMatrix")
+    tbl_priors = dlg.findChild(QTableWidget, "tblCustomPriors")
+    assert tbl_costs is not None and tbl_priors is not None
+    assert tbl_costs.verticalHeader().defaultSectionSize() == 34
+    assert tbl_costs.verticalHeader().minimumSectionSize() == 32
+    assert tbl_priors.verticalHeader().defaultSectionSize() == 34
+    assert tbl_priors.verticalHeader().minimumSectionSize() == 32
+    assert tbl_priors.columnWidth(1) >= 150
+
+    sp_cost = tbl_costs.cellWidget(0, 1)
+    sp_prior = tbl_priors.cellWidget(0, 1)
+    assert isinstance(sp_cost, QDoubleSpinBox) and isinstance(sp_prior, QDoubleSpinBox)
+    for sp in (sp_cost, sp_prior):
+        assert sp.buttonSymbols() == QAbstractSpinBox.ButtonSymbols.NoButtons
+        assert sp.hasFrame() is True
+        assert bool(sp.alignment() & Qt.AlignmentFlag.AlignRight)
+    dlg.close()
+    dlg.deleteLater()
+
+    # 3. GainsRisksPanelV2: concise non-truncating Charts subtab & AdjustToContents sort combo
+    panel = GainsRisksPanelV2(theme="light")
+    assert panel._combo_gains_sort.sizeAdjustPolicy() == QComboBox.SizeAdjustPolicy.AdjustToContents
+    assert panel._sub_buttons[1].text() == "Charts (Gains / Lift)"
+    set_language("es")
+    panel.retranslate_ui()
+    assert panel._sub_buttons[1].text() == "Gráficos (Ganancias / Lift)"
+    panel.close()
+    panel.deleteLater()
+
+    # 4. ProjectExplorer (untrained)/(sin entrenar) on DATA_LOADED + consistent BANKING top menu
+    csv_path = _write_weighted_credit_csv(tmp_path / "polish_credit.csv")
+    settings = QSettings(str(tmp_path / "polish_shell.ini"), QSettings.Format.IniFormat)
+    set_language("en")
+    shell = WorkbenchShell(coordinator=coord, settings=settings, theme="light")
+    try:
+        # Startup in default BANKING mode shows Validation & MRM (never Analysis)
+        assert shell.top_level_menus[4].title() == "Validation && MRM"
+
+        tid = coord.open_dataset(str(csv_path), tree_name="Tree 1")
+        qapp.processEvents()
+        item = shell.project_explorer.item_for_tree(tid)
+        assert item is not None
+        assert item.text() == "Tree 1 (untrained)"
+        assert shell.top_level_menus[4].title() == "Validation && MRM"
+
+        # Inline rename on an untrained slot preserves (untrained)
+        editor = QLineEdit("Credit Slot")
+        shell.project_explorer.delegate.setModelData(
+            editor, shell.project_explorer.item_model, item.index()
+        )
+        item_renamed = shell.project_explorer.item_for_tree(tid)
+        assert item_renamed is not None
+        assert item_renamed.text() == "Credit Slot (untrained)"
+
+        # Spanish localization on DATA_LOADED slot and top menu
+        shell.set_language_code("es")
+        qapp.processEvents()
+        item_es = shell.project_explorer.item_for_tree(tid)
+        assert item_es is not None
+        assert item_es.text() == "Credit Slot (sin entrenar)"
+        assert shell.top_level_menus[4].title() == "Validación y MRM"
+
+        # Switching to RESEARCH mode switches menu 5 to Análisis / Analysis
+        shell.set_governance_mode("RESEARCH")
+        assert shell.top_level_menus[4].title() == "Análisis"
+        shell.set_language_code("en")
+        assert shell.top_level_menus[4].title() == "Analysis"
+    finally:
+        shell.close()
+        shell.deleteLater()
+        qapp.processEvents()
+        set_language(prev_lang)
+
+
+def test_hotfix_costs_priors_spinbox_geometry_and_keyboard_typing(
+    qapp: QApplication,
+) -> None:
+    """Qt6 Windows hotfix: zero-margin NoButtons QDoubleSpinBox preserves lineEdit rect & typing."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from frontend_v3.theme import apply_palette, apply_theme, clear_stylesheet_cache
+
+    prev_lang = get_language()
+    set_language("en")
+    qapp.setStyle("Fusion")
+    try:
+        for theme in ("light", "dark"):
+            clear_stylesheet_cache()
+            apply_theme(theme, qapp)
+            apply_palette(theme, qapp)
+            dlg = AdvancedOptionsDialog(
+                "CRT",
+                class_labels=("Bad", "Good"),
+                has_weight_col=True,
+                validation_scheme="holdout",
+                theme=theme,
+            )
+            try:
+                dlg.show()
+                qapp.processEvents()
+
+                # Switch to Costs tab and inspect every off-diagonal QDoubleSpinBox
+                costs_idx = dlg.tab_widget.count() - 1
+                dlg.tab_widget.setCurrentIndex(costs_idx)
+                qapp.processEvents()
+                tbl_costs = dlg.findChild(QTableWidget, "tblCostMatrix")
+                assert tbl_costs is not None
+                for r, c in ((0, 1), (1, 0)):
+                    item = tbl_costs.item(r, c)
+                    assert item is not None
+                    assert not (item.flags() & Qt.ItemFlag.ItemIsEditable)
+                    assert item.foreground().color().alpha() == 0
+                    spin = tbl_costs.cellWidget(r, c)
+                    assert isinstance(spin, QDoubleSpinBox)
+                    assert not spin.isReadOnly()
+                    le = spin.lineEdit()
+                    assert le is not None
+                    assert not le.isReadOnly()
+                    assert le.isVisible()
+                    assert le.width() >= 50
+                    assert le.height() >= 14
+
+                sp_01 = tbl_costs.cellWidget(0, 1)
+                assert isinstance(sp_01, QDoubleSpinBox)
+                le_01 = sp_01.lineEdit()
+                assert le_01 is not None
+                sp_01.setFocus()
+                sp_01.selectAll()
+                QTest.keyClicks(le_01, "10")
+                sp_01.interpretText()
+                qapp.processEvents()
+                assert dlg.cost_matrix() == ((0.0, 10.0), (1.0, 0.0))
+
+                # Switch to Priors tab, select Custom, inspect geometry and type custom priors
+                priors_idx = dlg.tab_widget.count() - 2
+                dlg.tab_widget.setCurrentIndex(priors_idx)
+                rb_custom = dlg.findChild(QRadioButton, "rbPriorsCustom")
+                tbl_priors = dlg.findChild(QTableWidget, "tblCustomPriors")
+                assert rb_custom is not None and tbl_priors is not None
+                rb_custom.setChecked(True)
+                qapp.processEvents()
+                for row in range(tbl_priors.rowCount()):
+                    item = tbl_priors.item(row, 1)
+                    assert item is not None
+                    assert not (item.flags() & Qt.ItemFlag.ItemIsEditable)
+                    assert item.foreground().color().alpha() == 0
+                    spin = tbl_priors.cellWidget(row, 1)
+                    assert isinstance(spin, QDoubleSpinBox)
+                    assert spin.isEnabled()
+                    assert not spin.isReadOnly()
+                    le = spin.lineEdit()
+                    assert le is not None
+                    assert not le.isReadOnly()
+                    assert le.isVisible()
+                    assert le.width() >= 50
+                    assert le.height() >= 14
+
+                for row, typed in ((0, "0.75"), (1, "0.25")):
+                    sp = tbl_priors.cellWidget(row, 1)
+                    assert isinstance(sp, QDoubleSpinBox)
+                    le = sp.lineEdit()
+                    assert le is not None
+                    sp.setFocus()
+                    sp.selectAll()
+                    QTest.keyClicks(le, typed)
+                    sp.interpretText()
+                qapp.processEvents()
+                priors_out = dlg.priors_params()
+                assert priors_out["priors_mode"] == "custom"
+                assert priors_out["priors_vector"] == (0.75, 0.25)
+            finally:
+                dlg.close()
+                dlg.deleteLater()
+                qapp.processEvents()
+    finally:
+        set_language(prev_lang)

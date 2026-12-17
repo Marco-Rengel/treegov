@@ -429,6 +429,35 @@ Right-side cumulative sums in continuous/ordinal sweeps use reverse accumulation
 
 **Citation**: Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984). *Classification and Regression Trees*, §5.3. Wadsworth.
 
+### 2.10 Weighted C&RT and numerical stability (Phase 3.2, Block 2E)
+
+`CrtEngine` accepts strictly positive per-row sample weights (`weights`), and
+`TreeBuilder` enforces an optional cumulative weighted-mass floor per branch
+(`min_child_weight`, checked alongside physical row counts `min_child_size`):
+
+- **Weighted Gini impurity.** Class probabilities in parent, left and right
+  nodes are normalized by their respective weighted masses before squaring
+  (`p_k = W_k / W`), using the cancellation-free identity
+  `I_G = q · (2 − q) − Σ_{k ≠ m} p_k²` where `m = argmax_k p_k` and
+  `q = Σ_{k ≠ m} p_k`. This prevents floating-point overflow/underflow under
+  extreme weight magnitudes (`~1e160` or `~1e-160`).
+- **Reverse cumulative sums and direct complements.** Continuous sweeps and
+  rate-sorted nominal sweeps compute right-child cumulative sums from the right
+  (`cumsum(arr[::-1])[::-1]`), and exhaustive nominal search computes the left
+  branch directly (`(~masks) @ counts`), avoiding catastrophic subtraction
+  cancellation under extreme weight ratios (`≥ 1e16`).
+- **Centered regression variance.** For `TargetType.CONTINUOUS`, target values
+  are centered (`y_c = y − μ_w`) before accumulating weighted sufficient
+  statistics (Chan, Golub & LeVeque 1983), eliminating cancellation when
+  `|μ| ≫ σ`.
+- **Finiteness guards.** Degenerate zero-mass sides are scored `−∞` and
+  `surrogate_splits()` rejects `±inf` in numeric predictors.
+
+**Citation:** Breiman et al. (1984); Chan, Golub & LeVeque (1983); Heeringa,
+West & Berglund (2010), §5.3 (direct weight-mass weighted moments without
+complex-survey design corrections: no Rao-Scott adjustment and no DEFF
+rescaling). See `docs/design_decisions.md` §13.3, §31, and §40 (`DEC-70`).
+
 ### 2.11. Class priors, altered priors, cost-sensitive growth, and minimum expected cost assignment (Phase 9.3, DEC-68)
 
 **Base class priors and altered priors (Breiman et al. 1984, §4.4).** Let $C \in \mathbb{R}_{\ge 0}^{K \times K}$ be the validated misclassification cost matrix in canonical class order (row $j$ = true class, column $i$ = predicted class, $C(j, j) = 0$, $C(j, i) \ge 0$, at least one off-diagonal entry $> 0$), and let $\pi = (\pi_0, \dots, \pi_{K-1})$ be the base class prior vector (`"training"` $\pi_j = W_j(\text{root})/W(\text{root})$, `"equal"` $\pi_j = 1/K$, or `"custom"` with $\pi_j > 0$ and $|\sum_j \pi_j - 1| \le 10^{-9}$). Defining the total misclassification cost of true class $j$ as $C(j) = \sum_{i=0}^{K-1} C(j, i) > 0$, when `adjust_priors_by_costs=True` and $C$ is non-uniform, the **altered priors** are:
@@ -464,35 +493,6 @@ with deterministic tie-breaking by smallest canonical class index (`TreeNode.pre
 **Mandatory SHA-256 `params_fingerprint` inclusion.** Any non-uniform `cost_matrix`, non-`"training"` `priors`, or active `adjust_priors_by_costs=True` is canonically serialized into `TreeModel.params_fingerprint`, while default configurations (uniform/empty costs, `"training"` priors, `adjust_priors_by_costs=False`) omit these keys to preserve existing hashes bit-for-bit.
 
 **Citation**: Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984). *Classification and Regression Trees*, §4.4 & §4.4.2. Wadsworth; Loh, W.-Y. & Shih, Y.-S. (1997). *Statistica Sinica*, 7(4), 815-840.
-
-### 2.10 Weighted C&RT and numerical stability (Phase 3.2, Block 2E)
-
-`CrtEngine` accepts strictly positive per-row sample weights (`weights`), and
-`TreeBuilder` enforces an optional cumulative weighted-mass floor per branch
-(`min_child_weight`, checked alongside physical row counts `min_child_size`):
-
-- **Weighted Gini impurity.** Class probabilities in parent, left and right
-  nodes are normalized by their respective weighted masses before squaring
-  (`p_k = W_k / W`), using the cancellation-free identity
-  `I_G = q · (2 − q) − Σ_{k ≠ m} p_k²` where `m = argmax_k p_k` and
-  `q = Σ_{k ≠ m} p_k`. This prevents floating-point overflow/underflow under
-  extreme weight magnitudes (`~1e160` or `~1e-160`).
-- **Reverse cumulative sums and direct complements.** Continuous sweeps and
-  rate-sorted nominal sweeps compute right-child cumulative sums from the right
-  (`cumsum(arr[::-1])[::-1]`), and exhaustive nominal search computes the left
-  branch directly (`(~masks) @ counts`), avoiding catastrophic subtraction
-  cancellation under extreme weight ratios (`≥ 1e16`).
-- **Centered regression variance.** For `TargetType.CONTINUOUS`, target values
-  are centered (`y_c = y − μ_w`) before accumulating weighted sufficient
-  statistics (Chan, Golub & LeVeque 1983), eliminating cancellation when
-  `|μ| ≫ σ`.
-- **Finiteness guards.** Degenerate zero-mass sides are scored `−∞` and
-  `surrogate_splits()` rejects `±inf` in numeric predictors.
-
-**Citation:** Breiman et al. (1984); Chan, Golub & LeVeque (1983); Heeringa,
-West & Berglund (2010), §5.3 (direct weight-mass weighted moments without
-complex-survey design corrections: no Rao-Scott adjustment and no DEFF
-rescaling). See `docs/design_decisions.md` §13.3 and §31.
 
 ---
 
@@ -1547,6 +1547,7 @@ incorporate `w_i` consistently while preserving exact bit-for-bit parity when
   denominator scale linearly with `W`, **weighted HL scales linearly with the
   total weight mass** (not scale-invariant; see `docs/design_decisions.md`
   §13.8).
+  > **MRM Precision Note (Direct Weight-Mass HL Scaling):** TreeGov's weighted Hosmer-Lemeshow uses direct weight-mass scaling (equivalent to frequency weights, Phase 3.2.d). When raw monetary weights with large mean ($\bar{w} \gg 1$, e.g., Exposure at Default / EAD) are supplied, $\chi^2_{\text{HL}}$ scales linearly with $\bar{w}$ — analysts should interpret $p_{\text{HL}}$ accordingly or supply unit-mean normalized weights ($\sum w_i = n$) when case-weight calibration inference is desired.
 - **Weighted accuracy (`w_accuracy`, Block 2F):** populated in both binary
   (`K = 2`) and multiclass (`K > 2`) classification matrices as
   `w_accuracy = (Σ_i w_i · 1[ŷ_i = y_i]) / W` (for binary:

@@ -252,10 +252,13 @@ class Pruner:
             if hojas <= 1:
                 continue
             r_t = self._errores_nodo_modelo(model, model.nodes[nid])
-            g_map[nid] = (r_t - err_sub) / (hojas - 1)
+            raw_g = (r_t - err_sub) / (hojas - 1)
+            clamped_g = max(0.0, raw_g)
+            g_map[nid] = 0.0 if clamped_g == 0.0 else float(clamped_g)
         if not g_map:
             return None
         alpha_k = min(g_map.values())
+        alpha_k = 0.0 if alpha_k <= 0.0 else float(alpha_k)
         podar = [nid for nid, g in g_map.items() if abs(g - alpha_k) <= 1e-15]
         return alpha_k, podar
 
@@ -281,7 +284,9 @@ class Pruner:
                 n_hojas, err = self._hojas_errores(
                     model, children, model.root_id
                 )
-            pasos.append(PruneStep(float(alpha_k), int(n_hojas), float(err)))
+            alpha_out = 0.0 if alpha_k <= 0.0 else float(alpha_k)
+            err_out = 0.0 if err <= 0.0 else float(err)
+            pasos.append(PruneStep(alpha_out, int(n_hojas), err_out))
             self._log.debug(
                 "[prune] paso: alpha=%.6g -> %d hojas, R=%.6g (podados: %s)",
                 alpha_k, n_hojas, err, podables,
@@ -295,7 +300,7 @@ class Pruner:
         if isinstance(alpha, bool) or not math.isfinite(float(alpha)) \
                 or float(alpha) < 0.0:
             raise ValueError(f"[pruning] alpha invalido: {alpha!r}")
-        alpha = float(alpha)
+        alpha = 0.0 if float(alpha) == 0.0 else float(alpha)
 
         children = self._estado_vivo(model)
         podados: set[int] = set()

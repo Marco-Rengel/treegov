@@ -1704,3 +1704,111 @@ class TestPhase93McpParity:
         mcp_server.partition(train_frac=0.7, seed=42, scheme="holdout")
         with pytest.raises(ValueError, match="supports_pruning=True"):
             mcp_server.grow_and_prune(engine="CHAID", max_depth=3, min_child_size=10)
+
+
+# ---------------------------------------------------------------------------
+# 7. Phase 9.3D (DEC-72) — Negative-zero CCP clamping & exact Session.unprune()
+# ---------------------------------------------------------------------------
+
+
+class TestDec72PruningHardening:
+    def test_pruner_clamps_negative_zero_under_large_weights(self) -> None:
+        from backend_v3.pruning import Pruner
+        from backend_v3.tree_builder import TreeModel, TreeNode
+        from backend_v3.types import SplitConfig
+
+        # Construct a weighted 3-node tree with EAD-scale weights (1e6+) whose
+        # IEEE 754 child sum slightly exceeds parent risk by float rounding ULP.
+        w_l = (333_333.33333333337, 3_000_000.1)
+        w_r = (666_666.66666666674, 6_000_000.2)
+        w_root = (1_000_000.0, 9_000_000.3)
+        split = SplitConfig(
+            predictor="ead_score",
+            method="CRT",
+            statistic_name="gini_gain",
+            statistic=0.05,
+            df=(),
+            p_value=None,
+            p_value_adjusted=None,
+            bonferroni_multiplier=None,
+            threshold=500.0,
+            impurity_gain=0.05,
+            parent_n=100,
+            child_ns=(40, 60),
+        )
+        root = TreeNode(
+            node_id=0, depth=0, parent_id=None, n=100, n_events=(10, 90),
+            pd_jeffreys=(0.10, 0.90), pd_final=(0.10, 0.90),
+            class_labels=("Bad", "Good"), is_leaf=False, split=split,
+            child_ids=(1, 2), leaf_reason=None, w_events=w_root,
+        )
+        left = TreeNode(
+            node_id=1, depth=1, parent_id=0, n=40, n_events=(4, 36),
+            pd_jeffreys=(0.10, 0.90), pd_final=(0.10, 0.90),
+            class_labels=("Bad", "Good"), is_leaf=True, split=None,
+            child_ids=(), leaf_reason="max_depth", w_events=w_l,
+        )
+        right = TreeNode(
+            node_id=2, depth=1, parent_id=0, n=60, n_events=(6, 54),
+            pd_jeffreys=(0.10, 0.90), pd_final=(0.10, 0.90),
+            class_labels=("Bad", "Good"), is_leaf=True, split=None,
+            child_ids=(), leaf_reason="max_depth", w_events=w_r,
+        )
+        model = TreeModel(
+            root_id=0, nodes=(root, left, right), method="CRT",
+            params_fingerprint="fp-ead-test", class_labels=("Bad", "Good"),
+            target_class=1, target_class_index=0,
+        )
+        pruner = Pruner()
+        seq = pruner.sequence(model)
+        assert len(seq) == 1
+        assert seq[0].alpha == 0.0
+        # Verify canonical +0.0 (never negative zero -0.0)
+        assert math.copysign(1.0, seq[0].alpha) > 0.0
+        # Passing emitted alpha back into prune() must never raise ValueError
+        pruned = pruner.prune(model, seq[0].alpha)
+        assert len(pruned.nodes) == 1
+
+    def test_session_unprune_restores_exact_tree_when_alpha_zero_collapses(
+        self, tmp_path: Path
+    ) -> None:
+        # Imbalanced credit portfolio (< 20% bad rate): every leaf predicts Good
+        # under uniform 0-1 costs, so alpha_1 == 0.0 collapses the full tree to root.
+        csv_path = tmp_path / "imbalanced.csv"
+        rows = []
+        for i in range(240):
+            x1 = float(i % 25)
+            x2 = float(i % 31)
+            bad = 1 if (x1 < 6 and i % 4 == 0) else (1 if i % 29 == 0 else 0)
+            rows.append({"target": bad, "x1": x1, "x2": x2})
+        pd.DataFrame(rows).to_csv(csv_path, index=False)
+
+        sess = Session(logger=_quiet_logger())
+        sess.load_dataset(str(csv_path))
+        with pytest.raises(ValueError, match="unprune"):
+            sess.unprune()
+
+        sess.fix_spec(target="target", target_class=1, class_labels={0: "Good", 1: "Bad"})
+        sess.partition(train_frac=0.7, seed=42, scheme="holdout")
+        sess.train("CRT", max_depth=3, min_child_size=10)
+        assert sess.active_tree is not None
+        full_n = len(sess.active_tree.nodes)
+        assert full_n > 1
+
+        # Idempotent no-op when unpruned
+        st_noop = sess.unprune()
+        assert st_noop.pruned_tree is None
+
+        # prune(0.0) collapses to root because alpha_k == 0.0 under uniform costs
+        seq = sess.get_prune_sequence()
+        assert any(step["alpha"] == 0.0 for step in seq)
+        sess.prune(0.0)
+        assert sess.state.pruned_tree is not None
+        assert len(sess.active_tree.nodes) < full_n
+
+        # Explicit unprune() restores exact full unpruned tree unconditionally
+        st_restored = sess.unprune()
+        assert st_restored.pruned_tree is None
+        assert st_restored.prune_alpha is None
+        assert len(sess.active_tree.nodes) == full_n
+        assert any(ev == f"unprune:nodes={full_n}" for ev in st_restored.event_log)

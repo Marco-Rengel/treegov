@@ -14,9 +14,10 @@ import math
 from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import QLocale, Qt, Signal
-from PySide6.QtGui import QPalette
+from PySide6.QtGui import QBrush, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QAbstractSpinBox,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -733,6 +734,7 @@ class PriorsTab(QWidget):
         self._labels = tuple(str(x) for x in class_labels) or ("1", "0")
         self._cost_matrix_active = bool(cost_matrix_active)
         self._updating_table = False
+        self._spinboxes: list[QDoubleSpinBox] = []
 
         root = QVBoxLayout(self)
         self._btn_group = QButtonGroup(self)
@@ -758,12 +760,15 @@ class PriorsTab(QWidget):
         self.tbl_priors = QTableWidget(len(self._labels), 2, self)
         self.tbl_priors.setObjectName("tblCustomPriors")
         self.tbl_priors.verticalHeader().setVisible(False)
+        self.tbl_priors.verticalHeader().setMinimumSectionSize(32)
+        self.tbl_priors.verticalHeader().setDefaultSectionSize(34)
         self.tbl_priors.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.Stretch
         )
         self.tbl_priors.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.ResizeToContents
+            1, QHeaderView.ResizeMode.Fixed
         )
+        self.tbl_priors.setColumnWidth(1, 160)
         self.tbl_priors.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._populate_priors_table(priors_vector)
         root.addWidget(self.tbl_priors, 1)
@@ -787,11 +792,28 @@ class PriorsTab(QWidget):
         )
         root.addWidget(self.chk_adjust_by_costs)
 
+        self.lbl_adj_costs_hint = QLabel(self)
+        self.lbl_adj_costs_hint.setObjectName("lblAdjustPriorsHint")
+        self.lbl_adj_costs_hint.setProperty("role", "secondary")
+        self.lbl_adj_costs_hint.setWordWrap(True)
+        self.lbl_adj_costs_hint.setIndent(22)
+        root.addWidget(self.lbl_adj_costs_hint)
+
         self.rb_training.toggled.connect(lambda _c: self._sync_state())
         self.rb_equal.toggled.connect(lambda _c: self._sync_state())
         self.rb_custom.toggled.connect(lambda _c: self._sync_state())
         self.tbl_priors.itemChanged.connect(self._on_item_changed)
+        self.tbl_priors.cellClicked.connect(self._focus_row_spin)
         self._sync_state()
+
+    def _focus_row_spin(self, row: int, col: int) -> None:
+        if col == 1 and 0 <= row < len(self._spinboxes):
+            spin = self._spinboxes[row]
+            if spin.isEnabled():
+                if (le := spin.lineEdit()) is not None:
+                    le.setFocus(Qt.FocusReason.MouseFocusReason)
+                else:
+                    spin.setFocus(Qt.FocusReason.MouseFocusReason)
 
     def _populate_priors_table(self, priors_vector: Sequence[float] | None) -> None:
         k = len(self._labels)
@@ -800,19 +822,60 @@ class PriorsTab(QWidget):
             if priors_vector is not None and len(priors_vector) == k
             else [1.0 / k] * k
         )
+        transparent_brush = QBrush(Qt.GlobalColor.transparent)
+        self._spinboxes = []
         self._updating_table = True
         try:
             for row, (lbl, val) in enumerate(zip(self._labels, vals)):
                 it_cls = QTableWidgetItem(lbl)
                 it_cls.setFlags(it_cls.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                it_val = QTableWidgetItem(f"{val:.6f}")
+                clamped = max(0.000001, min(1.0, float(val)))
+                it_val = QTableWidgetItem(f"{clamped:.6f}")
+                it_val.setFlags(
+                    it_val.flags()
+                    & ~(Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsSelectable)
+                )
+                it_val.setForeground(transparent_brush)
                 it_val.setTextAlignment(
                     Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                 )
                 self.tbl_priors.setItem(row, 0, it_cls)
                 self.tbl_priors.setItem(row, 1, it_val)
+
+                spin = QDoubleSpinBox(self.tbl_priors)
+                spin.setObjectName(f"spinPrior_{row}")
+                spin.setLocale(_c_locale())
+                spin.setDecimals(6)
+                spin.setRange(0.000001, 1.0)
+                spin.setSingleStep(0.05)
+                spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+                spin.setFrame(True)
+                spin.setReadOnly(False)
+                spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                if (le := spin.lineEdit()) is not None:
+                    le.setReadOnly(False)
+                spin.setAlignment(
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                )
+                spin.setValue(clamped)
+                spin.valueChanged.connect(
+                    lambda v, r=row: self._on_spin_changed(r, v)
+                )
+                self.tbl_priors.setCellWidget(row, 1, spin)
+                self._spinboxes.append(spin)
         finally:
             self._updating_table = False
+
+    def _on_spin_changed(self, row: int, value: float) -> None:
+        if self._updating_table:
+            return
+        self._updating_table = True
+        try:
+            if (it := self.tbl_priors.item(row, 1)) is not None:
+                it.setText(f"{float(value):.6f}")
+        finally:
+            self._updating_table = False
+        self._sync_state()
 
     def set_cost_matrix_active(self, active: bool) -> None:
         self._cost_matrix_active = bool(active)
@@ -824,6 +887,7 @@ class PriorsTab(QWidget):
             if self._cost_matrix_active
             else tr("wiz2_adv_priors_adj_costs_disabled_tip")
         )
+        self.lbl_adj_costs_hint.setVisible(not self._cost_matrix_active)
 
     def _read_custom_values(self) -> tuple[list[float] | None, float]:
         vals: list[float] = []
@@ -859,18 +923,32 @@ class PriorsTab(QWidget):
                 item = self.tbl_priors.item(row, 1)
                 if item is not None:
                     item.setText(f"{v:.6f}")
+                if row < len(self._spinboxes):
+                    self._spinboxes[row].setValue(v)
         finally:
             self._updating_table = False
         self._sync_state()
 
-    def _on_item_changed(self, _item: QTableWidgetItem) -> None:
-        if not self._updating_table:
-            self._sync_state()
+    def _on_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._updating_table:
+            return
+        if item.column() == 1:
+            parsed = _parse_finite_float(item.text())
+            row = item.row()
+            if parsed is not None and parsed > 0.0 and row < len(self._spinboxes):
+                self._updating_table = True
+                try:
+                    self._spinboxes[row].setValue(max(0.000001, min(1.0, parsed)))
+                finally:
+                    self._updating_table = False
+        self._sync_state()
 
     def _sync_state(self) -> None:
         custom_on = self.rb_custom.isChecked()
         self.tbl_priors.setEnabled(custom_on)
         self.btn_normalize.setEnabled(custom_on)
+        for spin in self._spinboxes:
+            spin.setEnabled(custom_on)
         self.set_cost_matrix_active(self._cost_matrix_active)
 
         valid = self.is_valid()
@@ -926,6 +1004,7 @@ class PriorsTab(QWidget):
         )
         self.btn_normalize.setText(tr("wiz2_adv_priors_normalize"))
         self.chk_adjust_by_costs.setText(tr("wiz2_adv_priors_adj_costs"))
+        self.lbl_adj_costs_hint.setText(tr("wiz2_adv_priors_adj_costs_inline_hint"))
         self._sync_state()
 
 
@@ -947,6 +1026,7 @@ class CostsTab(QWidget):
         self._labels = tuple(str(x) for x in class_labels) or ("1", "0")
         self._supports_growth = bool(supports_cost_sensitive_growth)
         self._updating = False
+        self._spinboxes: dict[tuple[int, int], QDoubleSpinBox] = {}
 
         root = QVBoxLayout(self)
         self.lbl_scope = QLabel(self)
@@ -955,11 +1035,18 @@ class CostsTab(QWidget):
         self.lbl_scope.setWordWrap(True)
         root.addWidget(self.lbl_scope)
 
+        self.lbl_example = QLabel(self)
+        self.lbl_example.setObjectName("lblCostsExampleNote")
+        self.lbl_example.setProperty("role", "secondary")
+        self.lbl_example.setWordWrap(True)
+        root.addWidget(self.lbl_example)
+
         k = len(self._labels)
         self.tbl_costs = QTableWidget(k, k, self)
         self.tbl_costs.setObjectName("tblCostMatrix")
-        self.tbl_costs.setHorizontalHeaderLabels(list(self._labels))
-        self.tbl_costs.setVerticalHeaderLabels(list(self._labels))
+        self.tbl_costs.verticalHeader().setMinimumSectionSize(32)
+        self.tbl_costs.verticalHeader().setDefaultSectionSize(34)
+        self.tbl_costs.horizontalHeader().setMinimumSectionSize(110)
         self.tbl_costs.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.Stretch
         )
@@ -991,9 +1078,17 @@ class CostsTab(QWidget):
         root.addWidget(self.lbl_error)
 
         self.tbl_costs.itemChanged.connect(self._on_cell_changed)
+        self.tbl_costs.cellClicked.connect(self._focus_cell_spin)
         self.btn_copy_upper.clicked.connect(self.copy_upper_to_lower)
         self.btn_copy_lower.clicked.connect(self.copy_lower_to_upper)
         self.btn_reset.clicked.connect(self.reset_uniform)
+
+    def _focus_cell_spin(self, row: int, col: int) -> None:
+        if (spin := self._spinboxes.get((row, col))) is not None and spin.isEnabled():
+            if (le := spin.lineEdit()) is not None:
+                le.setFocus(Qt.FocusReason.MouseFocusReason)
+            else:
+                spin.setFocus(Qt.FocusReason.MouseFocusReason)
 
     def _populate_matrix(
         self, cost_matrix: Sequence[Sequence[float]] | None
@@ -1007,6 +1102,8 @@ class CostsTab(QWidget):
         muted_brush = self.palette().brush(
             QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText
         )
+        transparent_brush = QBrush(Qt.GlobalColor.transparent)
+        self._spinboxes = {}
         self._updating = True
         try:
             for i in range(k):
@@ -1017,15 +1114,88 @@ class CostsTab(QWidget):
                             Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                         )
                         item.setForeground(muted_brush)
+                        item.setTextAlignment(
+                            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                        )
+                        self.tbl_costs.setItem(i, j, item)
                     else:
-                        v = float(cost_matrix[i][j]) if valid_cm else 1.0  # type: ignore[index]
+                        v = max(0.0, min(10000.0, float(cost_matrix[i][j]) if valid_cm else 1.0))  # type: ignore[index]
                         item = QTableWidgetItem(f"{v:.4f}")
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-                    )
-                    self.tbl_costs.setItem(i, j, item)
+                        item.setFlags(
+                            item.flags()
+                            & ~(
+                                Qt.ItemFlag.ItemIsEditable
+                                | Qt.ItemFlag.ItemIsSelectable
+                            )
+                        )
+                        item.setForeground(transparent_brush)
+                        item.setTextAlignment(
+                            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                        )
+                        self.tbl_costs.setItem(i, j, item)
+                        spin = QDoubleSpinBox(self.tbl_costs)
+                        spin.setObjectName(f"spinCost_{i}_{j}")
+                        spin.setLocale(_c_locale())
+                        spin.setDecimals(4)
+                        spin.setRange(0.0, 10000.0)
+                        spin.setSingleStep(1.0)
+                        spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+                        spin.setFrame(True)
+                        spin.setReadOnly(False)
+                        spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                        if (le := spin.lineEdit()) is not None:
+                            le.setReadOnly(False)
+                        spin.setAlignment(
+                            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                        )
+                        spin.setValue(v)
+                        spin.valueChanged.connect(
+                            lambda val, r=i, c=j: self._on_spin_changed(r, c, val)
+                        )
+                        self.tbl_costs.setCellWidget(i, j, spin)
+                        self._spinboxes[(i, j)] = spin
         finally:
             self._updating = False
+
+    def set_cost_matrix(self, cost_matrix: Sequence[Sequence[float]] | None) -> None:
+        """Update off-diagonal cost cells programmatically and emit status."""
+        k = len(self._labels)
+        valid_cm = (
+            cost_matrix is not None
+            and len(cost_matrix) == k
+            and all(len(row) == k for row in cost_matrix)
+        )
+        self._updating = True
+        try:
+            for i in range(k):
+                for j in range(k):
+                    if i == j:
+                        continue
+                    v = max(0.0, min(10000.0, float(cost_matrix[i][j]) if valid_cm else 1.0))  # type: ignore[index]
+                    if (it := self.tbl_costs.item(i, j)) is not None:
+                        it.setText(f"{v:.4f}")
+                    if (sp := self._spinboxes.get((i, j))) is not None:
+                        sp.setValue(v)
+        finally:
+            self._updating = False
+        self._emit_status()
+
+    def _on_spin_changed(self, r: int, c: int, value: float) -> None:
+        if self._updating or r == c:
+            return
+        formatted = f"{float(value):.4f}"
+        self._updating = True
+        try:
+            if (it := self.tbl_costs.item(r, c)) is not None:
+                it.setText(formatted)
+            if self.chk_symmetric.isChecked():
+                if (m_sp := self._spinboxes.get((c, r))) is not None:
+                    m_sp.setValue(float(value))
+                if (m_it := self.tbl_costs.item(c, r)) is not None:
+                    m_it.setText(formatted)
+        finally:
+            self._updating = False
+        self._emit_status()
 
     def _on_cell_changed(self, item: QTableWidgetItem) -> None:
         if self._updating:
@@ -1038,14 +1208,22 @@ class CostsTab(QWidget):
             finally:
                 self._updating = False
             return
-        if self.chk_symmetric.isChecked():
-            mirror = self.tbl_costs.item(c, r)
-            if mirror is not None and mirror.text() != item.text():
-                self._updating = True
-                try:
+        parsed = _parse_finite_float(item.text())
+        self._updating = True
+        try:
+            if parsed is not None and parsed >= 0.0:
+                clamped = min(10000.0, parsed)
+                if (sp := self._spinboxes.get((r, c))) is not None:
+                    sp.setValue(clamped)
+            if self.chk_symmetric.isChecked():
+                mirror = self.tbl_costs.item(c, r)
+                if mirror is not None and mirror.text() != item.text():
                     mirror.setText(item.text())
-                finally:
-                    self._updating = False
+                if parsed is not None and parsed >= 0.0:
+                    if (m_sp := self._spinboxes.get((c, r))) is not None:
+                        m_sp.setValue(min(10000.0, parsed))
+        finally:
+            self._updating = False
         self._emit_status()
 
     def copy_upper_to_lower(self) -> None:
@@ -1058,6 +1236,10 @@ class CostsTab(QWidget):
                     dst = self.tbl_costs.item(j, i)
                     if src is not None and dst is not None:
                         dst.setText(src.text())
+                    if (s_sp := self._spinboxes.get((i, j))) is not None and (
+                        d_sp := self._spinboxes.get((j, i))
+                    ) is not None:
+                        d_sp.setValue(s_sp.value())
         finally:
             self._updating = False
         self._emit_status()
@@ -1072,6 +1254,10 @@ class CostsTab(QWidget):
                     dst = self.tbl_costs.item(i, j)
                     if src is not None and dst is not None:
                         dst.setText(src.text())
+                    if (s_sp := self._spinboxes.get((j, i))) is not None and (
+                        d_sp := self._spinboxes.get((i, j))
+                    ) is not None:
+                        d_sp.setValue(s_sp.value())
         finally:
             self._updating = False
         self._emit_status()
@@ -1085,6 +1271,8 @@ class CostsTab(QWidget):
                     it = self.tbl_costs.item(i, j)
                     if it is not None:
                         it.setText("0.0000" if i == j else "1.0000")
+                    if i != j and (sp := self._spinboxes.get((i, j))) is not None:
+                        sp.setValue(1.0)
         finally:
             self._updating = False
         self._emit_status()
@@ -1113,6 +1301,12 @@ class CostsTab(QWidget):
         mat = self.raw_matrix()
         return True if mat is None else is_uniform_cost_matrix(mat)
 
+    def is_non_uniform(self) -> bool:
+        return self.is_valid() and not self.is_uniform()
+
+    def cost_matrix(self) -> tuple[tuple[float, ...], ...] | None:
+        return self.cost_matrix_or_none()
+
     def cost_matrix_or_none(self) -> tuple[tuple[float, ...], ...] | None:
         mat = self.raw_matrix()
         if mat is None or is_uniform_cost_matrix(mat):
@@ -1132,6 +1326,17 @@ class CostsTab(QWidget):
             tr("wiz2_adv_costs_scope_growth")
             if self._supports_growth
             else tr("wiz2_adv_costs_scope_terminal")
+        )
+        event_lbl = self._labels[0] if self._labels else "1"
+        other_lbl = self._labels[1] if len(self._labels) > 1 else "0"
+        self.lbl_example.setText(
+            tr("wiz2_adv_costs_example_fmt").format(event=event_lbl, other=other_lbl)
+        )
+        self.tbl_costs.setVerticalHeaderLabels(
+            [tr("wiz2_adv_costs_hdr_actual").format(label=lbl) for lbl in self._labels]
+        )
+        self.tbl_costs.setHorizontalHeaderLabels(
+            [tr("wiz2_adv_costs_hdr_predicted").format(label=lbl) for lbl in self._labels]
         )
         self.chk_symmetric.setText(tr("wiz2_adv_costs_symmetric"))
         self.btn_copy_upper.setText(tr("wiz2_adv_costs_copy_upper"))

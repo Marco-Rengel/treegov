@@ -16,7 +16,8 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFileDialog, QFrame, QLabel, QVBoxLayout, QWidget,
+    QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QPushButton, QVBoxLayout, QWidget,
 )
 
 from frontend_v3 import __version__ as _APP_VERSION
@@ -327,8 +328,14 @@ def show_cv_results(shell: Any) -> None:
         shell._show_status_message(str(exc))
 
 
-def launch_model_wizard(shell: Any) -> ModelWizard | None:
-    """Ensure a dataset is loaded, open ModelWizard in active theme, and wire Finish."""
+def launch_model_wizard(shell: Any, *, new_tree: bool = False) -> ModelWizard | None:
+    """Ensure a dataset is loaded, open ModelWizard in active theme, and wire Finish.
+
+    When ``new_tree=True`` (``New Tree...`` / ``Ctrl+N``, DEC-72), the wizard
+    opens directly without eagerly creating an empty ghost tab; canceling leaves
+    zero extra tabs, while Finish trains into an active untrained placeholder or
+    creates a fresh tree tab atomically upon Finish.
+    """
     coord = shell.coordinator
     tid = coord.active_tree_id
     if tid is None or coord.build_action_context(tid).flow_state == "EMPTY":
@@ -361,7 +368,22 @@ def launch_model_wizard(shell: Any) -> ModelWizard | None:
         theme=shell.current_theme,
         parent=shell,
     )
-    wiz.finished_with_spec.connect(lambda spec: apply_wizard_spec(shell, tid, spec))
+
+    def _on_finished(spec: dict[str, object]) -> None:
+        target_tid = tid
+        if new_tree:
+            cur_tid = coord.active_tree_id
+            if (
+                cur_tid is not None
+                and coord.build_action_context(cur_tid).flow_state == "LOADED"
+            ):
+                target_tid = cur_tid
+            else:
+                target_tid = coord.create_tree_session(shell._next_default_tree_name())
+                coord.select_active_tree(target_tid)
+        apply_wizard_spec(shell, target_tid, spec)
+
+    wiz.finished_with_spec.connect(_on_finished)
     shell._active_wizard = wiz
     wiz.show()
     return wiz
@@ -607,7 +629,12 @@ def open_define_variable_dialog(shell: Any, column: str | None = None) -> bool:
 
 
 class AboutTreeGovDialog(QDialog):
-    """Official branded Help > About TreeGov modal dialog (DEC-65)."""
+    """Official branded executive Help > About TreeGov modal dialog (DEC-65)."""
+
+    _AUTHOR_NAME = "Marco Rengel"
+    _CONTACT_EMAIL = "marcrengel@gmail.com"
+    _REPO_URL = "https://github.com/Marco-Rengel/treegov"
+    _REPO_DISPLAY = "github.com/Marco-Rengel/treegov"
 
     def __init__(
         self,
@@ -622,12 +649,12 @@ class AboutTreeGovDialog(QDialog):
         self._theme = resolved_theme
         self.setObjectName("aboutTreeGovDialog")
         self.setModal(True)
-        self.setFixedWidth(440)
+        self.setFixedWidth(480)
         self.setWindowTitle(tr("about_title"))
         self.setWindowIcon(load_brand_icon(theme=self._theme))
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 16)
+        root.setContentsMargins(22, 20, 22, 16)
         root.setSpacing(12)
 
         # Clean light card behind official wordmark logo for crisp legibility in Light & Dark.
@@ -644,17 +671,23 @@ class AboutTreeGovDialog(QDialog):
         self._lbl_logo.setObjectName("aboutLogoLabel")
         self._lbl_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._lbl_logo.setPixmap(
-            load_brand_pixmap("logo", size=360, theme=self._theme)
+            load_brand_pixmap("logo", size=340, theme=self._theme)
         )
         banner_lay.addWidget(self._lbl_logo)
         root.addWidget(banner_frame)
 
+        # Version pill + concise executive tagline.
+        version_row = QHBoxLayout()
+        version_row.setContentsMargins(0, 0, 0, 0)
         self._lbl_version = QLabel(
             tr("about_version_license").format(version=_APP_VERSION), self
         )
         self._lbl_version.setObjectName("aboutVersionLabel")
         self._lbl_version.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        root.addWidget(self._lbl_version)
+        version_row.addStretch(1)
+        version_row.addWidget(self._lbl_version)
+        version_row.addStretch(1)
+        root.addLayout(version_row)
 
         self._lbl_desc = QLabel(tr("about_description"), self)
         self._lbl_desc.setObjectName("aboutDescription")
@@ -662,18 +695,78 @@ class AboutTreeGovDialog(QDialog):
         self._lbl_desc.setWordWrap(True)
         root.addWidget(self._lbl_desc)
 
-        self._lbl_mrm = QLabel(tr("about_mrm_refs"), self)
-        self._lbl_mrm.setObjectName("aboutMrmRefs")
-        self._lbl_mrm.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._lbl_mrm.setWordWrap(True)
-        root.addWidget(self._lbl_mrm)
+        # 2-column institutional metadata card.
+        meta_card = QFrame(self)
+        meta_card.setObjectName("aboutMetaCard")
+        grid = QGridLayout(meta_card)
+        grid.setContentsMargins(14, 12, 14, 12)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(6)
+        grid.setColumnStretch(1, 1)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        if (close_btn := buttons.button(QDialogButtonBox.StandardButton.Close)) is not None:
-            close_btn.setText(tr("mrm2_btn_close"))
-        buttons.rejected.connect(self.accept)
-        buttons.accepted.connect(self.accept)
-        root.addWidget(buttons)
+        meta_rows: tuple[tuple[str, str, str, bool, bool], ...] = (
+            ("Author", tr("about_meta_author"), self._AUTHOR_NAME, False, False),
+            (
+                "Contact",
+                tr("about_meta_contact"),
+                f'<a href="mailto:{self._CONTACT_EMAIL}">{self._CONTACT_EMAIL}</a>',
+                True,
+                False,
+            ),
+            (
+                "Repository",
+                tr("about_meta_repository"),
+                f'<a href="{self._REPO_URL}">{self._REPO_DISPLAY}</a>',
+                True,
+                False,
+            ),
+            ("Mrm", tr("about_meta_mrm"), tr("about_mrm_frameworks"), False, True),
+        )
+        for row_idx, (suffix, key_txt, val_txt, is_link, wrap) in enumerate(meta_rows):
+            key_lbl = QLabel(key_txt, meta_card)
+            key_lbl.setObjectName(f"aboutKey{suffix}")
+            key_lbl.setProperty("metaRole", "key")
+            key_lbl.setAlignment(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+            )
+
+            val_lbl = QLabel(val_txt, meta_card)
+            val_lbl.setObjectName(f"aboutVal{suffix}")
+            val_lbl.setAlignment(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+            )
+            if is_link:
+                val_lbl.setTextFormat(Qt.TextFormat.RichText)
+                val_lbl.setOpenExternalLinks(True)
+                val_lbl.setTextInteractionFlags(
+                    Qt.TextInteractionFlag.TextBrowserInteraction
+                )
+            if wrap:
+                val_lbl.setWordWrap(True)
+
+            grid.addWidget(key_lbl, row_idx, 0)
+            grid.addWidget(val_lbl, row_idx, 1)
+
+        root.addWidget(meta_card)
+
+        # Footer row: subtle copyright left + crisp Close button right.
+        footer_row = QHBoxLayout()
+        footer_row.setContentsMargins(0, 4, 0, 0)
+        self._lbl_copyright = QLabel(tr("about_copyright"), self)
+        self._lbl_copyright.setObjectName("aboutCopyrightLabel")
+        self._lbl_copyright.setProperty("role", "secondary")
+        self._lbl_copyright.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        self._btn_close = QPushButton(tr("mrm2_btn_close"), self)
+        self._btn_close.setObjectName("btnAboutClose")
+        self._btn_close.setDefault(True)
+        self._btn_close.setAutoDefault(True)
+        self._btn_close.clicked.connect(self.accept)
+        footer_row.addWidget(self._lbl_copyright, 1)
+        footer_row.addWidget(self._btn_close)
+        root.addLayout(footer_row)
+        self._btn_close.setFocus()
 
 
 def open_about_dialog(shell: Any) -> int:

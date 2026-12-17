@@ -61,6 +61,37 @@ def prune(session: Session, alpha: float) -> SessionState:
     )
 
 
+def unprune(session: Session) -> SessionState:
+    """Restore the original unpruned trained tree unconditionally (DEC-72)."""
+    from .session_state import FlowState
+
+    st = session._state
+    if st.state not in (
+        FlowState.TRAINED,
+        FlowState.OOT_LOADED,
+        FlowState.OOT_EVALUATED,
+    ):
+        raise ValueError(
+            f"[session] illegal transition 'unprune' in state "
+            f"{st.state.name} (requires TRAINED)"
+        )
+    if st.tree is None:
+        raise RuntimeError("[session] unprune called without trained tree")
+    if st.pruned_tree is None:
+        return st
+    evento = f"unprune:nodes={len(st.tree.nodes)}"
+    session._cv_report = None
+    session._auto_prune_report = None
+    return session._commit(
+        st.state,
+        evento=evento,
+        pruned_tree=None,
+        prune_alpha=None,
+        oos_metrics=None,
+        oot_report=None,
+    )
+
+
 def _auto_prune_result_to_dict(result: AutoPruneResult) -> dict[str, Any]:
     """Convert an AutoPruneResult into a strictly JSON-safe plain dict."""
     return {
@@ -366,6 +397,28 @@ def get_prune_sequence(session: Session) -> list[dict[str, Any]]:
         )
     sequence = Pruner(logger=get_logger("pruning")).sequence(st.tree)
     return [asdict(step) for step in sequence]
+
+
+def get_unpruned_tree_stats(session: Session) -> dict[str, Any] | None:
+    """Return base unpruned tree T_0 stats (alpha=0.0, n_leaves, r_subtree)."""
+    st = session._state
+    if st.tree is None:
+        return None
+    pruner = Pruner(logger=get_logger("pruning"))
+    n_leaves = sum(1 for nd in st.tree.nodes if nd.is_leaf)
+    r_sub = math.fsum(
+        pruner._errores_nodo_modelo(st.tree, nd)
+        for nd in st.tree.nodes
+        if nd.is_leaf
+    )
+    r_clean = 0.0 if r_sub <= 0.0 else float(r_sub)
+    return {
+        "alpha": 0.0,
+        "n_leaves": int(n_leaves),
+        "r_subtree": r_clean,
+        "n_nodes": int(len(st.tree.nodes)),
+        "is_base": True,
+    }
 
 
 def _reindex_tree(

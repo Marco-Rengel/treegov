@@ -89,6 +89,12 @@ _STRINGS: dict[str, dict[str, str]] = {
             "MRM & Regulatory Alignment: "
             "SR 11-7 · BCBS CRE 32.4 · EBA/GL/2017/16 · IFRS 9"
         ),
+        "about_meta_author": "Author",
+        "about_meta_contact": "Contact",
+        "about_meta_repository": "Repository",
+        "about_meta_mrm": "MRM Alignment",
+        "about_mrm_frameworks": "SR 11-7 · BCBS CRE 32.4 · EBA/GL/2017/16 · IFRS 9",
+        "about_copyright": "© 2026 Marco Rengel · Apache 2.0",
         "brand_subtitle": "Risk Segmentation Workbench",
         # --- Phase 2.1: transactional wizard ---
         "wizard_title": "New Model Wizard",
@@ -763,6 +769,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "explorer_ctx_duplicate": "Duplicate",
         "explorer_ctx_delete": "Delete",
         "explorer_status_draft": "Draft",
+        "explorer_status_untrained": "untrained",
         "explorer_status_stale": "Stale",
         "explorer_err_empty_name": "Tree name cannot be empty or whitespace.",
         "explorer_err_max_len": (
@@ -818,8 +825,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Revert workspace to the last saved .tgproj file? Unsaved edits will be lost."
         ),
         "dlg_edit_trained_body": (
-            "Editing specification on a trained tree will reset the active model. "
-            "Continue?"
+            "Applying these changes will retrain the active tree and generate a "
+            "new SHA-256 params_fingerprint. Do you want to continue?"
         ),
         "dlg_close_others_body": "Close {n} other tree(s) from the project?",
         "file_filter_tgproj": "TreeGov Project (*.tgproj)",
@@ -988,6 +995,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "wiz2_s4_summary_validation": "Validation:",
         "wiz2_s4_summary_stopping": "Stopping:",
+        "wiz2_s4_summary_advanced": "Advanced:",
+        "wiz2_s4_sum_adv_default": "Default",
+        "wiz2_s4_sum_autoprune_0se": "Auto-Prune (0-SE)",
+        "wiz2_s4_sum_autoprune_se_fmt": "Auto-Prune ({se}-SE)",
+        "wiz2_s4_sum_priors_equal": "Equal priors (1/K)",
+        "wiz2_s4_sum_priors_custom": "Custom priors",
+        "wiz2_s4_sum_priors_training": "Empirical priors",
+        "wiz2_s4_sum_priors_cost_adj_fmt": "{base} + cost-adjusted",
+        "wiz2_s4_sum_costs_custom": "Custom costs",
         # --- Phase 8.0 Ola 3B: TreeCanvas, SelectionController, ContextMenu, TreeMap ---
         "canvas_sel_conflict_fmt": (
             "Cannot select Node {a} and related Node {b} simultaneously (ancestor/descendant conflict)."
@@ -1026,7 +1042,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_data_next": "Next",
         "v2p_data_copy_tsv": "Copy TSV",
         "v2p_gains_sub_table": "Gains Table",
-        "v2p_gains_sub_charts": "Charts (Gains / Response / Lift)",
+        "v2p_gains_sub_charts": "Charts (Gains / Lift)",
         "v2p_gains_sub_risks": "Risks & Classification",
         "v2p_gains_sub_stability": "OOS / OOT Stability",
         "v2p_gains_btn_format": "Format...",
@@ -1656,7 +1672,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_adv_crt_gini": "Gini",
         "wiz2_adv_crt_twoing": "Twoing",
         "wiz2_adv_crt_ordered_twoing": "Ordered Twoing",
-        "wiz2_adv_prune_auto_chk": "Automatically prune after growing (Grow & Prune)",
+        "wiz2_adv_prune_auto_chk": "Automatically prune when growing (Grow && Prune)",
         "wiz2_adv_prune_auto_tip": "Grow a maximal tree and select the optimal cost-complexity subtree using validation risk.",
         "wiz2_adv_prune_unvalidated_tip": "Unavailable when Validation Scheme is 'No validation (100% Training)': Holdout or K-Fold CV is required to estimate risk and SE.",
         "wiz2_adv_prune_min_risk": "Minimum risk (0-SE)",
@@ -1706,6 +1722,24 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_sum_rpt_stratify_by": "Stratify By",
         "v2p_sum_rpt_weight_balance": "Weight Balance",
         "v2p_sum_rpt_weight_drift_fmt": "Max mass drift: {pct}%",
+        # Phase 9.3D (DEC-72) — Live MRM Audit Hardening
+        "prune_unpruned_tag": "Unpruned",
+        "prune_btn_restore_unpruned": "Restore Unpruned",
+        "msg_model_unpruned": "Restored unpruned tree ({n} nodes).",
+        "prune_imbalanced_collapse_note": (
+            "MRM Note: Under uniform 0-1 misclassification costs on an imbalanced portfolio, "
+            "all splits collapse to 1 leaf at alpha = 0.0000 because majority-class prediction "
+            "minimizes unweighted 0-1 error. To retain risk-differentiating subtrees during pruning, "
+            "configure asymmetric Costs or Equal (1/K) Priors in Advanced Options."
+        ),
+        "hud_lbl_engine": "Engine:",
+        "wiz2_adv_costs_hdr_actual": "Actual: {label}",
+        "wiz2_adv_costs_hdr_predicted": "Predicted: {label}",
+        "wiz2_adv_costs_example_fmt": (
+            "Example: to penalize missing an event {event} predicted as {other}, "
+            "increase cell row Actual: {event} × column Predicted: {other}."
+        ),
+        "wiz2_adv_priors_adj_costs_inline_hint": "Requires non-uniform costs in the Costs tab.",
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -1773,6 +1807,12 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Alineación MRM y Regulatoria: "
             "SR 11-7 · BCBS CRE 32.4 · EBA/GL/2017/16 · IFRS 9"
         ),
+        "about_meta_author": "Autor",
+        "about_meta_contact": "Contacto",
+        "about_meta_repository": "Repositorio",
+        "about_meta_mrm": "Marco MRM",
+        "about_mrm_frameworks": "SR 11-7 · BCBS CRE 32.4 · EBA/GL/2017/16 · IFRS 9",
+        "about_copyright": "© 2026 Marco Rengel · Apache 2.0",
         "brand_subtitle": "Risk Segmentation Workbench",
         # --- Phase 2.1: transactional wizard ---
         "wizard_title": "Asistente de nuevo modelo",
@@ -2455,6 +2495,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "explorer_ctx_duplicate": "Duplicar",
         "explorer_ctx_delete": "Eliminar",
         "explorer_status_draft": "Borrador",
+        "explorer_status_untrained": "sin entrenar",
         "explorer_status_stale": "Desactualizado",
         "explorer_err_empty_name": "El nombre del árbol no puede estar vacío.",
         "explorer_err_max_len": (
@@ -2515,8 +2556,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Se perderán los cambios no guardados."
         ),
         "dlg_edit_trained_body": (
-            "Editar la especificación de un árbol entrenado reiniciará el "
-            "modelo activo. ¿Continuar?"
+            "Al aplicar estos cambios se reentrenará el árbol activo y se generará "
+            "una nueva huella SHA-256 (params_fingerprint). ¿Desea continuar?"
         ),
         "dlg_close_others_body": "¿Cerrar los otros {n} árboles del proyecto?",
         "file_filter_tgproj": "Proyecto TreeGov (*.tgproj)",
@@ -2685,6 +2726,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "wiz2_s4_summary_validation": "Validación:",
         "wiz2_s4_summary_stopping": "Parada:",
+        "wiz2_s4_summary_advanced": "Avanzado:",
+        "wiz2_s4_sum_adv_default": "Estándar",
+        "wiz2_s4_sum_autoprune_0se": "Auto-Poda (0-SE)",
+        "wiz2_s4_sum_autoprune_se_fmt": "Auto-Poda ({se}-SE)",
+        "wiz2_s4_sum_priors_equal": "Priors iguales (1/K)",
+        "wiz2_s4_sum_priors_custom": "Priors personalizados",
+        "wiz2_s4_sum_priors_training": "Priors empíricos",
+        "wiz2_s4_sum_priors_cost_adj_fmt": "{base} + ajustados por costos",
+        "wiz2_s4_sum_costs_custom": "Costos personalizados",
         # --- Phase 8.0 Ola 3B: TreeCanvas, SelectionController, ContextMenu, TreeMap ---
         "canvas_sel_conflict_fmt": (
             "No se puede seleccionar simultáneamente el Nodo {a} y el Nodo relacionado {b} (conflicto ancestro/descendiente)."
@@ -2723,7 +2773,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_data_next": "Siguiente",
         "v2p_data_copy_tsv": "Copiar TSV",
         "v2p_gains_sub_table": "Tabla de Ganancias",
-        "v2p_gains_sub_charts": "Gráficos (Ganancias / Respuesta / Lift)",
+        "v2p_gains_sub_charts": "Gráficos (Ganancias / Lift)",
         "v2p_gains_sub_risks": "Riesgos y Clasificación",
         "v2p_gains_sub_stability": "Estabilidad OOS / OOT",
         "v2p_gains_btn_format": "Formato...",
@@ -3352,7 +3402,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_adv_crt_gini": "Gini",
         "wiz2_adv_crt_twoing": "Twoing",
         "wiz2_adv_crt_ordered_twoing": "Ordered Twoing",
-        "wiz2_adv_prune_auto_chk": "Podar automáticamente al crecer (Grow & Prune)",
+        "wiz2_adv_prune_auto_chk": "Podar automáticamente al crecer (Crecer y Podar)",
         "wiz2_adv_prune_auto_tip": "Crece un árbol maximal y selecciona el subárbol óptimo de costo-complejidad según riesgo de validación.",
         "wiz2_adv_prune_unvalidated_tip": "No disponible con esquema 'Sin validación (100% Entrenamiento)': requiere Holdout o CV K-Fold para estimar riesgo y EE.",
         "wiz2_adv_prune_min_risk": "Riesgo mínimo (0-SE)",
@@ -3402,6 +3452,24 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_sum_rpt_stratify_by": "Estratificar Por",
         "v2p_sum_rpt_weight_balance": "Balance de Pesos",
         "v2p_sum_rpt_weight_drift_fmt": "Deriva máx. de masa: {pct}%",
+        # Phase 9.3D (DEC-72) — Endurecimiento MRM en Vivo
+        "prune_unpruned_tag": "Sin podar",
+        "prune_btn_restore_unpruned": "Restaurar sin podar",
+        "msg_model_unpruned": "Árbol sin podar restaurado ({n} nodos).",
+        "prune_imbalanced_collapse_note": (
+            "Nota MRM: Con costos de mala clasificación 0-1 uniformes en una cartera desbalanceada, "
+            "todas las divisiones colapsan a 1 hoja en alpha = 0.0000 porque predecir la clase mayoritaria "
+            "minimiza el error 0-1 sin ponderar. Para conservar subárboles discriminantes al podar, "
+            "configure Costos asimétricos o Priors Iguales (1/K) en Opciones Avanzadas."
+        ),
+        "hud_lbl_engine": "Motor:",
+        "wiz2_adv_costs_hdr_actual": "Real: {label}",
+        "wiz2_adv_costs_hdr_predicted": "Predicho: {label}",
+        "wiz2_adv_costs_example_fmt": (
+            "Ej.: para penalizar dejar pasar un evento {event} predicho como {other}, "
+            "suba la celda fila Real: {event} × columna Predicho: {other}."
+        ),
+        "wiz2_adv_priors_adj_costs_inline_hint": "Requiere costos no uniformes en la pestaña Costos.",
     },
 }
 

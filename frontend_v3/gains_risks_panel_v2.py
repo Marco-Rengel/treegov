@@ -1205,6 +1205,9 @@ class GainsRisksPanelV2(QWidget):
 
         self._combo_gains_sort = QComboBox()
         self._combo_gains_sort.setObjectName("comboGainsSort")
+        self._combo_gains_sort.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToContents
+        )
         for sort_key, _i18n_key in GAINS_SORT_OPTIONS:
             self._combo_gains_sort.addItem("", userData=sort_key)
         self._combo_gains_sort.currentIndexChanged.connect(
@@ -1725,6 +1728,7 @@ class GainsRisksPanelV2(QWidget):
         for idx, (_sort_key, i18n_key) in enumerate(GAINS_SORT_OPTIONS):
             self._combo_gains_sort.setItemText(idx, tr(i18n_key))
         self._combo_gains_sort.blockSignals(False)
+        self._combo_gains_sort.updateGeometry()
 
         self._btn_copy_gains.setText(_qt_btn_label(tr("v2p_gains_btn_copy_tsv")))
         self._btn_copy_charts.setText(_qt_btn_label(tr("v2p_gains_copy_charts")))

@@ -367,12 +367,8 @@ class AdvancedOptionsDialog(QDialog):
         self.setWindowTitle(tr("wiz2_adv_title").format(engine=display))
         for idx, tab_id in enumerate(self._tab_order):
             title_key = _TAB_TITLE_KEYS.get(tab_id, "wiz2_adv_tab_engine")
-            title = (
-                display
-                if tab_id == "engine"
-                else tr(title_key)
-            )
-            self._tabs.setTabText(idx, title)
+            title = display if tab_id == "engine" else tr(title_key)
+            self._tabs.setTabText(idx, title.replace("&", "&&"))
             widget = self._tab_widgets[tab_id]
             if hasattr(widget, "retranslate_ui"):
                 widget.retranslate_ui()  # type: ignore[attr-defined]

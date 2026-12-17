@@ -23,10 +23,25 @@ underscore) are internal and may change without notice.
     fingerprint stores the string 'BANKING'.
 - `MethodName`, `StatisticName` (Literal validation aliases of the contract).
 
+## backend_v3.engine_registry (Phase 9.3, DEC-66)
+
+Declarative white-box engine descriptor and plugin registry (`0` Qt imports, `0` black-box ML imports):
+
+- `EngineParameterSpec` (frozen, slotted dataclass) — typed hyperparameter declaration (`name`, `param_type ∈ {"int", "float", "bool", "enum"}`, `default`, `min_value`, `max_value`, `strict_min`, `strict_max`, `choices`, `step`, `decimals`, `ui_group`, `affects_fingerprint`, `description`, `citation`).
+- `EngineDescriptor` (frozen, slotted dataclass) — immutable engine capability and parameter contract (`engine_id`, `display_name`, `family`, `engine_cls_name`, `base_kwargs`, `supports_pruning`, `supports_surrogates`, `supports_costs`, `supports_cost_sensitive_growth`, `supports_priors`, `supports_intervals`, `supports_interactive_split`, `supports_multiclass`, `supports_sample_weights`, `supported_target_types`, `supported_predictor_types`, `advanced_tabs`, `parameters`, `citations`, `icon_name`). Built-in descriptors cover `CHAID`, `CHAID_EXHAUSTIVE`, `CRT`, and `QUEST`.
+- `EngineRegistry` — thread-safe registry class holding built-in and custom registered white-box engines.
+- `list_engine_descriptors() -> tuple[EngineDescriptor, ...]` — returns all registered descriptors in deterministic order (exposed as JSON dicts via `Session.list_engines()` and MCP tool `list_engines`).
+- `get_engine_descriptor(engine_id: str) -> EngineDescriptor` — resolves a registered descriptor by canonical ID (raises `KeyError` / `ValueError` if unknown).
+- `register_engine(descriptor: EngineDescriptor, factory: Callable[..., Any]) -> None` and `unregister_engine(engine_id: str) -> None` — register or remove custom post-v1.0 white-box engines cleanly without editing `Session`, `TreeBuilder`, `exporters.py`, `mcp_v3`, or `AdvancedOptionsDialog`.
+- `validate_engine_params(engine_id: str, engine_params: Mapping[str, object] | None) -> dict[str, object]` — fail-fast parameter validation against `EngineDescriptor.parameters`.
+- `instantiate_engine(engine_id: str, engine_params: Mapping[str, object] | None = None, *, custom_intervals: Mapping[str, tuple[float, ...]] | None = None) -> Any` — resolves and instantiates a registered engine.
+- `descriptor_to_dict(descriptor: EngineDescriptor) -> dict[str, Any]` — serializes a descriptor to a strict JSON-native dictionary.
+
 ## backend_v3.statistics
 
 - `TestResult` (frozen dataclass): canonical output of a statistical test.
 - `pearson_chi2(table) -> TestResult`
+- `likelihood_ratio_g2(table) -> TestResult` — Likelihood Ratio chi-square $G^2 = 2 \sum_{O_{ij} > 0} O_{ij} \ln(O_{ij} / E_{ij})$ with exact zero-cell limit and `df = (I - 1)(J - 1)` (Agresti 2013 §3.2.1; Phase 9.3, `DEC-67`).
 - `f_oneway(*groups) -> TestResult`
 - `brown_forsythe(*groups) -> TestResult`
 - `stirling_second_kind(c, r) -> int`
@@ -40,7 +55,7 @@ underscore) are internal and may change without notice.
 
 ## backend_v3.chaid_engine
 
-- `ChaidEngine`, `MergeDiagnostics`, `MergeStep`, `MAX_INTERVALS` (`= 100`), `validate_custom_intervals(intervals)`
+- `ChaidEngine(*, alpha_merge=0.05, alpha_split=0.05, exhaustive=False, custom_intervals=None, chi2_method="pearson", allow_split_merged=False, bonferroni_adjust=True)`, `MergeDiagnostics` (with `n_resplits: int = 0`), `MergeStep`, `MAX_INTERVALS` (`= 100`), `validate_custom_intervals(intervals)`
   - Since Block 2E (20/11/2026): rejects non-finite `±inf` in continuous
     predictors and continuous targets, centers continuous targets before
     accumulating sufficient statistics (avoiding catastrophic cancellation),
@@ -51,15 +66,18 @@ underscore) are internal and may change without notice.
   - Since Phase 8.0 — Wave 1 (29/11/2026, `EXT-03`): `validate_custom_intervals(intervals)`
     validates and normalizes per-predictor custom continuous cut points
     (strictly increasing finite floats defining `2..MAX_INTERVALS` bounded intervals).
+  - Since Phase 9.3 (16/12/2026, `DEC-67`): `chi2_method ∈ {"pearson", "likelihood_ratio"}`
+    selects Pearson $\chi^2$ (`statistic_name="chi2"`) vs. Likelihood Ratio $G^2$ (`statistic_name="g2"`, Agresti 2013 §3.2.1); `allow_split_merged: bool = False` enables Kass (1980 §3.4) re-splitting of merged compound groups in classic CHAID (fail-fast rejected when `exhaustive=True`, with cycle guard); `bonferroni_adjust: bool = True` toggles Kass Bonferroni multiplicity adjustment (when `False`, sets `M=1`, logs a structured MRM warning, enters `params_fingerprint`, and emits an MRM warning in `Session.get_summary()`).
 
 ## backend_v3.crt_engine
 
-- `CrtEngine`, `SurrogateSplit`
+- `CrtEngine(*, min_impurity_decrease=1e-9, max_exhaustive_cardinality=10, max_surrogates=3, criterion="gini")`, `SurrogateSplit`
   - Since Block 2E (20/11/2026): Gini evaluation normalizes class probabilities
     before squaring and avoids subtraction cancellation under extreme weight
     magnitudes or weight ratios (reverse cumulative sums / direct complement),
     regression centers targets (`y - mean`) before variance evaluation, and
     `surrogate_splits` rejects `±inf` in numeric primary/candidate predictors.
+  - Since Phase 9.3 (16/12/2026, `DEC-67`, `DEC-68`, `DEC-70`): `criterion ∈ {"gini", "twoing", "ordered_twoing"}` implements Breiman et al. (1984 §4.3.2–§4.3.3) Twoing (`twoing_gain`) and Ordered Twoing (`ordered_twoing_gain`, honoring true ascending domain class order); supports prior-weighted growth, altered priors, and Generalized Gini Impurity (§4.4) when supplied by `TreeBuilder`; and `surrogate_splits()` computes scale-invariant weighted quadrant agreement $\lambda_w$ (`DEC-70`, superseding `§13.3` while preserving bit-for-bit unweighted parity when `weights=None`).
 
 ## backend_v3.quest_engine
 
@@ -107,7 +125,7 @@ underscore) are internal and may change without notice.
   (`"BANKING"` iff `apply_jeffreys is True` and `pd_floor >= BASEL_PD_FLOOR_MIN`;
   `"RESEARCH"` iff `apply_jeffreys is False` and `pd_floor is None`;
   `"CUSTOM"` otherwise, including `0.0` or legacy `0.0003`).
-- `TreeBuilder`, `TreeModel`, `TreeNode`, `SurrogateRule` (re-exported from `backend_v3.types` since Phase 9.1, `DEC-53`)
+- `TreeBuilder`, `TreeModel`, `TreeNode`, `SurrogateRule` (re-exported from `backend_v3.types` since Phase 9.1, `DEC-53`), `predict_node_class(pd_vec, cost_matrix=None) -> int` (Phase 9.3, `DEC-68`)
   - `TreeNode.gini_impurity -> float` (read-only property, Block 2G,
     20/11/2026): empirical node Gini impurity
     $I_G(t) = 1 - \sum_{k=0}^{K-1} (n_k / n)^2$ computed from raw counts
@@ -116,7 +134,8 @@ underscore) are internal and may change without notice.
     `frontend_v3` (rendered in `TreeView` as `Impurity (I_G)` to prevent
     terminological collision with discriminatory Gini `2*AUC - 1`).
   - `TreeNode.surrogates: tuple[SurrogateRule, ...] = ()` and `TreeModel.has_surrogates -> bool` (Phase 9.1, `DEC-53`): additive surrogate rules populated during `TreeBuilder.build(...)` when the engine provides `surrogate_splits` and `max_surrogates > 0` (C&RT), with zero impact on split routing or `params_fingerprint`.
-- `TreeBuilder(..., validation_scheme="holdout", cv_k=None)` — keyword-only arguments (Phase 2.1.b; extended with `validation_scheme="none"` in Phase 9.1, `DEC-55`). `validation_scheme` and `cv_k` enter `params_fingerprint` ONLY when they differ from default (`"holdout"` / `None`), so existing holdout fingerprints remain unchanged while `"cv"` and `"none"` produce distinct hashes.
+  - `TreeNode.predicted_class_index: int | None = None` (Phase 9.3, `DEC-68`): Bayes minimum-expected-cost predicted class index ($\arg\min_i \sum_j C(j, i)\,p(j \mid t)$) populated when non-uniform `cost_matrix` or non-`"training"` `priors` is active, without distorting calibrated `TreeNode.pd_final`.
+- `TreeBuilder(..., min_parent_size=None, validation_scheme="holdout", cv_k=None, cost_matrix=None, priors_mode="training", priors_vector=(), adjust_priors_by_costs=False, stratify_by="count")` — keyword-only arguments (extended in Phase 9.1 `DEC-55` and Phase 9.3 `DEC-67`/`DEC-68`/`DEC-70`). `min_parent_size` (`int >= 2` or `None`, `leaf_reason="min_parent"`), `validation_scheme != "holdout"`, non-uniform `cost_matrix`, non-`"training"` `priors_mode`/`priors_vector`, active `adjust_priors_by_costs`, `stratify_by != "count"`, and non-default engine options enter `TreeModel.params_fingerprint` canonically, while defaults are omitted to preserve existing Phase 8.0–9.2 SHA-256 hashes bit-for-bit.
   Since Block 2B, `pd_floor` must be `None` or a finite float in `[0.0, 0.5)`
   (booleans and non-finite values raise `ValueError`).
 
@@ -250,8 +269,9 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
 
 ## backend_v3.session_state
 
-- `FlowState` (Enum), `SessionState` (`35` exact fields; Phase 9.2 `DEC-60` adds immutable `model_scope: Literal["MULTIVARIATE", "UNIVARIATE"] = "MULTIVARIATE"` and `univariate_predictor: str | None = None`), `Session`, plus re-exports `save_project`, `load_project`, `validate_project_manifest` from `backend_v3.project_io`.
-  - Since Phase 8.0 — Wave 1 (29/11/2026, `BR-06`, `docs/design_decisions.md` §34; extended in Phase 9.1 `§38` and Phase 9.2 `§39`), `backend_v3/session_state.py` (`717 L`) is a backward-compatible Facade delegating to seven internal domain modules (`_session_data.py`, `_session_modeling.py`, `_session_univariate.py`, `_session_validation.py`, `_session_reporting.py`, `_session_interventions.py`, `_session_scoring.py`) with *validate-then-commit* atomicity, defensive `copy.deepcopy` in `get_cv_report()`, and `0` Qt imports.
+- `FlowState` (Enum), `SessionState` (`39` exact fields; Phase 9.2 `DEC-60` added `model_scope` and `univariate_predictor`; Phase 9.3 `DEC-68`/`DEC-70` added `stratify_by: str = "count"`, `priors_mode: str = "training"`, `priors_vector: tuple[float, ...] = ()`, and `adjust_priors_by_costs: bool = False`), `Session`, plus re-exports `save_project`, `load_project`, `validate_project_manifest` from `backend_v3.project_io`.
+  - Since Phase 8.0 — Wave 1 (29/11/2026, `BR-06`, `docs/design_decisions.md` §34; extended in Phase 9.1 `§38`, Phase 9.2 `§39`, and Phase 9.3 `§40`), `backend_v3/session_state.py` is a backward-compatible Facade delegating to seven internal domain modules (`_session_data.py`, `_session_modeling.py`, `_session_univariate.py`, `_session_validation.py`, `_session_reporting.py`, `_session_interventions.py`, `_session_scoring.py`) and `engine_registry.py` with *validate-then-commit* atomicity, defensive `copy.deepcopy` in `get_cv_report()`, and `0` Qt imports.
+- `Session.list_engines() -> list[dict[str, Any]]` and `Session.get_engine_descriptor(engine_id: str) -> dict[str, Any]` — read-only Phase 9.3 Facade methods (`DEC-66`, available from `FlowState.EMPTY`) returning serialized descriptors from `backend_v3.engine_registry`.
 - `Session.univariate_models -> Mapping[str, TreeModel]`, `Session.model_scope -> str`, `Session.univariate_predictor -> str | None` — read-only Phase 9.2 Facade properties (`DEC-56`, `DEC-60`) exposing the persisted univariate model catalog (`MappingProxyType`) and immutable session scope provenance.
 - `Session.active_tree -> TreeModel | None` — read-only property returning the
   active model (`state.pruned_tree` when cost-complexity pruning has been
@@ -283,15 +303,16 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   use_labels=True, node_ids=None) -> str | None` — read-only rules facade (Phase
   3.12.a; `governance_context` added in Phase 8.0 — Wave 1, `EXT-05`; extended in Phase 9.1, `DEC-53`). `format` accepts all **6** governed codes (`"sql"`, `"sql_select"`, `"sql_assign"`, `"python"`, `"decision"`, `"markdown"`); `unseen_policy` strictly accepts `"exclude"`, `"majority"`, or `"error"`. Returns `None` without a trained model. Providing both `node_id` and `node_ids` raises `ValueError`. `include_surrogates=True` raises `ValueError` if `active_tree.has_surrogates is False`.
 - `Session.get_summary() -> dict | None` — read-only model-act DTO (Phase
-  3.12.b; extended in Phase 9.1, `DEC-55`), `None` without a trained model. Top-level keys are `model`,
+  3.12.b; extended in Phase 9.1 `DEC-55` and Phase 9.3 `DEC-67..72`), `None` without a trained model. Top-level keys are `model`,
   `dataset`, `partition`, `governance`, `validation`, `manual_overrides`
   and `event_log`; all values are native Python types. Validation reuses
   the existing OOS/OOT and CV reports. `model.governance_mode` records the
   effective `BANKING`/`RESEARCH`/`CUSTOM` mode. In `"cv"` and `"none"`,
   `partition.n_train` is the population-approved row count and `partition.n_test`
-  is `0`; `partition` also includes `has_oos`, `has_cv`, `is_unvalidated`, and
-  `validation_warning` (`"UNVALIDATED — 100% Training"` when `scheme == "none"`, else `None`).
-- `Session.get_validation_status() -> dict[str, Any]` — read-only JSON-safe validation status snapshot (Phase 9.1, 07/12/2026, `DEC-55`) returning `scheme`, `has_oos`, `has_cv`, `has_oot`, `n_train`, `n_test`, `n_oot`, `is_unvalidated`, and `validation_warning`.
+  is `0`; `partition` also includes `has_oos`, `has_cv`, `is_unvalidated`,
+  `validation_warning` (`"UNVALIDATED — 100% Training"` when `scheme == "none"`, else `None`),
+  and `weight_balance` (when a weight column is active under `holdout`/`cv`, `DEC-70`). `governance` includes `min_parent_size` (`DEC-67`/`DEC-72`), `auto_prune` (`DEC-69`), and `mrm_warnings` (e.g., when CHAID Bonferroni adjustment is disabled, `DEC-67`).
+- `Session.get_validation_status() -> dict[str, Any]` — read-only JSON-safe validation status snapshot (Phase 9.1, `DEC-55`; extended in Phase 9.3, `DEC-70`) returning `scheme`, `has_oos`, `has_cv`, `has_oot`, `n_train`, `n_test`, `n_oot`, `is_unvalidated`, `validation_warning`, and `weight_balance` (when weighted under `holdout`/`cv`).
 - `Session.get_tree_sample_stats(partition="oos") -> dict[int, dict[str, object]]`
   — read-only per-node sample statistics across `"train"`, `"oos"`, or `"oot"`
   partitions computed without mutating `TreeModel` (Phase 8.0 — Wave 1,
@@ -310,22 +331,24 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   raises `ValueError`; an unknown partition also raises `ValueError`.
 - `Session.fix_spec(target, spec=None, *, predictors=None, target_class,
   class_labels, weight_col=None, population_col=None,
-  population_ok_values=None, cost_matrix=None, intervals=None)` — optional predictor subset filter applied
-  inside the backend (Phase 2.1). `target_class` and `class_labels` are
+  population_ok_values=None, cost_matrix=None, intervals=None,
+  priors=None, adjust_priors_by_costs=False)` — optional predictor subset filter applied
+  inside the backend (Phase 2.1; extended in Phase 9.3, `DEC-68`). `target_class` and `class_labels` are
   **mandatory** as of Phase 3.1: they name the class of interest and the
   label for each target class (see `docs/3.1_design_multiclass.md` §1bis).
   `weight_col` (Phase 3.2) declares the sample-weight column;
   `population_col` + `population_ok_values` (Phase 3.3) declare the
   opt-in population filter; `intervals: Mapping[str, Sequence[float]] | None = None`
   (Phase 8.0 — Wave 1, `EXT-03`) declares custom CHAID continuous cut points
-  validated via `chaid_engine.validate_custom_intervals` (`MAX_INTERVALS = 100`).
-- `Session.train(engine, *, target_type=None, max_depth=4, min_child_size=50,
+  validated via `chaid_engine.validate_custom_intervals` (`MAX_INTERVALS = 100`);
+  `priors` (`None` / `"training"`, `"equal"`, or positive vector/mapping summing to `1.0 ± 1e-9`) and `adjust_priors_by_costs: bool = False` (`DEC-68`) configure class priors and Breiman altered priors $\pi'(j)$, enforced fail-fast against `EngineDescriptor.supports_priors`.
+- `Session.train(engine, *, target_type=None, max_depth=4, min_parent_size=None, min_child_size=50,
   min_child_weight=None, pd_floor=0.0005, apply_jeffreys=True, engine_params=None)` —
-  `engine` accepts an engine instance or its name ("CHAID" |
-  "CHAID_EXHAUSTIVE" | "CRT" | "QUEST"); `pd_floor=None` +
-  `apply_jeffreys=False` yields Research mode (Phase 2.1). Since Phase 8.0 —
+  `engine` accepts an engine instance or any registered engine ID (`"CHAID"` |
+  `"CHAID_EXHAUSTIVE"` | `"CRT"` | `"QUEST"` or custom registered engine, `DEC-66`); `pd_floor=None` +
+  `apply_jeffreys=False` yields Research mode (Phase 2.1). Since Phase 9.3 (`DEC-67`), `min_parent_size: int | None = None` (`>= 2`, physical rows, `leaf_reason="min_parent"`) enforces a pre-split parent node floor. Since Phase 8.0 —
   Wave 1 (29/11/2026, `EXT-02`), opt-in `engine_params: Mapping[str, object] | None = None`
-  forwards validated engine hyperparameters without breaking existing callers. Since Block 2D
+  forwards validated engine hyperparameters (validated via `engine_registry.validate_engine_params`) without breaking existing callers. Since Block 2D
   (20/11/2026), `target_type: TargetType | str | None = None` auto-resolves
   from `len(state.target_classes)` when `None` (`TargetType.BINARY` for
   `K == 2`, `TargetType.CATEGORICAL` for `K > 2`), accepts strict `"binary"`
@@ -340,6 +363,7 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   floor per branch, complementary to `min_child_size` (which measures
   physical rows); it is only meaningful when a `weight_col` was declared
   in `fix_spec`. `None` (default) disables the check.
+- `Session.grow_and_prune(engine, *, target_type=None, max_depth=None, min_parent_size=None, min_child_size=50, min_child_weight=None, pd_floor=0.0005, apply_jeffreys=True, engine_params=None, se_multiplier=1.0) -> SessionState` — atomic single-step Phase 9.3 workflow (`DEC-69`) that validates `supports_pruning=True`, `validation_scheme ∈ {"holdout", "cv"}`, and `se_multiplier ∈ [0.0, 2.5]`, grows maximal tree $T_{\max}$ (safety ceiling `max_depth=20` when `None`), selects the optimal subtree via Breiman `m-SE` pruning, and commits `tree=T_max`, `pruned_tree=T_selected`, and `prune_alpha=selected_alpha` atomically (`FlowState.TRAINED`).
 - `Session.get_gains_table(*, partition="oos", by="leaf", n_buckets=10, tie="preserve", seed=None, hold_training_order=False)` —
   flat DTO of a gains table for a routed partition (Phase 2.4.c.1; extended in Phase 9.1, `DEC-54`).
   Supports K > 2 since Phase 3.5; since Block 2D (20/11/2026), translates
@@ -353,18 +377,17 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   Block 2D (20/11/2026; see the extended entry below).
 - `Session.reset_to_data_loaded()` — back to DATA_LOADED keeping the
   cached DataFrame (no CSV re-read; Phase 2.1).
-- `Session.partition(train_frac=0.7, seed=42, *, scheme="holdout", k=5)`
-  — dataset partitioning (Phase 2.1.b; extended in Phase 9.1, `DEC-55`). `scheme="holdout"` (default) applies stratified Hamilton-Hare train/test splitting. `scheme="cv"` applies stratified k-fold CV (`_X_train` = 100% of population-eligible data, `_X_test = None`, `cv_folds` populated). `scheme="none"` (`DEC-55`) assigns 100% of population-eligible rows to Training (`train_frac=1.0`, `n_test=0`, `test_idx=()`, `_X_test=None`), fits `TrainOnlyImputer` on Training, records `"validation_scheme": "none"` in `params_fingerprint`, disables `evaluate_oos()`, and preserves full `load_oot()`/`evaluate_oot()` support.
-- `Session.get_cv_report() -> dict | None` — DTO de solo lectura del
-  último informe de CV calculado. None si no hay CV. Estructura:
-  `{"scheme": "cv", "k": int, "metrics_mean": dict, "metrics_std":
-  dict, "metrics_per_fold": list[dict]}`.
-- `Session.get_prune_sequence() -> list[dict[str, Any]]` — Read-only method that returns the cost-complexity pruning sequence for the trained model (`state.tree`). Each dictionary contains `alpha` (float), `n_leaves` (int), and `r_subtree` (float). Returns an empty list if the model has no internal nodes. (Phase 3.9).
+- `Session.partition(train_frac=0.7, seed=42, *, scheme="holdout", k=5, stratify_by="count")`
+  — dataset partitioning (Phase 2.1.b; extended in Phase 9.1 `DEC-55` and Phase 9.3 `DEC-70`). `scheme="holdout"` (default) applies stratified train/test splitting; `scheme="cv"` applies stratified k-fold CV (`_X_train` = 100% of population-eligible data, `_X_test = None`, `cv_folds` populated); `scheme="none"` (`DEC-55`) assigns 100% of population-eligible rows to Training (`train_frac=1.0`, `n_test=0`, `test_idx=()`, `_X_test=None`), fits `TrainOnlyImputer` on Training, records `"validation_scheme": "none"` in `params_fingerprint`, disables `evaluate_oos()`, and preserves full `load_oot()`/`evaluate_oot()` support. `stratify_by ∈ {"count", "weight"}` (`DEC-70`) defaults to `"count"` (Hamilton-Hare physical counts, bit-identical to pre-9.3); `"weight"` requires an active `weight_col` under `holdout`/`cv` and applies deterministic scale-invariant LPT mass stratification (Graham 1969), recording `stratify_by` on `SessionState` and in `params_fingerprint`.
+- `Session.get_cv_report() -> dict | None` — read-only DTO of the latest computed cross-validation report (`None` if CV has not been evaluated). Structure: `{"scheme": "cv", "k": int, "metrics_mean": dict, "metrics_std": dict, "metrics_per_fold": list[dict]}`.
+- `Session.get_prune_sequence() -> list[dict[str, Any]]` — Read-only method that returns the cost-complexity pruning sequence for the trained model (`state.tree`). Each dictionary contains `alpha` (float), `n_leaves` (int), and `r_subtree` (float). Returns an empty list if the model has no internal nodes. (Phase 3.9; negative-zero clamped in Phase 9.3, `DEC-72`.)
 - `Session.prune(alpha: float) -> SessionState` — applies cost-complexity
   pruning idempotently from the original `state.tree`, stores the result in
   `state.pruned_tree` (activating it via `Session.active_tree`), and
   invalidates stale metrics (`oos_metrics=None`, `oot_report=None`,
   `_cv_report=None`; Block 2B, 20/11/2026).
+- `Session.unprune() -> SessionState` — explicit idempotent unprune contract (Phase 9.3, `DEC-72`): restores the original unpruned `state.tree` cleanly (clearing `pruned_tree=None`, `prune_alpha=None`, stale `oos_metrics`/`oot_report`/`_cv_report`/`_auto_prune_report`, and logging `unprune:nodes=<n>`), solving the ambiguity where `prune(0.0)` cannot restore $T_0$ when a weak-link step has $\alpha_k = 0.0$.
+- `Session.auto_prune(se_multiplier: float = 1.0) -> dict[str, Any]` — executes Breiman et al. (1984 §3.4.3 / §11.5) automated `m-SE` pruning (`se_multiplier ∈ [0.0, 2.5]`) over Holdout or leak-free K-Fold CV on the active trained tree (fail-fast blocked on `scheme="none"` and engines with `supports_pruning=False`), commits `pruned_tree` and `prune_alpha` atomically, caches `auto_prune_report`, and returns a JSON-safe summary dict (Phase 9.3, `DEC-69`).
 - `Session.load_oot(csv_path, *, time_col=None) -> SessionState` — atomically
   validates and loads an external OOT cohort. Rejects empty cohorts after
   population filtering, `NaN` or unseen target classes outside
@@ -446,15 +469,7 @@ Internal delegate module (`0` Qt imports, `0` black-box ML libraries) backing al
   `oos_metrics=None`, `oot_report=None`, `_cv_report=None`). Unimplemented
   actions raise `NotImplementedError`.
 - `Session.get_cv_report() -> dict | None` — returns a defensive `copy.deepcopy` of the cached cross-validation report (`None` if CV has not been evaluated; `MAY-02` immutability fix in Phase 8.0 — Wave 1).
-- `Session.fix_spec(..., cost_matrix=None)` — Phase 3.11.c.3 adds the
-  keyword-only `cost_matrix` parameter: an immutable N×N
-  misclassification-cost matrix (rows: actual class; columns: predicted
-  class), stored in `SessionState.cost_matrix` as a tuple of tuples.
-  Validated BEFORE the state transition (square with N = number of
-  target classes, diagonal fixed at 0, finite values ≥ 0). The empty
-  tuple `()` means "no costs" (default). It is NOT part of
-  `params_fingerprint` in this phase — the growth engine does not use
-  it (see `docs/design_decisions.md` §18.8).
+- `Session.fix_spec(..., cost_matrix=None, priors=None, adjust_priors_by_costs=False)` — `cost_matrix` is an immutable $K \times K$ misclassification-cost matrix (rows: actual class; columns: predicted class; diagonal fixed at `0.0`; finite off-diagonal values $\ge 0.0$), stored in `SessionState.cost_matrix` as a tuple of tuples (empty `()` = uniform unit costs). **Active since Phase 9.3 (`DEC-68`, superseding `§18.8`):** governs minimum-expected-cost terminal assignment across all engines (preserving calibrated `pd_final`), cost-sensitive split growth in `CrtEngine` (Generalized Gini / altered priors) and `QuestEngine` (cost-optimal QDA log-prior shift), cost-weighted `Pruner` risk, and **mandatorily enters SHA-256 `params_fingerprint`** whenever non-uniform (uniform/empty costs remain omitted for bit-for-bit backward compatibility). `priors` (`"training"`, `"equal"`, or custom positive vector summing to `1.0 ± 1e-9`) and `adjust_priors_by_costs` (Breiman altered priors $\pi'(j)$) enter `params_fingerprint` whenever active and are rejected fail-fast on engines with `supports_priors=False`.
 - `Session.evaluate_oos(*, n_groups=10)` — evaluates the active model on the test partition (supports K > 2 since Phase 3.5.c). Under `scheme="cv"` (Phase 2.1.b), evaluates across the k folds in `cv_folds` and returns `scheme`, `k`, `metrics_mean`, `metrics_std`, `metrics_per_fold` (`SessionState.oos_metrics` remains `None`). Under `scheme="none"` (Phase 9.1, `DEC-55`), fails fast with `ValueError` (`UNVALIDATED — 100% Training; load an external OOT cohort instead`).
 - `Session.evaluate_oot(*, n_groups=10, weight_oot=True)` — supports
   K > 2 since Phase 3.5.c. Same label translation. Works under both `scheme="cv"` (Block 2F) and `scheme="none"` (Phase 9.1, `DEC-55`) without prior `oos_metrics`
@@ -586,18 +601,16 @@ Headless `.tgproj` reproducible project manifest persistence (`0` Qt imports; re
 
 ## backend_v3.pruning
 
-- `Pruner`, `PruneStep`
-  *(Note: since Phase 3.9, pruning is interactive and weighted — wired into the GUI via `PruneDialog` and exposed via `Session.get_prune_sequence()`.)*
+- `Pruner`, `PruneStep`, `PruneRiskStep`, `AutoPruneResult`, `validate_se_multiplier`
+  - Interactive and weighted cost-complexity pruning since Phase 3.9 (wired into `PruneDialog` and `Session.get_prune_sequence()`).
+  - Since Phase 9.3 (`DEC-68`, `DEC-69`, `DEC-72`): uses cost/prior-weighted node risk when non-uniform `cost_matrix` or non-`"training"` `priors` is active; clamps IEEE 754 negative-zero noise (`-0.0 → +0.0`) under large sample weights; adds `Pruner.select_by_se_rule(...)` and `Pruner.evaluate_holdout_sequence(...)` for Breiman et al. (1984 §3.4.3) automated `m-SE` (`1-SE`) pruning (`se_multiplier ∈ [0.0, 2.5]`).
 
 ## backend_v3.splitting
 
-- `stratified_split(y, train_frac, seed, log=None, *, weights=None)` —
-  holdout estratificado Hamilton-Hare (desde Bloque 2F, 20/11/2026:
-  rechaza `NaN`/ausentes en `y` con `ValueError`).
-- `stratified_kfold(y, k, seed, log=None) -> list[tuple[np.ndarray, np.ndarray]]`
-  — k-fold estratificado (Fase 2.1.b). Devuelve k pares
-  (train_idx, val_idx) disjuntos y deterministas. Misma proporción
-  de clase por fold (desde Bloque 2F: rechaza `NaN`/ausentes en `y`).
+- `stratified_split(y, train_frac, seed, log=None, *, weights=None, stratify_by="count")` —
+  stratified holdout split: Hamilton-Hare physical count allocation (`stratify_by="count"`, default, bit-identical to pre-9.3) or deterministic scale-invariant weighted-mass LPT allocation (`stratify_by="weight"`, Graham 1969; requires strictly positive finite `weights`; enforces Check B2 `>= 2` physical rows per class in train and test; Phase 9.3, `DEC-70`). Rejects `NaN`/missing in `y` with `ValueError` (Block 2F).
+- `stratified_kfold(y, k, seed, log=None, *, weights=None, stratify_by="count") -> list[tuple[np.ndarray, np.ndarray]]`
+  — deterministic disjoint stratified k-fold CV (`stratify_by="count"` default, or `stratify_by="weight"` via LPT mass balancing across $k$ folds when `weights` is provided; Phase 9.3, `DEC-70`). Rejects `NaN`/missing in `y` with `ValueError`.
 
 ## backend_v3.profiling
 
@@ -620,24 +633,26 @@ Headless `.tgproj` reproducible project manifest persistence (`0` Qt imports; re
     `frontend_v3/__init__.py`, `treegov_mcp.py` and
     `scripts/validate_uci.py`.
 
-## mcp_v3 (Phase 5.0 — headless MCP layer, extended in Phase 8.0 — Wave 1, Phase 9.1 & Phase 9.2)
+## mcp_v3 (Phase 5.0 — headless MCP layer, extended in Phase 8.0 — Wave 1 & Phases 9.1–9.3)
 
-- `mcp_v3.tools.TOOLS` — registry of **36** frozen `ToolDescriptor`
+- `mcp_v3.tools.TOOLS` — registry of **38** frozen `ToolDescriptor`
   entries (`name`, `description`, `method_name`, `min_state`), each
   mapping 1:1 to a public `Session` method/property (Invariant I-4).
   Phases 6.0 and 7.0 added `score_batch`, `compare_champion_challenger`,
   and `calculate_ecl`; Phase 8.0 — Wave 1 (`EXT-10`) added `get_rules`,
   `get_summary`, `get_node_cases`, and `get_cv_report`; Phase 9.1 (07/12/2026,
   `DEC-52`) added tool #32 `describe_all_variables`; Phase 9.2 (13/12/2026,
-  `DEC-58`, `DEC-59`) adds tools #33–#36: **`export_univariate_features`**
-  (`min_state=FlowState.TRAINED`), **`run_univariate_study`**
-  (`min_state=FlowState.DATA_LOADED`), **`get_univariate_bins_table`**
-  (`min_state=FlowState.DATA_LOADED`), and **`get_univariate_rules_bundle`**
-  (`min_state=FlowState.DATA_LOADED`).
+  `DEC-58`, `DEC-59`) added tools #33–#36 (`export_univariate_features`,
+  `run_univariate_study`, `get_univariate_bins_table`,
+  `get_univariate_rules_bundle`); Phase 9.3 (16/12/2026, `DEC-66`, `DEC-69`,
+  `DEC-71`) adds tools #37–#38: **`list_engines`**
+  (`min_state=FlowState.EMPTY`, returning registered `EngineDescriptor` dictionaries)
+  and **`grow_and_prune`** (`min_state=FlowState.PARTITIONED`, executing atomic
+  maximal tree growth + automated `m-SE` cost-complexity pruning with strict JSON output).
 - `mcp_v3.tools.validate_registry_sync(registered_names: Iterable[str]) -> None`
-  — verifies exact **`36 == 36`** 1:1 parity between `TOOLS` and registered
+  — verifies exact **`38 == 38`** 1:1 parity between `TOOLS` and registered
   FastMCP server tool names, raising `ValueError` on any missing or extra
-  tool (`EXT-10` / `MAY-05` / `DEC-52` / `DEC-58` / `DEC-59`).
+  tool (`EXT-10` / `MAY-05` / `DEC-52` / `DEC-58` / `DEC-59` / `DEC-66` / `DEC-69`).
 - `mcp_v3.dto._jsonable` — underscore prefix = internal under the
   stability rule above. Invariant I-3: `json.dumps(_jsonable(x),
   allow_nan=False)` never raises (NaN/Inf → None). Enums serialize
@@ -645,38 +660,34 @@ Headless `.tgproj` reproducible project manifest persistence (`0` Qt imports; re
   etc.). Since Block 2C (20/11/2026), dictionary keys are also normalized
   (`np.bool_` → `bool`, `np.integer` → `int`, finite `np.floating` → `float`,
   `enum.Enum` → `.name`).
-- `mcp_v3.server` (Phase 5.0.b; hardened in Block 2C; expanded in Phase 8.0 — Wave 1, Phase 9.1 & Phase 9.2, 13/12/2026) — FastMCP server exposing the exact **36**
+- `mcp_v3.server` (Phase 5.0.b; hardened in Block 2C; expanded in Phase 8.0 — Wave 1 & Phases 9.1–9.3, 16/12/2026) — FastMCP server exposing the exact **38**
   registered tools against `backend_v3.Session` over stdio; SDK pinned
   `mcp>=1.0.0,<2.0.0` (v2 renames FastMCP → MCPServer). `evaluate_oos`
   adapts `n_groups` to the OOS partition size by default (D20 rule); all
   dict/list outputs go through `_jsonable` (Invariant I-3) and session
   access is guarded by a module-level `threading.RLock`. Security and
-  validation contract (Block 2C + Wave 1 + Phase 9.1 + Phase 9.2):
+  validation contract (Block 2C + Wave 1 + Phases 9.1–9.3):
   - **Path confinement (`TREEGOV_MCP_ROOT`):** file-accepting tools
     (`load_dataset`, `load_oot`, `compare_champion_challenger`,
     `calculate_ecl`, `score_batch`, `export_univariate_features`) confine all paths strictly within the
     existing directory configured by `TREEGOV_MCP_ROOT` (or `Path.cwd()` if
     unset), reject null bytes, symlinks/`..` escaping the root, and enforce strict suffix allowlists (`.csv` for dataset/scoring inputs; `.csv`/`.parquet` for `export_univariate_features` `output_path` and `.sql` for optional `sql_output_path` via `_resolve_output_path`). Output-writing tools block overwriting existing files (`forbid_existing=True`) and `score_batch` blocks `output_path == csv_path`.
-  - **Fail-fast parameter validation, Wave 1 & Phase 9.1–9.2 parity (`EXT-06..10`, `DEC-52..60`):**
+  - **Fail-fast parameter validation, Wave 1 & Phases 9.1–9.3 parity (`EXT-06..10`, `DEC-52..71`):**
+    `list_engines()` returns all registered white-box engine descriptors (`DEC-66`);
+    `grow_and_prune(...)` executes atomic growth + automated `m-SE` pruning (`se_multiplier ∈ [0.0, 2.5]`, `min_parent_size >= 2`, `engine_params` validated against `EngineDescriptor`, `DEC-69`);
+    `fix_spec(...)` accepts opt-in `priors` (`"training"`, `"equal"`, or custom vector/dict) and `adjust_priors_by_costs: bool = False` alongside `cost_matrix` (`DEC-68`), rejects `population_ok_values=[]`, and coerces class keys safely against observed target classes;
+    `partition(...)` accepts `scheme: str = "holdout"` (`"holdout"`, `"cv"`, or `"none"`, `EXT-10` / `DEC-55`), `k: int = 5`, and `stratify_by: str = "count"` (`"count"` | `"weight"`, `DEC-70`);
+    `train()` uses `BASEL_PD_FLOOR_MIN` and accepts opt-in `min_parent_size: int | None = None`, `engine_params: dict[str, Any] | None = None`, `governance_mode: str = "banking"`, `pd_floor: float | None = None`, and `apply_jeffreys: bool | None = None` (`EXT-06`, `DEC-67`);
     `describe_all_variables(max_categories=200, promote_target=False)` returns read-only column profiles (`DEC-52`);
     `get_univariate_trees(max_depth=3, predictors=None)` operates across `holdout`, `cv`, and `none` (`DEC-56`);
     `run_univariate_study(...)`, `get_univariate_bins_table(...)`, `get_univariate_rules_bundle(...)`, and `export_univariate_features(...)` expose full project-level screening, consolidated bins, bulk rules, and leakage-free CSV/Parquet/ANSI SQL export (`DEC-58`, `DEC-59`);
-    `train()` uses `BASEL_PD_FLOOR_MIN` and accepts opt-in
-    `governance_mode: str = "banking"`, `pd_floor: float | None = None`, and
-    `apply_jeffreys: bool | None = None` (`EXT-06`); `partition()` accepts
-    `scheme: str = "holdout"` (`"holdout"`, `"cv"`, or `"none"`, `EXT-10` / `DEC-55`) and `k: int = 5`;
     `evaluate_oos()` propagates fail-fast `ValueError` under `scheme="none"` while `load_oot()`/`evaluate_oot()` remain operational (`DEC-55`);
-    `intervene_node()` accepts `strict_audit: bool = False` and supports
-    `action="revert_override"` with ISO-8601 UTC timestamps (`EXT-08`);
+    `intervene_node()` accepts `strict_audit: bool = False` and supports `action="revert_override"` with ISO-8601 UTC timestamps (`EXT-08`);
     `calculate_ecl()` enforces `ECL_REQUIRES_BANKING` (`EXT-07`);
     `get_gains_table(..., hold_training_order=False)` locks OOS/OOT gains order to Training (`DEC-54`);
     `get_rules(format="markdown", node_id=None, unseen_policy="exclude", include_surrogates=False, table_name="scoring_table", use_labels=True, node_ids=None)` supports all 6 formats and strict `unseen_policy` in `("exclude", "majority", "error")` (`DEC-53`);
-    `get_summary()`, `get_node_cases(node_id=None, partition="train", n_rows=50, offset=0, node_ids=None)`,
-    and `get_cv_report()` expose full read-only model inspection parity (`EXT-10`).
-    `fix_spec()` rejects `population_ok_values=[]` and coerces class keys
-    safely against observed target classes (rejecting booleans and key
-    collisions); all numeric tool arguments enforce explicit bounds,
-    finiteness (`math.isfinite`) and rejection of `bool`.
+    `get_summary()`, `get_node_cases(node_id=None, partition="train", n_rows=50, offset=0, node_ids=None)`, and `get_cv_report()` expose full read-only model inspection parity (`EXT-10`);
+    all numeric tool arguments enforce explicit bounds, finiteness (`math.isfinite`), and rejection of `bool`.
   Phase 5.0.c verifies the full four-engine flow and strict JSON output
   end to end (`tests/test_mcp_parity.py`); no public symbol was added.
   `export_sql`, `export_python`, and `export_markdown` accept
@@ -687,48 +698,48 @@ Headless `.tgproj` reproducible project manifest persistence (`0` Qt imports; re
   (white-box guardrail) before importing `mcp_v3.server`; requires the `[mcp]`
   extra.
 
-> **Stability (Phase 5.0.b, 01/11/2026; updated Phase 8.0 — Wave 1, Phase 9.1 & Phase 9.2, 13/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `mcp_v3.tools.TOOLS` (registry of **36** frozen `ToolDescriptor` entries), `mcp_v3.tools.validate_registry_sync`, `mcp_v3.dto._jsonable` (JSON-native converter, Invariant I-3), `mcp_v3.server.app` (FastMCP stdio server) and `treegov_mcp.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install treegov[mcp]`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
+> **Stability (Phase 5.0.b, 01/11/2026; updated Phase 8.0 — Wave 1 & Phases 9.1–9.3, 16/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `mcp_v3.tools.TOOLS` (registry of **38** frozen `ToolDescriptor` entries), `mcp_v3.tools.validate_registry_sync`, `mcp_v3.dto._jsonable` (JSON-native converter, Invariant I-3), `mcp_v3.server.app` (FastMCP stdio server) and `treegov_mcp.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install treegov[mcp]`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
 
-## frontend_v3.view_models & frontend_v3.session_coordinator (Phase 8.0 — Waves 1–4 & Phase 9.1–9.2, Decoupled UI Boundary)
+## frontend_v3.view_models & frontend_v3.session_coordinator (Phase 8.0 — Waves 1–4 & Phases 9.1–9.3, Decoupled UI Boundary)
 
-Internal presentation-layer boundary introduced in Phase 8.0 — Wave 1 (29/11/2026; `docs/design_decisions.md` §34) and extended through Wave 4 (`§37`), Phase 9.1 (`§38`), and Phase 9.2 (13/12/2026; `docs/design_decisions.md` §39) to decouple all v2 GUI panels and MRM dialogs from `backend_v3`:
+Internal presentation-layer boundary introduced in Phase 8.0 — Wave 1 (29/11/2026; `docs/design_decisions.md` §34) and extended through Wave 4 (`§37`), Phase 9.1 (`§38`), Phase 9.2 (`§39`), and Phase 9.3 (16/12/2026; `docs/design_decisions.md` §40) to decouple all v2 GUI panels and MRM dialogs from `backend_v3`:
 
-- `frontend_v3.view_models` (`600 L`, **`0` Qt imports**, **`0` `backend_v3` imports**) — **21** frozen, slotted DTO dataclasses: `GovernanceStamp` (carrying `model_scope` & `univariate_predictor` `DEC-60`), `ActionContext`, `ProjectTreeSummaryDTO`, `VariableProfileDTO` (`DEC-52`), `UnivariateRowDTO` (`DEC-56`), `UnivariateBinRowDTO` (`DEC-59`), `NodeViewDTO`, `TreeViewSnapshot`, `DataPageDTO`, `GainsRisksSnapshotDTO`, `SummaryDTO`, `RulesViewDTO`, `OverrideRowDTO`, `TaskProgressDTO`, `DialogBannerDTO`, `ECLSummaryDTO`, `BatchScoreSummaryDTO`, `ChampionChallengerDTO`, `OOTReportDTO`, `InterventionResultDTO`, and `ProjectManifestDTO`, plus literal aliases `ModelScopeLiteral`, `RulesFormatLiteral` (6 formats), `UnseenPolicyLiteral = Literal["exclude", "majority", "error"]`, `ValidationSchemeLiteral = Literal["holdout", "cv", "none"]`, `MonotonicityFlagLiteral`, `EvalBasisLiteral`, and `UnivariateStatusLiteral`.
-- `frontend_v3._coordinator_dto_mappers` (`1,024 L`, internal, **`0` Qt imports**, **`0` `backend_v3` imports**) — pure-Python translation helpers mapping plain session payloads into immutable view-model DTOs (including `build_variable_profiles`, univariate row/bin mappers, and `model_scope` propagation).
-- `frontend_v3.session_coordinator` (`2,052 L`) — sole Qt-to-backend bridge for the v2 GUI:
-  - `SessionCoordinator(QObject)` — manages multi-tree sessions via `_sessions: dict[str, Session]`, exposes **12** Qt `Signal`s, project persistence (`build_project_manifest`, `save_project`, `open_project`), multi-tree lifecycle (`create_tree_session`, `select_active_tree`, `rename_tree`, `duplicate_tree`, `delete_tree`), inspection helpers (`dataset_path`, `get_governance_stamp`, `is_stale_eval`, `get_prune_alpha`, `get_variable_profiles`), project-level univariate screening & promotion (`describe_project_target`, `get_default_univariate_study_config`, `run_project_univariate_study`, `has_project_univariate_study`, `get_cached_project_univariate_study`, `set_project_univariate_selection`, `get_project_univariate_stamp`, `get_project_univariate_bins`, `export_project_univariate_bins_csv`, `get_project_univariate_rules_bundle`, `promote_project_univariate_trees`, `export_project_univariate_features`, `export_project_univariate_sql`, `get_univariate_trees`, `get_univariate_rows`, `promote_univariate_trees`, `export_univariate_features`, `export_univariate_sql`), and DTO-typed analytical methods (`run_wizard_pipeline`, `get_tree_snapshot`, `evaluate_oos`, `load_oot`, `load_and_evaluate_oot`, `get_data_page`, `get_gains_risks`, `get_summary`, `get_rules`, `get_override_rows`, `intervene_prune_branch`, `get_prune_sequence`, `prune_tree`, `calculate_ecl`, `score_batch`, `compare_champion_challenger`, `compare_project_trees`).
+- `frontend_v3.view_models` (**`0` Qt imports**, **`0` `backend_v3` imports**) — **24** frozen, slotted DTO dataclasses: `GovernanceStamp` (carrying `model_scope` & `univariate_predictor` `DEC-60`), `ActionContext`, `ProjectTreeSummaryDTO` (with synchronized engine identity `DEC-72`), `VariableProfileDTO` (`DEC-52`), `UnivariateRowDTO` (`DEC-56`), `UnivariateBinRowDTO` (`DEC-59`), `NodeViewDTO` (with `predicted_class` `DEC-68`/`DEC-72`), `TreeViewSnapshot`, `DataPageDTO`, `GainsRisksSnapshotDTO`, `SummaryDTO` (with hydrated `validation_info` `DEC-72`), `RulesViewDTO`, `OverrideRowDTO`, `TaskProgressDTO`, `DialogBannerDTO`, `ECLSummaryDTO`, `BatchScoreSummaryDTO`, `ChampionChallengerDTO`, `OOTReportDTO`, `InterventionResultDTO`, `ProjectManifestDTO`, `EngineParameterSpecDTO` (`DEC-71`), `EngineDescriptorDTO` (`DEC-71`), and `AutoPruneSummaryDTO` (`DEC-69`/`DEC-71`), plus literal aliases `ModelScopeLiteral`, `RulesFormatLiteral` (6 formats), `UnseenPolicyLiteral = Literal["exclude", "majority", "error"]`, `ValidationSchemeLiteral = Literal["holdout", "cv", "none"]`, `MonotonicityFlagLiteral`, `EvalBasisLiteral`, and `UnivariateStatusLiteral`.
+- `frontend_v3._coordinator_dto_mappers` (internal, **`0` Qt imports**, **`0` `backend_v3` imports**) — pure-Python translation helpers mapping plain session payloads into immutable view-model DTOs (including `build_variable_profiles`, `build_engine_descriptor_dto`, `build_auto_prune_summary_dto`, `build_summary_dto` with live `validation` hydration, univariate row/bin mappers, and `model_scope` propagation).
+- `frontend_v3.session_coordinator` — sole Qt-to-backend bridge for the v2 GUI:
+  - `SessionCoordinator(QObject)` — manages multi-tree sessions via `_sessions: dict[str, Session]`, exposes **12** Qt `Signal`s, engine descriptor discovery (`list_engine_descriptors`, `get_engine_descriptor`), project persistence (`build_project_manifest`, `save_project`, `open_project`), multi-tree lifecycle (`create_tree_session`, `select_active_tree`, `rename_tree`, `duplicate_tree`, `delete_tree`), inspection helpers (`dataset_path`, `get_governance_stamp`, `is_stale_eval`, `is_pruned`, `get_prune_alpha`, `get_variable_profiles`), project-level univariate screening & promotion (`describe_project_target`, `get_default_univariate_study_config`, `run_project_univariate_study`, `has_project_univariate_study`, `get_cached_project_univariate_study`, `set_project_univariate_selection`, `get_project_univariate_stamp`, `get_project_univariate_bins`, `export_project_univariate_bins_csv`, `get_project_univariate_rules_bundle`, `promote_project_univariate_trees`, `export_project_univariate_features`, `export_project_univariate_sql`, `get_univariate_trees`, `get_univariate_rows`, `promote_univariate_trees`, `export_univariate_features`, `export_univariate_sql`), and DTO-typed analytical methods (`run_wizard_pipeline`, `get_tree_snapshot`, `evaluate_oos`, `load_oot`, `load_and_evaluate_oot`, `get_data_page`, `get_gains_risks`, `get_summary`, `get_rules`, `get_override_rows`, `intervene_prune_branch`, `get_prune_sequence`, `prune_tree`, `unprune_tree`, `auto_prune`, `grow_and_prune`, `calculate_ecl`, `score_batch`, `compare_champion_challenger`, `compare_project_trees`).
   - `CoordinatorTaskWorker(QObject)` — background worker synchronized via `threading.RLock` with cooperative cancellation (`threading.Event`) and signals (`started`, `progress`, `finished`, `cancelled`, `failed`).
 
-## frontend_v3 Live Module Architecture — 45 Modules Across Layers L0–L4 (Phase 8.0 & Phase 9.1–9.2 Completed)
+## frontend_v3 Live Module Architecture — 46 Modules Across Layers L0–L4 (Phase 8.0 & Phases 9.1–9.3 Completed)
 
-Internal presentation-layer modules implementing the v2 GUI architecture across Phase 8.0 (`§34`–`§37`), Phase 9.1 (`§38`, `DEC-52..55`), and Phase 9.2 (`§39`, `DEC-56..65`; **`45` live modules** total in `frontend_v3/`). Strict per-file L0–L4 AST isolation (`tests/test_packaging.py::test_frontend_v3_strict_l0_l4_isolation` and `tests/test_gui_smoke.py`): zero `numpy`/`pandas`/`scipy` imports anywhere in `frontend_v3/`, zero production `assert` statements, zero inline hex colors outside `PALETTES`, and `backend_v3` imports restricted exclusively to `frontend_v3/__init__.py` (`import_guard`), `frontend_v3/app.py` (`log_config`), and `frontend_v3/session_coordinator.py` (`session_state`, `tree_builder`):
+Internal presentation-layer modules implementing the v2 GUI architecture across Phase 8.0 (`§34`–`§37`), Phase 9.1 (`§38`, `DEC-52..55`), Phase 9.2 (`§39`, `DEC-56..65`), and Phase 9.3 (`§40`, `DEC-66..72`; **`46` live modules** total in `frontend_v3/`). Strict per-file L0–L4 AST isolation (`tests/test_packaging.py::test_frontend_v3_strict_l0_l4_isolation` and `tests/test_gui_smoke.py`): zero `numpy`/`pandas`/`scipy` imports anywhere in `frontend_v3/`, zero production `assert` statements, zero inline hex colors outside `PALETTES`, and `backend_v3` imports restricted exclusively to `frontend_v3/__init__.py` (`import_guard`), `frontend_v3/app.py` (`log_config`), and `frontend_v3/session_coordinator.py` (`session_state`, `tree_builder`):
 
 - **Layer L0 — Bootstrap, Visual System, Duotone Iconography (`47` SVGs) & Official Brand Identity (`resources/brand/`), Tri-State i18n, and Clipboard (`6` modules):**
   - `frontend_v3.__init__` — package version (`1.0.0rc9`) and automatic white-box `import_guard` installation.
-  - `frontend_v3.app` (`104 L`) — QApplication bootstrap, global brand icon (`load_brand_icon`), `treegov.gui` excepthook, CI auto-quit, and default launch of `WorkbenchShell`.
+  - `frontend_v3.app` — QApplication bootstrap, global brand icon (`load_brand_icon`), `treegov.gui` excepthook, CI auto-quit, and default launch of `WorkbenchShell`.
   - `frontend_v3.theme` — exposes `SEMANTIC_TOKENS_V2` (`35` WCAG 2.1 AA semantic tokens across `"light"` and `"dark"` in `PALETTES`), pure-Python contrast helpers `relative_luminance` and `contrast_ratio`, plus `available_themes()`, `render_stylesheet()`, `apply_theme()`, and `apply_palette()`.
-  - `frontend_v3.icons` (`406 L`, `DEC-48`, `DEC-65`) — exposes `ALL_ICON_NAMES` (**`47`** exact duotone / semantic SVGs under `frontend_v3/resources/icons/`, verified by `test_svg_icons_inventory_47`), `BRAND_DIR` (`frontend_v3/resources/brand/`: `treegov_mark.svg`, `treegov_logo.png`), HiDPI cached `load_icon(...) -> QIcon`, theme-aware brand helpers **`load_brand_icon(theme="light") -> QIcon`** and **`load_brand_pixmap(kind="mark", size=64, theme="light", *, dpr=2.0) -> QPixmap`**, plus `clear_icon_cache()` and `icon_cache_size()`.
-  - `frontend_v3.i18n` (`3,357 L`) — strict tri-state `tr_term(concept: str, mode: str) -> str` (`"BANKING"` / `"RESEARCH"` / `"CUSTOM"`, `VALID_GOVERNANCE_MODES`, `DEC-33`), exact **`EN=1231 == ES=1231`** key parity (`0` AST duplicates), and idempotent `disconnect_language_bus(slot)` (`MAY-04`).
+  - `frontend_v3.icons` (`DEC-48`, `DEC-65`) — exposes `ALL_ICON_NAMES` (**`47`** exact duotone / semantic SVGs under `frontend_v3/resources/icons/`, verified by `test_svg_icons_inventory_47`), `BRAND_DIR` (`frontend_v3/resources/brand/`: `treegov_mark.svg`, `treegov_logo.png`), HiDPI cached `load_icon(...) -> QIcon`, theme-aware brand helpers **`load_brand_icon(theme="light") -> QIcon`** and **`load_brand_pixmap(kind="mark", size=64, theme="light", *, dpr=2.0) -> QPixmap`**, plus `clear_icon_cache()` and `icon_cache_size()`.
+  - `frontend_v3.i18n` — strict tri-state `tr_term(concept: str, mode: str) -> str` (`"BANKING"` / `"RESEARCH"` / `"CUSTOM"`, `VALID_GOVERNANCE_MODES`, `DEC-33`), exact **`EN=1328 == ES=1328`** key parity (`0` AST duplicates), and idempotent `disconnect_language_bus(slot)` (`MAY-04`).
   - `frontend_v3.clipboard_utils` (`DEC-08`, `REM-02`, `MAY-01`) — `sanitize_spreadsheet_cell`, `format_table_to_tsv`, `copy_table_to_tsv`, and `install_table_copy_shortcut` for locale-independent, formula-injection-safe `Ctrl+C → TSV` table copy.
 - **Layer L1 — Pure DTOs & Pure Translators (`2` modules):**
-  - `frontend_v3.view_models` (`600 L`, **`21` frozen DTOs**) and `frontend_v3._coordinator_dto_mappers` (`1,024 L`).
-- **Layer L2 — 5-Step `ModelWizard` (`9` flat modules, `DEC-47`, `DEC-52`, `DEC-55`, `DEC-65`):**
-  - `frontend_v3.model_wizard` (`ModelWizard`, brand window icon), `frontend_v3.algorithm_step` (`171 L`, `AlgorithmStep` with exclusive Step 1 `#wizardBrandRail` `DEC-65`), `frontend_v3.data_variables_step` (`DataVariablesStep`, domain-neutral default class labels `DEC-62`), `frontend_v3.predictors_step` (`PredictorsStep`, `validate_algorithm_target`), `frontend_v3.validation_step` (`ValidationStep` with `#rbSchemeNone` + `#unvalidatedSchemeWarning` `DEC-55`), `frontend_v3.governance_step` (`GovernanceStep`), `frontend_v3.define_variable_dialog` (`DefineVariableDialog` master-detail with `Valid`/`Missing` panels and integrated CHAID `Intervals...` `DEC-52`), `frontend_v3.intervals_dialog` (`IntervalsDialog`, `validate_cutpoints`), and `frontend_v3.advanced_options_dialog` (`AdvancedOptionsDialog`).
-- **Layer L2 — Interactive Tree Canvas, Selection, Context Menu, and TreeMap (`6` modules, `DEC-46`, `DEC-49`, `DEC-51`, `DEC-62`):**
-  - `frontend_v3.node_item` (`601 L`) — `NodeItem` (`220×110` pure `QPainter` audit-sheet card, `"both"` / `"table"` / `"chart"`, `[-]`/`[+]` with `18px` stacked-bar clearance, relative-to-root $0.7 r_0 / 1.3 r_0$ header coloring in `BANKING`/`CUSTOM` and neutral headers in `RESEARCH` `DEC-62`) and `node_tooltip_text()`.
-  - `frontend_v3.tree_canvas` (`942 L`) — `TreeCanvas` (`"TD"` / `"LR"` / `"RL"`, `$SURFACE_ELEVATED` backdrop, `1.4px` `$FG_SECONDARY` orthogonal connectors, centered `_add_split_block` annotations, zoom `10%–500%`, `Find Node`, 5-group `#treeCanvasToolbar`) and `layout_snapshot()`.
+  - `frontend_v3.view_models` (**`24` frozen DTOs**) and `frontend_v3._coordinator_dto_mappers`.
+- **Layer L2 — 5-Step `ModelWizard` & Descriptor-Driven Advanced Options (`10` flat modules, `DEC-47`, `DEC-52`, `DEC-55`, `DEC-65`, `DEC-71`, `DEC-72`):**
+  - `frontend_v3.model_wizard` (`ModelWizard`, brand window icon), `frontend_v3.algorithm_step` (`AlgorithmStep` with exclusive Step 1 `#wizardBrandRail` `DEC-65`), `frontend_v3.data_variables_step` (`DataVariablesStep`, domain-neutral default class labels `DEC-62`), `frontend_v3.predictors_step` (`PredictorsStep`, `validate_algorithm_target`), `frontend_v3.validation_step` (`ValidationStep` with `#rbSchemeNone`, `#unvalidatedSchemeWarning`, and `#comboStratifyBy` `DEC-55`/`DEC-70`), `frontend_v3.governance_step` (`GovernanceStep` with dedicated localized `Advanced` summary row `DEC-72`), `frontend_v3.define_variable_dialog` (`DefineVariableDialog` master-detail with `Valid`/`Missing` panels and integrated CHAID `Intervals...` `DEC-52`), `frontend_v3.intervals_dialog` (`IntervalsDialog`, `validate_cutpoints`), `frontend_v3.advanced_options_dialog` (`AdvancedOptionsDialog` dynamically driven by `EngineDescriptorDTO`), and `frontend_v3._advanced_tabs` *(new in Phase 9.3, `DEC-71`/`DEC-72`)* providing `StoppingTab`, `ChaidTab`, `CrtTab`, `QuestTab`, `GenericEngineTab` (auto-rendering future registered engines), `PruningTab`, `PriorsTab`, and `CostsTab` with `QLocale.c()` single-click framed spinboxes.
+- **Layer L2 — Interactive Tree Canvas, Selection, Context Menu, and TreeMap (`6` modules, `DEC-46`, `DEC-49`, `DEC-51`, `DEC-62`, `DEC-72`):**
+  - `frontend_v3.node_item` — `NodeItem` (`220×110` pure `QPainter` audit-sheet card, `"both"` / `"table"` / `"chart"`, `[-]`/`[+]` with `18px` stacked-bar clearance, relative-to-root $0.7 r_0 / 1.3 r_0$ header coloring in `BANKING`/`CUSTOM` and neutral headers in `RESEARCH` `DEC-62`, predicted-class row shading `DEC-72`) and `node_tooltip_text()`.
+  - `frontend_v3.tree_canvas` — `TreeCanvas` (`"TD"` / `"LR"` / `"RL"`, `$SURFACE_ELEVATED` backdrop, `1.4px` `$FG_SECONDARY` orthogonal connectors, centered `_add_split_block` annotations, algorithm-stamped title banner `DEC-72`, zoom `10%–500%`, `Find Node`, `#treeCanvasToolbar`) and `layout_snapshot()`.
   - `frontend_v3.selection_controller`, `frontend_v3.node_context_menu`, `frontend_v3.tree_map_v2`, and `frontend_v3.terminal_rule_dialog`.
-- **Layer L2 — Four Executive Analytical Panels & Safe Exporters (`6` modules, `DEC-51`, `DEC-53..55`, `DEC-60`):**
-  - `frontend_v3.data_viewer_v2`, `frontend_v3.summary_panel_v2` (with `UNIVARIATE` scope badge `DEC-60` & `#summaryUnvalidatedBanner`), `frontend_v3.gains_risks_panel_v2` + `frontend_v3.gains_charts` (with `#chkGainsHoldTrainingOrder`, `#lblGainsOrderLocked`, `#stabilityUnvalidatedBanner`, and `UNIVARIATE` scope badge), `frontend_v3.rules_panel_v2` (6 governed formats, `include_surrogates`, `UNIVARIATE` scope badge), and `frontend_v3.export_utils_v2` (7 atomic safe export flows).
-- **Layer L2 — Seven Pure MRM Dialogs & Standalone Univariate Screening Studio (`7` modules, Wave 4A + Phase 9.2, `DEC-31`, `DEC-34`, `DEC-56..65`):**
-  - `frontend_v3.prune_dialog_v2` (`PruneDialog` with reversible `QUndoStack` CCP pruning).
-  - `frontend_v3.univariate_dialog_v2` (`3,582 L`, `UnivariateDialog(QMainWindow)` / alias `UnivariateStudioWindow`) — standalone non-modal Master-Detail screening studio scalable to 1,000+ predictors with collapsible `#dockUniConfig`, explicit target selection, binary majority & multiclass modal warnings, collapsible `More parameters`, non-blocking background `QThread` worker with progress/cancellation, two-row KPI/filter chrome, live `Bins / Leaves` + rule preview inspector, strict `RESEARCH` terminology parity via `tr_term`, live theme sync, and Workbench tab promotion (`DEC-56..65`).
-  - `frontend_v3.univariate_export_dialog` (`892 L`, new in Phase 9.2, `DEC-58`, `DEC-64`) — `UnivariateExportDialog` for leakage-free CSV/Parquet + unified ANSI SQL export (`pd_<var>`, `node_<var>`, `bin_<var>`, safe `logit_pd_<var>` — strictly zero `WOE`/`IV`) with `tr_term` `RESEARCH`/`BANKING` labeling and Prudential vs. IFRS 9 PIT governance banners.
+- **Layer L2 — Four Executive Analytical Panels & Safe Exporters (`6` modules, `DEC-51`, `DEC-53..55`, `DEC-60`, `DEC-72`):**
+  - `frontend_v3.data_viewer_v2`, `frontend_v3.summary_panel_v2` (with live Section 4 OOS/CV/OOT hydration, `min_parent_size` in Section 3, `UNIVARIATE` scope badge `DEC-60` & `#summaryUnvalidatedBanner`), `frontend_v3.gains_risks_panel_v2` + `frontend_v3.gains_charts` (with `#chkGainsHoldTrainingOrder`, `#lblGainsOrderLocked`, `#stabilityUnvalidatedBanner`, and `UNIVARIATE` scope badge), `frontend_v3.rules_panel_v2` (6 governed formats, `include_surrogates`, `UNIVARIATE` scope badge), and `frontend_v3.export_utils_v2` (7 atomic safe export flows).
+- **Layer L2 — Seven Pure MRM Dialogs & Standalone Univariate Screening Studio (`7` modules, Wave 4A + Phases 9.2–9.3, `DEC-31`, `DEC-34`, `DEC-56..65`, `DEC-72`):**
+  - `frontend_v3.prune_dialog_v2` (`PruneDialog` with base $T_0$ unpruned row, exact reversible `QUndoStack` unprune/prune, `-0.0` normalization, and imbalanced-portfolio CCP diagnostic banner `DEC-72`).
+  - `frontend_v3.univariate_dialog_v2` (`UnivariateDialog(QMainWindow)` / alias `UnivariateStudioWindow`) — standalone non-modal Master-Detail screening studio scalable to 1,000+ predictors with collapsible `#dockUniConfig`, explicit target selection, binary majority & multiclass modal warnings, collapsible `More parameters`, non-blocking background `QThread` worker with progress/cancellation, two-row KPI/filter chrome, live `Bins / Leaves` + rule preview inspector, strict `RESEARCH` terminology parity via `tr_term`, live theme sync, and Workbench tab promotion (`DEC-56..65`).
+  - `frontend_v3.univariate_export_dialog` (`UnivariateExportDialog` for leakage-free CSV/Parquet + unified ANSI SQL export, strictly zero `WOE`/`IV`).
   - `frontend_v3.batch_scoring_dialog`, `frontend_v3.champion_challenger_dialog` (`mixed_governance_warning` `DEC-34`), `frontend_v3.ecl_dialog_v2` (`BANKING`-only `DEC-34`), and `frontend_v3.manual_override_dialog_v2` (6 regulatory columns `DEC-31`).
 - **Layer L3 — Multi-Tree Workbench Shell & Decoupled Wiring (`8` modules):**
-  - `frontend_v3.action_registry`, `frontend_v3.project_explorer`, `frontend_v3.properties_hud` (with `UNIVARIATE` provenance badge `DEC-60` and `#hudUnvalidatedBadge`), `frontend_v3.workbench_shell` (`548 L`, live theme sync with `UnivariateDialog` and brand window icon), `frontend_v3._shell_menus` (`544 L`), `frontend_v3._shell_workspace` (`496 L`, `#emptyStateMark` brand mark on all 5 empty states), `frontend_v3._shell_wiring` (`645 L`, `AboutTreeGovDialog` `DEC-65`), and `frontend_v3._shell_mrm_wiring` (`431 L`, single-instance `UnivariateDialog` manager and automatic Workbench focus on tree promotion).
+  - `frontend_v3.action_registry`, `frontend_v3.project_explorer` (with inline trained engine tag & `(untrained)` indicator `DEC-72`), `frontend_v3.properties_hud` (with static `Engine` row, `UNIVARIATE` provenance badge `DEC-60`, and `#hudUnvalidatedBadge`), `frontend_v3.workbench_shell` (`549/550 L`, ghost-free `New Tree...`, live theme sync, brand window icon), `frontend_v3._shell_menus` (`542/545 L`, compact `#projectToolBar` with persistent global `sample_combo`), `frontend_v3._shell_workspace` (`497/500 L`, compact `DocumentMode` tabs, `#emptyStateMark` brand mark on all 5 empty states), `frontend_v3._shell_wiring` (executive 2-column `AboutTreeGovDialog` `DEC-65`/`DEC-72`), and `frontend_v3._shell_mrm_wiring` (reversible `_PruneTreeCommand` / `_AutoPruneTreeCommand` with exact `unprune_tree` undo, single-instance `UnivariateDialog` manager).
 - **Layer L4 — Single Backend Coordinator Boundary (`1` module):**
-  - `frontend_v3.session_coordinator` (`2,052 L`, detailed above).
+  - `frontend_v3.session_coordinator` (detailed above).
 
 ---
 
@@ -775,25 +786,27 @@ In particular:
 > **Note:** this list reflects the stable 1.x public API through Phase 7,
 > Phase 3.12, Phase 2 MRM Audit Remediation (Blocks 2A–2I, `v1.0.0rc9`,
 > 16/16 `CRIT` + `MEN-05` closed), **Phase 8.0 Completed (Waves 1–4)**,
-> **Phase 9.1 Completed (`DEC-52..55`)**, and **Phase 9.2 Completed
-> (`feat/phase9-2-univariate-suite`, 13/12/2026, `DEC-56..65`)**:
-> `backend_v3._session_univariate` (`UnivariateCancelledError`, multi-scheme `get_univariate_trees`
-> closing `MAY-02`, `run_univariate_study`, `create_univariate_child_session`,
-> `get_univariate_bins_table`, `export_univariate_bins_csv`, `get_univariate_rules_bundle`,
-> `export_univariate_features`, `export_univariate_sql`), `SessionState` `model_scope`/
-> `univariate_predictor` (`35` fields), **`36` MCP tools** (`36 == 36`), **`21` frozen DTOs**
-> in `frontend_v3.view_models`, **`45` live `frontend_v3/` modules** (adding
-> `frontend_v3/univariate_export_dialog.py`; `workbench_shell.py = 548 L`, `_shell_workspace.py = 496 L`,
-> `_shell_menus.py = 544 L`), **`47` exact duotone SVGs** + `frontend_v3/resources/brand/`
-> (`load_brand_icon`/`load_brand_pixmap`), **`EN=1231 == ES=1231`** parity, and
-> **`778 passed, 0 failed`** (`45` test files, version **`1.0.0rc9`** preserved) without breaking
-> 1.x backend compatibility.
+> **Phase 9.1 Completed (`DEC-52..55`)**, **Phase 9.2 Completed (`DEC-56..65`)**,
+> and **Phase 9.3 Completed (`feat/phase9-3-algorithmic-completeness`, 16/12/2026,
+> `DEC-66..72`)**: `backend_v3.engine_registry` (`29` `backend_v3/` modules),
+> `likelihood_ratio_g2`, CHAID `allow_split_merged`/`bonferroni_adjust`, C&RT
+> `twoing`/`ordered_twoing` + weighted surrogates $\lambda_w$, `min_parent_size`,
+> active `cost_matrix`/`priors`/`adjust_priors_by_costs` with SHA-256 fingerprint
+> inclusion, automated `1-SE` pruning (`auto_prune`, `grow_and_prune`) + explicit
+> `unprune()`, `stratify_by="weight"` (`39` `SessionState` fields), **`38` MCP tools**
+> (`38 == 38`: `list_engines`, `grow_and_prune`), **`24` frozen DTOs** in
+> `frontend_v3.view_models`, **`46` live `frontend_v3/` modules** (adding
+> `frontend_v3/_advanced_tabs.py` with `GenericEngineTab`; `workbench_shell.py = 549 L`,
+> `_shell_workspace.py = 497 L`, `_shell_menus.py = 542 L`), **`47` exact duotone SVGs** +
+> `frontend_v3/resources/brand/`, **`EN=1328 == ES=1328`** parity, and
+> **`823 passed, 0 failed`** (`47` test files, version **`1.0.0rc9`** preserved)
+> without breaking 1.x backend compatibility.
 
 *Generated against the actual `__all__` of each module (verified at Phase
-2.1 and maintained through Phase 9.2). `log_config` and `import_guard` declare no
+2.1 and maintained through Phase 9.3). `log_config` and `import_guard` declare no
 `__all__`; the listing is their canonical public API (only non-underscore
 functions). `frontend_v3` is the presentation layer (no analytical logic); its
-45 live modules across Layers L0–L4 are internal to the desktop GUI and
+46 live modules across Layers L0–L4 are internal to the desktop GUI and
 summarized above for architectural completeness.*
 
 Nota (Fase 3.10.a): La clase `TreePanel` expone ahora los métodos públicos `zoom_in()`, `zoom_out()` y `zoom_fit()` para que la `QToolBar` de `MainWindow` pueda controlar la vista sin acceder a atributos privados.

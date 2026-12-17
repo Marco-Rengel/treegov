@@ -1,6 +1,6 @@
 # TreeGov — Estado del Proyecto y Contexto para Auditoría
 
-**Fecha de última actualización:** 13/12/2026 (cierre formal de **Fase 9.2 (`DEC-56..65`)** en rama `feat/phase9-2-univariate-suite`: delegado dedicado `backend_v3/_session_univariate.py` con `UnivariateCancelledError`, cribado multiesquema `holdout`/`cv`/`none` cerrando `MAY-02`, estudio autónomo a nivel de proyecto desde `DATA_LOADED`, ventana independiente no modal `UnivariateDialog(QMainWindow)` escalable a 1,000+ predictores con worker `QThread` seguro y cancelación cooperativa, promoción a pestañas del `WorkbenchShell` con procedencia inmutable `model_scope="UNIVARIATE"`, exportación libre de fugas CSV/Parquet/Bins/Bulk Rules/ANSI SQL en `frontend_v3/univariate_export_dialog.py` [cero `WOE`/`IV`], **`36` herramientas MCP** sincronizadas `36 == 36`, jerarquía tonal y paridad `RESEARCH` vía `tr_term`, identidad visual oficial en `frontend_v3/resources/brand/` + `docs/assets/treegov_logo.png`, creación de `CHANGELOG.md`, reestructuración ejecutiva de `README.md`/`README.es.md`, sincronización de `docs/philosophy.md`/`philosophy.es.md`, **`778/778 PASSED`** en `45` archivos de test, **`45` módulos vivos en `frontend_v3/`**, `workbench_shell.py = 548 L`, `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`, **`47` SVGs exactos**, **`EN=1231 == ES=1231`**, `§39` en `docs/design_decisions.md` y versión **`1.0.0rc9`** preservada conforme al protocolo PyPI).
+**Fecha de última actualización:** 16/12/2026 (cierre formal de **Fase 9.3 (`DEC-66..72`)** en rama `feat/phase9-3-algorithmic-completeness`: registro declarativo extensible `backend_v3/engine_registry.py` [`29` módulos en `backend_v3/`], `min_parent_size`, CHAID $G^2$ [Agresti 2013] / re-partición `allow_split_merged` [Kass 1980 §3.4] / `bonferroni_adjust` configurable, C&RT `Twoing` y `Ordered Twoing` [Breiman et al. 1984 §4.3.2–§4.3.3], `cost_matrix` y probabilidades a priori / priors alterados activos [§4.4] con inclusión obligatoria en `params_fingerprint` SHA-256 preservando `pd_final` calibrada, poda automatizada `1-SE` [`auto_prune`, `grow_and_prune`, §3.4.3] y reversión explícita `Session.unprune()`, concordancia ponderada de subrogados $\lambda_w$ y estratificación por masa ponderada `stratify_by="weight"` [Graham 1969 LPT], `AdvancedOptionsDialog` dinámico en `frontend_v3/_advanced_tabs.py` con `GenericEngineTab`, **`38` herramientas MCP** sincronizadas `38 == 38`, endurecimiento MRM `DEC-72` [recorte `-0.0`, hidratación de validación en Resumen, identidad algorítmica sincronizada, sombreado de clase predicha en nodos, selector global de muestra en barra superior, `AboutTreeGovDialog` ejecutivo con contacto `marcrengel@gmail.com` en `pyproject.toml`], **`823/823 PASSED`** en `47` archivos de prueba, **`46` módulos vivos en `frontend_v3/`**, `workbench_shell.py = 549 L`, `_shell_workspace.py = 497 L`, `_shell_menus.py = 542 L`, **`47` iconos SVG exactos** + `frontend_v3/resources/brand/`, **`EN=1328 == ES=1328`**, `§40` en `docs/design_decisions.md` y versión **`1.0.0rc9`** preservada conforme al protocolo PyPI).
 **Autor:** Marco Rengel
 **Propósito:** Resumen ejecutivo del estado técnico, decisiones arquitectónicas
 y trazabilidad del proyecto, apto para:
@@ -568,7 +568,8 @@ Cerrados los tres cosméticos del ReportsPanel diferidos a H4 en el cierre 3.5.d
 - **Fase 8.0 — Ola 3 (`feat/phase8-ola3`)** — `ModelWizard` de 5 pasos (`9` módulos L2 con deshabilitación visual estricta de ramas inactivas), lienzo interactivo `TreeCanvas` (`TD`/`LR`/`RL`) + `NodeItem` (`220×110`, `both`/`table`/`chart`, `[-]`/`[+]`) + `SelectionController` + `NodeContextMenu` + `TreeMapV2Widget` limpio sobre `QGraphicsView`, 4 paneles analíticos ejecutivos (`DataViewerV2`, `SummaryPanelV2` con `QTextBrowser` + `Copy Report`, `GainsRisksPanelV2` con 9 columnas + 7 ordenamientos + `Formato...` contextual `0`/`1` + `GainsCharts` interactivo sincronizado + `Copiar Gráficos (PNG)` + K-Fold CV, `RulesPanelV2` con banda ejecutiva + resaltado de sintaxis + `RulesExportPackager`), `7` flujos de exportación segura (`export_utils_v2.py`), `TerminalRuleSelectionDialog`, `_shell_wiring.py`, iconografía duotono (**`47` SVGs exactos**, `DEC-48`), **`EN=933 == ES=933`** y Enmiendas `8.0-A1..A3` (`DEC-44..51`). Completada (06/12/2026), suite histórica `869/869 PASSED`.
 - **Fase 8.0 — Ola 4 y Cierre Completo de Fase 8.0 (`feat/phase8-ola4`)** — 7 flujos/diálogos MRM en capa L2 (`prune_dialog_v2.py` con poda CCP reversible en `QUndoStack`, `univariate_dialog_v2.py`, `batch_scoring_dialog.py`, `champion_challenger_dialog.py` con alerta ámbar `mixed_governance_warning` `DEC-34`, `ecl_dialog_v2.py` exclusivo `BANKING` con aviso prudencial vs. IFRS 9 PIT `DEC-34`, `manual_override_dialog_v2.py` de 6 columnas `DEC-31`, `Load OOT` con auto-navegación a `OOS / OOT Stability`, `_shell_mrm_wiring.py`), promoción de `WorkbenchShell` (GUI v2) como interfaz por defecto en `treegov_gui.py`/`app.py`, retiro de `14` módulos v1 huérfanos (**`44` módulos vivos en `frontend_v3/`**), saneamiento auditado de `17` archivos de test legacy v1 (`166` casos retirados, `22` tests en `test_gui_smoke.py` migrados a v2, `+3` tests nuevos), **`47` SVGs exactos**, **`EN=986 == ES=986`**, `docs/3.11_gui_design_system.md` archivado en `archive/legacy_docs/`, `docs/8.0_gui_design_system_v2.md` promovido a **`AS-BUILT VIGENTE`** y `§37` en `docs/design_decisions.md`. Completada (07/12/2026), suite histórica `714/714 PASSED`.
 - **Fase 9.1 (`feat/phase9-1-ux-rules-validation`, `DEC-52..55`)** — `Session.describe_all_variables` + tool MCP #32 (`32` tools sincronizadas `32 == 32`) + `VariableProfileDTO` + `DefineVariableDialog` maestro-detalle con `Intervals...` CHAID integrado (`DEC-52`); `SurrogateRule` persistido en `TreeNode.surrogates` sin alterar `params_fingerprint` + 6 formatos de reglas (`sql`, `sql_select`, `sql_assign`, `python`, `decision`, `markdown`) + `use_labels`/`include_surrogates` + vocabulario estricto `unseen_policy` `("exclude", "majority", "error")` (`DEC-53`); `fixed_label_order`/`hold_training_order` en tabla de ganancias y gráficos con chip `#lblGainsOrderLocked` (`DEC-54`); esquema `scheme="none"` (100% Training, `n_test = 0`, `get_validation_status()`, fail-fast en `evaluate_oos()`, alertas MRM `UNVALIDATED — 100% Training` en Paso 4/Summary/HUD/Stability y `Load OOT` activo, `DEC-55`); reemplazo de 2 `assert` heredados en `crt_engine.py`/`validation.py`; `§38` en `docs/design_decisions.md`. Completada (07/12/2026), suite histórica `731/731 PASSED`.
-- **Fase 9.2 (`feat/phase9-2-univariate-suite`, `DEC-56..65`)** — Delegado dedicado `backend_v3/_session_univariate.py` (`UnivariateCancelledError`, `get_univariate_trees`, `run_univariate_study`, `get_univariate_model`, `create_univariate_child_session`, `get_univariate_bins_table`, `export_univariate_bins_csv`, `get_univariate_rules_bundle`, `export_univariate_features`, `export_univariate_sql`) + cierre de **`MAY-02`** (K-Fold CV univariado sin fugas) + procedencia inmutable `SessionState.model_scope`/`univariate_predictor` (`35` campos) + **`36` tools MCP** (`36 == 36`); ventana autónoma no modal `UnivariateDialog(QMainWindow)` escalable a 1,000+ predictores con worker `QThread` seguro, selección explícita de objetivo y alertas de mayoría/modal multiclase, paridad `RESEARCH` vía `tr_term`, sincronización viva de tema y promoción automática a pestañas del `WorkbenchShell`; diálogo `frontend_v3/univariate_export_dialog.py` (`45` módulos vivos) con exportación libre de fugas CSV/Parquet/ANSI SQL (cero `WOE`/`IV`); jerarquía tonal (`$SURFACE_SUBTLE` vs. `$SURFACE_ELEVATED`), centrado `_add_split_block`, holgura `[-]`/`[+]` en `NodeItem`, coloreado relativo a la raíz e identidad de marca oficial (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`, `load_brand_icon`/`load_brand_pixmap`, preservando `47` SVGs exactos); creación de `CHANGELOG.md`, reestructuración ejecutiva de `README.md`/`README.es.md` y `§39` en `docs/design_decisions.md`. Completada (13/12/2026), suite **`778/778 PASSED`** (`45` archivos de test, **`EN=1231 == ES=1231`**, `workbench_shell.py = 548 L`, `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`). Siguiente etapa: **Fase 9.3 (Completitud Algorítmica y Arquitectura Extensible de Descriptores de Motores)**.
+- **Fase 9.2 (`feat/phase9-2-univariate-suite`, `DEC-56..65`)** — Delegado dedicado `backend_v3/_session_univariate.py` + cierre de **`MAY-02`** + procedencia inmutable `SessionState.model_scope`/`univariate_predictor` (`35` campos) + **`36` herramientas MCP** (`36 == 36`); ventana autónoma no modal `UnivariateDialog(QMainWindow)` escalable a 1,000+ predictores con worker `QThread` seguro, diálogo `frontend_v3/univariate_export_dialog.py` (`45` módulos vivos, cero `WOE`/`IV`), jerarquía tonal, paridad `RESEARCH`, identidad de marca oficial (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`), `CHANGELOG.md` y `§39` en `docs/design_decisions.md`. Completada (13/12/2026), suite histórica `778/778 PASSED`.
+- **Fase 9.3 (`feat/phase9-3-algorithmic-completeness`, `DEC-66..72`)** — Registro declarativo extensible `backend_v3/engine_registry.py` (`29` módulos en `backend_v3/`); `min_parent_size`, CHAID $G^2$ (Agresti 2013) / `allow_split_merged` (Kass 1980 §3.4) / `bonferroni_adjust` configurable; C&RT `Twoing` y `Ordered Twoing` (Breiman et al. 1984 §4.3.2–§4.3.3); `cost_matrix`, `priors` y `adjust_priors_by_costs` activos (§4.4) con inclusión obligatoria en `params_fingerprint` SHA-256 (preservando `pd_final` calibrada); poda automatizada `1-SE` (`auto_prune`, `grow_and_prune`, §3.4.3) y `Session.unprune()` explícito; concordancia ponderada de subrogados $\lambda_w$ (§5.3) y estratificación ponderada `stratify_by="weight"` (Graham 1969 LPT) cerrando `§13.3`, `§13.6.2` y `§18.8`; `SessionState` con `39` campos; `frontend_v3/_advanced_tabs.py` con `GenericEngineTab` (`46` módulos vivos, `24` objetos DTO); **`38` herramientas MCP** (`38 == 38`: `list_engines`, `grow_and_prune`); endurecimiento MRM `DEC-72` (`-0.0` en `Pruner`, hidratación de validación en Resumen, `New Tree...` sin pestañas fantasma, identidad algorítmica sincronizada, sombreado de clase predicha en nodos, selector global de muestra en barra superior, `AboutTreeGovDialog` ejecutivo) y `§40` en `docs/design_decisions.md`. Completada (16/12/2026), suite **`823/823 PASSED`** (`47` archivos de prueba, **`EN=1328 == ES=1328`**, `workbench_shell.py = 549 L`, `_shell_workspace.py = 497 L`, `_shell_menus.py = 542 L`). Siguiente y última etapa previa a `v1.0.0` estable: **Fase 9.4 (Crecimiento Interactivo y Edición por Nodo)**.
 
 ### Verificación manual de la GUI (13/10/2026)
 
@@ -763,7 +764,16 @@ Ejecutada en la rama **`feat/phase9-2-univariate-suite`** bajo la especificació
 - **`DEC-56` y `DEC-59` (Backend univariado + cierre `MAY-02` + `36` tools MCP):** Nuevo delegado `backend_v3/_session_univariate.py` (`UnivariateCancelledError`, `get_univariate_trees`, `run_univariate_study`, `get_univariate_model`, `create_univariate_child_session`, `get_univariate_bins_table`, `export_univariate_bins_csv`, `get_univariate_rules_bundle`, `export_univariate_features`, `export_univariate_sql`); soporte completo para `holdout`, K-Fold `cv` libre de fugas por fold (cerrando **`MAY-02`**) y `none` (`UNVALIDATED — In-Sample`), evaluación binaria y multiclase ($K \ge 3$) One-vs-Rest, `split_summary` legible sin `bin_N` y `monotonicity_flag` determinista; 4 nuevas herramientas MCP (`export_univariate_features`, `run_univariate_study`, `get_univariate_bins_table`, `get_univariate_rules_bundle`) confinadas bajo `TREEGOV_MCP_ROOT`.
 - **`DEC-57`, `DEC-58` y `DEC-60` (Promoción al Workbench, Exportación Masiva cero `WOE`/`IV` y procedencia `UNIVARIATE`):** Promoción de árboles univariados seleccionados a pestañas reales del `WorkbenchShell` con `params_fingerprint` bit-idéntico y foco automático en `Tree`; nuevo diálogo puro L2 `frontend_v3/univariate_export_dialog.py` exportando `pd_<var>`, `node_<var>`, `bin_<var>` y `logit_pd_<var>` seguro (cero `WOE`/`IV`) en CSV anti-fórmulas, Parquet con metadatos de gobernanza y script ANSI SQL unificado con paridad SQLite; nuevos campos inmutables `SessionState.model_scope` y `SessionState.univariate_predictor` (`35` campos) visibles en `Summary`, `Gains & Risks`, `Rules`, `HUD` y cabeceras de exportación.
 - **`DEC-61`–`DEC-64` (Ventana Autónoma `QMainWindow`, Worker `QThread`, Jerarquía Tonal y Paridad `RESEARCH`):** `UnivariateDialog(QMainWindow)` con dock `#dockUniConfig`, selección explícita de objetivo con alertas de clase mayoritaria/modal, `More parameters` colapsable, worker `QThread` no bloqueante con progreso/cancelación cooperativa, sincronización viva de tema desde `WorkbenchShell`, etiquetas de clase neutras por defecto, jerarquía tonal (`$SURFACE_SUBTLE` vs. `$SURFACE_ELEVATED`, separadores `2px`, conectores `1.4px`), centrado `_add_split_block`, holgura `18px` para `[-]`/`[+]` en `NodeItem`, coloreado relativo a la raíz ($0.7 r_0 / 1.3 r_0$) y paridad estricta `RESEARCH` vía `tr_term`.
-- **`DEC-65` (Identidad Oficial de Marca y Documentación Ejecutiva):** Activos oficiales en `frontend_v3/resources/brand/` (`treegov_mark.svg`, `treegov_logo.png`) y `docs/assets/treegov_logo.png` con `load_brand_icon`/`load_brand_pixmap` en `frontend_v3/icons.py` integrados en 4 puntos controlados (íconos de app/ventanas, `#emptyStateMark`, `#wizardBrandRail` en Paso 1 y `AboutTreeGovDialog`), creación de `CHANGELOG.md`, reestructuración ejecutiva de `README.md`/`README.es.md` (`<= 210` líneas) y sincronización de `docs/philosophy.md`/`philosophy.es.md`. Ver `docs/design_decisions.md` §39.
+- **`DEC-65` (Identidad Oficial de Marca y Documentación Ejecutiva):** Activos oficiales en `frontend_v3/resources/brand/` (`treegov_mark.svg`, `treegov_logo.png`) y `docs/assets/treegov_logo.png` con `load_brand_icon`/`load_brand_pixmap` en `frontend_v3/icons.py` integrados en 4 puntos controlados (iconos de aplicación/ventanas, `#emptyStateMark`, `#wizardBrandRail` en Paso 1 y `AboutTreeGovDialog`), creación de `CHANGELOG.md`, reestructuración ejecutiva de `README.md`/`README.es.md` y sincronización de `docs/philosophy.md`/`philosophy.es.md`. Ver `docs/design_decisions.md` §39.
+
+### Fase 9.3 (`DEC-66..72`): Registro Extensible de Motores, Completitud Algorítmica, Sensibilidad Activa a Costes/Priors, Poda Automatizada `1-SE` y Endurecimiento MRM ✅ Completada (16/12/2026)
+
+Ejecutada en la rama **`feat/phase9-3-algorithmic-completeness`** bajo la especificación Clean Room `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (promovida a `AS-BUILT — PHASE 9.1 COMPLETED · PHASE 9.2 COMPLETED · PHASE 9.3 COMPLETED · PHASE 9.4 PLANNED`), preservando intactos `tests/test_exporters.py`, el nombre oficial **TreeGov** y la versión **`1.0.0rc9`** (**`823/823 PASSED`** en `47` archivos de prueba, **`38` herramientas MCP** sincronizadas `38 == 38`, **`46` módulos vivos en `frontend_v3/`**, **`29` módulos en `backend_v3/`**, `workbench_shell.py = 549 L`, `_shell_workspace.py = 497 L`, `_shell_menus.py = 542 L`, **`47` iconos SVG exactos** + `frontend_v3/resources/brand/`, **`EN=1328 == ES=1328`**):
+- **`DEC-66` (Registro declarativo extensible `backend_v3/engine_registry.py`):** `EngineParameterSpec`, `EngineDescriptor`, `EngineRegistry`, `list_engine_descriptors`, `get_engine_descriptor`, `register_engine`, `unregister_engine`, `validate_engine_params`, `instantiate_engine` y `descriptor_to_dict`, eliminando ramificaciones fijas y habilitando la integración de futuros motores de caja blanca sin editar `Session`, `mcp_v3` ni `AdvancedOptionsDialog` (`GenericEngineTab`).
+- **`DEC-67` (`min_parent_size`, CHAID $G^2$/re-partición/Bonferroni y C&RT Twoing/Ordered Twoing):** Piso de nodo padre `min_parent_size` (`leaf_reason="min_parent"`); `statistics.likelihood_ratio_g2` (Agresti 2013 §3.2.1), `allow_split_merged` (Kass 1980 §3.4) y `bonferroni_adjust` configurable con advertencia MRM en `ChaidEngine`; criterios `twoing` y `ordered_twoing` (Breiman et al. 1984 §4.3.2–§4.3.3) respetando el orden natural de dominio en `CrtEngine`.
+- **`DEC-68` (Costes activos, probabilidades a priori, priors alterados e inclusión SHA-256):** Activación de `cost_matrix`, `priors` (`"training"`, `"equal"`, vector personalizado) y `adjust_priors_by_costs` (Breiman et al. 1984 §4.4) en asignación terminal de mínimo coste esperado (sin alterar `pd_final` calibrada ni el piso BCBS CRE 32.4), crecimiento de `CrtEngine`/`QuestEngine` y riesgo de `Pruner`, con inclusión obligatoria en `params_fingerprint` SHA-256 (superando `§18.8`) y paridad bit a bit en valores por defecto.
+- **`DEC-69` y `DEC-70` (Poda automatizada `1-SE` y auditoría de ponderación muestral):** `Pruner.select_by_se_rule`, `Pruner.evaluate_holdout_sequence`, `Session.auto_prune` y `Session.grow_and_prune` (Breiman et al. 1984 §3.4.3 / §11.5) sobre Holdout y K-Fold CV libre de fugas (bloqueada en `scheme="none"` y motores no podables); concordancia ponderada de subrogados $\lambda_w$ en `CrtEngine` (superando `§13.3`) y estratificación opt-in `stratify_by="weight"` (Graham 1969 LPT) con diagnóstico `weight_balance` (cerrando `§13.6.2`).
+- **`DEC-71` y `DEC-72` (`AdvancedOptionsDialog` dinámico, `38` herramientas MCP y endurecimiento MRM en vivo):** `frontend_v3/_advanced_tabs.py` (`46` módulos vivos, `24` objetos DTO en `view_models.py`, `39` campos en `SessionState`), herramientas MCP #37 `list_engines` y #38 `grow_and_prune`, recorte `-0.0 → +0.0` en `Pruner`, contrato explícito `Session.unprune()` con deshacer exacto `Ctrl+Z` y fila $T_0$ + diagnóstico de carteras desbalanceadas en `PruneDialog`, hidratación viva de Sección 4 en `SummaryPanelV2`, `New Tree...` libre de pestañas fantasma, identidad algorítmica sincronizada en `ProjectExplorer`/`PropertiesHUD`/`TreeCanvas`, sombreado de clase predicha en `NodeItem`, selector global de muestra en `#projectToolBar`, editores de un clic en `CostsTab`/`PriorsTab` y tarjeta ejecutiva en `AboutTreeGovDialog` (`marcrengel@gmail.com`). Ver `docs/design_decisions.md` §40.
 
 ---
 
@@ -771,21 +781,21 @@ Ejecutada en la rama **`feat/phase9-2-univariate-suite`** bajo la especificació
 
 ### Principio de sala limpia
 
-- `backend_v3/` — capa analítica pura (0 imports Qt, verificado por AST en `test_backend_clean_room`)
-- `frontend_v3/` — capa de presentación PySide6 (`45` módulos vivos L0–L4, sin lógica analítica ni imports de `numpy`/`pandas`/`scipy`, aislamiento L0–L4 verificado por AST en `test_frontend_clean_room` y `test_frontend_v3_strict_l0_l4_isolation`)
-- `mcp_v3/` — capa MCP headless sobre stdio (`36` herramientas confinadas en `TREEGOV_MCP_ROOT`)
+- `backend_v3/` — capa analítica pura (`29` módulos, 0 imports Qt, verificado por AST en `test_backend_clean_room`)
+- `frontend_v3/` — capa de presentación PySide6 (`46` módulos vivos L0–L4, sin lógica analítica ni imports de `numpy`/`pandas`/`scipy`, aislamiento L0–L4 verificado por AST en `test_frontend_clean_room` y `test_frontend_v3_strict_l0_l4_isolation`)
+- `mcp_v3/` — capa MCP *headless* sobre stdio (`38` herramientas confinadas en `TREEGOV_MCP_ROOT`)
 
 ### Estructura de directorios
 
 ```
 TreeGov/
-├── backend_v3/ # Capa analítica pura (Facade session_state.py + 7 _session_*.py incl. _session_univariate.py + project_io.py)
-├── frontend_v3/ # Capa de presentación PySide6 — interfaz v2 por defecto (45 módulos vivos, 47 SVGs duotono + resources/brand/, EN=1231 == ES=1231)
-│ # L0 (6): __init__, app, theme, icons (47 SVGs + brand loaders), i18n, clipboard_utils
-│ # L1 (2): view_models (21 DTOs), _coordinator_dto_mappers
-│ # L2 Wizard (9): model_wizard, algorithm_step (#wizardBrandRail), data_variables_step,
+├── backend_v3/ # Capa analítica pura (29 módulos: Facade session_state.py + 7 _session_*.py + engine_registry.py + project_io.py)
+├── frontend_v3/ # Capa de presentación PySide6 — interfaz v2 por defecto (46 módulos vivos, 47 iconos SVG duotono + resources/brand/, EN=1328 == ES=1328)
+│ # L0 (6): __init__, app, theme, icons (47 iconos SVG + brand loaders), i18n, clipboard_utils
+│ # L1 (2): view_models (24 objetos DTO), _coordinator_dto_mappers
+│ # L2 Wizard y Opciones Avanzadas (10): model_wizard, algorithm_step (#wizardBrandRail), data_variables_step,
 │ #   predictors_step, validation_step, governance_step, define_variable_dialog,
-│ #   intervals_dialog, advanced_options_dialog
+│ #   intervals_dialog, advanced_options_dialog, _advanced_tabs (GenericEngineTab)
 │ # L2 Canvas/Map (6): node_item, tree_canvas, selection_controller, node_context_menu,
 │ #   tree_map_v2, terminal_rule_dialog
 │ # L2 Paneles/Export (6): data_viewer_v2, summary_panel_v2, gains_risks_panel_v2,
@@ -793,16 +803,16 @@ TreeGov/
 │ # L2 Diálogos MRM y Estudio Univariado (7): prune_dialog_v2, univariate_dialog_v2,
 │ #   univariate_export_dialog, batch_scoring_dialog, champion_challenger_dialog,
 │ #   ecl_dialog_v2, manual_override_dialog_v2
-│ # L3 Shell (8): action_registry, project_explorer, properties_hud, workbench_shell (548 L),
-│ #   _shell_menus (544 L), _shell_workspace (496 L), _shell_wiring, _shell_mrm_wiring
+│ # L3 Shell (8): action_registry, project_explorer, properties_hud, workbench_shell (549 L),
+│ #   _shell_menus (542 L), _shell_workspace (497 L), _shell_wiring, _shell_mrm_wiring
 │ # L4 Frontera (1): session_coordinator
-├── mcp_v3/ # Capa MCP headless (36 tools, Fase 5 + Bloque 2C + Fase 8.0 Ola 1 + Fases 9.1–9.2)
+├── mcp_v3/ # Capa MCP headless (38 herramientas, Fase 5 + Bloque 2C + Fase 8.0 Ola 1 + Fases 9.1–9.3)
 ├── scripts/ # Herramientas operativas del repo (NO van en el wheel)
 │ ├── fetch_datasets.py # Descarga UCI + verificación SHA256 → data/uci
 │ ├── fetch_icons.py # Bootstrap Icons (MIT) → frontend_v3/resources/icons
 │ ├── update_readme_date.py # Sincroniza la fecha de los README (--check)
 │ └── validate_uci.py # Benchmark de 14 pares (dataset, motor) → informe
-├── tests/ # Suite de tests (778 tests en 45 archivos)
+├── tests/ # Suite de pruebas (823 pruebas en 47 archivos)
 ├── docs/ # Documentación bilingüe + docs/assets/treegov_logo.png
 │ ├── methodology.md
 │ ├── design_decisions.md
@@ -843,24 +853,24 @@ TreeGov/
 │ ├── 6.0_design_batch_scoring.md
 │ ├── 7.0_design_ifrs9.md
 │ ├── 8.0_gui_design_system_v2.md # Contrato normativo AS-BUILT VIGENTE (Fase 8.0, + 8.0.a..8.0.f y Ledger)
-│ ├── 9.0_design_phase9_mrm_and_interactive_workbench.md # Hoja de ruta Fase 9.0 y contrato AS-BUILT Fases 9.1–9.2 (DEC-52..65)
+│ ├── 9.0_design_phase9_mrm_and_interactive_workbench.md # Hoja de ruta Fase 9.0 y contrato AS-BUILT Fases 9.1–9.3 (DEC-52..72)
 │ ├── assets/treegov_logo.png # Logotipo oficial horizontal TreeGov
 │ ├── validation_results_3.6.md
 │ └── audit_log.md
 ├── archive/ # Documentos históricos (incl. archive/legacy_docs/3.11_gui_design_system.md)
-├── data/ # Datasets (solo lectura, excluido de Git)
-├── logs/ # Logs por corrida (excluido de Git)
+├── data/ # Conjuntos de datos (solo lectura, excluido de Git)
+├── logs/ # Registros por corrida (excluido de Git)
 ├── treegov.py # Orquestador headless
-├── treegov_gui.py # Entry point de la GUI (lanza WorkbenchShell GUI v2 por defecto)
-├── treegov_mcp.py # Entry point del servidor MCP (console script treegov-mcp)
-├── pyproject.toml # Empaquetado (fuente oficial de dependencias)
+├── treegov_gui.py # Punto de entrada de la GUI (lanza WorkbenchShell GUI v2 por defecto)
+├── treegov_mcp.py # Punto de entrada del servidor MCP (comando treegov-mcp)
+├── pyproject.toml # Empaquetado (fuente oficial de dependencias, contacto marcrengel@gmail.com)
 ├── requirements.txt # Mínimos de trabajo (transitorio)
 ├── opencode.json # Configuración del proyecto OpenCode
 ├── CONVENTIONS.md # Convenciones operativas para Aider
 ├── AGENTS.md # Instrucciones para agentes IA (100% inglés)
-├── CHANGELOG.md # Historial cronológico Keep-a-Changelog (Fases 0–9.2, inglés)
-├── README.md # README ejecutivo principal (inglés, <= 210 líneas)
-├── README.es.md # README ejecutivo en español (<= 210 líneas)
+├── CHANGELOG.md # Historial cronológico Keep-a-Changelog (Fases 0–9.3, inglés)
+├── README.md # README institucional insignia (inglés)
+├── README.es.md # README institucional insignia en español (RAE)
 ├── NOTICE.md # Aviso legal y atribución
 ├── LICENSE # Apache 2.0
 ├── .gitignore # Exclusiones de Git
@@ -985,18 +995,20 @@ Todos los bugs están registrados en `docs/audit_log.md` con trazabilidad numér
 | `test_visual_system_v2.py` (frontend L0 — Ola 2 + `DEC-65` marca) | 10 |
 | `test_i18n_tristate.py` (frontend L0 — Ola 2) | 20 |
 | `test_clipboard_utils.py` (frontend L0 — Ola 2) | 7 |
-| `test_workbench_shell_v2.py` (frontend L3 — Olas 2–4) | 20 |
+| `test_workbench_shell_v2.py` (frontend L3 — Olas 2–4 + Fase 9.3 `DEC-72`) | 21 |
 | `test_model_wizard_v2.py` (frontend L2 — Ola 3 + `DEC-65` rail) | 13 |
-| `test_tree_canvas_v2.py` (frontend L2 — Ola 3 + `DEC-62`) | 10 |
+| `test_tree_canvas_v2.py` (frontend L2 — Ola 3 + `DEC-62`/`DEC-72`) | 10 |
 | `test_panels_and_workbench_v2.py` (frontend L2/L3 — Ola 3) | 12 |
 | `test_mrm_dialogs_v2.py` (frontend L2 MRM + E2E — Ola 4) | 9 |
 | `test_phase9_1_backend_mcp.py` (backend + MCP — Fase 9.1 `DEC-52..55`) | 11 |
 | `test_phase9_1_frontend.py` (frontend L1–L4 — Fase 9.1 `DEC-52..55`) | 6 |
 | `test_phase9_2_backend_mcp.py` (backend + MCP — Fase 9.2 `DEC-56..64`) | 22 |
 | `test_phase9_2_frontend.py` (frontend L1–L4 — Fase 9.2 `DEC-56..64`) | 19 |
-| **Total (`45` archivos)** | **778** |
+| `test_phase9_3_backend_mcp.py` (backend + MCP — Fase 9.3 `DEC-66..72`) | 30 |
+| `test_phase9_3_frontend.py` (frontend L1–L4 — Fase 9.3 `DEC-66..72`) | 14 |
+| **Total (`47` archivos)** | **823** |
 
-**Ejecución (entorno limpio externo Python 3.11.9):** `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q` → **778/778 PASSED** *(731 línea base Fase 9.1 `+ 22` backend/MCP Fase 9.2 `+ 19` frontend Fase 9.2 `+ 2` canvas `DEC-62` `+ 4` marca `DEC-65` = `778`; `tests/test_exporters.py` 100% intacto)*
+**Ejecución (entorno limpio externo Python 3.11.9):** `& "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" -m pytest tests -q` → **823/823 PASSED** *(778 línea base Fase 9.2 `+ 30` backend/MCP Fase 9.3 `+ 14` frontend Fase 9.3 `+ 1` shell `DEC-72` = `823`; `tests/test_exporters.py` 100% intacto)*
 
 **Filosofía de tests:** valores de referencia verificados a mano, con cita bibliográfica. No se aceptan tests de autoreferencia.
 
@@ -1029,9 +1041,9 @@ Todos los bugs están registrados en `docs/audit_log.md` con trazabilidad numér
 
 ## 10. Pendientes y decisiones abiertas
 
-**Fase 1 (Higiene), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 `CRIT` + `MEN-05`, `v1.0.0rc9` en `main @ 326e73f`), Fase 8.0 completa (Olas 1–4, `§34`–`§37`, `DEC-01..51`), Fase 9.1 (`§38`, `DEC-52..55`) y Fase 9.2 (`feat/phase9-2-univariate-suite`, `§39`, `DEC-56..65`, cierre de `MAY-02`) cerradas (13/12/2026).**
-Suite **`778/778 PASSED`** (`45` archivos de test, `36` tools MCP activas `36 == 36`, `45` módulos vivos en `frontend_v3/`, `47` SVGs duotono + `frontend_v3/resources/brand/` + `docs/assets/treegov_logo.png`, `EN=1231 == ES=1231`, `workbench_shell.py = 548 L`, `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`, `CHANGELOG.md` creado, `README.md`/`README.es.md` reestructurados `<= 210` líneas, `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` actualizado a `AS-BUILT — PHASE 9.1 COMPLETED · PHASE 9.2 COMPLETED`, `docs/8.0_gui_design_system_v2.md` vigente y `docs/3.11_gui_design_system.md` archivado en `archive/legacy_docs/`; verificado en `$env:LOCALAPPDATA\venvs\treegov-311`).
-**Próximo paso:** (1) revisión humana e integración de `feat/phase9-2-univariate-suite` en `main`, preservando versión **`1.0.0rc9`** hasta decisión explícita de corte de release y verificación del wheel (`47` SVGs + `resources/brand/*` + 3 módulos raíz); (2) iniciar **Fase 9.3 (Algorithmic Completeness & Extensible Engine Descriptor Architecture)**: arquitectura declarativa extensible de descriptores de motores, `min_parent_size`, CHAID `Pearson`/`Likelihood Ratio` ($G^2$)/re-split/Bonferroni/`Epsilon`/`Max iterations`, C&RT `Twoing`/`Ordered Twoing`, poda `1-SE` + `Grow Tree and Prune`, activación de `cost_matrix` y `priors` con inclusión obligatoria en `params_fingerprint` (SHA-256), y evaluación/remediación MRM de estratificación ponderada y *agreement* ponderado de surrogates en C&RT bajo pesos heterogéneos (`weight_col`), seguida por Fase 9.4, backlog post-v1.0 y decisión de distribución (C1).
+**Fase 1 (Higiene), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 `CRIT` + `MEN-05`, `v1.0.0rc9` en `main @ 326e73f`), Fase 8.0 completa (Olas 1–4, `§34`–`§37`, `DEC-01..51`), Fase 9.1 (`§38`, `DEC-52..55`), Fase 9.2 (`§39`, `DEC-56..65`) y Fase 9.3 (`feat/phase9-3-algorithmic-completeness`, `§40`, `DEC-66..72`) cerradas (16/12/2026).**
+Suite **`823/823 PASSED`** (`47` archivos de prueba, `38` herramientas MCP activas `38 == 38`, `46` módulos vivos en `frontend_v3/`, `29` módulos en `backend_v3/`, `47` iconos SVG duotono + `frontend_v3/resources/brand/` + `docs/assets/treegov_logo.png`, `EN=1328 == ES=1328`, `workbench_shell.py = 549 L`, `_shell_workspace.py = 497 L`, `_shell_menus.py = 542 L`, `CHANGELOG.md` y README institucionales actualizados con `26` referencias académicas + `4` regulatorias, `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` promovido a `AS-BUILT — PHASE 9.1 COMPLETED · PHASE 9.2 COMPLETED · PHASE 9.3 COMPLETED · PHASE 9.4 PLANNED`; verificado en `$env:LOCALAPPDATA\venvs\treegov-311`).
+**Próximo paso:** (1) revisión humana e integración de `feat/phase9-3-algorithmic-completeness` en `main`, preservando la versión **`1.0.0rc9`** hasta concluir la Fase 9.4 y ejecutar el corte de publicación oficial con verificación del wheel (`47` iconos SVG + `resources/brand/*` + 3 módulos raíz); (2) diseñar e implementar **Fase 9.4 (Crecimiento Interactivo y Edición por Nodo)** — único hito pendiente previo a `v1.0.0` estable / PyPI (`Grow One Level`, `Grow Branch`, `Remove Branch/Level`, `Move Node Left/Right`, `Select Predictor`, `Select Surrogate` y `Define Split` con registro obligatorio en `Manual Override Audit Trail` `DEC-31`), seguido del backlog post-v1.0 y la decisión de distribución (C1).
 
 ### Sesión documental — ✅ Bloque completo (24/09/2026)
 
@@ -1106,7 +1118,7 @@ python -m pytest tests -q
 
 3. Primer mensaje sugerido al agente:
 
-> "Retomamos TreeGov. Fases 0 a 7, Fase 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 hallazgos críticos + `MEN-05` cerrados, `v1.0.0rc9`), **Fase 8.0 completa (Olas 1–4, `§34`–`§37`, `DEC-01..51`)**, **Fase 9.1 (`§38`, `DEC-52..55`)** y **Fase 9.2 (`§39`, `DEC-56..65`, cierre `MAY-02`)** cerradas el `13/12/2026` en `feat/phase9-2-univariate-suite`: `treegov_gui.py` lanza la GUI v2 (`WorkbenchShell`) por defecto con marca oficial (`frontend_v3/resources/brand/`, `docs/assets/treegov_logo.png`), `45` módulos vivos en `frontend_v3/` (`workbench_shell.py = 548 L`, `_shell_workspace.py = 496 L`, `_shell_menus.py = 544 L`), **`36` tools MCP** (`36 == 36`), **`47` SVGs duotono**, **`EN=1231 == ES=1231`**, `CHANGELOG.md` creado y `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` marcado `AS-BUILT — PHASE 9.1 COMPLETED · PHASE 9.2 COMPLETED`. Suite **`778/778 PASSED`** (`45` archivos de test en `$env:LOCALAPPDATA\venvs\treegov-311`, versión `1.0.0rc9` preservada). Próximo paso: revisión/merge a `main` e inicio de **Fase 9.3 (Algorithmic Completeness & Extensible Engine Descriptor Architecture)**."
+> "Retomamos TreeGov. Fases 0 a 7, Fase 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB), Fase 2 (Remediación Integral MRM `2A`–`2I`, 16/16 hallazgos críticos + `MEN-05` cerrados, `v1.0.0rc9`), **Fase 8.0 completa (Olas 1–4, `§34`–`§37`, `DEC-01..51`)**, **Fase 9.1 (`§38`, `DEC-52..55`)**, **Fase 9.2 (`§39`, `DEC-56..65`)** y **Fase 9.3 (`§40`, `DEC-66..72`)** cerradas el `16/12/2026` en `feat/phase9-3-algorithmic-completeness`: `backend_v3/engine_registry.py` (`29` módulos), `treegov_gui.py` lanza la GUI v2 (`WorkbenchShell`) por defecto con `46` módulos vivos en `frontend_v3/` (`workbench_shell.py = 549 L`, `_shell_workspace.py = 497 L`, `_shell_menus.py = 542 L`), **`38` herramientas MCP** (`38 == 38`), **`47` iconos SVG duotono** + `resources/brand/`, **`EN=1328 == ES=1328`**, `26` referencias académicas + `4` regulatorias y `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` marcado `AS-BUILT — PHASE 9.1 COMPLETED · PHASE 9.2 COMPLETED · PHASE 9.3 COMPLETED · PHASE 9.4 PLANNED`. Suite **`823/823 PASSED`** (`47` archivos de prueba en `$env:LOCALAPPDATA\venvs\treegov-311`, versión `1.0.0rc9` preservada). Próximo paso: revisión/merge a `main` e inicio de **Fase 9.4 (Crecimiento Interactivo y Edición por Nodo)** — único hito previo a `v1.0.0` estable."
 
 ---
 

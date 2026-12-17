@@ -711,6 +711,17 @@ def build_gains_risks_dto(
     )
 
 
+def _sanitize_literal_obj(obj: object) -> object:
+    """Recursively convert numpy scalars and non-finite floats into ast.literal_eval-safe natives."""
+    if obj is None:
+        return None
+    if isinstance(obj, Mapping):
+        return {str(k): _sanitize_literal_obj(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_literal_obj(v) for v in obj]
+    return _to_native_scalar(obj)
+
+
 def build_summary_dto(
     *,
     tree_id: str,
@@ -733,6 +744,15 @@ def build_summary_dto(
         if isinstance(part_raw, Mapping)
         else "holdout"
     )
+    val_pairs: list[tuple[str, str]] = [
+        (str(k), str(v)) for k, v in raw["partition"].items()  # type: ignore[union-attr]
+    ]
+    val_raw = raw.get("validation")
+    if isinstance(val_raw, Mapping):
+        for vk in ("oos_metrics", "cv_report", "oot_report"):
+            vv = val_raw.get(vk)
+            if vv is not None:
+                val_pairs.append((vk, repr(_sanitize_literal_obj(vv))))
     return SummaryDTO(
         tree_id=tree_id,
         tree_name=tree_name,
@@ -742,9 +762,7 @@ def build_summary_dto(
         model_params=tuple(
             (str(k), str(v)) for k, v in raw["model"].items()  # type: ignore[union-attr]
         ),
-        validation_info=tuple(
-            (str(k), str(v)) for k, v in raw["partition"].items()  # type: ignore[union-attr]
-        ),
+        validation_info=tuple(val_pairs),
         governance_audit=tuple(
             (str(k), str(v)) for k, v in raw["governance"].items()  # type: ignore[union-attr]
         ),

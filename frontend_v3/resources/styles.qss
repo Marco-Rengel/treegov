@@ -581,9 +581,9 @@ QToolBar#mainToolbar {
     background: $SURFACE;
     border-bottom: 1px solid $BORDER;
     min-height: 23px;
-    max-height: 23px;
+    max-height: 25px;
     spacing: 2px;
-    padding: 1px 4px;
+    padding: 0px 4px;
 }
 
 QToolBar::separator {
@@ -621,6 +621,7 @@ QToolBar QToolButton:disabled {
     color: $DISABLED;
 }
 
+QToolBar#projectToolbar QComboBox#sampleToolbarCombo,
 QToolBar#treeCanvasToolbar QComboBox#zoomCombo {
     min-height: 20px;
     max-height: 20px;
@@ -912,6 +913,39 @@ QTableWidget::item:hover {
     background-color: $SURFACE_HOVER;
 }
 
+QTableWidget#tblCostMatrix QDoubleSpinBox,
+QTableWidget#tblCustomPriors QDoubleSpinBox {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 3px;
+    margin: 0px;
+    padding: 2px 8px;
+    min-height: 24px;
+}
+
+QTableWidget#tblCostMatrix QDoubleSpinBox::up-button,
+QTableWidget#tblCostMatrix QDoubleSpinBox::down-button,
+QTableWidget#tblCustomPriors QDoubleSpinBox::up-button,
+QTableWidget#tblCustomPriors QDoubleSpinBox::down-button {
+    width: 0px;
+    height: 0px;
+    border: none;
+    subcontrol-origin: border;
+}
+
+QTableWidget#tblCostMatrix QDoubleSpinBox:focus,
+QTableWidget#tblCustomPriors QDoubleSpinBox:focus {
+    border: 1.5px solid $FOCUS_RING;
+}
+
+QTableWidget#tblCostMatrix QDoubleSpinBox:disabled,
+QTableWidget#tblCustomPriors QDoubleSpinBox:disabled {
+    background-color: $SURFACE_SUBTLE;
+    color: $DISABLED;
+    border: 1px solid $BORDER;
+}
+
 QTreeView#projectExplorer,
 QTreeView#projectExplorerTree {
     background-color: $SURFACE_SUBTLE;
@@ -1177,17 +1211,64 @@ QFrame#wizardBrandRail QLabel#wizardBrandSubtitle {
     font-weight: 500;
 }
 
-QDialog#aboutTreeGovDialog QLabel#aboutVersionLabel {
+QDialog#aboutTreeGovDialog QLabel#aboutLogoLabel {
     background: transparent;
-    color: $FG;
-    font-size: 12.5px;
-    font-weight: 600;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutVersionLabel,
+QDialog#aboutTreeGovDialog QLabel#aboutVersionBadge {
+    background-color: $ACCENT_SUBTLE;
+    color: $ACCENT;
+    border: 1px solid $BORDER;
+    border-radius: 10px;
+    padding: 3px 12px;
+    font-size: 12px;
+    font-weight: 700;
 }
 
 QDialog#aboutTreeGovDialog QLabel#aboutDescription {
     background: transparent;
     color: $FG_SECONDARY;
     font-size: 12px;
+}
+
+QDialog#aboutTreeGovDialog QFrame#aboutMetaCard {
+    background-color: $SURFACE_SUBTLE;
+    border: 1px solid $BORDER;
+    border-radius: 6px;
+}
+
+QDialog#aboutTreeGovDialog QFrame#aboutMetaCard QLabel {
+    background: transparent;
+    color: $FG;
+    font-size: 12px;
+}
+
+QDialog#aboutTreeGovDialog QFrame#aboutMetaCard QLabel[metaRole="key"] {
+    color: $FG_SECONDARY;
+    font-weight: 600;
+}
+
+QDialog#aboutTreeGovDialog QLabel#aboutCopyrightLabel,
+QDialog#aboutTreeGovDialog QLabel#aboutFooterLabel {
+    background: transparent;
+    color: $FG_SECONDARY;
+    font-size: 11px;
+}
+
+QDialog#aboutTreeGovDialog QPushButton#btnAboutClose {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    border-radius: 4px;
+    padding: 5px 18px;
+    font-weight: 600;
+}
+
+QDialog#aboutTreeGovDialog QPushButton#btnAboutClose:hover {
+    background-color: $ACCENT_HOVER;
+    color: $ACCENT_FG;
+    border-color: $ACCENT_HOVER;
 }
 
 QDialog#aboutTreeGovDialog QLabel#aboutMrmRefs {

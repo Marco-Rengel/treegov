@@ -329,8 +329,9 @@ class ShellMenuController:
         self._menu_tree = mb.addMenu("")
         self._menu_tree.setObjectName("menu_tree")
         _populate_menu(self._menu_tree, reg, (
-            "act_define_variable", "act_advanced_options", None, "act_train_grow",
-            "act_univariate", None, "act_evaluate_oos", "act_view_cv", "act_prune_tree", "act_grow_and_prune",
+            "act_new_tree", None, "act_define_variable", "act_advanced_options", None,
+            "act_train_grow", "act_univariate", None, "act_evaluate_oos", "act_view_cv",
+            "act_prune_tree", "act_grow_and_prune",
         ))
         self._menu_validation = mb.addMenu("")
         self._menu_validation.setObjectName("menu_validation")
@@ -363,6 +364,19 @@ class ShellMenuController:
         for item in (
             "act_new_project", "act_open_dataset", "act_open_project", "act_save_project", None,
             "act_undo", "act_redo", "act_copy", "act_export_tree_html", None,
+            "act_new_tree", "act_train_grow", "act_prune_tree", "act_define_variable", "act_advanced_options", None,
+        ):
+            tb1.addSeparator() if item is None else tb1.addAction(reg[item])
+        self._sample_combo = QComboBox(tb1)
+        self._sample_combo.setObjectName("sampleToolbarCombo")
+        self._sample_combo.setMinimumWidth(122); self._sample_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._sample_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        for sample_val in ("Training", "Testing", "OOT"):
+            self._sample_combo.addItem(sample_val, sample_val)
+        self._sample_combo.currentIndexChanged.connect(self._on_sample_combo_changed)
+        tb1.addWidget(self._sample_combo)
+        for item in (
+            "act_evaluate_oos", "act_load_oot", "act_ecl", "act_univariate", "act_view_audit_trail", None,
             "act_toggle_dock_project", "act_toggle_dock_hud", "act_window_split",
         ):
             tb1.addSeparator() if item is None else tb1.addAction(reg[item])
@@ -372,34 +386,20 @@ class ShellMenuController:
         self._toolbar_sample_chip = QLabel(tb1)
         self._toolbar_sample_chip.setObjectName("sampleLockChip")
         self._toolbar_sample_chip_action = tb1.addWidget(self._toolbar_sample_chip)
-        self._toolbar_sample_chip_action.setVisible(False)
-        self._toolbar_sample_chip.setVisible(False)
+        self._toolbar_sample_chip_action.setVisible(False); self._toolbar_sample_chip.setVisible(False)
         self._toolbar_gov_pill = QLabel(tb1)
         self._toolbar_gov_pill.setObjectName("toolbarGovPill")
         self._toolbar_gov_pill.setProperty("governanceMode", initial_mode)
         self._toolbar_gov_pill_action = tb1.addWidget(self._toolbar_gov_pill)
-        self._toolbar_gov_pill_action.setVisible(False)
-        self._toolbar_gov_pill.setVisible(False)
+        self._toolbar_gov_pill_action.setVisible(False); self._toolbar_gov_pill.setVisible(False)
         self._project_toolbar = tb1
         self._window.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb1)
 
         tb2 = self._make_toolbar("Tree", "treeCanvasToolbar")
-        for aid in ("act_new_tree", "act_train_grow", "act_prune_tree", "act_define_variable", "act_advanced_options"):
-            tb2.addAction(reg[aid])
-        tb2.addSeparator()
-        self._sample_combo = QComboBox(tb2)
-        self._sample_combo.setObjectName("sampleToolbarCombo")
-        self._sample_combo.setMinimumWidth(122); self._sample_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self._sample_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        for sample_val in ("Training", "Testing", "OOT"):
-            self._sample_combo.addItem(sample_val, sample_val)
-        self._sample_combo.currentIndexChanged.connect(self._on_sample_combo_changed)
-        tb2.addWidget(self._sample_combo)
         for item in (
-            "act_evaluate_oos", "act_load_oot", "act_view_audit_trail", None,
             "act_node_table", "act_node_chart", "act_node_both", None,
             "act_orient_td", "act_orient_lr", "act_orient_rl", None,
-            "act_select_terminal_all", "act_find_node", "act_zoom_out",
+            "act_select_terminal_all", "act_find_node", None, "act_zoom_out",
         ):
             tb2.addSeparator() if item is None else tb2.addAction(reg[item])
         self._zoom_combo = QComboBox(tb2)
@@ -475,14 +475,12 @@ class ShellMenuController:
         self._governance_active = bool(visible)
         self._toolbar_gov_pill_action.setVisible(visible)
         self._toolbar_gov_pill.setVisible(visible)
-        eff_mode = self._mode if self._governance_active else "RESEARCH"
-        self._menu_validation.setTitle(_qt_label(tr_term("menu_validation", eff_mode)))
+        self._menu_validation.setTitle(_qt_label(tr_term("menu_validation", self._mode)))
 
     def sync_context(self, ctx: ActionContext, *, tree_count: int) -> None:
         self._mode = ctx.governance_mode
         self._registry.refresh(ctx, tree_count=tree_count)
-        eff_mode = self._mode if self._governance_active else "RESEARCH"
-        self._menu_validation.setTitle(_qt_label(tr_term("menu_validation", eff_mode)))
+        self._menu_validation.setTitle(_qt_label(tr_term("menu_validation", self._mode)))
         self._toolbar_gov_pill.setText(tr(_PILL_KEY_BY_MODE.get(self._mode, "gov_pill_custom")))
         self._toolbar_gov_pill.setProperty("governanceMode", self._mode)
         _repolish(self._toolbar_gov_pill)
@@ -536,8 +534,7 @@ class ShellMenuController:
             self._sample_combo.setToolTip(tr("sample_combo_tooltip"))
         finally:
             self._suppress_sample_signal = False
-        eff_mode = mode if self._governance_active else "RESEARCH"
-        self._menu_validation.setTitle(_qt_label(tr_term("menu_validation", eff_mode)))
+        self._menu_validation.setTitle(_qt_label(tr_term("menu_validation", mode)))
         self._populate_zoom_combo(self._zoom_pct)
         lang = get_language()
         self._registry["act_lang_en"].setChecked(lang == "en")

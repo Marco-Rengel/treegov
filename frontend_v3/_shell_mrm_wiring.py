@@ -69,11 +69,14 @@ class _PruneTreeCommand(QUndoCommand):
         prev_alpha: float,
         new_alpha: float,
         on_applied: object,
+        *,
+        prev_was_pruned: bool = False,
     ) -> None:
         super().__init__(f"Prune tree alpha={new_alpha:.4f}")
         self._coord = coordinator
         self._tid = tree_id
         self._prev = float(prev_alpha)
+        self._prev_was_pruned = bool(prev_was_pruned)
         self._new = float(new_alpha)
         self._on_applied = on_applied
 
@@ -83,9 +86,49 @@ class _PruneTreeCommand(QUndoCommand):
             self._on_applied(self._new, snap)
 
     def undo(self) -> None:
+        if not self._prev_was_pruned:
+            snap = self._coord.unprune_tree(tree_id=self._tid)
+            if callable(self._on_applied):
+                self._on_applied(0.0, snap)
+            return
         snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
         if callable(self._on_applied):
             self._on_applied(self._prev, snap)
+
+
+class _UnpruneTreeCommand(QUndoCommand):
+    """Reversible QUndoCommand restoring the exact unpruned tree T_0."""
+
+    def __init__(
+        self,
+        coordinator: Any,
+        tree_id: str,
+        prev_alpha: float,
+        on_applied: object,
+        *,
+        prev_was_pruned: bool = True,
+    ) -> None:
+        super().__init__("Restore unpruned tree")
+        self._coord = coordinator
+        self._tid = tree_id
+        self._prev = float(prev_alpha)
+        self._prev_was_pruned = bool(prev_was_pruned)
+        self._on_applied = on_applied
+
+    def redo(self) -> None:
+        snap = self._coord.unprune_tree(tree_id=self._tid)
+        if callable(self._on_applied):
+            self._on_applied(0.0, snap)
+
+    def undo(self) -> None:
+        if self._prev_was_pruned:
+            snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
+            if callable(self._on_applied):
+                self._on_applied(self._prev, snap)
+            return
+        snap = self._coord.unprune_tree(tree_id=self._tid)
+        if callable(self._on_applied):
+            self._on_applied(0.0, snap)
 
 
 class _AutoPruneTreeCommand(QUndoCommand):
@@ -98,20 +141,29 @@ class _AutoPruneTreeCommand(QUndoCommand):
         prev_alpha: float,
         se_multiplier: float,
         on_applied: object,
+        *,
+        prev_was_pruned: bool = False,
     ) -> None:
         super().__init__(f"Auto-prune tree ({se_multiplier:.2f}-SE)")
         self._coord = coordinator
         self._tid = tree_id
         self._prev = float(prev_alpha)
+        self._prev_was_pruned = bool(prev_was_pruned)
         self._se = float(se_multiplier)
         self._on_applied = on_applied
 
     def redo(self) -> None:
         dto = self._coord.auto_prune(self._tid, se_multiplier=self._se)
+        snap = self._coord.get_tree_snapshot(self._tid)
         if callable(self._on_applied):
-            self._on_applied(dto.selected_alpha, dto)
+            self._on_applied(dto.selected_alpha, snap)
 
     def undo(self) -> None:
+        if not self._prev_was_pruned:
+            snap = self._coord.unprune_tree(tree_id=self._tid)
+            if callable(self._on_applied):
+                self._on_applied(0.0, snap)
+            return
         snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
         if callable(self._on_applied):
             self._on_applied(self._prev, snap)
@@ -132,6 +184,7 @@ def open_prune_dialog(shell: Any, *, modal: bool = True) -> PruneDialog | None:
     if tid is None:
         return None
     try:
+        prev_was_pruned = bool(coord.is_pruned(tid))
         prev_alpha = float(coord.get_prune_alpha(tid))
         dlg = PruneDialog(
             coord,
@@ -146,16 +199,43 @@ def open_prune_dialog(shell: Any, *, modal: bool = True) -> PruneDialog | None:
     def _on_applied(applied_alpha: float, snap: Any) -> None:
         _refresh_shell(shell, tid)
         n_nodes = len(snap.nodes) if hasattr(snap, "nodes") else 0
+        if not coord.is_pruned(tid):
+            shell._show_status_message(
+                tr("msg_model_unpruned").format(n=n_nodes)
+            )
+            return
+        clean_alpha = 0.0 if float(applied_alpha) == 0.0 else float(applied_alpha)
         shell._show_status_message(
             tr("msg_model_pruned").format(
-                alpha=f"{applied_alpha:.4f}", n=n_nodes
+                alpha=f"{clean_alpha:.4f}", n=n_nodes
             )
         )
 
     def _on_prune_requested(alpha: float) -> None:
         try:
             shell.undo_stack.push(
-                _PruneTreeCommand(coord, tid, prev_alpha, alpha, _on_applied)
+                _PruneTreeCommand(
+                    coord,
+                    tid,
+                    prev_alpha,
+                    alpha,
+                    _on_applied,
+                    prev_was_pruned=prev_was_pruned,
+                )
+            )
+        except (KeyError, ValueError, RuntimeError) as exc:
+            shell._show_status_message(str(exc))
+
+    def _on_unprune_requested() -> None:
+        try:
+            shell.undo_stack.push(
+                _UnpruneTreeCommand(
+                    coord,
+                    tid,
+                    prev_alpha,
+                    _on_applied,
+                    prev_was_pruned=prev_was_pruned,
+                )
             )
         except (KeyError, ValueError, RuntimeError) as exc:
             shell._show_status_message(str(exc))
@@ -163,12 +243,20 @@ def open_prune_dialog(shell: Any, *, modal: bool = True) -> PruneDialog | None:
     def _on_auto_prune_requested(se_mult: float) -> None:
         try:
             shell.undo_stack.push(
-                _AutoPruneTreeCommand(coord, tid, prev_alpha, se_mult, _on_applied)
+                _AutoPruneTreeCommand(
+                    coord,
+                    tid,
+                    prev_alpha,
+                    se_mult,
+                    _on_applied,
+                    prev_was_pruned=prev_was_pruned,
+                )
             )
         except (KeyError, ValueError, RuntimeError) as exc:
             shell._show_status_message(str(exc))
 
     dlg.prune_alpha_requested.connect(_on_prune_requested)
+    dlg.unprune_requested.connect(_on_unprune_requested)
     dlg.auto_prune_requested.connect(_on_auto_prune_requested)
     if modal:
         dlg.exec()
@@ -245,29 +333,41 @@ def open_grow_and_prune_dialog(
             return False
         chosen_se = 0.0 if rb_min.isChecked() else float(spin.value())
 
+    prev_was_pruned = bool(coord.is_pruned(tid))
     prev_alpha = float(coord.get_prune_alpha(tid))
 
     def _on_done(applied_alpha: float, result_obj: Any) -> None:
         _refresh_shell(shell, tid)
-        if hasattr(result_obj, "selected_n_leaves"):
+        n_nodes = len(result_obj.nodes) if hasattr(result_obj, "nodes") else 0
+        if not coord.is_pruned(tid):
             shell._show_status_message(
-                tr("msg_model_auto_pruned").format(
-                    se=f"{float(getattr(result_obj, 'se_multiplier', chosen_se)):g}",
-                    alpha=f"{applied_alpha:.4f}",
-                    leaves=int(getattr(result_obj, "selected_n_leaves", 0)),
-                )
+                tr("msg_model_unpruned").format(n=n_nodes)
             )
-        else:
-            n_nodes = len(result_obj.nodes) if hasattr(result_obj, "nodes") else 0
-            shell._show_status_message(
-                tr("msg_model_pruned").format(
-                    alpha=f"{applied_alpha:.4f}", n=n_nodes
-                )
+            return
+        n_leaves = (
+            sum(1 for nd in result_obj.nodes if nd.is_leaf)
+            if hasattr(result_obj, "nodes")
+            else 0
+        )
+        clean_alpha = 0.0 if float(applied_alpha) == 0.0 else float(applied_alpha)
+        shell._show_status_message(
+            tr("msg_model_auto_pruned").format(
+                se=f"{chosen_se:g}",
+                alpha=f"{clean_alpha:.4f}",
+                leaves=n_leaves,
             )
+        )
 
     try:
         shell.undo_stack.push(
-            _AutoPruneTreeCommand(coord, tid, prev_alpha, chosen_se, _on_done)
+            _AutoPruneTreeCommand(
+                coord,
+                tid,
+                prev_alpha,
+                chosen_se,
+                _on_done,
+                prev_was_pruned=prev_was_pruned,
+            )
         )
         return True
     except (KeyError, ValueError, RuntimeError) as exc:

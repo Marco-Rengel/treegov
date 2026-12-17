@@ -226,15 +226,17 @@ def test_prune_dialog_v2_preview_apply_undo_and_tsv(
 
         dlg = open_prune_dialog(shell, modal=False)
         assert isinstance(dlg, PruneDialog)
-        assert dlg.table.rowCount() == len(seq)
+        # DEC-72: base unpruned tree T_0 row prepended before CCP sequence steps
+        assert dlg.table.rowCount() == len(seq) + 1
         assert dlg.table.columnCount() == 3
+        assert "Unpruned" in dlg.table.item(0, 0).text()
 
         # Clean formatting: Terminal Nodes column has integer without '.0000'
         leaves_cell = dlg.table.item(0, 1).text()
         assert "." not in leaves_cell
         assert int(leaves_cell) >= 1
         # Real alpha formatted with dot decimal
-        assert "." in dlg.table.item(0, 0).text()
+        assert "." in dlg.table.item(1, 0).text()
 
         # Copy Table (TSV)
         dlg._btn_copy.click()
@@ -243,7 +245,7 @@ def test_prune_dialog_v2_preview_apply_undo_and_tsv(
         assert tr("prune_col_terminal_nodes") in clip
 
         # Pick the coarsest pruning step and apply via QUndoStack
-        target_row = len(seq) - 1
+        target_row = dlg.table.rowCount() - 1
         dlg.table.selectRow(target_row)
         assert dlg._lbl_preview.text()
         dlg._btn_apply.click()

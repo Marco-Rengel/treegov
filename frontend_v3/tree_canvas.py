@@ -103,6 +103,21 @@ def _normalize_orientation(orientation: str) -> str:
     return norm
 
 
+_ENGINE_BANNER_MAP: dict[str, str] = {
+    "CRT": "C&RT",
+    "CHAID": "CHAID",
+    "CHAID_EXHAUSTIVE": "Ex-CHAID",
+    "QUEST": "QUEST",
+}
+
+
+def _compact_engine_label(method: str) -> str:
+    norm = str(method or "").strip().upper()
+    if not norm:
+        return ""
+    return _ENGINE_BANNER_MAP.get(norm, str(method).strip())
+
+
 def _sample_display_label(active_sample: str) -> str:
     if active_sample == "Testing":
         return tr("sample_lock_testing")
@@ -567,8 +582,10 @@ class TreeCanvas(QWidget):
         mode = snapshot.stamp.governance_mode
         selected_set = set(self.selection.selected_ids())
 
-        # Draw target + active sample header above Node 0 (B9).
+        # Draw target + engine + active sample header above Node 0 (B9, DEC-72).
         if snapshot.root_id in self._positions:
+            eng_tag = _compact_engine_label(snapshot.method)
+            sample_lbl = _sample_display_label(snapshot.active_sample)
             if snapshot.target_name:
                 if 0 <= snapshot.target_class_index < len(snapshot.class_labels):
                     target_caption = (
@@ -577,11 +594,10 @@ class TreeCanvas(QWidget):
                     )
                 else:
                     target_caption = snapshot.target_name
-                header_caption = (
-                    f"{target_caption} — {_sample_display_label(snapshot.active_sample)}"
-                )
+                prefix = f"{target_caption} · {eng_tag}" if eng_tag else target_caption
+                header_caption = f"{prefix} — {sample_lbl}"
             else:
-                header_caption = _sample_display_label(snapshot.active_sample)
+                header_caption = f"{eng_tag} — {sample_lbl}" if eng_tag else sample_lbl
             title_item = QGraphicsTextItem(header_caption)
             title_font = QFont("Segoe UI")
             title_font.setPointSizeF(8.5)

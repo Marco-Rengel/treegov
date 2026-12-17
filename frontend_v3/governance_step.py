@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
     QWizardPage,
@@ -274,24 +275,50 @@ class GovernanceStep(QWizardPage):
         # Summary card styled 100% via QSS (#summaryCard + #wizardAccentLabel).
         self._summary_card = QFrame()
         self._summary_card.setObjectName("summaryCard")
+        self._summary_card.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
         card_layout = QVBoxLayout(self._summary_card)
+        card_layout.setContentsMargins(10, 8, 10, 8)
+        card_layout.setSpacing(4)
         self._lbl_summary_title = QLabel()
         self._lbl_summary_title.setObjectName("wizardAccentLabel")
         card_layout.addWidget(self._lbl_summary_title)
 
         grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(3)
         self._sum_caps: dict[str, QLabel] = {}
         self._sum_vals: dict[str, QLabel] = {}
         for row_idx, key in enumerate(
-            ("engine", "target", "predictors", "validation", "stopping", "governance")
+            (
+                "engine",
+                "target",
+                "predictors",
+                "validation",
+                "stopping",
+                "advanced",
+                "governance",
+            )
         ):
             cap = QLabel()
             cap.setProperty("role", "secondary")
+            cap.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
             val = QLabel("—")
+            val.setWordWrap(True)
+            val.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+            val.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+            )
             if key in ("engine", "target", "governance"):
                 val.setObjectName("wizardAccentLabel")
-            grid.addWidget(cap, row_idx, 0, Qt.AlignmentFlag.AlignLeft)
-            grid.addWidget(val, row_idx, 1, Qt.AlignmentFlag.AlignLeft)
+            grid.addWidget(
+                cap,
+                row_idx,
+                0,
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+            )
+            grid.addWidget(val, row_idx, 1)
             self._sum_caps[key] = cap
             self._sum_vals[key] = val
         grid.setColumnStretch(1, 1)
@@ -598,13 +625,33 @@ class GovernanceStep(QWizardPage):
         eff_weight = self.min_child_weight()
         if eff_weight is not None:
             stop_parts.append(f"min_child_weight={eff_weight:g}")
-        if self.auto_prune():
-            stop_parts.append(f"auto_prune={self._se_multiplier:g}-SE")
-        if self._priors_mode != "training":
-            stop_parts.append(f"priors={self._priors_mode}")
-        if self._cost_matrix is not None:
-            stop_parts.append("costs=custom")
         self._sum_vals["stopping"].setText(" · ".join(stop_parts))
+
+        adv_parts: list[str] = []
+        if self.auto_prune():
+            if self._se_multiplier <= 1e-12:
+                adv_parts.append(tr("wiz2_s4_sum_autoprune_0se"))
+            else:
+                adv_parts.append(
+                    tr("wiz2_s4_sum_autoprune_se_fmt").format(
+                        se=f"{self._se_multiplier:.2f}"
+                    )
+                )
+        if self._priors_mode != "training" or self.adjust_priors_by_costs():
+            if self._priors_mode == "equal":
+                p_base = tr("wiz2_s4_sum_priors_equal")
+            elif self._priors_mode == "custom":
+                p_base = tr("wiz2_s4_sum_priors_custom")
+            else:
+                p_base = tr("wiz2_s4_sum_priors_training")
+            if self.adjust_priors_by_costs():
+                p_base = tr("wiz2_s4_sum_priors_cost_adj_fmt").format(base=p_base)
+            adv_parts.append(p_base)
+        if self._cost_matrix is not None:
+            adv_parts.append(tr("wiz2_s4_sum_costs_custom"))
+        self._sum_vals["advanced"].setText(
+            " · ".join(adv_parts) if adv_parts else tr("wiz2_s4_sum_adv_default")
+        )
 
         mode = self.governance_mode()
         self._sum_vals["governance"].setText(tr(_PILL_KEY_BY_MODE[mode]))
@@ -657,5 +704,6 @@ class GovernanceStep(QWizardPage):
         self._sum_caps["predictors"].setText(f"{tr('step2_selected')}:")
         self._sum_caps["validation"].setText(tr("wiz2_s4_summary_validation"))
         self._sum_caps["stopping"].setText(tr("wiz2_s4_summary_stopping"))
+        self._sum_caps["advanced"].setText(tr("wiz2_s4_summary_advanced"))
         self._sum_caps["governance"].setText(f"{tr('step4_govmode_title')}:")
         self._sync_governance_state()

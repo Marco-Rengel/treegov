@@ -252,29 +252,102 @@ def _collect_metrics(dto: SummaryDTO) -> list[tuple[str, str]]:
     """Extract available performance metrics from SummaryDTO without inventing values."""
     collected: list[tuple[str, str]] = []
     seen: set[str] = set()
+
+    def _add_metric(key_id: str, label: str, val_text: str) -> None:
+        if key_id not in seen:
+            seen.add(key_id)
+            collected.append((label, val_text))
+
     for source in (dto.validation_info, dto.model_params):
         for raw_k, raw_v in source:
             kl = str(raw_k).strip().lower()
             if kl not in _METRIC_KEYS or _is_empty(raw_v):
                 continue
-            if kl in ("oos_metrics", "cv_report", "oot_report"):
-                try:
-                    parsed = ast.literal_eval(raw_v)
-                except (ValueError, SyntaxError):
-                    parsed = None
+            if kl == "oos_metrics":
+                parsed = _parse_literal(raw_v)
                 if isinstance(parsed, dict):
                     for mk, mv in parsed.items():
                         mkl = str(mk).strip().lower()
-                        if mkl in _METRIC_LABELS and mv is not None and mkl not in seen:
-                            seen.add(mkl)
-                            collected.append(
-                                (_METRIC_LABELS[mkl], _fmt_metric_value(str(mv)))
+                        if mkl in _METRIC_LABELS and mv is not None:
+                            _add_metric(
+                                mkl, _METRIC_LABELS[mkl], _fmt_metric_value(str(mv))
                             )
                 continue
-            if kl not in seen:
-                seen.add(kl)
-                label = _METRIC_LABELS.get(kl, str(raw_k))
-                collected.append((label, _fmt_metric_value(str(raw_v))))
+            if kl == "cv_report":
+                parsed = _parse_literal(raw_v)
+                if isinstance(parsed, dict):
+                    mean_map = parsed.get("metrics_mean")
+                    std_map = parsed.get("metrics_std")
+                    if isinstance(mean_map, dict):
+                        for mk, mv in mean_map.items():
+                            mkl = str(mk).strip().lower()
+                            if mkl not in _METRIC_LABELS or mv is None:
+                                continue
+                            val_txt = _fmt_metric_value(str(mv))
+                            if isinstance(std_map, dict) and mk in std_map and std_map[mk] is not None:
+                                sv = std_map[mk]
+                                if isinstance(sv, (int, float)) and not isinstance(sv, bool) and math.isfinite(float(sv)):
+                                    val_txt = f"{val_txt} ± {float(sv):.4f}"
+                            _add_metric(mkl, _METRIC_LABELS[mkl], val_txt)
+                    else:
+                        for mk, mv in parsed.items():
+                            mkl = str(mk).strip().lower()
+                            if mkl in _METRIC_LABELS and mv is not None:
+                                _add_metric(
+                                    mkl, _METRIC_LABELS[mkl], _fmt_metric_value(str(mv))
+                                )
+                continue
+            if kl == "oot_report":
+                parsed = _parse_literal(raw_v)
+                if isinstance(parsed, dict):
+                    psi_obj = parsed.get("psi")
+                    if isinstance(psi_obj, dict) and psi_obj.get("psi") is not None:
+                        psi_str = _fmt_metric_value(str(psi_obj["psi"]))
+                        flag = psi_obj.get("flag")
+                        _add_metric(
+                            "psi",
+                            _METRIC_LABELS["psi"],
+                            f"{psi_str} ({flag})" if flag else psi_str,
+                        )
+                    elif psi_obj is not None and not isinstance(psi_obj, dict):
+                        _add_metric("psi", _METRIC_LABELS["psi"], _fmt_metric_value(str(psi_obj)))
+
+                    drop_obj = parsed.get("drop")
+                    if isinstance(drop_obj, dict) and drop_obj.get("drop_oot") is not None:
+                        drop_str = _fmt_metric_value(str(drop_obj["drop_oot"]))
+                        alert = drop_obj.get("alert_oot")
+                        _add_metric(
+                            "gini_drop",
+                            _METRIC_LABELS["gini_drop"],
+                            f"{drop_str} ({alert})" if alert else drop_str,
+                        )
+                    elif parsed.get("gini_drop") is not None:
+                        _add_metric(
+                            "gini_drop",
+                            _METRIC_LABELS["gini_drop"],
+                            _fmt_metric_value(str(parsed["gini_drop"])),
+                        )
+
+                    oot_m = parsed.get("metrics")
+                    if isinstance(oot_m, dict):
+                        for mk in ("gini", "ks", "auc", "brier"):
+                            mv = oot_m.get(mk)
+                            if mv is not None:
+                                _add_metric(
+                                    f"oot_{mk}",
+                                    f"OOT {_METRIC_LABELS[mk]}",
+                                    _fmt_metric_value(str(mv)),
+                                )
+                    else:
+                        for mk, mv in parsed.items():
+                            mkl = str(mk).strip().lower()
+                            if mkl in _METRIC_LABELS and mv is not None:
+                                _add_metric(
+                                    mkl, _METRIC_LABELS[mkl], _fmt_metric_value(str(mv))
+                                )
+                continue
+            label = _METRIC_LABELS.get(kl, str(raw_k))
+            _add_metric(kl, label, _fmt_metric_value(str(raw_v)))
     return collected
 
 
