@@ -74,10 +74,14 @@ class ValidationStep(QWizardPage):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(10)
 
         # Scheme selector: 3 mutually exclusive options (Holdout, K-Fold CV, None).
         self._group_scheme = QGroupBox()
         scheme_layout = QVBoxLayout(self._group_scheme)
+        scheme_layout.setContentsMargins(12, 10, 12, 10)
+        scheme_layout.setSpacing(6)
 
         self._scheme_group = QButtonGroup(self)
         self._scheme_group.setExclusive(True)
@@ -123,6 +127,7 @@ class ValidationStep(QWizardPage):
         self._bar_split.setObjectName("barTrainTestSplit")
         self._bar_split.setRange(0, 100)
         self._bar_split.setValue(HOLDOUT_DEFAULT_PCT)
+        self._bar_split.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._bar_split.setTextVisible(True)
         holdout_layout.addWidget(self._bar_split)
 
@@ -177,6 +182,8 @@ class ValidationStep(QWizardPage):
 
         # Reproducible seed & optional weight-mass stratification (DEC-70).
         seed_form = QFormLayout()
+        seed_form.setContentsMargins(4, 2, 4, 2)
+        seed_form.setVerticalSpacing(8)
         self._lbl_seed = QLabel()
         self._spin_seed = QSpinBox()
         self._spin_seed.setObjectName("spinSeed")
@@ -186,11 +193,21 @@ class ValidationStep(QWizardPage):
 
         self._lbl_stratify_by = QLabel()
         self._lbl_stratify_by.setObjectName("lblStratifyBy")
-        self._combo_stratify_by = QComboBox()
+        strat_host = QWidget()
+        strat_row = QHBoxLayout(strat_host)
+        strat_row.setContentsMargins(0, 0, 0, 0)
+        strat_row.setSpacing(8)
+        self._combo_stratify_by = QComboBox(strat_host)
         self._combo_stratify_by.setObjectName("comboStratifyBy")
         self._combo_stratify_by.addItem("", "count")
         self._combo_stratify_by.addItem("", "weight")
-        seed_form.addRow(self._lbl_stratify_by, self._combo_stratify_by)
+        self._lbl_stratify_hint = QLabel(strat_host)
+        self._lbl_stratify_hint.setObjectName("lblStratifyHint")
+        self._lbl_stratify_hint.setProperty("role", "secondary")
+        self._lbl_stratify_hint.setWordWrap(True)
+        strat_row.addWidget(self._combo_stratify_by, 0)
+        strat_row.addWidget(self._lbl_stratify_hint, 1)
+        seed_form.addRow(self._lbl_stratify_by, strat_host)
         layout.addLayout(seed_form)
 
         # Inline CV minority validation error.
@@ -300,6 +317,8 @@ class ValidationStep(QWizardPage):
             tip = tr("wiz2_s3_stratify_active_tip")
         self._combo_stratify_by.setToolTip(tip)
         self._lbl_stratify_by.setToolTip(tip)
+        self._lbl_stratify_hint.setText(tr("wiz2_s3_stratify_hint_no_weight"))
+        self._lbl_stratify_hint.setVisible(not self._has_weight_col)
 
     # --- Internal logic ----------------------------------------------------
 

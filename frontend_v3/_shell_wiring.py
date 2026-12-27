@@ -16,15 +16,16 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QPushButton, QVBoxLayout, QWidget,
+    QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget,
 )
 
 from frontend_v3 import __version__ as _APP_VERSION
 from frontend_v3._shell_mrm_wiring import (
-    open_batch_scoring_dialog, open_champion_challenger_dialog, open_ecl_dialog,
-    open_load_oot_dialog, open_manual_override_dialog, open_prune_dialog,
-    open_univariate_dialog, open_univariate_export_dialog,
+    close_all_auxiliary_windows, open_batch_scoring_dialog,
+    open_champion_challenger_dialog, open_ecl_dialog, open_load_oot_dialog,
+    open_manual_override_dialog, open_prune_dialog, open_univariate_dialog,
+    open_univariate_export_dialog,
 )
 from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
 from frontend_v3.define_variable_dialog import DefineVariableDialog
@@ -33,20 +34,30 @@ from frontend_v3.export_utils_v2 import (
     export_rules_file, export_summary_file, export_tree_html5,
 )
 from frontend_v3.i18n import tr
-from frontend_v3.icons import load_brand_icon, load_brand_pixmap
+from frontend_v3.help_dialogs import (
+    localize_button_box, open_academic_references_dialog,
+    open_governance_guide_dialog, open_keyboard_shortcuts_dialog,
+)
+from frontend_v3.icons import load_brand_icon, load_brand_lockup_pixmap
 from frontend_v3.model_wizard import ModelWizard
 from frontend_v3.terminal_rule_dialog import TerminalRuleSelectionDialog
-from frontend_v3.theme import PALETTES, available_themes
+from frontend_v3.theme import available_themes
 
 __all__ = [
-    "AboutTreeGovDialog", "apply_wizard_spec", "build_dataset_meta_from_coordinator",
+    "AboutTreeGovDialog", "apply_wizard_spec",
+    "open_academic_references_dialog", "open_governance_guide_dialog",
+    "open_keyboard_shortcuts_dialog",
+    "build_dataset_meta_from_coordinator", "close_all_auxiliary_windows",
+    "close_all_trees", "close_project", "close_univariate_trees",
     "export_destination", "launch_model_wizard", "open_about_dialog",
     "open_advanced_options_dialog", "open_batch_scoring_dialog",
-    "open_champion_challenger_dialog", "open_define_variable_dialog", "open_ecl_dialog",
-    "open_load_oot_dialog", "open_manual_override_dialog", "open_prune_dialog",
+    "open_champion_challenger_dialog",
+    "open_define_variable_dialog", "open_ecl_dialog", "open_load_oot_dialog",
+    "open_manual_override_dialog", "open_prune_dialog",
+    "open_rename_project_dialog",
     "open_select_terminal_rule_dialog", "open_univariate_dialog",
-    "open_univariate_export_dialog", "refresh_all_panels",
-    "show_cv_results", "wire_v2_panels",
+    "open_univariate_export_dialog", "refresh_all_panels", "show_cv_results",
+    "show_tree_tab_context_menu", "wire_v2_panels",
 ]
 
 _EXPORT_DIALOG_SPECS: dict[str, tuple[str, str, str]] = {
@@ -173,11 +184,16 @@ def wire_v2_panels(shell: Any) -> None:
     coord = shell.coordinator
 
     def _on_prune(node_id: int, category: str, reason: str) -> None:
-        try:
-            coord.intervene_prune_branch(node_id, category, reason)
-            refresh_all_panels(shell)
-        except (KeyError, ValueError, RuntimeError) as exc:
-            shell._show_status_message(str(exc))
+        from frontend_v3._shell_interactive_wiring import push_structural_edit
+
+        push_structural_edit(
+            shell,
+            "remove_branch",
+            node_id,
+            category=category,
+            reason=reason,
+            label=tr("ctx_prune_branch"),
+        )
 
     def _on_inspect(node_ids: tuple[int, ...]) -> None:
         try:
@@ -229,6 +245,9 @@ def wire_v2_panels(shell: Any) -> None:
 
     tc.viewport_changed.connect(tm.update_viewport)
     tc.selection.selection_changed.connect(tm.set_selected_nodes)
+    tc.selection.selection_changed.connect(
+        lambda ids: ws.gains_risks_panel.highlight_node(ids[0] if len(ids) == 1 else None)
+    )
     tc.orientation_changed.connect(tm.set_orientation)
     tc.collapsed_changed.connect(tm.set_collapsed_nodes)
     tc.selection_conflict.connect(shell._show_status_message)
@@ -246,6 +265,38 @@ def wire_v2_panels(shell: Any) -> None:
         lambda _fmt: shell._on_export("act_export_rules")
     )
     ws.gains_risks_panel.format_options_changed.connect(_on_gains_fmt)
+
+    def _on_gains_node_selected(nid: int) -> None:
+        if tc.selection.selected_ids() == (nid,):
+            return
+        if tc.selection.select_single(nid):
+            tc.center_on_node(nid)
+
+    ws.gains_risks_panel.node_selected.connect(_on_gains_node_selected)
+
+    def _on_project_loaded(active_tid: str) -> None:
+        has_trained = any(
+            s.flow_state in {"TRAINED", "OOT_READY"}
+            for s in coord.list_tree_summaries()
+        )
+        shell._governance_active = has_trained
+        shell._sync_from_coordinator()
+        if active_tid:
+            refresh_all_panels(shell, active_tid)
+
+    if hasattr(coord, "project_loaded"):
+        coord.project_loaded.connect(_on_project_loaded)
+
+    shell._project_explorer.project_rename_requested.connect(
+        lambda: open_rename_project_dialog(shell)
+    )
+    shell._project_explorer.project_save_as_requested.connect(
+        shell._on_save_project_as
+    )
+
+    from frontend_v3._shell_interactive_wiring import install_interactive_editing
+
+    install_interactive_editing(shell)
 
 
 def refresh_all_panels(shell: Any, tree_id: str | None = None) -> None:
@@ -356,7 +407,9 @@ def launch_model_wizard(shell: Any, *, new_tree: bool = False) -> ModelWizard | 
             return False
 
     engine_descs = (
-        coord.list_engines() if hasattr(coord, "list_engines") else None
+        coord.list_engine_descriptors()
+        if hasattr(coord, "list_engine_descriptors")
+        else None
     )
     wiz = ModelWizard(
         meta,
@@ -628,6 +681,99 @@ def open_define_variable_dialog(shell: Any, column: str | None = None) -> bool:
     return True
 
 
+def close_project(shell: Any, *, force: bool = False) -> bool:
+    """Close current project, auxiliary windows, coordinator state, and reset HUD (DEC-79)."""
+    coord = shell.coordinator
+    summaries = coord.list_tree_summaries()
+    is_dirty = any(s.is_dirty for s in summaries) or any(
+        s.flow_state in {"TRAINED", "OOT_READY"} for s in summaries
+    )
+    if not force and is_dirty and hasattr(shell, "_confirm_destructive"):
+        if not shell._confirm_destructive(
+            tr("menu_file_close_project"), tr("dlg_close_project_body")
+        ):
+            return False
+    close_all_auxiliary_windows(shell)
+    coord.close_project()
+    shell._governance_active = False
+    shell._undo_stack.clear()
+    shell._properties_hud.clear()
+    shell._sync_from_coordinator()
+    return True
+
+
+def close_univariate_trees(shell: Any, *, force: bool = False) -> int:
+    """Close only UNIVARIATE [U] trees while preserving multivariate trees (DEC-79)."""
+    coord = shell.coordinator
+    uni_ids = [
+        s.tree_id
+        for s in coord.list_tree_summaries()
+        if coord.is_univariate_tree(s.tree_id)
+    ]
+    if not uni_ids:
+        shell._show_status_message(tr("msg_no_univariate_trees"))
+        return 0
+    if not force and hasattr(shell, "_confirm_destructive"):
+        if not shell._confirm_destructive(
+            tr("menu_window_close_univariate"),
+            tr("dlg_close_univariate_body").format(n=len(uni_ids)),
+        ):
+            return 0
+    for tid in uni_ids:
+        coord.delete_tree(tid)
+    if not coord.list_tree_summaries():
+        shell._governance_active = False
+        shell._properties_hud.clear()
+    shell._sync_from_coordinator()
+    if coord.active_tree_id is not None:
+        refresh_all_panels(shell, coord.active_tree_id)
+    return len(uni_ids)
+
+
+def close_all_trees(shell: Any, *, force: bool = False) -> int:
+    """Close all open trees while keeping the loaded dataset reference available (DEC-79)."""
+    coord = shell.coordinator
+    summaries = coord.list_tree_summaries()
+    if not summaries:
+        return 0
+    if not force and hasattr(shell, "_confirm_destructive"):
+        if not shell._confirm_destructive(
+            tr("menu_window_close_all"),
+            tr("dlg_close_all_trees_body").format(n=len(summaries)),
+        ):
+            return 0
+    for dto in list(summaries):
+        coord.delete_tree(dto.tree_id)
+    shell._governance_active = False
+    shell._undo_stack.clear()
+    shell._properties_hud.clear()
+    shell._sync_from_coordinator()
+    return len(summaries)
+
+
+def show_tree_tab_context_menu(shell: Any, global_pos: Any) -> QMenu:
+    """Build and display right-click context menu on _tree_tabs.tabBar() (DEC-79/81)."""
+    reg = shell.action_registry
+    coord = shell.coordinator
+    has_uni = any(
+        coord.is_univariate_tree(s.tree_id) for s in coord.list_tree_summaries()
+    )
+    busy = bool(getattr(shell, "_last_ctx", None) and shell._last_ctx.busy)
+    reg["act_close_univariate_trees"].setEnabled(has_uni and not busy)
+    menu = QMenu(shell)
+    menu.setObjectName("treeTabContextMenu")
+    for aid in (
+        "act_window_close_tab",
+        "act_window_close_others",
+        None,
+        "act_close_univariate_trees",
+        "act_close_all_trees",
+    ):
+        menu.addSeparator() if aid is None else menu.addAction(reg[aid])
+    menu.exec(global_pos)
+    return menu
+
+
 class AboutTreeGovDialog(QDialog):
     """Official branded executive Help > About TreeGov modal dialog (DEC-65)."""
 
@@ -657,23 +803,21 @@ class AboutTreeGovDialog(QDialog):
         root.setContentsMargins(22, 20, 22, 16)
         root.setSpacing(12)
 
-        # Clean light card behind official wordmark logo for crisp legibility in Light & Dark.
-        light_pal = PALETTES[available_themes()[0]]
+        # Theme-aware NumFOCUS flat vector lockup (DEC-79: 100% transparent in Light & Dark).
         banner_frame = QFrame(self)
         banner_frame.setObjectName("aboutBannerFrame")
-        banner_frame.setStyleSheet(
-            f"QFrame#aboutBannerFrame {{ background-color: {light_pal['BG']}; "
-            f"border: 1px solid {light_pal['BORDER']}; border-radius: 6px; }}"
-        )
-        banner_lay = QVBoxLayout(banner_frame)
-        banner_lay.setContentsMargins(16, 14, 16, 14)
+        banner_lay = QHBoxLayout(banner_frame)
+        banner_lay.setContentsMargins(18, 14, 18, 14)
+        banner_lay.setSpacing(0)
+        banner_lay.addStretch(1)
         self._lbl_logo = QLabel(banner_frame)
         self._lbl_logo.setObjectName("aboutLogoLabel")
         self._lbl_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._lbl_logo.setPixmap(
-            load_brand_pixmap("logo", size=340, theme=self._theme)
+            load_brand_lockup_pixmap(self._theme, width=320)
         )
         banner_lay.addWidget(self._lbl_logo)
+        banner_lay.addStretch(1)
         root.addWidget(banner_frame)
 
         # Version pill + concise executive tagline.
@@ -767,6 +911,84 @@ class AboutTreeGovDialog(QDialog):
         footer_row.addWidget(self._btn_close)
         root.addLayout(footer_row)
         self._btn_close.setFocus()
+
+
+def open_rename_project_dialog(
+    shell: Any, *, modal: bool = True
+) -> QDialog | str | None:
+    """Open localized modal dialog to rename the active project display name (DEC-81 Pass 3)."""
+    coord = shell.coordinator
+    current_name = coord.project_display_name or shell._logical_dataset_name() or ""
+    dlg = QDialog(shell)
+    dlg.setObjectName("renameProjectDialog")
+    dlg.setModal(True)
+    dlg.setMinimumWidth(380)
+    dlg.setWindowTitle(tr("dlg_rename_project_title"))
+    dlg.setWindowIcon(load_brand_icon(theme=shell.current_theme))
+
+    lay = QVBoxLayout(dlg)
+    lay.setContentsMargins(16, 14, 16, 12)
+    lay.setSpacing(8)
+
+    lbl = QLabel(tr("dlg_rename_project_label"), dlg)
+    edt = QLineEdit(current_name, dlg)
+    edt.setObjectName("edtProjectName")
+    edt.setMaxLength(140)
+    edt.selectAll()
+    lbl_err = QLabel(dlg)
+    lbl_err.setObjectName("lblRenameProjectError")
+    lbl_err.setProperty("severity", "crit")
+    lbl_err.setWordWrap(True)
+    lbl_err.setVisible(False)
+
+    btns = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+        dlg,
+    )
+    localize_button_box(btns)
+    ok_btn = btns.button(QDialogButtonBox.StandardButton.Ok)
+    if ok_btn is not None:
+        ok_btn.setProperty("primary", True)
+    btns.accepted.connect(dlg.accept)
+    btns.rejected.connect(dlg.reject)
+
+    def _validate() -> bool:
+        val = edt.text().strip()
+        if not val:
+            lbl_err.setText(tr("dlg_rename_project_err_empty"))
+            lbl_err.setVisible(True)
+            if ok_btn is not None:
+                ok_btn.setEnabled(False)
+            return False
+        if len(val) > 120:
+            lbl_err.setText(tr("dlg_rename_project_err_max_len").format(max_len=120))
+            lbl_err.setVisible(True)
+            if ok_btn is not None:
+                ok_btn.setEnabled(False)
+            return False
+        lbl_err.setVisible(False)
+        lbl_err.setText("")
+        if ok_btn is not None:
+            ok_btn.setEnabled(True)
+        return True
+
+    edt.textChanged.connect(lambda _t: _validate())
+    _validate()
+    lay.addWidget(lbl)
+    lay.addWidget(edt)
+    lay.addWidget(lbl_err)
+    lay.addWidget(btns)
+
+    if not modal:
+        return dlg
+    if dlg.exec() != QDialog.DialogCode.Accepted:
+        return None
+    new_name = edt.text().strip()
+    if not new_name or len(new_name) > 120:
+        return None
+    coord.set_project_display_name(new_name)
+    shell._sync_from_coordinator()
+    return new_name
 
 
 def open_about_dialog(shell: Any) -> int:

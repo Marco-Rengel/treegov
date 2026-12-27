@@ -9044,6 +9044,38 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Cross-References**: `CHANGELOG.md`; `README.md`; `README.es.md`; `docs/9.0_design_phase9_mrm_and_interactive_workbench.md`; `docs/design_decisions.md` (§40); `docs/methodology.md`; `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `AGENTS.md`.
 
+---
+
+### 26/12/2026 — Phase 9.4 (`DEC-73..81`) Closure & `v1.0.0rc10` Release-Candidate Cutover (`feat/phase9-4-interactive-tree`)
+
+**Status**: ✅ Completed on branch **`feat/phase9-4-interactive-tree`** — formal Phase 9.4 (`DEC-73..81`) documentation closure and release-candidate version cutover **`1.0.0rc9` → `1.0.0rc10`** (`docs/9.0_design_phase9_mrm_and_interactive_workbench.md` promoted to **`AS-BUILT — PHASE 9.1 COMPLETED · PHASE 9.2 COMPLETED · PHASE 9.3 COMPLETED · PHASE 9.4 COMPLETED (DEC-73..81, v1.0.0rc10)`**; `tests/test_exporters.py` 100% untouched; zero automatic `git add`/`commit`/`push`/`tag`).
+
+**Deliverables and Touched Artifacts (Exact Paths)**:
+
+- *Version Cutover (`1.0.0rc9` → `1.0.0rc10`):*
+  - `pyproject.toml` (`version = "1.0.0rc10"`), `frontend_v3/__init__.py` (`__version__ = "1.0.0rc10"`), and `tests/test_workbench_shell_v2.py` (`AboutTreeGovDialog` version assertion updated to `"1.0.0rc10"`).
+- *Phase 9.4A — Backend Interactive Structure, `.tgproj` v2, Ordinal Mode Imputation & `42` MCP Tools (`DEC-73..76`, `DEC-78..80`):*
+  - `backend_v3/_session_structure.py` *(new, 30th `backend_v3/` module, `598 L`, `0` Qt)*, `backend_v3/tree_builder.py` (`prepare`/`grow_from`/`GrowSeed`/`BuildContext`/`route_rows`, `max_depth=0`), `backend_v3/chaid_engine.py`, `backend_v3/crt_engine.py`, `backend_v3/quest_engine.py` (`score_split`), `backend_v3/imputation.py` (deterministic training-set mode imputation for all `ORDINAL` predictors), `backend_v3/_session_interventions.py` (canonical `<base_fp>-iN` progression, reversible undo/redo snapshot store), `backend_v3/_session_modeling.py`, `backend_v3/_session_reporting.py` (`get_node_sample_breakdown`), `backend_v3/_session_univariate.py` (cross-engine `engine_params` isolation), `backend_v3/project_io.py` (`.tgproj` v2 schema `2.0`, `serialize_tree_model`/`deserialize_tree_model`, `serialize_imputation_spec`/`deserialize_imputation_spec`, `dataset_n_rows`, live-rehydration metadata), `backend_v3/session_state.py` (`restore_persisted_tree`, `rehydrate_live_training_cache`, interactive structural Facade methods).
+  - `mcp_v3/tools.py`, `mcp_v3/server.py` (`4` modules, `0` Qt): expanded active MCP registry from `38` to **`42` synchronized tools** (`42 == 42` via `validate_registry_sync`), adding `list_node_candidates`, `grow_node`, `edit_node_split`, and `reorder_node_children`, plus `max_depth >= 0` support on `train`/`grow_and_prune`.
+  - *Backend & MCP Tests:* `tests/test_phase9_4_backend_mcp.py` (`54` tests) plus synchronization updates in `tests/test_imputation.py`, `tests/test_project_io.py`, `tests/test_tree_builder.py`, `tests/test_mcp_{parity,server,tier_a,tools}.py`, and `tests/test_phase9_{1,2,3}_backend_mcp.py`.
+- *Phase 9.4B & Live QA Passes (`DEC-77..81`) — Interactive L1–L4 UI, 2-Mode Governance, 5 Diagnostic Charts, Master-Detail Catalog, Help Suite & Brand Identity:*
+  - `7` new live `frontend_v3/` modules (advancing `frontend_v3/` from `46` to **`53` live modules**, `29` frozen DTOs in `view_models.py`): `mrm_justification_strip.py`, `select_predictor_dialog.py`, `select_surrogate_dialog.py`, `define_split_dialog.py`, `_define_split_editors.py`, `help_dialogs.py` (`KeyboardShortcutsDialog`, `GovernanceGuideDialog`, searchable `AcademicReferencesDialog` with `26+4` clickable DOI/official URLs), and `_shell_interactive_wiring.py` (`439/450 L`).
+  - Updated live UI modules (`governance_step.py` 2-mode `BANKING`/`RESEARCH` GUI + fail-closed `CUSTOM` banner details, `algorithm_step.py` 2-column Master-Detail catalog, `gains_charts.py` 5 executive charts with KS & ROC/AUC, Dark-Mode contrast & individual PNG copy, `gains_risks_panel_v2.py` bidirectional `Gains ↔ TreeMap` sync, `tree_canvas.py` atomic `_CanvasLabelItem`, `node_item.py` true `Testing`/`OOT` breakdowns, `univariate_dialog_v2.py` 2-tab config & 2-tab inspector, `univariate_export_dialog.py`, `workbench_shell.py` `540/550 L`, `_shell_workspace.py` `447/500 L`, `_shell_menus.py` `543/545 L`, `action_registry.py` retirement of sparse `Split Side-by-Side`, `i18n.py` **`EN=1,610 == ES=1,610`**, `styles.qss`, `theme.py`, `icons.py`) and official brand/banner assets (`frontend_v3/resources/brand/`, `docs/assets/treegov_banner_light.jpg`, `docs/assets/treegov_banner_dark.jpg`, `docs/assets/treegov_logo.png`, `docs/assets/treegov_logo_dark.png`; **`47` exact icon SVGs** untouched).
+  - *Frontend Tests:* `tests/test_phase9_4_frontend.py` (`59` tests) plus updates in `tests/test_gui_smoke.py`, `tests/test_model_wizard_v2.py`, `tests/test_mrm_dialogs_v2.py`, `tests/test_panels_and_workbench_v2.py`, `tests/test_phase9_{2,3}_frontend.py`, `tests/test_session_coordinator.py`, `tests/test_visual_system_v2.py`, and `tests/test_workbench_shell_v2.py`.
+- *Phase 9.4C — Formal Documentation Closure (`12` Markdown files):*
+  - Updated `README.md`, `README.es.md` (adaptive `<picture>` Light/Dark hero banners, exact H2 symmetry, all `26+4` references preserved), `CHANGELOG.md` (`[1.0.0rc10] — 2026-12-26`), `docs/9.0_design_phase9_mrm_and_interactive_workbench.md`, `docs/design_decisions.md` (`§41`, `DEC-73..81`), `docs/audit_log.md`, `docs/api.md`, `docs/roadmap.md`, `AGENTS.md`, `docs/estado_proyecto.md`, `docs/contexto_para_nueva_sesion.md`, and `docs/prompt_para_asistente.md`.
+
+**Verified Invariants and Metrics**:
+
+1. **Test Suite Reconciliation:** **`943 passed, 0 failed`** across **`49` test files** (`+120` tests over Phase 9.3's `823`: `+54` in `test_phase9_4_backend_mcp.py`, `+59` in `test_phase9_4_frontend.py`, `+7` across updated v2/packaging/project_io suites; `tests/test_packaging.py` `8/8` exit `0`; `tests/test_exporters.py` 100% untouched).
+2. **Module, MCP, Shell & Visual Invariants:** **`42` MCP tools** (`42 == 42` via `validate_registry_sync`), **`30` `backend_v3/` modules** (`0` Qt), **`53` live `frontend_v3/` modules** (`0` `numpy` outside coordinator/mappers, `workbench_shell.py = 540/550 L`, `_shell_workspace.py = 447/500 L`, `_shell_menus.py = 543/545 L`, `_shell_interactive_wiring.py = 439/450 L`), **`4` `mcp_v3/` modules** (`0` Qt), **`29` frozen DTOs**, **`39` `SessionState` fields**, **`47` exact icon SVGs** + official transparent Light/Dark brand lockups & GitHub banners, and exact **`EN=1,610 == ES=1,610`** i18n parity (`0` AST duplicates).
+3. **Governance, Clean Room (`DEC-29`) & Encoding Hygiene:** **`0`** mentions of specific unbuilt future algorithms, **`0`** Clean Room (`DEC-29`) hits, **`0`** local user paths, **`0`** anglicized acronym plurals or tuteo in `README.es.md`, **`0`** production `assert` statements, and **`0` BOM / `0` CRLF** (100% UTF-8 without BOM / LF-only) across all edited files.
+
+**Tests**: **`943 passed, 0 failed`** (`49` test files, `test_packaging.py` `8/8`, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+
+**Cross-References**: `CHANGELOG.md`; `README.md`; `README.es.md`; `docs/9.0_design_phase9_mrm_and_interactive_workbench.md`; `docs/design_decisions.md` (§41); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `AGENTS.md`.
+
+
 
 
 

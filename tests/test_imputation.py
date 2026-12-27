@@ -107,17 +107,25 @@ def test_guards():
 
 
 def test_ordinal_simbolico_usa_moda_y_numerico_media():
+    # DEC-78: ALL ORDINAL predictors (symbolic and numeric) impute using training-set mode.
     imp = TrainOnlyImputer(logger=logging.getLogger("treegov.imputation.t5"))
     X = pd.DataFrame({
-        "grado": pd.Series(["alto", "bajo", "bajo", None]),      # ordinal simb
-        "nivel": pd.Series([1.0, 2.0, 3.0, np.nan]),             # ordinal num
+        "grado": pd.Series(["alto", "bajo", "bajo", None]),      # symbolic ordinal
+        "nivel": pd.Series([1.0, 2.0, 3.0, np.nan]),             # numeric ordinal (tie -> smallest 1.0)
     })
     sp = imp.fit(X, {"grado": _ORD, "nivel": _ORD})
-    assert sp.modes == {"grado": "bajo"}
-    assert sp.means == {"nivel": 2.0}
+    assert sp.means == {}
+    assert sp.modes == {"grado": "bajo", "nivel": 1.0}
     out = imp.transform(X)
     assert out["grado"].tolist() == ["alto", "bajo", "bajo", "bajo"]
-    assert out["nivel"].tolist() == [1.0, 2.0, 3.0, 2.0]
+    assert out["nivel"].tolist() == [1.0, 2.0, 3.0, 1.0]
+
+    # Numeric ordinal with clear mode (e.g., delinquency counts): never fabricates fractional mean.
+    X_delinq = pd.DataFrame({"delinq": pd.Series([0.0, 0.0, 0.0, 1.0, 2.0, np.nan])})
+    sp2 = imp.fit(X_delinq, {"delinq": _ORD})
+    assert sp2.means == {}
+    assert sp2.modes == {"delinq": 0.0}
+    assert imp.transform(X_delinq)["delinq"].tolist() == [0.0, 0.0, 0.0, 1.0, 2.0, 0.0]
 
 
 def test_imputer_fit_rejects_nonfinite_inf():

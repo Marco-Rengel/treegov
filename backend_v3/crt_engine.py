@@ -725,6 +725,253 @@ class CrtEngine:
         )
         return config
 
+    def score_split(
+        self,
+        x: pd.Series,
+        y: pd.Series,
+        *,
+        predictor: str,
+        predictor_type: PredictorType,
+        target_type: TargetType,
+        threshold: float | None = None,
+        branches: tuple[tuple[object, ...], ...] | None = None,
+        bin_edges: tuple[float, ...] = (),
+        weights: np.ndarray | None = None,
+        **growth_context: object,
+    ) -> SplitConfig:
+        """Score an analyst-supplied binary partition with C&RT's active criterion."""
+        if not isinstance(predictor_type, PredictorType):
+            raise TypeError(f"invalid predictor_type: {predictor_type!r}")
+        if not isinstance(target_type, TargetType):
+            raise TypeError(f"invalid target_type: {target_type!r}")
+        if target_type == TargetType.CONTINUOUS and self._criterion != "gini":
+            raise ValueError(
+                "[CRT] criterion='twoing'/'ordered_twoing' is valid only for "
+                "classification targets (BINARY/CATEGORICAL)"
+            )
+        if bin_edges:
+            raise ValueError(f"[CRT|{predictor!r}] score_split does not accept bin_edges")
+        if (threshold is None) == (branches is None):
+            raise ValueError(
+                f"[CRT|{predictor!r}] score_split requires exactly one of "
+                "threshold or branches"
+            )
+        if branches is not None and len(branches) != 2:
+            raise ValueError(
+                f"[CRT|{predictor!r}] score_split requires exactly 2 branches"
+            )
+
+        xs = pd.Series(x) if not isinstance(x, pd.Series) else x
+        ys = pd.Series(y) if not isinstance(y, pd.Series) else y
+        if len(xs) != len(ys):
+            raise ValueError(
+                f"[CRT|{predictor!r}] x (n={len(xs)}) and y (n={len(ys)}) "
+                "must have the same length"
+            )
+        w_in: np.ndarray | None = None
+        if weights is not None:
+            w_in = np.asarray(weights, dtype=float)
+            if w_in.ndim != 1 or w_in.size != len(xs):
+                raise ValueError(
+                    f"[CRT|{predictor!r}] weights must be 1D of length {len(xs)}"
+                )
+            if not np.all(np.isfinite(w_in)) or np.any(w_in <= 0.0):
+                raise ValueError(
+                    f"[CRT|{predictor!r}] weights must be finite and strictly positive"
+                )
+
+        mask = (xs.notna() & ys.notna()).to_numpy()
+        xd = xs[mask]
+        yd = ys[mask]
+        n_total = int(len(xd))
+        if n_total == 0:
+            raise ValueError(f"[CRT|{predictor!r}] no valid rows to score split")
+        w = w_in[mask] if w_in is not None else np.ones(n_total, dtype=float)
+        w_total = float(w.sum())
+
+        if threshold is not None:
+            th_val = float(threshold)
+            if not math.isfinite(th_val):
+                raise ValueError(f"[CRT|{predictor!r}] threshold must be finite")
+            xv = xd.to_numpy(dtype=float)
+            if not np.all(np.isfinite(xv)):
+                raise ValueError(f"[CRT|{predictor!r}] x contains non-finite values")
+            left_mask = xv <= th_val
+            right_mask = ~left_mask
+            out_threshold: float | None = th_val
+        else:
+            left_mask = xd.isin(list(branches[0])).to_numpy()  # type: ignore[index]
+            right_mask = xd.isin(list(branches[1])).to_numpy()  # type: ignore[index]
+            if np.any(left_mask & right_mask) or not np.all(left_mask | right_mask):
+                raise ValueError(
+                    f"[CRT|{predictor!r}] branches must form an exact disjoint partition"
+                )
+            out_threshold = None
+
+        n_left = int(left_mask.sum())
+        n_right = int(right_mask.sum())
+        if n_left <= 0 or n_right <= 0:
+            raise ValueError(
+                f"[CRT|{predictor!r}] both child branches must be non-empty"
+            )
+
+        continuo_y = target_type == TargetType.CONTINUOUS
+        if continuo_y:
+            yv = yd.to_numpy(dtype=float)
+            if not np.all(np.isfinite(yv)):
+                raise ValueError(f"[CRT|{predictor!r}] y contains non-finite values")
+            mean = float((w * yv).sum()) / w_total
+            yv_c = yv - mean
+            i_parent = max(float((w * yv_c * yv_c).sum()) / w_total, 0.0)
+            w_l = np.array([float(w[left_mask].sum())], dtype=float)
+            w_r = np.array([float(w[right_mask].sum())], dtype=float)
+            s_l = np.array([float((w[left_mask] * yv_c[left_mask]).sum())], dtype=float)
+            s_r = np.array([float((w[right_mask] * yv_c[right_mask]).sum())], dtype=float)
+            q_l = np.array([float((w[left_mask] * yv_c[left_mask] ** 2).sum())], dtype=float)
+            q_r = np.array([float((w[right_mask] * yv_c[right_mask] ** 2).sum())], dtype=float)
+            d_i = float(_var_dI(w_l, s_l, q_l, w_r, s_r, q_r, i_parent, w_total)[0])
+            stat_name = "variance_gain"
+        else:
+            class_order = growth_context.get("class_order")
+            effective_priors = growth_context.get("effective_priors")
+            root_class_weights = growth_context.get("root_class_weights")
+            cost_matrix = growth_context.get("cost_matrix")
+            adjust_priors_by_costs = bool(
+                growth_context.get("adjust_priors_by_costs", False)
+            )
+            codes, classes = pd.factorize(yd, sort=True)
+            k_classes = len(classes)
+            if k_classes < 2:
+                raise ValueError(
+                    f"[CRT|{predictor!r}] cannot score split on a single-class target"
+                )
+            local_order = (
+                self._resolve_local_class_order(
+                    classes, class_order, predictor  # type: ignore[arg-type]
+                )
+                if self._criterion == "ordered_twoing"
+                else None
+            )
+            yint = codes.astype(np.int64)
+            counts = np.bincount(yint, weights=w, minlength=k_classes)
+            w_eff = w
+            local_cost_mat: np.ndarray | None = None
+            if cost_matrix is not None or effective_priors is not None:
+                c_global = (
+                    np.asarray(cost_matrix, dtype=float)
+                    if cost_matrix is not None
+                    else None
+                )
+                k_global = (
+                    len(effective_priors)  # type: ignore[arg-type]
+                    if effective_priors is not None
+                    else (int(c_global.shape[0]) if c_global is not None else k_classes)
+                )
+                local_cls_ids = [
+                    int(raw_c)
+                    if (
+                        isinstance(raw_c, (Integral, np.integer))
+                        and not isinstance(raw_c, (bool, np.bool_))
+                        and 0 <= int(raw_c) < k_global
+                    )
+                    else idx_c
+                    for idx_c, raw_c in enumerate(classes)
+                ]
+                resolved_priors: np.ndarray | None = None
+                if effective_priors is not None:
+                    resolved_priors = np.asarray(effective_priors, dtype=float)
+                elif adjust_priors_by_costs and c_global is not None:
+                    emp = np.zeros(k_global, dtype=float)
+                    for pos_j, cid in enumerate(local_cls_ids):
+                        emp[cid] = float(counts[pos_j]) / w_total
+                    row_sums = c_global.sum(axis=1)
+                    if np.any(row_sums <= 0.0):
+                        raise ValueError(
+                            "[CRT] adjust_priors_by_costs=True requires strictly "
+                            "positive cost row sums C(j) > 0"
+                        )
+                    alt = row_sums * emp
+                    alt_sum = float(alt.sum())
+                    if alt_sum > 0.0:
+                        resolved_priors = alt / alt_sum
+                if c_global is not None and not adjust_priors_by_costs:
+                    if self._criterion in ("twoing", "ordered_twoing"):
+                        raise ValueError(
+                            "[CRT] non-uniform cost_matrix with "
+                            f"criterion={self._criterion!r} requires "
+                            "adjust_priors_by_costs=True"
+                        )
+                    _validate_generalized_gini_concavity(
+                        c_global, self._log, f"CRT|{predictor!r}"
+                    )
+                    local_cost_mat = c_global[np.ix_(local_cls_ids, local_cls_ids)]
+                if resolved_priors is not None:
+                    scales = np.empty(k_classes, dtype=float)
+                    for pos_j, cid in enumerate(local_cls_ids):
+                        root_w = (
+                            float(root_class_weights[cid])  # type: ignore[index]
+                            if root_class_weights is not None
+                            else float(counts[pos_j])
+                        )
+                        if root_w <= 0.0:
+                            raise ValueError(
+                                f"[CRT|{predictor!r}] root class weight for class "
+                                f"{cid} must be > 0"
+                            )
+                        scales[pos_j] = float(resolved_priors[cid]) / root_w
+                    w_eff = w * scales[yint]
+                    eff_counts = counts * scales
+                    eff_total = float(eff_counts.sum())
+                    p = eff_counts / eff_total
+                else:
+                    eff_total = w_total
+                    p = counts / w_total
+            else:
+                eff_total = w_total
+                p = counts / w_total
+
+            i_parent = (
+                float(_generalized_gini_impurity_from_probs(p, local_cost_mat))
+                if local_cost_mat is not None
+                else float(_gini_impurity_from_probs(p))
+            )
+            c_l = np.bincount(
+                yint[left_mask], weights=w_eff[left_mask], minlength=k_classes
+            ).astype(float).reshape(1, k_classes)
+            c_r = np.bincount(
+                yint[right_mask], weights=w_eff[right_mask], minlength=k_classes
+            ).astype(float).reshape(1, k_classes)
+            d_i_arr, _, _ = self._score_cls_splits(
+                c_l, c_r, i_parent, eff_total,
+                local_class_order=local_order, cost_mat=local_cost_mat,
+            )
+            d_i = float(d_i_arr[0])
+            if self._criterion == "twoing":
+                stat_name = "twoing_gain"
+            elif self._criterion == "ordered_twoing":
+                stat_name = "ordered_twoing_gain"
+            else:
+                stat_name = "gini_gain"
+
+        if -1e-12 <= d_i < 0.0:
+            d_i = 0.0
+        if not math.isfinite(d_i) or d_i < 0.0:
+            raise ValueError(
+                f"[CRT|{predictor!r}] invalid split impurity gain ({d_i!r})"
+            )
+        return SplitConfig(
+            predictor=predictor,
+            method="CRT",
+            statistic=d_i,
+            statistic_name=stat_name,  # type: ignore[arg-type]
+            df=(),
+            parent_n=n_total,
+            child_ns=(n_left, n_right),
+            threshold=out_threshold,
+            branches=branches,  # type: ignore[arg-type]
+            impurity_gain=d_i,
+        )
+
     def best_split(
         self,
         X: pd.DataFrame,

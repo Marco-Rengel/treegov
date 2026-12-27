@@ -14,9 +14,13 @@ Architectural contract (docs/8.0.e section 5.2, DEC-08, DEC-10, DEC-34, DEC-35):
 
 from __future__ import annotations
 
+import csv
+import io
 import math
 import os
+import tempfile
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QLocale, Qt, Signal
@@ -34,6 +38,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -41,6 +46,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from frontend_v3.advanced_options_dialog import format_engine_display_name
 from frontend_v3.clipboard_utils import (
     format_table_to_tsv,
     install_table_copy_shortcut,
@@ -68,6 +74,38 @@ _ENGINES: tuple[tuple[str, str], ...] = (
 _INT_METRIC_NAMES: frozenset[str] = frozenset(
     {"n_test", "n_events", "hl_df", "hl_groups", "n_common", "n_total"}
 )
+
+
+def _csv_safe_cell(value: str) -> str:
+    """Protect non-numeric string cells against spreadsheet formula injection."""
+    if not value:
+        return value
+    if value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        try:
+            float(value)
+        except ValueError:
+            return f"'{value}"
+    return value
+
+
+def _write_text_atomic(text: str, output_path: str | Path) -> Path:
+    """Write UTF-8 (no BOM) text with LF line endings atomically."""
+    target = Path(output_path)
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(normalized)
+        os.replace(tmp_path, target)
+    except Exception:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+    return target
 
 
 def _repolish(widget: QWidget) -> None:
@@ -154,7 +192,13 @@ class ChampionChallengerDialog(QDialog):
         self._bus_connected = False
 
         self.setObjectName("championChallengerDialogV2")
-        self.setModal(True)
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.WindowMinimizeButtonHint
+            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
+        self.setModal(False)
         self.resize(780, 560)
 
         self._build_ui()
@@ -225,6 +269,9 @@ class ChampionChallengerDialog(QDialog):
         # Mode context banner (RESEARCH / CUSTOM)
         self._mode_banner = QFrame(self)
         self._mode_banner.setObjectName("ccModeBanner")
+        self._mode_banner.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         mode_lay = QHBoxLayout(self._mode_banner)
         mode_lay.setContentsMargins(8, 5, 8, 5)
         self._lbl_mode_msg = QLabel(self._mode_banner)
@@ -237,6 +284,9 @@ class ChampionChallengerDialog(QDialog):
         self._mixed_banner = QFrame(self)
         self._mixed_banner.setObjectName("ccMixedGovBanner")
         self._mixed_banner.setProperty("severity", "warn")
+        self._mixed_banner.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         mixed_lay = QHBoxLayout(self._mixed_banner)
         mixed_lay.setContentsMargins(8, 6, 8, 6)
         self._lbl_mixed_icon = QLabel(self._mixed_banner)
@@ -319,6 +369,13 @@ class ChampionChallengerDialog(QDialog):
         self._lbl_summary.setVisible(False)
         layout.addWidget(self._lbl_summary)
 
+        self._lbl_empty_results = QLabel(self)
+        self._lbl_empty_results.setObjectName("ccEmptyResultsLabel")
+        self._lbl_empty_results.setProperty("role", "secondary")
+        self._lbl_empty_results.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._lbl_empty_results.setWordWrap(True)
+        layout.addWidget(self._lbl_empty_results, 1)
+
         self._table = QTableWidget(0, 4, self)
         self._table.setObjectName("ccMetricsTable")
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -328,8 +385,12 @@ class ChampionChallengerDialog(QDialog):
         self._table.setAlternatingRowColors(True)
         self._table.verticalHeader().setVisible(False)
         header = self._table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setStretchLastSection(True)
+        header.setMinimumSectionSize(110)
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col_i in (1, 2, 3):
+            header.setSectionResizeMode(col_i, QHeaderView.ResizeMode.Interactive)
+            self._table.setColumnWidth(col_i, 125)
         self._table.setVisible(False)
         self._copy_shortcut = install_table_copy_shortcut(self._table)
         layout.addWidget(self._table, 1)
@@ -340,10 +401,17 @@ class ChampionChallengerDialog(QDialog):
         self._btn_copy.setEnabled(False)
         self._btn_copy.clicked.connect(self._on_copy_tsv)
         btn_row.addWidget(self._btn_copy)
+
+        self._btn_export = QPushButton(self)
+        self._btn_export.setObjectName("btnExportCcReport")
+        self._btn_export.setEnabled(False)
+        self._btn_export.clicked.connect(self._on_export_report)
+        btn_row.addWidget(self._btn_export)
         btn_row.addStretch(1)
 
         self._btn_run = QPushButton(self)
         self._btn_run.setObjectName("btnRunCcComparison")
+        self._btn_run.setProperty("primary", True)
         self._btn_run.clicked.connect(self.execute_comparison)
         self._btn_close = QPushButton(self)
         self._btn_close.setObjectName("btnCloseCc")
@@ -361,7 +429,8 @@ class ChampionChallengerDialog(QDialog):
         self._champ_combo.clear()
         self._chall_combo.clear()
         for dto in self._trained_trees:
-            label = f"{dto.name} [{dto.governance_mode}] ({dto.engine})"
+            eng_disp = format_engine_display_name(dto.engine)
+            label = f"{dto.name} [{dto.governance_mode}] ({eng_disp})"
             self._champ_combo.addItem(label, dto.tree_id)
             self._chall_combo.addItem(label, dto.tree_id)
         self._chall_combo.addItem("", _ON_THE_FLY_TAG)
@@ -575,8 +644,124 @@ class ChampionChallengerDialog(QDialog):
                         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                     )
                 self._table.setItem(row_idx, col_idx, item)
+        self._lbl_empty_results.setVisible(False)
         self._table.setVisible(True)
-        self._btn_copy.setEnabled(len(dto.metrics) > 0)
+        has_metrics = len(dto.metrics) > 0
+        self._btn_copy.setEnabled(has_metrics)
+        self._btn_export.setEnabled(has_metrics)
+
+    def _report_headers(self) -> tuple[str, str, str, str]:
+        mode = self._stamp.governance_mode
+        if mode in ("RESEARCH", "CUSTOM"):
+            return (
+                tr("cc_col_metric"),
+                tr("mrm2_cc_col_model_a"),
+                tr("mrm2_cc_col_model_b"),
+                tr("cc_col_delta"),
+            )
+        return (
+            tr("cc_col_metric"),
+            tr("cc_col_champion"),
+            tr("cc_col_challenger"),
+            tr("cc_col_delta"),
+        )
+
+    def format_report_csv(self) -> str:
+        """Format the active comparison result as formula-safe CSV text."""
+        if self._result_dto is None:
+            return ""
+        dto = self._result_dto
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        meta_rows = [
+            ("champion_fingerprint", dto.champion_fingerprint),
+            ("champion_mode", dto.champion_mode),
+            ("champion_coverage", f"{dto.champion_coverage * 100.0:.2f}%"),
+            ("challenger_fingerprint", dto.challenger_fingerprint),
+            ("challenger_mode", dto.challenger_mode),
+            ("challenger_coverage", f"{dto.challenger_coverage * 100.0:.2f}%"),
+            ("common_routed", str(int(dto.n_common_routed))),
+            ("total_rows", str(int(dto.n_total))),
+            ("mixed_governance_warning", str(bool(dto.mixed_governance_warning))),
+        ]
+        writer.writerow(["Field", "Value"])
+        for k, v in meta_rows:
+            writer.writerow([_csv_safe_cell(str(k)), _csv_safe_cell(str(v))])
+        writer.writerow([])
+        writer.writerow([_csv_safe_cell(h) for h in self._report_headers()])
+        for name, champ_v, chall_v, delta_v in dto.metrics:
+            writer.writerow(
+                [
+                    _csv_safe_cell(str(name)),
+                    _csv_safe_cell(_format_metric(name, champ_v)),
+                    _csv_safe_cell(_format_metric(name, chall_v)),
+                    _csv_safe_cell(_format_metric(name, delta_v)),
+                ]
+            )
+        return buf.getvalue()
+
+    def format_report_markdown(self) -> str:
+        """Format the active comparison result as a Markdown report."""
+        if self._result_dto is None:
+            return ""
+        dto = self._result_dto
+        h0, h1, h2, h3 = self._report_headers()
+        lines = [
+            f"# {self.windowTitle()}",
+            "",
+            f"- **Champion Fingerprint:** `{dto.champion_fingerprint}` ({dto.champion_mode}, coverage `{dto.champion_coverage * 100.0:.2f}%`)",
+            f"- **Challenger Fingerprint:** `{dto.challenger_fingerprint}` ({dto.challenger_mode}, coverage `{dto.challenger_coverage * 100.0:.2f}%`)",
+            f"- **Common Routed:** `{int(dto.n_common_routed)}` / `{int(dto.n_total)}`",
+        ]
+        if dto.mixed_governance_warning:
+            lines.append("- **Warning:** `MIXED_GOVERNANCE_COMPARISON`")
+        lines.extend(
+            [
+                "",
+                f"| {h0} | {h1} | {h2} | {h3} |",
+                "| --- | ---: | ---: | ---: |",
+            ]
+        )
+        for name, champ_v, chall_v, delta_v in dto.metrics:
+            lines.append(
+                f"| {name} | {_format_metric(name, champ_v)} | "
+                f"{_format_metric(name, chall_v)} | {_format_metric(name, delta_v)} |"
+            )
+        return "\n".join(lines) + "\n"
+
+    def export_report_to_path(self, output_path: str | Path) -> Path:
+        """Export the comparison report as CSV or Markdown based on extension."""
+        if self._result_dto is None:
+            raise ValueError("No comparison result available to export")
+        target = Path(output_path)
+        text = (
+            self.format_report_markdown()
+            if target.suffix.lower() == ".md"
+            else self.format_report_csv()
+        )
+        return _write_text_atomic(text, target)
+
+    def _on_export_report(self) -> None:
+        if self._result_dto is None:
+            return
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            tr("mrm2_cc_export_dialog_title"),
+            "champion_challenger_report.csv",
+            tr("mrm2_cc_export_filter"),
+        )
+        if not path:
+            return
+        out_path = Path(path)
+        if not out_path.suffix:
+            out_path = out_path.with_suffix(
+                ".md" if "md" in selected_filter.lower() else ".csv"
+            )
+        try:
+            self.export_report_to_path(out_path)
+        except OSError as exc:
+            self._lbl_error.setText(str(exc))
+            self._lbl_error.setVisible(True)
 
     def _on_copy_tsv(self) -> None:
         tsv = format_table_to_tsv(self._table)
@@ -591,6 +776,7 @@ class ChampionChallengerDialog(QDialog):
     def _refresh_icons(self) -> None:
         self.setWindowIcon(load_icon("split-view", theme=self._theme))
         self._btn_copy.setIcon(load_icon("copy-tsv", theme=self._theme))
+        self._btn_export.setIcon(load_icon("export", theme=self._theme))
         self._lbl_mixed_icon.setPixmap(
             load_icon("warning-amber", theme=self._theme).pixmap(16, 16)
         )
@@ -617,6 +803,7 @@ class ChampionChallengerDialog(QDialog):
         self._lbl_n_groups.setText(tr("cc_n_groups_label"))
         self._btn_browse_eval.setText(tr("scoring_btn_browse"))
         self._btn_copy.setText(tr("mrm2_btn_copy_tsv"))
+        self._btn_export.setText(tr("mrm2_cc_btn_export_report"))
         self._btn_run.setText(tr("scoring_btn_execute"))
         self._btn_close.setText(tr("mrm2_btn_close"))
 
@@ -668,6 +855,7 @@ class ChampionChallengerDialog(QDialog):
             )
             self._mode_banner.setVisible(False)
 
+        self._lbl_empty_results.setText(tr("mrm2_cc_empty_hint"))
         self._on_selector_changed()
         if self._result_dto is not None:
             self.render_result(self._result_dto)

@@ -71,7 +71,7 @@ def test_json_dumps_allow_nan_false_never_raises():
 # --- Registro de herramientas ---
 
 def test_tools_registry_has_38_tools():
-    assert len(TOOLS) == 38
+    assert len(TOOLS) == 42
     names = {t.name for t in TOOLS}
     assert {
         "list_engines",

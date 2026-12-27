@@ -669,6 +669,161 @@ class ChaidEngine:
         )
         return config
 
+    def score_split(
+        self,
+        x: pd.Series,
+        y: pd.Series,
+        *,
+        predictor: str,
+        predictor_type: PredictorType,
+        target_type: TargetType,
+        threshold: float | None = None,
+        branches: tuple[tuple[object, ...], ...] | None = None,
+        bin_edges: tuple[float, ...] = (),
+        weights: np.ndarray | None = None,
+        **growth_context: object,
+    ) -> SplitConfig:
+        """Score an analyst-supplied partition with CHAID's test kernel (no search)."""
+        del growth_context
+        if not isinstance(predictor_type, PredictorType):
+            raise TypeError(f"invalid predictor_type: {predictor_type!r}")
+        if not isinstance(target_type, TargetType):
+            raise TypeError(f"invalid target_type: {target_type!r}")
+        if threshold is not None or branches is None:
+            raise ValueError(
+                f"[CHAID|{predictor!r}] score_split requires branches and threshold=None"
+            )
+        if len(branches) < 2:
+            raise ValueError(
+                f"[CHAID|{predictor!r}] score_split requires at least 2 branches"
+            )
+        xs = pd.Series(x) if not isinstance(x, pd.Series) else x
+        ys = pd.Series(y) if not isinstance(y, pd.Series) else y
+        if len(xs) != len(ys):
+            raise ValueError(
+                f"[CHAID|{predictor!r}] x (n={len(xs)}) and y (n={len(ys)}) "
+                "must have the same length"
+            )
+        w: np.ndarray | None = None
+        if weights is not None:
+            w = np.asarray(weights, dtype=float)
+            if w.ndim != 1 or w.size != len(xs):
+                raise ValueError(
+                    f"[CHAID|{predictor!r}] weights must be 1D of length {len(xs)}"
+                )
+            if not np.all(np.isfinite(w)) or np.any(w <= 0.0):
+                raise ValueError(
+                    f"[CHAID|{predictor!r}] weights must be finite and strictly positive"
+                )
+
+        mask = xs.notna().to_numpy() & ys.notna().to_numpy()
+        xd = xs[mask]
+        yd = ys[mask]
+        wd = w[mask] if w is not None else None
+        n_total = int(len(xd))
+        r = len(branches)
+        edges_tuple = tuple(float(e) for e in bin_edges)
+
+        branch_of_row = np.full(n_total, -1, dtype=np.int64)
+        if edges_tuple:
+            vals = xd.to_numpy(dtype=float)
+            if not np.all(np.isfinite(vals)):
+                raise ValueError(
+                    f"[CHAID|{predictor!r}] x contains non-finite values"
+                )
+            bin_idx = np.digitize(vals, edges_tuple, right=True)
+            n_bins = len(edges_tuple) + 1
+            bin_map = np.full(n_bins, -1, dtype=np.int64)
+            for j, group in enumerate(branches):
+                for lbl in group:
+                    bin_map[int(str(lbl)[4:])] = j
+            branch_of_row = bin_map[bin_idx]
+        else:
+            for j, group in enumerate(branches):
+                g_mask = xd.isin(list(group)).to_numpy()
+                if np.any(branch_of_row[g_mask] >= 0):
+                    raise ValueError(
+                        f"[CHAID|{predictor!r}] overlapping branches in score_split"
+                    )
+                branch_of_row[g_mask] = j
+
+        if np.any(branch_of_row < 0):
+            raise ValueError(
+                f"[CHAID|{predictor!r}] branches do not cover all observed rows"
+            )
+        counts = np.bincount(branch_of_row, minlength=r)
+        if np.any(counts <= 0):
+            raise ValueError(
+                f"[CHAID|{predictor!r}] every branch must contain at least one row"
+            )
+        child_ns = tuple(int(c) for c in counts)
+        w_eff = wd if wd is not None else np.ones(n_total, dtype=float)
+        continuo = target_type == TargetType.CONTINUOUS
+
+        if not continuo:
+            y_codes, y_classes = pd.factorize(yd, sort=True)
+            k_cls = int(len(y_classes))
+            if k_cls < 2:
+                raise ValueError(
+                    f"[CHAID|{predictor!r}] cannot score split on a single-class target"
+                )
+            table = np.bincount(
+                branch_of_row * k_cls + y_codes,
+                weights=w_eff,
+                minlength=r * k_cls,
+            ).reshape(r, k_cls)
+            res = (
+                likelihood_ratio_g2(table)
+                if self._chi2_method == "likelihood_ratio"
+                else pearson_chi2(table)
+            )
+            stat_name = "g2" if self._chi2_method == "likelihood_ratio" else "chi2"
+        else:
+            if n_total <= r:
+                raise ValueError(
+                    f"[CHAID|{predictor!r}] insufficient residual degrees of freedom "
+                    f"(n={n_total}, r={r})"
+                )
+            yv = yd.to_numpy(dtype=float)
+            if not np.all(np.isfinite(yv)):
+                raise ValueError(
+                    f"[CHAID|{predictor!r}] y contains non-finite values"
+                )
+            matrix = np.column_stack([
+                np.bincount(branch_of_row, weights=w_eff, minlength=r),
+                np.bincount(branch_of_row, weights=w_eff * yv, minlength=r),
+                np.bincount(branch_of_row, weights=w_eff * yv * yv, minlength=r),
+            ])
+            groups = [(j,) for j in range(r)]
+            res = self._f_from_sufficients(
+                matrix,
+                groups,
+                counts=counts.astype(float) if wd is not None else None,
+            )
+            stat_name = "f"
+
+        stat_val = float(res.statistic)
+        if not math.isfinite(stat_val):
+            raise ValueError(
+                f"[CHAID|{predictor!r}] split statistic is non-finite ({stat_val!r})"
+            )
+        p_val = float(res.p_value)
+        return SplitConfig(
+            predictor=predictor,
+            method="CHAID_EXHAUSTIVE" if self.exhaustive else "CHAID",
+            statistic=stat_val,
+            statistic_name=stat_name,  # type: ignore[arg-type]
+            df=res.df,
+            parent_n=n_total,
+            child_ns=child_ns,
+            p_value=p_val,
+            p_value_adjusted=p_val,
+            bonferroni_multiplier=1,
+            n_merges=0,
+            branches=branches,  # type: ignore[arg-type]
+            bin_edges=edges_tuple,
+        )
+
     def best_split(
         self,
         X: pd.DataFrame,

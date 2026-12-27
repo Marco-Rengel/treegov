@@ -29,8 +29,9 @@ import re
 from collections.abc import Mapping
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent, QFont
+from PySide6.QtGui import QCloseEvent, QFont, QFontMetrics
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QButtonGroup,
     QCheckBox,
@@ -39,11 +40,15 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMenu,
     QPushButton,
     QRadioButton,
+    QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -56,7 +61,8 @@ from frontend_v3.clipboard_utils import (
     install_table_copy_shortcut,
     sanitize_spreadsheet_cell,
 )
-from frontend_v3.gains_charts import GainsCharts
+from frontend_v3.gains_charts import GainsCharts, parse_leaf_node_id
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr, tr_term
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
@@ -931,6 +937,9 @@ def _dto_to_charts_payload(
                 chart_rows.append(
                     {
                         "label": node_lbl,
+                        "node_id": parse_leaf_node_id(node_lbl),
+                        "n_cum": cum_n,
+                        "n_bad_cum": cum_bad,
                         "pop_cum_pct": pop_cum_pct,
                         "bad_cum_pct": bad_cum_pct,
                         "bad_rate": bad_rate,
@@ -1074,6 +1083,7 @@ class GainsFormatDialog(QDialog):
         )
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
+        localize_button_box(self._buttons)
         layout.addWidget(self._buttons)
 
         self._rb_nodes.toggled.connect(lambda _c: self._sync_controls())
@@ -1107,6 +1117,7 @@ class GainsFormatDialog(QDialog):
         self._chk_target_pct.setText(tr("v2p_gains_fmt_target_pct"))
         self._chk_hold_training_order.setText(tr("v2p_gains_fmt_hold_training"))
         self._chk_hold_training_order.setToolTip(tr("v2p_gains_fmt_hold_training_tip"))
+        localize_button_box(self._buttons)
 
     def _on_language_changed(self, _lang: str) -> None:
         self.retranslate_ui()
@@ -1125,11 +1136,18 @@ class GainsFormatDialog(QDialog):
         super().closeEvent(event)
 
 
+def _node_label_candidates(node_id: int) -> frozenset[str]:
+    """Build normalized candidate labels matching a leaf ``node_id`` in Gains rows/charts."""
+    nid = int(node_id)
+    return frozenset({f"l{nid}", f"n{nid}", str(nid), f"node {nid}", f"nodo {nid}"})
+
+
 class GainsRisksPanelV2(QWidget):
     """Unified 4-subview Gains & Risks panel consuming ``GainsRisksSnapshotDTO``."""
 
     format_changed = Signal(str, int)  # (gains_by, n_buckets)
     format_options_changed = Signal(dict)  # full options incl. hold_training_order (DEC-54)
+    node_selected = Signal(int)  # bidirectional leaf sync -> TreeMap / TreeCanvas / HUD (DEC-81)
 
     def __init__(
         self,
@@ -1148,6 +1166,8 @@ class GainsRisksPanelV2(QWidget):
         self._last_training_order: tuple[str, ...] = ()
         self._target_type: str = "binary"
         self._gains_sort_order: str = "rate_desc"
+        self._highlighted_node_id: int | None = None
+        self._syncing_node_selection: bool = False
         self._bus_connected: bool = False
 
         self._sub_buttons: list[QPushButton] = []
@@ -1177,31 +1197,44 @@ class GainsRisksPanelV2(QWidget):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(6)
 
-        # Top sub-view selector bar + Gains sort selector + Copy TSV + Format.
-        bar = QHBoxLayout()
+        # Row 1: Dedicated spacious sub-view navigation bar (zero clipping at 1024..1920px).
+        nav_bar = QHBoxLayout()
+        nav_bar.setContentsMargins(0, 0, 0, 0)
+        nav_bar.setSpacing(6)
         self._sub_group = QButtonGroup(self)
         self._sub_group.setExclusive(True)
         for idx, key in enumerate(SUBVIEW_KEYS):
             btn = QPushButton()
             btn.setObjectName(f"btnGainsSub_{key}")
+            btn.setProperty("subTab", True)
             btn.setCheckable(True)
+            btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.clicked.connect(lambda _c=False, i=idx: self.select_subview(i))
             self._sub_group.addButton(btn, idx)
             self._sub_buttons.append(btn)
-            bar.addWidget(btn)
+            nav_bar.addWidget(btn)
 
         self._lbl_scope_chip = QLabel()
         self._lbl_scope_chip.setObjectName("lblGainsScopeChip")
         self._lbl_scope_chip.setProperty("modelScope", "UNIVARIATE")
         self._lbl_scope_chip.setVisible(False)
-        bar.addWidget(self._lbl_scope_chip)
-        bar.addStretch(1)
+        nav_bar.addWidget(self._lbl_scope_chip)
+        nav_bar.addStretch(1)
+        layout.addLayout(nav_bar)
+
+        # Row 2: Slim contextual actions bar for Gains / Charts sub-views (DEC-81).
+        self._actions_bar = QWidget(self)
+        self._actions_bar.setObjectName("gainsActionsBar")
+        act_row = QHBoxLayout(self._actions_bar)
+        act_row.setContentsMargins(0, 0, 0, 0)
+        act_row.setSpacing(6)
 
         self._lbl_order_locked = QLabel()
         self._lbl_order_locked.setObjectName("lblGainsOrderLocked")
         self._lbl_order_locked.setProperty("role", "info")
         self._lbl_order_locked.setVisible(False)
-        bar.addWidget(self._lbl_order_locked)
+        act_row.addWidget(self._lbl_order_locked)
 
         self._combo_gains_sort = QComboBox()
         self._combo_gains_sort.setObjectName("comboGainsSort")
@@ -1213,25 +1246,38 @@ class GainsRisksPanelV2(QWidget):
         self._combo_gains_sort.currentIndexChanged.connect(
             self._on_gains_sort_changed
         )
-        bar.addWidget(self._combo_gains_sort)
+        act_row.addWidget(self._combo_gains_sort)
+        act_row.addStretch(1)
 
         self._btn_copy_gains = QPushButton()
         self._btn_copy_gains.setObjectName("btnCopyGainsTable")
         self._btn_copy_gains.setEnabled(False)
         self._btn_copy_gains.clicked.connect(self._on_copy_gains_table)
-        bar.addWidget(self._btn_copy_gains)
+        act_row.addWidget(self._btn_copy_gains)
 
         self._btn_copy_charts = QPushButton()
         self._btn_copy_charts.setObjectName("btnCopyChartsImage")
         self._btn_copy_charts.setEnabled(False)
-        self._btn_copy_charts.clicked.connect(self._on_copy_charts_image)
-        bar.addWidget(self._btn_copy_charts)
+        self._copy_charts_menu = QMenu(self._btn_copy_charts)
+        self._copy_charts_menu.setObjectName("menuCopyChartsImage")
+        self._act_copy_charts_full = self._copy_charts_menu.addAction("")
+        self._act_copy_charts_full.triggered.connect(self._on_copy_charts_image)
+        self._copy_charts_menu.addSeparator()
+        self._act_copy_chart_by_kind: dict[str, object] = {}
+        for kind in ("cumulative", "ks", "roc", "response", "lift"):
+            act = self._copy_charts_menu.addAction("")
+            act.triggered.connect(
+                lambda _c=False, k=kind: self._on_copy_single_chart(k)
+            )
+            self._act_copy_chart_by_kind[kind] = act
+        self._btn_copy_charts.setMenu(self._copy_charts_menu)
+        act_row.addWidget(self._btn_copy_charts)
 
         self._btn_format = QPushButton()
         self._btn_format.setObjectName("btnGainsFormat")
         self._btn_format.clicked.connect(self.open_format_dialog)
-        bar.addWidget(self._btn_format)
-        layout.addLayout(bar)
+        act_row.addWidget(self._btn_format)
+        layout.addWidget(self._actions_bar)
 
         # Contextual RESEARCH non-prudential / CUSTOM amber banner.
         self._mode_banner = QFrame()
@@ -1251,6 +1297,9 @@ class GainsRisksPanelV2(QWidget):
         # Sub-view 0: Executive 9-column Gains Table (DEC-51).
         self._tbl_gains = self._make_table("tblGainsV2")
         self._tbl_gains.setAlternatingRowColors(True)
+        self._tbl_gains.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
         self._tbl_gains.setWordWrap(False)
         self._tbl_gains.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
@@ -1258,12 +1307,22 @@ class GainsRisksPanelV2(QWidget):
         gains_hdr = self._tbl_gains.horizontalHeader()
         gains_hdr.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         gains_hdr.setStretchLastSection(False)
+        self._tbl_gains.itemSelectionChanged.connect(
+            self._on_gains_table_selection_changed
+        )
+        self._tbl_gains.cellClicked.connect(self._on_gains_table_cell_clicked)
         self._stack.addWidget(self._tbl_gains)
 
-        # Sub-view 1: Charts (reusing GainsCharts [REUTILIZAR]).
+        # Sub-view 1: Executive KPI strip + 5 synchronized MRM curves (DEC-81).
         self._charts = GainsCharts(self)
         self._charts.setObjectName("gainsChartsV2")
-        self._stack.addWidget(self._charts)
+        self._charts.point_selected.connect(self._on_chart_point_selected)
+        charts_scroll = QScrollArea(self)
+        charts_scroll.setObjectName("gainsChartsScroll")
+        charts_scroll.setWidgetResizable(True)
+        charts_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        charts_scroll.setWidget(self._charts)
+        self._stack.addWidget(charts_scroll)
 
         # Sub-view 2: Risks & Classification (DEC-51 executive layout).
         risks_page = QWidget()
@@ -1419,6 +1478,7 @@ class GainsRisksPanelV2(QWidget):
         self._sub_buttons[idx].setChecked(True)
         on_gains = idx == 0
         on_charts = idx == 1
+        self._actions_bar.setVisible(idx in (0, 1))
         self._combo_gains_sort.setVisible(on_gains)
         self._btn_copy_gains.setVisible(on_gains)
         self._btn_copy_charts.setVisible(on_charts)
@@ -1444,7 +1504,105 @@ class GainsRisksPanelV2(QWidget):
         self._render()
 
     def clear(self) -> None:
+        self._highlighted_node_id = None
         self.set_snapshot(None)
+
+    def highlight_node(self, node_id: int | None) -> bool:
+        """Highlight the matching leaf row in Gains Table and marker on all 5 Charts (DEC-80/81)."""
+        self._highlighted_node_id = None if node_id is None else int(node_id)
+        return self._apply_highlighted_node()
+
+    def _apply_highlighted_node(self) -> bool:
+        prev_sync = self._syncing_node_selection
+        self._syncing_node_selection = True
+        try:
+            if self._highlighted_node_id is None:
+                self._tbl_gains.clearSelection()
+                self._charts._pinned_index = -1
+                self._charts.set_active_index(-1)
+                return False
+
+            candidates = _node_label_candidates(self._highlighted_node_id)
+            matched_row = -1
+            for r in range(self._tbl_gains.rowCount()):
+                item = self._tbl_gains.item(r, 0)
+                if item is not None and item.text().strip().lower() in candidates:
+                    matched_row = r
+                    break
+            if matched_row >= 0:
+                self._tbl_gains.selectRow(matched_row)
+                target_item = self._tbl_gains.item(matched_row, 0)
+                if target_item is not None:
+                    self._tbl_gains.scrollToItem(target_item)
+            else:
+                self._tbl_gains.clearSelection()
+
+            matched_pt = -1
+            for kind in ("cumulative", "ks", "roc", "response", "lift"):
+                chart_view = self._charts._charts.get(kind)
+                if chart_view is None:
+                    continue
+                meta_list = chart_view._point_meta
+                if meta_list:
+                    for idx, meta in enumerate(meta_list):
+                        meta_nid = meta.get("node_id")
+                        lbl = str(meta.get("node_label", "")).strip().lower()
+                        if meta_nid == self._highlighted_node_id or lbl in candidates:
+                            matched_pt = idx
+                            break
+                    break
+            if matched_pt >= 0:
+                self._charts._pinned_index = matched_pt
+                self._charts.set_active_index(matched_pt)
+            else:
+                self._charts._pinned_index = -1
+                self._charts.set_active_index(-1)
+            return matched_row >= 0 or matched_pt >= 0
+        finally:
+            self._syncing_node_selection = prev_sync
+
+    def _emit_selected_node(self, node_id: int) -> None:
+        if self._syncing_node_selection:
+            return
+        self._syncing_node_selection = True
+        try:
+            self._highlighted_node_id = int(node_id)
+            self._apply_highlighted_node()
+            self.node_selected.emit(int(node_id))
+        finally:
+            self._syncing_node_selection = False
+
+    def _on_gains_table_cell_clicked(self, row: int, _col: int) -> None:
+        if self._syncing_node_selection:
+            return
+        item = self._tbl_gains.item(row, 0)
+        if item is None:
+            return
+        nid = parse_leaf_node_id(item.text())
+        if nid is not None:
+            self._emit_selected_node(nid)
+
+    def _on_gains_table_selection_changed(self) -> None:
+        if self._syncing_node_selection:
+            return
+        sel_rows = sorted({idx.row() for idx in self._tbl_gains.selectedIndexes()})
+        if len(sel_rows) != 1:
+            return
+        item = self._tbl_gains.item(sel_rows[0], 0)
+        if item is None:
+            return
+        nid = parse_leaf_node_id(item.text())
+        if nid is not None and nid != self._highlighted_node_id:
+            self._emit_selected_node(nid)
+
+    def _on_chart_point_selected(self, idx: int) -> None:
+        if self._syncing_node_selection or idx < 0:
+            return
+        nid = self._charts.node_id_at(idx)
+        if nid is None:
+            nid = parse_leaf_node_id(self._charts.label_at(idx))
+        if nid is not None:
+            self._emit_selected_node(nid)
 
     def open_format_dialog(self) -> None:
         dlg = GainsFormatDialog(
@@ -1483,12 +1641,11 @@ class GainsRisksPanelV2(QWidget):
 
     def _on_copy_charts_image(self) -> None:
         """Capture GainsCharts as a PNG pixmap and copy it to the system clipboard."""
-        pixmap = self._charts.grab()
-        if pixmap.isNull():
-            return
-        clip = QApplication.clipboard()
-        if clip is not None:
-            clip.setPixmap(pixmap)
+        self._charts.copy_full_panel_image()
+
+    def _on_copy_single_chart(self, kind: str) -> None:
+        """Capture a single diagnostic chart PNG and copy it to the system clipboard."""
+        self._charts.copy_chart_image(kind)
 
     def _on_copy_risks_table(self) -> None:
         copy_table_to_tsv(self._tbl_confusion)
@@ -1499,50 +1656,57 @@ class GainsRisksPanelV2(QWidget):
     # --- Rendering ---------------------------------------------------------
 
     def _render_gains_table(self) -> None:
-        self._tbl_gains.setRowCount(0)
-        self._tbl_gains.setColumnCount(0)
-        if self._dto is None:
-            self._btn_copy_gains.setEnabled(False)
+        prev_sync = self._syncing_node_selection
+        self._syncing_node_selection = True
+        try:
+            self._tbl_gains.setRowCount(0)
+            self._tbl_gains.setColumnCount(0)
+            if self._dto is None:
+                self._btn_copy_gains.setEnabled(False)
+                self._sync_order_lock_chrome()
+                return
+
+            dto = self._dto
+            mode = dto.stamp.governance_mode
+            headers = _executive_gains_headers(mode)
+            locked_order = self._effective_locked_order()
+            exec_rows = _extract_executive_gains_rows(
+                dto,
+                mode,
+                sort_order=self._gains_sort_order,
+                locked_order=locked_order,
+            )
+            if dto.active_sample == "Training" and exec_rows:
+                self._last_training_tree_id = dto.tree_id
+                self._last_training_order = tuple(row[0] for row in exec_rows)
+            mono_font = _mono_numeric_font()
+
+            self._tbl_gains.setColumnCount(EXECUTIVE_GAINS_COLUMN_COUNT)
+            self._tbl_gains.setHorizontalHeaderLabels(headers)
+            gains_hdr = self._tbl_gains.horizontalHeader()
+            gains_hdr.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            gains_hdr.setStretchLastSection(False)
+            self._tbl_gains.setRowCount(len(exec_rows))
+            for r_idx, row_vals in enumerate(exec_rows):
+                for c_idx, cell_text in enumerate(row_vals):
+                    item = QTableWidgetItem(cell_text)
+                    if c_idx == 0:
+                        item.setTextAlignment(
+                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+                        )
+                    else:
+                        item.setTextAlignment(
+                            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                        )
+                        item.setFont(mono_font)
+                    self._tbl_gains.setItem(r_idx, c_idx, item)
+            self._tbl_gains.resizeColumnsToContents()
+            self._btn_copy_gains.setEnabled(len(exec_rows) > 0)
             self._sync_order_lock_chrome()
-            return
-
-        dto = self._dto
-        mode = dto.stamp.governance_mode
-        headers = _executive_gains_headers(mode)
-        locked_order = self._effective_locked_order()
-        exec_rows = _extract_executive_gains_rows(
-            dto,
-            mode,
-            sort_order=self._gains_sort_order,
-            locked_order=locked_order,
-        )
-        if dto.active_sample == "Training" and exec_rows:
-            self._last_training_tree_id = dto.tree_id
-            self._last_training_order = tuple(row[0] for row in exec_rows)
-        mono_font = _mono_numeric_font()
-
-        self._tbl_gains.setColumnCount(EXECUTIVE_GAINS_COLUMN_COUNT)
-        self._tbl_gains.setHorizontalHeaderLabels(headers)
-        gains_hdr = self._tbl_gains.horizontalHeader()
-        gains_hdr.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        gains_hdr.setStretchLastSection(False)
-        self._tbl_gains.setRowCount(len(exec_rows))
-        for r_idx, row_vals in enumerate(exec_rows):
-            for c_idx, cell_text in enumerate(row_vals):
-                item = QTableWidgetItem(cell_text)
-                if c_idx == 0:
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-                    )
-                else:
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-                    )
-                    item.setFont(mono_font)
-                self._tbl_gains.setItem(r_idx, c_idx, item)
-        self._tbl_gains.resizeColumnsToContents()
-        self._btn_copy_gains.setEnabled(len(exec_rows) > 0)
-        self._sync_order_lock_chrome()
+            if self._highlighted_node_id is not None:
+                self._apply_highlighted_node()
+        finally:
+            self._syncing_node_selection = prev_sync
 
     def _render(self) -> None:
         for tbl in (self._tbl_gains, self._tbl_confusion, self._tbl_stability):
@@ -1601,6 +1765,8 @@ class GainsRisksPanelV2(QWidget):
         self._btn_copy_charts.setEnabled(
             bool(dto.gains_rows and charts_payload and charts_payload.get("rows"))
         )
+        if self._highlighted_node_id is not None:
+            self._apply_highlighted_node()
 
         # 2. Risks & Classification (executive header + Misclassification Matrix).
         risk_est, risk_se, accuracy = _compute_risk_summary(dto)
@@ -1721,8 +1887,16 @@ class GainsRisksPanelV2(QWidget):
             "v2p_gains_sub_risks",
             "v2p_gains_sub_stability",
         )
+        bold_font = QFont(self.font())
+        bold_font.setWeight(QFont.Weight.Bold)
+        fm = QFontMetrics(bold_font)
         for btn, k in zip(self._sub_buttons, keys, strict=True):
-            btn.setText(_qt_btn_label(tr(k)))
+            raw_text = tr(k)
+            btn.setText(_qt_btn_label(raw_text))
+            btn.setMinimumWidth(0)
+            btn.adjustSize()
+            req_w = max(btn.sizeHint().width(), fm.horizontalAdvance(raw_text) + 32)
+            btn.setMinimumWidth(req_w)
 
         self._combo_gains_sort.blockSignals(True)
         for idx, (_sort_key, i18n_key) in enumerate(GAINS_SORT_OPTIONS):
@@ -1732,6 +1906,9 @@ class GainsRisksPanelV2(QWidget):
 
         self._btn_copy_gains.setText(_qt_btn_label(tr("v2p_gains_btn_copy_tsv")))
         self._btn_copy_charts.setText(_qt_btn_label(tr("v2p_gains_copy_charts")))
+        self._act_copy_charts_full.setText(tr("gains_copy_full_panel"))
+        for kind, act in self._act_copy_chart_by_kind.items():
+            act.setText(tr(f"gains_copy_chart_{kind}"))  # type: ignore[attr-defined]
         self._btn_format.setText(_qt_btn_label(tr("v2p_gains_btn_format")))
         self._lbl_order_locked.setText(tr("v2p_gains_order_locked_chip"))
         self._lbl_order_locked.setToolTip(tr("v2p_gains_fmt_hold_training_tip"))

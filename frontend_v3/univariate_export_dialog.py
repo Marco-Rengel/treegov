@@ -124,8 +124,8 @@ class UnivariateExportDialog(QDialog):
 
         self.setObjectName("univariateExportDialog")
         self.setModal(True)
-        self.resize(700, 620)
-        self.setMinimumSize(600, 520)
+        self.setMinimumSize(680, 540)
+        self.resize(740, 620)
 
         self._build_ui()
         self._apply_context_availability()
@@ -259,7 +259,11 @@ class UnivariateExportDialog(QDialog):
         self._grp_columns = QGroupBox(self)
         self._grp_columns.setObjectName("uniExportColumnsGroup")
         cols_grid = QGridLayout(self._grp_columns)
-        cols_grid.setSpacing(6)
+        cols_grid.setContentsMargins(10, 8, 10, 8)
+        cols_grid.setHorizontalSpacing(16)
+        cols_grid.setVerticalSpacing(6)
+        cols_grid.setColumnStretch(0, 1)
+        cols_grid.setColumnStretch(1, 1)
 
         self._chk_pd = QCheckBox(self._grp_columns)
         self._chk_pd.setObjectName("chkUniExpPd")
@@ -820,6 +824,7 @@ class UnivariateExportDialog(QDialog):
         # Columns group (mode-aware labels via tr_term; stable DEC-58 CSV/SQL column names)
         self._grp_columns.setTitle(tr("uni_exp_grp_columns"))
         self._chk_pd.setText(tr_term("uni_exp_col_pd", mode))
+        self._chk_pd.setToolTip(tr_term("uni_gov_tooltip", mode))
         self._chk_node.setText(tr("uni_exp_col_node"))
         self._chk_bin.setText(tr("uni_exp_col_bin"))
         self._chk_logit_pd.setText(tr_term("uni_exp_col_logit", mode))

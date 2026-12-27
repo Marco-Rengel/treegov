@@ -334,3 +334,29 @@ def test_dec65_shell_univariate_empty_state_and_about_branding(tmp_path: Path):
     finally:
         shell.close()
         shell.deleteLater()
+
+
+
+def test_dec81_circular_radio_borderless_table_spinbox_and_toolbar_spacer_qss():
+    """DEC-81 Pass 1: Circular radio dot SVG, borderless table spinbox, toolbar spacer,
+    slim South tab border, and localized QMessageBox button QSS rules.
+    """
+    _get_app()
+    dot_path = BRAND_DIR / "radio_dot_white.svg"
+    assert dot_path.is_file(), "radio_dot_white.svg must live in resources/brand/"
+    raw_dot = dot_path.read_bytes()
+    assert not raw_dot.startswith(b"\xef\xbb\xbf") and b"\r\n" not in raw_dot
+    assert "<circle" in raw_dot.decode("utf-8")
+
+    for theme in ("light", "dark"):
+        qss = render_stylesheet(theme, use_cache=False)
+        assert "radio_dot_white.svg" in qss
+        assert "check_white.svg" in qss
+        assert "QRadioButton::indicator" in qss
+        assert "border-radius: 7px;" in qss
+        assert "QTableWidget QDoubleSpinBox" in qss
+        assert "border: 1px solid transparent;" in qss
+        assert "QWidget#toolbarSpacer" in qss
+        assert "QGraphicsView#treeCanvas" in qss
+        assert "QTabWidget#analysisSubTabs QTabBar::tab:selected" in qss
+        assert "QMessageBox QPushButton" in qss

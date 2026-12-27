@@ -2,8 +2,8 @@
 
 Architectural contract (docs/8.0.b sections 3.1-3.3, docs/8.0.d, BR-04):
 - Hosts contextual banners (``#customGovernanceBanner``, ``#sampleLockBanner``),
-  North multi-tree tabs (``#treeWorkspaceTabs``), optional Split Side-by-Side
-  pane (``#splitComparePane``), and 5 South analytical sub-views (``#analysisSubTabs``).
+  North multi-tree tabs (``#treeWorkspaceTabs``), and 5 South analytical
+  sub-views (``#analysisSubTabs``).
 - Every South sub-view is a ``QStackedWidget`` with Page 0 = clean themed
   Empty State card (``#emptyStateCard``) and Page 1 = real v2 analytical panel:
   0. ``TreeCanvas``, 1. ``SummaryPanelV2``, 2. ``GainsRisksPanelV2``,
@@ -18,7 +18,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QProgressBar,
-    QPushButton, QSizePolicy, QSplitter, QStackedWidget, QStatusBar, QTableView,
+    QPushButton, QSizePolicy, QStackedWidget, QStatusBar, QTableView,
     QTableWidget, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 from frontend_v3._shell_menus import _qt_label
@@ -26,7 +26,7 @@ from frontend_v3.clipboard_utils import copy_table_to_tsv
 from frontend_v3.data_viewer_v2 import DataViewerV2
 from frontend_v3.gains_risks_panel_v2 import GainsRisksPanelV2
 from frontend_v3.i18n import get_language, tr
-from frontend_v3.icons import load_brand_pixmap, load_icon
+from frontend_v3.icons import load_brand_lockup_pixmap, load_icon
 from frontend_v3.rules_panel_v2 import RulesPanelV2
 from frontend_v3.summary_panel_v2 import SummaryPanelV2
 from frontend_v3.theme import available_themes
@@ -98,24 +98,19 @@ def _make_empty_page(
     card_lay = QVBoxLayout(card); card_lay.setContentsMargins(28, 22, 28, 22); card_lay.setSpacing(8)
     lbl_mark = _named_label("emptyStateMark")
     lbl_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lbl_mark.setPixmap(load_brand_pixmap("mark", size=56, theme=theme))
+    lbl_mark.setPixmap(load_brand_lockup_pixmap(theme, width=280))
     card_lay.addWidget(lbl_mark)
-    lbl_brand = _named_label("emptyStateBrand")
     lbl_title = _named_label("emptyStateTitle")
     lbl_hint = _named_label("emptyStateHint")
-    for lbl in (lbl_brand, lbl_title, lbl_hint):
-        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl.setWordWrap(True)
-        card_lay.addWidget(lbl)
+    for lbl in (lbl_title, lbl_hint):
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter); lbl.setWordWrap(True); card_lay.addWidget(lbl)
     row.addWidget(card); row.addStretch(1); outer.addLayout(row); outer.addStretch(1)
 
     def _retranslate() -> None:
-        lbl_brand.setText(tr("empty_brand_title"))
-        lbl_title.setText(tr(title_key))
-        lbl_hint.setText(tr(hint_key))
+        lbl_title.setText(tr(title_key)); lbl_hint.setText(tr(hint_key))
 
     def _retheme(new_theme: str) -> None:
-        lbl_mark.setPixmap(load_brand_pixmap("mark", size=56, theme=new_theme))
+        lbl_mark.setPixmap(load_brand_lockup_pixmap(new_theme, width=280))
 
     return page, _retranslate, _retheme
 
@@ -157,8 +152,6 @@ class ShellWorkspace:
     @property
     def tree_tabs(self) -> QTabWidget: return self._tree_tabs
     @property
-    def split_pane(self) -> QFrame: return self._split_pane
-    @property
     def tree_canvas(self) -> TreeCanvas: return self._tree_canvas
     @property
     def summary_panel(self) -> SummaryPanelV2: return self._summary_panel
@@ -185,20 +178,12 @@ class ShellWorkspace:
         cb_lay.addWidget(self._btn_custom_details, 0)
         root.addWidget(self._custom_banner)
 
-        self._sample_lock_banner, _, self._lbl_lock_icon, self._lbl_lock_text = (
-            _make_banner(central, "sampleLockBanner")
-        )
+        self._sample_lock_banner, _, self._lbl_lock_icon, self._lbl_lock_text = _make_banner(central, "sampleLockBanner")
         root.addWidget(self._sample_lock_banner)
+        self._inspection_banner, _, self._lbl_insp_icon, self._lbl_insp_text = _make_banner(central, "inspectionModeBanner")
+        root.addWidget(self._inspection_banner)
 
-        self._workspace_splitter = QSplitter(Qt.Orientation.Horizontal, central)
-        self._workspace_splitter.setObjectName("workspaceSplitter")
-        primary_pane = QWidget(self._workspace_splitter)
-        primary_pane.setMinimumWidth(280)
-        primary_lay = QVBoxLayout(primary_pane)
-        primary_lay.setContentsMargins(0, 0, 0, 0)
-        primary_lay.setSpacing(0)
-
-        self._tree_tabs = QTabWidget(primary_pane)
+        self._tree_tabs = QTabWidget(central)
         self._tree_tabs.setObjectName("treeWorkspaceTabs")
         self._tree_tabs.setDocumentMode(True)
         self._tree_tabs.setTabPosition(QTabWidget.TabPosition.North)
@@ -206,13 +191,15 @@ class ShellWorkspace:
         self._tree_tabs.setUsesScrollButtons(True)
         self._tree_tabs.setElideMode(Qt.TextElideMode.ElideRight)
         self._tree_tabs.tabBar().setExpanding(False)
+        self._tree_tabs.tabBar().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._tree_tabs.tabBar().customContextMenuRequested.connect(self._on_tab_bar_context_menu)
         self._tree_tabs.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self._tree_tabs.setMaximumHeight(26)
         self._tree_tabs.currentChanged.connect(self._on_tree_tab_changed)
         self._tree_tabs.tabCloseRequested.connect(self._on_tree_tab_close)
-        primary_lay.addWidget(self._tree_tabs, 0)
+        root.addWidget(self._tree_tabs, 0)
 
-        self._analysis_subtabs = QTabWidget(primary_pane)
+        self._analysis_subtabs = QTabWidget(central)
         self._analysis_subtabs.setObjectName("analysisSubTabs")
         self._analysis_subtabs.setTabPosition(QTabWidget.TabPosition.South)
         self._analysis_subtabs.setMinimumWidth(260)
@@ -241,17 +228,8 @@ class ShellWorkspace:
             self._empty_retranslators.append(retranslator); self._empty_rethemers.append(rethemer)
             self._stacks.append(stack); self._analysis_subtabs.addTab(stack, "")
 
-        primary_lay.addWidget(self._analysis_subtabs, 1)
-        self._workspace_splitter.addWidget(primary_pane)
-
-        self._split_pane = QFrame(self._workspace_splitter); self._split_pane.setObjectName("splitComparePane")
-        sp_lay = QVBoxLayout(self._split_pane)
-        self._lbl_split_title = _named_label("panelTitle")
-        self._lbl_split_body = QLabel(); self._lbl_split_body.setWordWrap(True)
-        sp_lay.addWidget(self._lbl_split_title); sp_lay.addWidget(self._lbl_split_body, 1)
-        self._split_pane.setVisible(False); self._workspace_splitter.addWidget(self._split_pane)
-        self._workspace_splitter.setStretchFactor(0, 3); self._workspace_splitter.setStretchFactor(1, 2)
-        root.addWidget(self._workspace_splitter, 1); self._window.setCentralWidget(central)
+        root.addWidget(self._analysis_subtabs, 1)
+        self._window.setCentralWidget(central)
 
     def _build_statusbar(self, initial_mode: str) -> None:
         sb = QStatusBar(self._window)
@@ -277,11 +255,7 @@ class ShellWorkspace:
         self._btn_cancel_task.setText("×")
         self._btn_cancel_task.setVisible(False)
         self._btn_cancel_task.clicked.connect(self._cancel_running_task)
-        for w in (
-            self._status_task_label,
-            self._status_progress_bar,
-            self._btn_cancel_task,
-        ):
+        for w in (self._status_task_label, self._status_progress_bar, self._btn_cancel_task):
             prog_lay.addWidget(w)
         sb.addPermanentWidget(self._status_progress_host)
 
@@ -293,6 +267,8 @@ class ShellWorkspace:
 
     def set_governance_pill_visible(self, visible: bool) -> None:
         self._status_gov_pill.setVisible(visible)
+    def set_inspection_mode(self, active: bool) -> None:
+        self._inspection_banner.setVisible(bool(active))
 
     def sync_context(
         self,
@@ -316,14 +292,8 @@ class ShellWorkspace:
         sample_locked = ctx.active_sample in {"Testing", "OOT"}
         self._sample_lock_banner.setVisible(sample_locked)
         if sample_locked:
-            sample_label = tr(
-                "sample_lock_testing"
-                if ctx.active_sample == "Testing"
-                else "sample_lock_oot"
-            )
-            self._lbl_lock_text.setText(
-                tr("sample_lock_banner").format(sample=sample_label)
-            )
+            sample_label = tr("sample_lock_testing" if ctx.active_sample == "Testing" else "sample_lock_oot")
+            self._lbl_lock_text.setText(tr("sample_lock_banner").format(sample=sample_label))
             self._status_sample.setText(sample_label)
         else:
             self._status_sample.setText(tr("menu_view_sample_train"))
@@ -381,32 +351,6 @@ class ShellWorkspace:
     def copy_focused_table(self) -> bool:
         f = QApplication.focusWidget()
         return isinstance(f, (QTableWidget, QTableView)) and copy_table_to_tsv(f)
-
-    def refresh_split_pane(
-        self,
-        enabled: bool,
-        summaries: tuple[ProjectTreeSummaryDTO, ...],
-        active_id: str | None,
-    ) -> None:
-        self._split_pane.setVisible(enabled)
-        if not enabled:
-            return
-        others = [dto for dto in summaries if dto.tree_id != active_id]
-        if not others:
-            self._lbl_split_title.setText(tr("menu_window_split_side_by_side"))
-            self._lbl_split_body.setText(tr("split_empty_hint"))
-            return
-        other = others[0]
-        self._lbl_split_title.setText(f"{other.name} ({other.governance_mode})")
-        self._lbl_split_body.setText(
-            tr("split_summary_fmt").format(
-                engine=other.engine or tr("explorer_status_draft"),
-                state=other.flow_state,
-                nodes=other.n_nodes,
-                leaves=other.n_leaves,
-                fp=other.params_fingerprint or tr("summary_none"),
-            )
-        )
 
     def clear_model_views(self) -> None:
         self._tree_canvas.set_snapshot(None)
@@ -467,6 +411,7 @@ class ShellWorkspace:
         self._theme = theme
         self._lbl_custom_icon.setPixmap(load_icon("gov-custom", theme=theme, color_token="MODE_CUSTOM_FG").pixmap(16, 16))
         self._lbl_lock_icon.setPixmap(load_icon("sample-lock", theme=theme, color_token="SAMPLE_LOCK_FG").pixmap(16, 16))
+        self._lbl_insp_icon.setPixmap(load_icon("warning-amber", theme=theme, color_token="ACCENT").pixmap(16, 16))
         for fn in self._empty_rethemers:
             fn(theme)
         for panel in (self._tree_canvas, self._summary_panel, self._gains_risks_panel, self._rules_panel, self._data_viewer):
@@ -474,6 +419,7 @@ class ShellWorkspace:
 
     def retranslate(self, _mode: str) -> None:
         self._btn_custom_details.setText(tr("banner_custom_details"))
+        self._lbl_insp_text.setText(tr("inspection_mode_banner"))
         self._status_task_label.setText(tr("status_ready"))
         for idx, key in enumerate(("tab_tree", "tab_summary", "tab_gains_risks", "tab_rules", "tab_data_viewer")):
             self._analysis_subtabs.setTabText(idx, _qt_label(tr(key)))
@@ -491,6 +437,10 @@ class ShellWorkspace:
     def _on_tree_tab_close(self, index: int) -> None:
         if 0 <= index < len(self._tab_tree_ids):
             self._on_tree_close_requested(self._tab_tree_ids[index])
+
+    def _on_tab_bar_context_menu(self, pos: object) -> None:
+        from frontend_v3._shell_wiring import show_tree_tab_context_menu
+        show_tree_tab_context_menu(self._window, self._tree_tabs.tabBar().mapToGlobal(pos))
 
     def _cancel_running_task(self) -> None:
         if self._active_task_id is not None:

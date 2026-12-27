@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from frontend_v3._shell_menus import ShellMenuController
 from frontend_v3._shell_wiring import (
-    apply_wizard_spec, export_destination, launch_model_wizard, open_advanced_options_dialog, open_define_variable_dialog, open_manual_override_dialog, open_select_terminal_rule_dialog, refresh_all_panels, show_cv_results, wire_v2_panels,
+    apply_wizard_spec, close_all_auxiliary_windows, export_destination, launch_model_wizard, open_advanced_options_dialog, open_define_variable_dialog, open_manual_override_dialog, open_select_terminal_rule_dialog, refresh_all_panels, show_cv_results, wire_v2_panels,
 )
 from frontend_v3._shell_workspace import DockTitleLabel, ShellWorkspace
 from frontend_v3.action_registry import ActionRegistry
@@ -95,7 +95,7 @@ class WorkbenchShell(QMainWindow):
         self._settings = settings or QSettings(_SETTINGS_ORG, _SETTINGS_APP)
         self._coordinator = coordinator if coordinator is not None else SessionCoordinator(self)
         self._theme, self._mode, self._active_sample = resolved_theme, "BANKING", "Training"
-        self._split_enabled = self._bus_connected = self._syncing_hud = self._governance_active = False
+        self._bus_connected = self._syncing_hud = self._governance_active = False
         self._hud_user_override: bool | None = None
         self._last_stamp: GovernanceStamp | None = None
         self._last_ctx: ActionContext | None = None
@@ -259,10 +259,9 @@ class WorkbenchShell(QMainWindow):
     def _sync_from_coordinator(self) -> None:
         summaries, active_id = self._coordinator.list_tree_summaries(), self._coordinator.active_tree_id
         dataset_name = self._logical_dataset_name()
-        self._project_explorer.set_trees(summaries, active_tree_id=active_id, dataset_label=dataset_name)
+        self._project_explorer.set_trees(summaries, active_tree_id=active_id, dataset_label=self._coordinator.project_display_name or dataset_name)
         self._workspace.rebuild_tree_tabs(summaries, active_id)
         self._menus.rebuild_window_tree_menu(summaries, active_id, self._select_tree)
-        self._workspace.refresh_split_pane(self._split_enabled, summaries, active_id)
 
         raw_ctx = self._coordinator.build_action_context(active_id)
         active_summary = next((s for s in summaries if s.tree_id == active_id), None)
@@ -281,15 +280,14 @@ class WorkbenchShell(QMainWindow):
         stamp = self._resolve_active_stamp(active_id, active_summary)
         self.apply_context(merged_ctx, stamp=stamp, tree_count=len(summaries))
         rows, cols = self._dataset_dimensions(active_id)
-        self._properties_hud.set_dataset_info(dataset_name, rows, cols, self._active_sample)
-        if active_summary is not None and stamp is not None:
-            self._properties_hud.set_governance(
-                stamp, is_stale_eval=active_summary.is_stale_eval,
-                has_model=active_summary.flow_state in {"TRAINED", "OOT_READY"}, validation_scheme=active_summary.validation_scheme,
-                engine_label=active_summary.engine_detail or active_summary.engine,
-            )
-        elif active_summary is None and not self._governance_active:
-            self._properties_hud.clear()
+        if active_summary is None:
+            self._workspace.set_inspection_mode(False)
+            if not self._governance_active: self._properties_hud.clear()
+        else:
+            self._properties_hud.set_dataset_info(dataset_name, rows, cols, self._active_sample)
+            self._workspace.set_inspection_mode(active_summary.flow_state in {"TRAINED", "OOT_READY"} and not self._coordinator.is_univariate_tree(active_id) and not self._coordinator.has_live_training_cache(active_id))
+            if stamp is not None:
+                self._properties_hud.set_governance(stamp, is_stale_eval=active_summary.is_stale_eval, has_model=active_summary.flow_state in {"TRAINED", "OOT_READY"}, validation_scheme=active_summary.validation_scheme, engine_label=active_summary.engine_detail or active_summary.engine)
 
     def _resolve_active_stamp(self, active_id: str | None, summary: ProjectTreeSummaryDTO | None) -> GovernanceStamp | None:
         if active_id is None or summary is None: return None
@@ -313,8 +311,10 @@ class WorkbenchShell(QMainWindow):
         if active_id is None: return None, None
         try:
             cols, _ = self._coordinator.describe_dataset(active_id)
-            return self._coordinator.get_data_page(active_id, offset=0, limit=50).total_rows, len(cols)
-        except (KeyError, ValueError, RuntimeError): return None, None
+            n_rows = self._coordinator.get_data_page(active_id, offset=0, limit=50).total_rows
+            return (n_rows if n_rows > 0 else self._coordinator.get_dataset_row_count(active_id)), len(cols)
+        except (KeyError, ValueError, RuntimeError):
+            return self._coordinator.get_dataset_row_count(active_id), None
 
     def _on_tree_snapshot_ready(self, snap: object) -> None:
         if isinstance(snap, TreeViewSnapshot):
@@ -345,7 +345,9 @@ class WorkbenchShell(QMainWindow):
     def _on_explorer_tree_delete(self, tree_id: str) -> None:
         name = {d.tree_id: d.name for d in self._coordinator.list_tree_summaries()}.get(tree_id, tree_id)
         if ConfirmDestructiveDialog.confirm(self, tr("dlg_delete_tree_title"), tr("dlg_delete_tree_body").format(name=name), confirm_label=tr("dlg_btn_delete")):
-            try: self._coordinator.delete_tree(tree_id)
+            try:
+                self._coordinator.delete_tree(tree_id)
+                if not self._coordinator.list_tree_summaries(): self._governance_active = False; self._properties_hud.clear(); self._sync_from_coordinator()
             except KeyError as exc: self._show_status_message(str(exc))
 
     def _on_new_project(self) -> None:
@@ -353,11 +355,8 @@ class WorkbenchShell(QMainWindow):
         if any(s.flow_state in {"TRAINED", "OOT_READY"} for s in summaries):
             if not ConfirmDestructiveDialog.confirm(self, tr("menu_file_new_project"), tr("dlg_new_project_body"), confirm_label=tr("dlg_btn_continue")):
                 return
-        for dto in list(summaries):
-            self._coordinator.delete_tree(dto.tree_id)
-        self._governance_active = False
-        self._undo_stack.clear()
-        self._sync_from_coordinator()
+        close_all_auxiliary_windows(self); self._coordinator.close_project()
+        self._governance_active = False; self._undo_stack.clear(); self._properties_hud.clear(); self._sync_from_coordinator()
 
     def save_project_to(self, path: str | Path) -> bool:
         try:
@@ -370,7 +369,7 @@ class WorkbenchShell(QMainWindow):
 
     def open_project_from(self, path: str | Path) -> bool:
         try:
-            self._coordinator.open_project(path)
+            close_all_auxiliary_windows(self); self._coordinator.open_project(path)
             self._governance_active = any(
                 s.flow_state in {"TRAINED", "OOT_READY"} for s in self._coordinator.list_tree_summaries()
             )
@@ -387,7 +386,7 @@ class WorkbenchShell(QMainWindow):
         self.save_project_to(saved) if saved else self._on_save_project_as()
 
     def _on_save_project_as(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, tr("menu_file_save_project_as"), "treegov_project.tgproj", tr("file_filter_tgproj"))
+        path, _ = QFileDialog.getSaveFileName(self, tr("menu_file_save_project_as"), self._coordinator.suggested_project_filename(), tr("file_filter_tgproj"))
         if path: self.save_project_to(path)
 
     def _on_open_project_dialog(self) -> None:
@@ -443,9 +442,6 @@ class WorkbenchShell(QMainWindow):
             self.addDockWidget(area, dock)
         self.resizeDocks([self._dock_left, self._dock_right], [210, 250], Qt.Orientation.Horizontal)
         self._dock_left.setVisible(True)
-        self._split_enabled = False
-        self._workspace.split_pane.setVisible(False)
-        self._registry["act_window_split"].setChecked(False)
         self._sync_governance_chrome(self._last_ctx or self._coordinator.build_action_context())
         self._sync_dock_toggles(True)
 
@@ -471,10 +467,6 @@ class WorkbenchShell(QMainWindow):
     def _copy_tree_image_to_clipboard(self) -> None:
         if (clip := QApplication.clipboard()) is not None: clip.setImage(self._workspace.tree_canvas.render_to_image(scale=2.0))
         self._show_status_message(tr("msg_copy_tree_image"))
-
-    def _on_toggle_split_view(self, checked: bool) -> None:
-        self._split_enabled = bool(checked)
-        self._workspace.refresh_split_pane(self._split_enabled, self._coordinator.list_tree_summaries(), self._coordinator.active_tree_id)
 
     def _on_close_active_tab(self) -> None:
         if self._coordinator.active_tree_id is not None: self._on_explorer_tree_delete(self._coordinator.active_tree_id)
@@ -545,5 +537,4 @@ class WorkbenchShell(QMainWindow):
             self._bus_connected = False
         for w in (self._project_explorer, self._tree_map, self._properties_hud, self._workspace): w._detach_bus()
     def closeEvent(self, event: QCloseEvent) -> None:
-        if (uni := getattr(self, "_univariate_window", None)) is not None: uni.close()
-        self._save_layout_settings(); self._detach_bus(); self._coordinator.wait_for_tasks(2000); super().closeEvent(event)
+        close_all_auxiliary_windows(self); self._save_layout_settings(); self._detach_bus(); self._coordinator.wait_for_tasks(2000); super().closeEvent(event)

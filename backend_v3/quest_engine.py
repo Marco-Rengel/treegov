@@ -451,6 +451,124 @@ class QuestEngine:
         )
         return config
 
+    def score_split(
+        self,
+        x: pd.Series,
+        y: pd.Series,
+        *,
+        predictor: str,
+        predictor_type: PredictorType,
+        target_type: object | None = None,
+        threshold: float | None = None,
+        branches: tuple[tuple[object, ...], ...] | None = None,
+        bin_edges: tuple[float, ...] = (),
+        weights: np.ndarray | None = None,
+        **growth_context: object,
+    ) -> SplitConfig:
+        """Score an analyst-supplied binary split using QUEST's Stage 1 test (J=1)."""
+        del target_type, growth_context
+        if not isinstance(predictor_type, PredictorType):
+            raise TypeError(f"invalid predictor_type: {predictor_type!r}")
+        if bin_edges:
+            raise ValueError(
+                f"[QUEST|{predictor!r}] score_split does not accept bin_edges"
+            )
+        if (threshold is None) == (branches is None):
+            raise ValueError(
+                f"[QUEST|{predictor!r}] score_split requires exactly one of "
+                "threshold or branches"
+            )
+        if branches is not None and len(branches) != 2:
+            raise ValueError(
+                f"[QUEST|{predictor!r}] score_split requires exactly 2 branches"
+            )
+        xs = x if isinstance(x, pd.Series) else pd.Series(x)
+        ys = y if isinstance(y, pd.Series) else pd.Series(y)
+        if len(xs) != len(ys):
+            raise ValueError(
+                f"[QUEST|{predictor!r}] x (n={len(xs)}) and y (n={len(ys)}) "
+                "must have the same length"
+            )
+        w_full: np.ndarray | None = None
+        if weights is not None:
+            w_full = np.asarray(weights, dtype=float)
+            if w_full.ndim != 1 or w_full.size != len(xs):
+                raise ValueError(
+                    f"[QUEST|{predictor!r}] weights must be 1D of length {len(xs)}"
+                )
+            if not np.all(np.isfinite(w_full)) or np.any(w_full <= 0.0):
+                raise ValueError(
+                    f"[QUEST|{predictor!r}] weights must be finite and strictly positive"
+                )
+        yd = ys.dropna()
+        if len(yd) == 0:
+            raise ValueError(f"[QUEST|{predictor!r}] target is entirely NaN")
+        classes = sorted(pd.unique(yd))
+        if len(classes) < 2:
+            raise ValueError(
+                f"[QUEST|{predictor!r}] cannot score split on a single-class target"
+            )
+        codes = yd.map({c: i for i, c in enumerate(classes)}).to_numpy(dtype=np.int64)
+        y_full = pd.Series(np.nan, index=ys.index)
+        y_full.loc[yd.index] = codes
+        xs_aligned = xs.set_axis(ys.index) if not xs.index.equals(ys.index) else xs
+
+        pre = self._prepare(xs_aligned, y_full, predictor_type, predictor, weights=w_full)
+        if pre is None:
+            raise ValueError(
+                f"[QUEST|{predictor!r}] cannot score split: insufficient data or "
+                "constant predictor/target"
+            )
+        xd, yc, info = pre
+        if threshold is not None:
+            th_val = float(threshold)
+            if not math.isfinite(th_val):
+                raise ValueError(f"[QUEST|{predictor!r}] threshold must be finite")
+            xv = xd.to_numpy(dtype=float)
+            if not np.all(np.isfinite(xv)):
+                raise ValueError(f"[QUEST|{predictor!r}] x contains non-finite values")
+            n_left = int((xv <= th_val).sum())
+            n_right = int((xv > th_val).sum())
+            out_threshold: float | None = th_val
+        else:
+            left_mask = xd.isin(list(branches[0])).to_numpy()  # type: ignore[index]
+            right_mask = xd.isin(list(branches[1])).to_numpy()  # type: ignore[index]
+            if np.any(left_mask & right_mask) or not np.all(left_mask | right_mask):
+                raise ValueError(
+                    f"[QUEST|{predictor!r}] branches must form an exact disjoint partition"
+                )
+            n_left = int(left_mask.sum())
+            n_right = int(right_mask.sum())
+            out_threshold = None
+
+        if n_left <= 0 or n_right <= 0:
+            raise ValueError(
+                f"[QUEST|{predictor!r}] both child branches must be non-empty"
+            )
+        seleccion = self._mk_selection(predictor, info["source"], info["test"], 1)
+        stat_val = float(seleccion.test.statistic)
+        if not math.isfinite(stat_val):
+            raise ValueError(
+                f"[QUEST|{predictor!r}] selection statistic is non-finite ({stat_val!r})"
+            )
+        return SplitConfig(
+            predictor=predictor,
+            method="QUEST",
+            statistic=stat_val,
+            statistic_name=(
+                "chi2" if predictor_type == PredictorType.NOMINAL else "f"
+            ),
+            df=seleccion.test.df,
+            parent_n=int(len(yc)),
+            child_ns=(n_left, n_right),
+            p_value=float(seleccion.test.p_value),
+            p_value_adjusted=float(seleccion.p_value_adjusted),
+            bonferroni_multiplier=int(seleccion.bonferroni_multiplier),
+            n_merges=0,
+            threshold=out_threshold,
+            branches=branches,  # type: ignore[arg-type]
+        )
+
     def best_split(
         self,
         X: pd.DataFrame,

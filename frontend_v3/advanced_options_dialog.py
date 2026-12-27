@@ -35,12 +35,18 @@ from frontend_v3._advanced_tabs import (
     builtin_engine_descriptor,
     is_uniform_cost_matrix,
 )
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
 from frontend_v3.view_models import EngineDescriptorDTO
 
-__all__ = ["AdvancedOptionsDialog", "ENGINE_DISPLAY_NAMES", "SUPPORTED_ENGINES"]
+__all__ = [
+    "AdvancedOptionsDialog",
+    "ENGINE_DISPLAY_NAMES",
+    "SUPPORTED_ENGINES",
+    "format_engine_display_name",
+]
 
 _DEFAULT_THEME: str = available_themes()[0]
 
@@ -57,6 +63,19 @@ ENGINE_DISPLAY_NAMES: dict[str, str] = {
     "CRT": "C&RT",
     "QUEST": "QUEST",
 }
+
+
+def format_engine_display_name(
+    engine_id: str | None,
+    *,
+    escape_mnemonic: bool = False,
+) -> str:
+    """Return canonical visible engine display name (e.g. 'CRT' -> 'C&RT')."""
+    raw = str(engine_id or "").strip()
+    if not raw:
+        return ""
+    display = ENGINE_DISPLAY_NAMES.get(raw.upper(), raw)
+    return display.replace("&", "&&") if escape_mnemonic else display
 
 _TAB_TITLE_KEYS: dict[str, str] = {
     "stopping": "wiz2_adv_tab_stopping",
@@ -126,8 +145,8 @@ class AdvancedOptionsDialog(QDialog):
 
         self.setObjectName("advancedOptionsDialog")
         self.setModal(True)
-        self.setMinimumSize(620, 480)
-        self.resize(660, 520)
+        self.setMinimumSize(650, 360)
+        self.resize(680, 410)
 
         self._build_ui(
             max_depth=max_depth,
@@ -177,6 +196,8 @@ class AdvancedOptionsDialog(QDialog):
         se_multiplier: float,
     ) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(8)
         self._tabs = QTabWidget(self)
         self._tabs.setObjectName("advancedOptionsTabs")
         layout.addWidget(self._tabs, 1)
@@ -268,6 +289,7 @@ class AdvancedOptionsDialog(QDialog):
         )
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
+        localize_button_box(self._buttons)
         layout.addWidget(self._buttons)
 
     def _add_tab(self, tab_id: str, widget: QWidget) -> None:
@@ -361,8 +383,8 @@ class AdvancedOptionsDialog(QDialog):
 
     def retranslate_ui(self) -> None:
         """Update all visible strings for the active language."""
-        display = self._descriptor.display_name or ENGINE_DISPLAY_NAMES.get(
-            self._engine, self._engine
+        display = format_engine_display_name(
+            self._descriptor.display_name or self._engine
         )
         self.setWindowTitle(tr("wiz2_adv_title").format(engine=display))
         for idx, tab_id in enumerate(self._tab_order):
@@ -372,6 +394,7 @@ class AdvancedOptionsDialog(QDialog):
             widget = self._tab_widgets[tab_id]
             if hasattr(widget, "retranslate_ui"):
                 widget.retranslate_ui()  # type: ignore[attr-defined]
+        localize_button_box(self._buttons)
 
     def _on_language_changed(self, _lang: str) -> None:
         self.retranslate_ui()

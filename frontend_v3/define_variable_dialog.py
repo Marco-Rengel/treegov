@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
 from frontend_v3.icons import load_icon
 from frontend_v3.intervals_dialog import IntervalsDialog
@@ -65,6 +66,15 @@ MEASUREMENT_LEVELS: tuple[tuple[str, str, str | None], ...] = (
 )
 
 _VALID_LEVEL_CODES: frozenset[str] = frozenset(code for code, _, _ in MEASUREMENT_LEVELS)
+_LEVEL_I18N_MAP: dict[str, str] = {
+    code: i18n_key for code, i18n_key, _icon in MEASUREMENT_LEVELS
+}
+
+
+def _localized_level(code: str) -> str:
+    """Return localized display label for a canonical measurement level code."""
+    key = _LEVEL_I18N_MAP.get(str(code).strip().upper())
+    return tr(key) if key is not None else str(code)
 _CHAID_ENGINES: frozenset[str] = frozenset({"CHAID", "CHAID_EXHAUSTIVE"})
 _LEVEL_ICON_MAP: dict[str, str] = {
     "CONTINUOUS": "type-continuous",
@@ -412,7 +422,7 @@ class DefineVariableDialog(QDialog):
 
         right_box.addWidget(self._group_values, 1)
 
-        # Integrated CHAID Intervals... action row.
+        # Integrated CHAID Intervals... action row + inline disabled reason hint (DEC-78).
         int_row = QHBoxLayout()
         self._btn_intervals = QPushButton()
         self._btn_intervals.setObjectName("btnDefineIntervals")
@@ -421,14 +431,24 @@ class DefineVariableDialog(QDialog):
         int_row.addStretch(1)
         right_box.addLayout(int_row)
 
+        self._lbl_intervals_hint = QLabel()
+        self._lbl_intervals_hint.setObjectName("lblIntervalsHint")
+        self._lbl_intervals_hint.setProperty("role", "secondary")
+        self._lbl_intervals_hint.setWordWrap(True)
+        self._lbl_intervals_hint.setVisible(False)
+        right_box.addWidget(self._lbl_intervals_hint)
+
         body.addLayout(right_box, 3)
         outer.addLayout(body, 1)
 
         self._buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        if (ok_btn := self._buttons.button(QDialogButtonBox.StandardButton.Ok)) is not None:
+            ok_btn.setProperty("primary", True)
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
+        localize_button_box(self._buttons)
         outer.addWidget(self._buttons)
 
     def _populate_list(self, selected_column: str | None) -> None:
@@ -504,7 +524,7 @@ class DefineVariableDialog(QDialog):
             self._edt_name.setText(prof.name)
             eff_role = self._effective_role(prof)
             self._lbl_role_val.setText(tr(_ROLE_I18N_MAP.get(eff_role, "wiz2_s1_role_predictor")))
-            self._lbl_inferred_val.setText(prof.inferred_type)
+            self._lbl_inferred_val.setText(_localized_level(prof.inferred_type))
 
             if prof.role in ("weight", "population"):
                 self._combo_level.setEnabled(False)
@@ -650,6 +670,15 @@ class DefineVariableDialog(QDialog):
         else:
             self._lbl_intervals_badge.setText(tr("defvar_intervals_badge_auto"))
 
+    def _intervals_disabled_reason(self, prof: VariableProfileDTO, eff_level: str) -> str:
+        if self._engine not in _CHAID_ENGINES:
+            return tr("defvar_intervals_reason_engine")
+        if prof.role in ("target", "weight", "population"):
+            return tr("defvar_intervals_reason_role")
+        if eff_level != "CONTINUOUS":
+            return tr("defvar_intervals_reason_non_cont")
+        return tr("defvar_intervals_disabled_tip")
+
     def _update_intervals_controls(self, prof: VariableProfileDTO, eff_level: str) -> None:
         enabled = (
             self._engine in _CHAID_ENGINES
@@ -657,11 +686,15 @@ class DefineVariableDialog(QDialog):
             and prof.role not in ("target", "weight", "population")
         )
         self._btn_intervals.setEnabled(enabled)
-        self._btn_intervals.setToolTip(
-            tr("defvar_intervals_enabled_tip")
-            if enabled
-            else tr("defvar_intervals_disabled_tip")
-        )
+        if enabled:
+            self._btn_intervals.setToolTip(tr("defvar_intervals_enabled_tip"))
+            self._lbl_intervals_hint.setVisible(False)
+            self._lbl_intervals_hint.setText("")
+        else:
+            reason = self._intervals_disabled_reason(prof, eff_level)
+            self._btn_intervals.setToolTip(reason)
+            self._lbl_intervals_hint.setText(reason)
+            self._lbl_intervals_hint.setVisible(True)
         self._update_intervals_badge(prof, eff_level)
 
     def _on_open_intervals(self) -> None:
@@ -764,6 +797,7 @@ class DefineVariableDialog(QDialog):
         self._refresh_list_items()
         if self._current_col in self._profile_by_name:
             self._load_detail(self._current_col)
+        localize_button_box(self._buttons)
 
     def _on_language_changed(self, _lang: str) -> None:
         self.retranslate_ui()

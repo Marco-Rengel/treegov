@@ -12,6 +12,7 @@ Architectural contract (DEC-35, DEC-36, DEC-43):
 from __future__ import annotations
 
 import os
+import re
 import threading
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -26,6 +27,8 @@ from backend_v3.session_state import (
     TargetType,
     load_project,
     save_project,
+    serialize_imputation_spec,
+    serialize_tree_model,
 )
 from backend_v3.tree_builder import classify_governance_mode
 
@@ -39,7 +42,10 @@ from ._coordinator_dto_mappers import (
     build_engine_descriptor_dto,
     build_gains_risks_dto,
     build_governance_stamp,
+    build_node_candidates_snapshot_dto,
+    build_node_edit_capabilities_dto,
     build_oot_report_dto,
+    build_split_preview_dto,
     build_summary_dto,
     build_tree_snapshot_dto,
     build_univariate_bin_rows,
@@ -61,12 +67,15 @@ from .view_models import (
     GainsRisksSnapshotDTO,
     GovernanceStamp,
     InterventionResultDTO,
+    NodeCandidatesSnapshotDTO,
+    NodeEditCapabilitiesDTO,
     OOTReportDTO,
     OverrideRowDTO,
     ProjectManifestDTO,
     ProjectTreeSummaryDTO,
     RulesViewDTO,
     SampleLiteral,
+    SplitPreviewDTO,
     SummaryDTO,
     TaskProgressDTO,
     TreeViewSnapshot,
@@ -158,6 +167,7 @@ class SessionCoordinator(QObject):
 
     session_changed = Signal(object)
     active_tree_changed = Signal(str)
+    project_loaded = Signal(str)
     tree_snapshot_ready = Signal(object)
     data_page_ready = Signal(object)
     gains_risks_ready = Signal(object)
@@ -182,6 +192,7 @@ class SessionCoordinator(QObject):
         self._active_governance_mode: str = "BANKING"
         self._dataset_path: str | None = None
         self._saved_path: str | None = None
+        self._project_display_name: str | None = None
         self._next_seq: int = 1
         self._global_lock = threading.RLock()
         self._active_tasks: dict[str, tuple[QThread, CoordinatorTaskWorker, threading.Event]] = {}
@@ -217,6 +228,39 @@ class SessionCoordinator(QObject):
     @property
     def dataset_path(self) -> str | None:
         return self._dataset_path
+
+    @property
+    def saved_path(self) -> str | None:
+        return self._saved_path
+
+    @property
+    def project_display_name(self) -> str | None:
+        """Return explicit project display name or active .tgproj stem, else None (DEC-81)."""
+        if self._project_display_name:
+            return self._project_display_name
+        if not self._saved_path:
+            return None
+        stem = Path(self._saved_path).stem.strip()
+        return stem or None
+
+    def set_project_display_name(self, name: str) -> str:
+        """Set an explicit display name for the active project (DEC-81 Pass 3)."""
+        cleaned = str(name).strip()
+        if not cleaned:
+            raise ValueError("Project name cannot be empty")
+        if len(cleaned) > 120:
+            raise ValueError("Project name must be at most 120 characters")
+        self._project_display_name = cleaned
+        self._emit_session_context(self._active_tree_id)
+        return cleaned
+
+    def suggested_project_filename(self) -> str:
+        """Return suggested ``.tgproj`` filename for File > Save Project As... (DEC-81 Pass 3)."""
+        name = self.project_display_name
+        if not name:
+            return "treegov_project.tgproj"
+        safe = re.sub(r'[<>:"/\\|?*]+', "_", name).strip().rstrip(".")
+        return f"{safe or 'treegov_project'}.tgproj"
 
     def get_governance_stamp(self, tree_id: str | None = None) -> GovernanceStamp:
         """Return the immutable GovernanceStamp for ``tree_id``."""
@@ -463,9 +507,67 @@ class SessionCoordinator(QObject):
             self._clear_project_univariate_study()
         self._emit_session_context(self._active_tree_id)
 
+    def close_project(self) -> None:
+        """Close the active project, clearing all trees, dataset refs, and saved path (DEC-79)."""
+        for store in (
+            self._sessions, self._locks, self._tree_names,
+            self._tree_dirty, self._tree_stale_eval, self._tree_configs,
+        ):
+            store.clear()
+        self._active_tree_id = None
+        self._dataset_path = None
+        self._saved_path = None
+        self._project_display_name = None
+        self._active_sample = "Training"
+        self._clear_project_univariate_study()
+        self._emit_session_context(None)
+
+    def is_univariate_tree(self, tree_id: str | None = None) -> bool:
+        """Return True if ``tree_id`` has ``model_scope == 'UNIVARIATE'``."""
+        tid = self._active_tree_id if tree_id is None else tree_id
+        if tid is None or tid not in self._sessions:
+            return False
+        session = self._sessions[tid]
+        scope = getattr(session, "model_scope", None) or getattr(
+            session.state, "model_scope", "MULTIVARIATE"
+        )
+        return str(scope).strip().upper() == "UNIVARIATE"
+
+    def has_live_training_cache(self, tree_id: str | None = None) -> bool:
+        """Return True if ``tree_id`` has live training caches (False for reopened .tgproj)."""
+        tid = self._active_tree_id if tree_id is None else tree_id
+        if tid is None or tid not in self._sessions:
+            return False
+        session = self._sessions[tid]
+        return getattr(session, "_last_train_engine", None) is not None
+
+    def get_dataset_row_count(self, tree_id: str | None = None) -> int | None:
+        """Return persisted or loaded dataset row count for ``tree_id`` (DEC-79)."""
+        tid = self._active_tree_id if tree_id is None else tree_id
+        if tid is None or tid not in self._sessions:
+            return None
+        session = self._sessions[tid]
+        n_rows = getattr(session.state, "n_rows", None)
+        if isinstance(n_rows, int) and not isinstance(n_rows, bool) and n_rows > 0:
+            return n_rows
+        df = getattr(session, "_df", None)
+        if df is not None:
+            return int(len(df))
+        tree = session.active_tree
+        if tree is not None and tree.nodes:
+            return int(tree.nodes[tree.root_id].n)
+        return None
+
     def open_dataset(
-        self, csv_path: str, *, tree_id: str | None = None, tree_name: str = "Tree 1"
+        self, csv_path: str, *, tree_id: str | None = None, tree_name: str | None = None
     ) -> str:
+        from frontend_v3.i18n import tr as _tr
+
+        resolved_name = (
+            tree_name
+            if tree_name is not None and str(tree_name).strip()
+            else _tr("default_tree_name_fmt").format(n=1)
+        )
         self._dataset_path = str(csv_path)
         self._clear_project_univariate_study()
         if tree_id is None:
@@ -476,7 +578,7 @@ class SessionCoordinator(QObject):
                 tid = self._active_tree_id
                 self._sessions[tid].load_dataset(self._dataset_path)
             else:
-                tid = self.create_tree_session(tree_name)
+                tid = self.create_tree_session(resolved_name)
                 self._active_tree_id = tid
                 self.active_tree_changed.emit(tid)
         else:
@@ -587,12 +689,33 @@ class SessionCoordinator(QObject):
             has_oot=st.state in (FlowState.OOT_LOADED, FlowState.OOT_EVALUATED),
             is_dirty=any(self._tree_dirty.values()),
             has_saved_path=self._saved_path is not None,
-            can_undo=bool(session._override_tree_history), can_redo=False,
+            can_undo=bool(session.can_undo_intervention),
+            can_redo=bool(session.can_redo_intervention),
             manual_overrides_count=stamp.manual_overrides_count,
             target_type=target_type,  # type: ignore[arg-type]
             validation_scheme=scheme,
             supports_pruning=supports_pruning,
+            univariate_tree_count=sum(
+                1 for t_id in self._sessions if self.is_univariate_tree(t_id)
+            ),
         )
+
+    @staticmethod
+    def _json_safe_param(val: object) -> object:
+        if isinstance(val, (TargetType, PredictorType)):
+            return val.name
+        if isinstance(val, dict):
+            return {
+                str(k): SessionCoordinator._json_safe_param(v)
+                for k, v in val.items()
+            }
+        if isinstance(val, (list, tuple, set, frozenset)):
+            return [SessionCoordinator._json_safe_param(x) for x in val]
+        if isinstance(val, bool) or val is None or isinstance(val, (int, str)):
+            return val
+        if isinstance(val, float):
+            return val if (val == val and abs(val) != float("inf")) else None
+        return str(val)
 
     def build_project_manifest(self) -> ProjectManifestDTO:
         dataset_ref = self._dataset_path or next(
@@ -602,38 +725,125 @@ class SessionCoordinator(QObject):
             raise ValueError("[coordinator] cannot save project without a loaded dataset")
         entries: list[tuple[str, Mapping[str, object]]] = []
         for tid, session in self._sessions.items():
-            tree, stamp = session.active_tree, self._stamp_for(tid)
+            st = session.state
+            base_tree = st.tree
+            active_tree = session.active_tree
+            stamp = self._stamp_for(tid)
             serial_params = {
-                k: (v.name if isinstance(v, TargetType) else v)
+                str(k): self._json_safe_param(v)
                 for k, v in (session._last_train_params or {}).items()
             }
-            spec_map = {c: p.name for c, p in session.state.spec} if session.state.spec else {}
-            entries.append((tid, {
+            spec_map = {c: p.name for c, p in st.spec} if st.spec else {}
+            target_col = st.target
+            raw_tt = serial_params.get("target_type")
+            target_type_str = str(raw_tt) if raw_tt is not None else None
+            preds_list = [c for c, _ in st.spec] if st.spec else None
+
+            entry: dict[str, object] = {
                 "name": self._tree_names[tid],
-                "engine": tree.method if tree is not None else "UNSET",
-                "train_params": serial_params, "spec": spec_map,
-                "seed": session.state.seed,
-                "validation_scheme": session.state.validation_scheme,
+                "engine": active_tree.method if active_tree is not None else "UNSET",
+                "train_params": serial_params,
+                "spec": spec_map,
+                "seed": st.seed,
+                "validation_scheme": st.validation_scheme,
+                "partition": {
+                    "scheme": st.validation_scheme,
+                    "train_frac": st.train_frac,
+                    "seed": st.seed,
+                    "k": st.cv_k,
+                    "cv_k": st.cv_k,
+                    "stratify_by": st.stratify_by,
+                },
                 "governance_mode": stamp.governance_mode,
-                "apply_jeffreys": stamp.apply_jeffreys, "pd_floor": stamp.pd_floor,
+                "apply_jeffreys": stamp.apply_jeffreys,
+                "pd_floor": stamp.pd_floor,
                 "params_fingerprint": stamp.params_fingerprint or "untrained",
-                "manual_overrides": [list(row) for row in session.state.manual_overrides],
-            }))
+                "manual_overrides": [list(row) for row in st.manual_overrides],
+                "model_scope": session.model_scope,
+                "univariate_predictor": session.univariate_predictor,
+            }
+            if isinstance(serial_params.get("engine_params"), Mapping):
+                entry["engine_params"] = dict(serial_params["engine_params"])  # type: ignore[arg-type]
+            w_col = getattr(session, "_w_col", None)
+            if w_col:
+                entry["weight_col"] = str(w_col)
+            if st.population_col:
+                entry["population_col"] = str(st.population_col)
+                entry["population_ok_values"] = [str(v) for v in st.population_ok_values]
+            raw_iv = getattr(session, "_custom_intervals", None)
+            if isinstance(raw_iv, Mapping) and raw_iv:
+                entry["intervals"] = {
+                    str(col): [float(edge) for edge in edges]
+                    for col, edges in raw_iv.items()
+                }
+            if st.class_labels:
+                entry["class_labels"] = [
+                    [self._json_safe_param(k), str(v)] for k, v in st.class_labels
+                ]
+            ds_n_rows = self.get_dataset_row_count(tid)
+            if ds_n_rows is not None and ds_n_rows >= 0:
+                entry["dataset_n_rows"] = int(ds_n_rows)
+            if base_tree is not None:
+                entry["tree_snapshot"] = serialize_tree_model(
+                    base_tree,
+                    target=target_col,
+                    target_type=target_type_str,
+                    predictors=preds_list,
+                )
+                if st.pruned_tree is not None:
+                    entry["pruned_tree_snapshot"] = serialize_tree_model(
+                        st.pruned_tree,
+                        target=target_col,
+                        target_type=target_type_str,
+                        predictors=preds_list,
+                    )
+                    entry["prune_alpha"] = (
+                        None if st.prune_alpha is None else float(st.prune_alpha)
+                    )
+                if session._imputer is not None and session._imputer.spec is not None:
+                    entry["imputer_spec"] = serialize_imputation_spec(
+                        session._imputer.spec
+                    )
+                if active_tree is not None:
+                    entry["summary_metrics"] = {
+                        "n_nodes": len(active_tree.nodes),
+                        "n_leaves": sum(1 for nd in active_tree.nodes if nd.is_leaf),
+                        "max_depth": max(
+                            (int(nd.depth) for nd in active_tree.nodes), default=0
+                        ),
+                    }
+            entries.append((tid, entry))
         return ProjectManifestDTO(
-            schema_version="1.0", dataset_ref=dataset_ref, dataset_sha256=None,
-            trees=tuple(entries), utc_timestamp=utc_now(),
+            schema_version="2.0",
+            dataset_ref=dataset_ref,
+            dataset_sha256=None,
+            trees=tuple(entries),
+            utc_timestamp=utc_now(),
         )
 
     def save_project(self, path: str | Path) -> ProjectManifestDTO:
         manifest_dto = self.build_project_manifest()
-        saved = save_project({
+        top_n_rows = next(
+            (
+                int(entry["dataset_n_rows"])
+                for _tid, entry in manifest_dto.trees
+                if isinstance(entry.get("dataset_n_rows"), int)
+                and not isinstance(entry.get("dataset_n_rows"), bool)
+            ),
+            None,
+        )
+        payload: dict[str, object] = {
             "schema_version": manifest_dto.schema_version,
             "dataset_ref": manifest_dto.dataset_ref,
             "dataset_sha256": manifest_dto.dataset_sha256,
             "trees": {tid: dict(entry) for tid, entry in manifest_dto.trees},
             "utc_timestamp": manifest_dto.utc_timestamp,
-        }, path)
+        }
+        if top_n_rows is not None:
+            payload["dataset_n_rows"] = top_n_rows
+        saved = save_project(payload, path)
         self._saved_path = str(saved)
+        self._project_display_name = None
         for tid in self._tree_dirty:
             self._tree_dirty[tid] = False
         self._emit_session_context(self._active_tree_id)
@@ -650,12 +860,149 @@ class SessionCoordinator(QObject):
         self._clear_project_univariate_study()
         self._dataset_path = str(loaded["dataset_ref"])
         self._saved_path = str(Path(path))
+        self._project_display_name = None
         ordered: list[tuple[str, Mapping[str, object]]] = []
+        first_tid: str | None = None
+        first_trained_tid: str | None = None
+        shared_df = None
+        if os.path.isfile(self._dataset_path):
+            try:
+                loader = Session()
+                loader.load_dataset(self._dataset_path)
+                shared_df = loader._df
+            except (ValueError, OSError):
+                shared_df = None
+
         trees_map = loaded["trees"]
         if isinstance(trees_map, Mapping):
             for tid, entry in trees_map.items():
                 session = Session()
-                if os.path.isfile(self._dataset_path):
+                tree_snap = entry.get("tree_snapshot")
+                if isinstance(tree_snap, Mapping):
+                    train_p = (
+                        dict(entry["train_params"])
+                        if isinstance(entry.get("train_params"), Mapping)
+                        else {}
+                    )
+                    part_m = (
+                        dict(entry["partition"])
+                        if isinstance(entry.get("partition"), Mapping)
+                        else None
+                    )
+                    eng_p = (
+                        dict(entry["engine_params"])
+                        if isinstance(entry.get("engine_params"), Mapping)
+                        else (
+                            dict(train_p["engine_params"])
+                            if isinstance(train_p.get("engine_params"), Mapping)
+                            else None
+                        )
+                    )
+                    raw_target = tree_snap.get("target") or train_p.get("target")
+                    raw_spec = entry.get("spec")
+                    raw_cl = entry.get("class_labels")
+                    parsed_cl = None
+                    if isinstance(raw_cl, Mapping):
+                        parsed_cl = dict(raw_cl)
+                    elif isinstance(raw_cl, (list, tuple)):
+                        parsed_cl = [
+                            (pair[0], str(pair[1]))
+                            for pair in raw_cl
+                            if isinstance(pair, (list, tuple)) and len(pair) >= 2
+                        ]
+                    raw_pok = entry.get("population_ok_values")
+                    parsed_pok = (
+                        tuple(str(v) for v in raw_pok)
+                        if isinstance(raw_pok, (list, tuple))
+                        else None
+                    )
+                    raw_iv = entry.get("intervals")
+                    parsed_iv = (
+                        {
+                            str(k): [float(x) for x in v]
+                            for k, v in raw_iv.items()
+                            if isinstance(v, (list, tuple))
+                        }
+                        if isinstance(raw_iv, Mapping)
+                        else None
+                    )
+                    ds_n_rows = (
+                        int(entry["dataset_n_rows"])
+                        if isinstance(entry.get("dataset_n_rows"), int)
+                        and not isinstance(entry.get("dataset_n_rows"), bool)
+                        else (
+                            int(loaded["dataset_n_rows"])
+                            if isinstance(loaded.get("dataset_n_rows"), int)
+                            and not isinstance(loaded.get("dataset_n_rows"), bool)
+                            else None
+                        )
+                    )
+                    session.restore_persisted_tree(
+                        tree_snap,
+                        pruned_tree=(
+                            entry["pruned_tree_snapshot"]
+                            if isinstance(entry.get("pruned_tree_snapshot"), Mapping)
+                            else None
+                        ),
+                        prune_alpha=(
+                            None
+                            if entry.get("prune_alpha") is None
+                            else float(entry["prune_alpha"])  # type: ignore[arg-type]
+                        ),
+                        manual_overrides=entry.get("manual_overrides") or (),  # type: ignore[arg-type]
+                        model_scope=str(entry.get("model_scope") or "MULTIVARIATE"),
+                        univariate_predictor=(
+                            None
+                            if entry.get("univariate_predictor") is None
+                            else str(entry["univariate_predictor"])
+                        ),
+                        imputer_spec=(
+                            entry["imputer_spec"]
+                            if isinstance(entry.get("imputer_spec"), Mapping)
+                            else None
+                        ),
+                        spec=raw_spec if isinstance(raw_spec, Mapping) else None,  # type: ignore[arg-type]
+                        target=None if raw_target is None else str(raw_target),
+                        class_labels=parsed_cl,  # type: ignore[arg-type]
+                        train_params=train_p or None,
+                        engine_params=eng_p,
+                        apply_jeffreys=(
+                            None
+                            if entry.get("apply_jeffreys") is None
+                            else bool(entry["apply_jeffreys"])
+                        ),
+                        pd_floor=(
+                            None
+                            if entry.get("pd_floor") is None
+                            else float(entry["pd_floor"])  # type: ignore[arg-type]
+                        ),
+                        seed=(
+                            None
+                            if entry.get("seed") is None
+                            else int(entry["seed"])  # type: ignore[arg-type]
+                        ),
+                        validation_scheme=(
+                            None
+                            if entry.get("validation_scheme") is None
+                            else str(entry["validation_scheme"])
+                        ),
+                        partition=part_m,
+                        weight_col=(
+                            None
+                            if entry.get("weight_col") is None
+                            else str(entry["weight_col"])
+                        ),
+                        population_col=(
+                            None
+                            if entry.get("population_col") is None
+                            else str(entry["population_col"])
+                        ),
+                        population_ok_values=parsed_pok,
+                        intervals=parsed_iv,
+                        dataset_n_rows=ds_n_rows,
+                        df=shared_df,
+                    )
+                elif os.path.isfile(self._dataset_path):
                     session.load_dataset(self._dataset_path)
                 tid_s = str(tid)
                 self._sessions[tid_s] = session
@@ -663,18 +1010,50 @@ class SessionCoordinator(QObject):
                 self._tree_names[tid_s] = str(entry["name"])
                 self._tree_dirty[tid_s] = False
                 self._tree_stale_eval[tid_s] = False
-                self._tree_configs[tid_s] = dict(entry)
+                cfg_entry = dict(entry)
+                if isinstance(tree_snap, Mapping):
+                    if tree_snap.get("target") is not None:
+                        cfg_entry.setdefault("target", tree_snap["target"])
+                    if isinstance(tree_snap.get("predictors"), (list, tuple)):
+                        cfg_entry.setdefault("predictors", list(tree_snap["predictors"]))
+                    if isinstance(entry.get("train_params"), Mapping):
+                        for tp_k in (
+                            "max_depth", "min_parent_size", "min_child_size",
+                            "min_child_weight", "pd_floor", "apply_jeffreys",
+                            "target_type", "engine_params",
+                        ):
+                            if tp_k in entry["train_params"]:  # type: ignore[operator]
+                                cfg_entry.setdefault(tp_k, entry["train_params"][tp_k])  # type: ignore[index]
+                    if isinstance(entry.get("partition"), Mapping):
+                        part_cfg = entry["partition"]
+                        if part_cfg.get("scheme") is not None:
+                            cfg_entry.setdefault("scheme", part_cfg["scheme"])
+                        if part_cfg.get("train_frac") is not None:
+                            cfg_entry.setdefault("train_frac", part_cfg["train_frac"])
+                        if part_cfg.get("k") is not None:
+                            cfg_entry.setdefault("k", part_cfg["k"])
+                        if part_cfg.get("stratify_by") is not None:
+                            cfg_entry.setdefault("stratify_by", part_cfg["stratify_by"])
+                self._tree_configs[tid_s] = cfg_entry
                 ordered.append((tid_s, dict(entry)))
-                if self._active_tree_id is None:
-                    self._active_tree_id = tid_s
+                if first_tid is None:
+                    first_tid = tid_s
+                if first_trained_tid is None and session.active_tree is not None:
+                    first_trained_tid = tid_s
+        self._active_tree_id = first_trained_tid or first_tid
         if self._active_tree_id is not None:
             self.active_tree_changed.emit(self._active_tree_id)
         self._emit_session_context(self._active_tree_id)
+        self.project_loaded.emit(self._active_tree_id or "")
         return ProjectManifestDTO(
             schema_version=str(loaded["schema_version"]), dataset_ref=self._dataset_path,
             dataset_sha256=None if loaded.get("dataset_sha256") is None else str(loaded["dataset_sha256"]),
             trees=tuple(ordered), utc_timestamp=str(loaded["utc_timestamp"]),
         )
+
+    def load_project(self, path: str | Path) -> ProjectManifestDTO:
+        """Alias for ``open_project(path)`` supporting both .tgproj v1.0 and v2.0."""
+        return self.open_project(path)
 
     # -- Profiling, modeling, evaluation, and analytical views -------------
 
@@ -737,18 +1116,27 @@ class SessionCoordinator(QObject):
         if tree is None:
             raise ValueError("[coordinator] get_tree_snapshot requires a trained model")
         sample_stats = None
+        sample_breakdown = None
         projection_ok = eff_sample == "Training"
         if eff_sample != "Training":
-            try:
-                sample_stats = session.get_tree_sample_stats(_SAMPLE_TO_PARTITION[eff_sample])
-                projection_ok = True
-            except (RuntimeError, ValueError):
-                sample_stats, projection_ok = None, False
+            if hasattr(session, "get_node_sample_breakdown"):
+                try:
+                    sample_breakdown = session.get_node_sample_breakdown(eff_sample)
+                    projection_ok = True
+                except (RuntimeError, ValueError):
+                    sample_breakdown = None
+            if sample_breakdown is None:
+                try:
+                    sample_stats = session.get_tree_sample_stats(_SAMPLE_TO_PARTITION[eff_sample])
+                    projection_ok = True
+                except (RuntimeError, ValueError):
+                    sample_stats, projection_ok = None, False
         return build_tree_snapshot_dto(
             tree_id=tid, tree_name=self._tree_names[tid],
             target_name=str(session.state.target or ""), eff_sample=eff_sample,
             tree=tree, stamp=self._stamp_for(tid),
             sample_stats=sample_stats, projection_ok=projection_ok,
+            sample_breakdown=sample_breakdown,
         )
 
     def run_wizard_pipeline(
@@ -1079,6 +1467,298 @@ class SessionCoordinator(QObject):
         self.get_tree_snapshot(tid)
         self._emit_session_context(tid)
         return result
+
+    def _require_training_sample(self) -> None:
+        if self._active_sample in {"Testing", "OOT"}:
+            raise RuntimeError(
+                "[coordinator] structural edits are blocked on Testing/OOT samples"
+            )
+
+    def _finish_intervention(
+        self, tid: str, st: object, action_fallback: str
+    ) -> InterventionResultDTO:
+        self._tree_dirty[tid] = True
+        self._tree_stale_eval[tid] = True
+        rows = self.get_override_rows(tid)
+        latest = rows[-1]
+        invalidated = (
+            getattr(st, "oos_metrics", None) is None
+            and getattr(st, "oot_report", None) is None
+        )
+        result = InterventionResultDTO(
+            tree_id=tid,
+            node_id=int(latest.node_id),
+            action=str(latest.action or action_fallback),
+            fp_before=latest.fp_before,
+            fp_after=latest.fp_after,
+            override_row=latest,
+            invalidated_oos_oot=invalidated,
+            stamp=self._stamp_for(tid),
+        )
+        self.get_tree_snapshot(tid)
+        self._emit_session_context(tid)
+        return result
+
+    def get_node_candidates(
+        self, node_id: int, *, tree_id: str | None = None
+    ) -> NodeCandidatesSnapshotDTO:
+        """Return read-only candidate predictors and surrogates for ``node_id``."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        raw = session.list_node_candidates(int(node_id))
+        return build_node_candidates_snapshot_dto(raw, tree_id=tid)
+
+    def preview_split(
+        self,
+        node_id: int,
+        predictor: str,
+        split_spec: Mapping[str, object],
+        *,
+        tree_id: str | None = None,
+    ) -> SplitPreviewDTO:
+        """Return read-only validation and routed counts for a manual split."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        raw = session.preview_split(int(node_id), str(predictor), split_spec)
+        return build_split_preview_dto(raw)
+
+    def get_node_edit_capabilities(
+        self, node_id: int, *, tree_id: str | None = None
+    ) -> NodeEditCapabilitiesDTO:
+        """Compute per-node interactive editing eligibility from the active tree."""
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        tree = session.active_tree
+        st = session.state
+        nid = int(node_id)
+        if tree is None or nid < 0 or nid >= len(tree.nodes):
+            raise ValueError(f"[coordinator] invalid node_id: {node_id!r}")
+
+        reasons: list[tuple[str, str]] = []
+        scope = str(
+            getattr(session, "model_scope", None)
+            or getattr(st, "model_scope", "MULTIVARIATE")
+            or "MULTIVARIATE"
+        ).strip().upper()
+        if scope != "MULTIVARIATE":
+            for aid in (
+                "act_grow_tree_one_level",
+                "act_grow_branch",
+                "act_remove_branch",
+                "act_select_predictor",
+                "act_select_surrogate",
+                "act_define_split",
+                "act_move_node_left",
+                "act_move_node_right",
+            ):
+                reasons.append((aid, "iedit_err_univariate"))
+            return build_node_edit_capabilities_dto(
+                nid,
+                can_grow_one_level=False,
+                can_grow_branch=False,
+                can_remove_branch=False,
+                can_select_predictor=False,
+                can_select_surrogate=False,
+                can_define_split=False,
+                can_move_left=False,
+                can_move_right=False,
+                disabled_reasons=reasons,
+            )
+
+        engine = getattr(session, "_last_train_engine", None)
+        has_cache = all(
+            getattr(session, attr, None) is not None
+            for attr in ("_last_train_engine", "_last_train_params", "_X_train", "_y_train")
+        )
+        node = tree.nodes[nid]
+        is_leaf = bool(node.is_leaf)
+
+        can_grow = is_leaf and has_cache
+        if not is_leaf:
+            reasons.append(("act_grow_tree_one_level", "iedit_err_requires_leaf"))
+            reasons.append(("act_grow_branch", "iedit_err_requires_leaf"))
+        elif not has_cache:
+            reasons.append(("act_grow_tree_one_level", "iedit_err_no_cache"))
+            reasons.append(("act_grow_branch", "iedit_err_no_cache"))
+
+        can_remove = not is_leaf
+        if is_leaf:
+            reasons.append(("act_remove_branch", "ctx_prune_leaf_tip"))
+
+        can_sel_pred = has_cache
+        if not has_cache:
+            reasons.append(("act_select_predictor", "iedit_err_no_cache"))
+
+        can_define = has_cache and hasattr(engine, "score_split")
+        if not has_cache:
+            reasons.append(("act_define_split", "iedit_err_no_cache"))
+        elif not hasattr(engine, "score_split"):
+            reasons.append(("act_define_split", "iedit_err_no_score_split"))
+
+        supports_surr = bool(hasattr(engine, "surrogate_splits"))
+        has_surr = False
+        if not is_leaf and supports_surr:
+            if getattr(node, "surrogates", ()):
+                has_surr = True
+            elif has_cache:
+                try:
+                    raw_cand = session.list_node_candidates(nid)
+                    supports_surr = bool(raw_cand.get("supports_surrogates", False))
+                    has_surr = bool(raw_cand.get("surrogates"))
+                except (KeyError, ValueError, RuntimeError):
+                    has_surr = False
+        can_surr = (not is_leaf) and supports_surr and has_surr
+        if is_leaf:
+            reasons.append(("act_select_surrogate", "iedit_err_requires_internal"))
+        elif not supports_surr:
+            reasons.append(("act_select_surrogate", "iedit_err_no_surrogate_support"))
+        elif not has_surr:
+            reasons.append(("act_select_surrogate", "iedit_err_no_surrogates"))
+
+        can_left = False
+        can_right = False
+        if node.parent_id is None:
+            reasons.append(("act_move_node_left", "iedit_err_root_no_move"))
+            reasons.append(("act_move_node_right", "iedit_err_root_no_move"))
+        else:
+            parent = tree.nodes[int(node.parent_id)]
+            psplit = getattr(parent, "split", None)
+            if psplit is not None and getattr(psplit, "threshold", None) is not None:
+                reasons.append(("act_move_node_left", "iedit_err_threshold_no_move"))
+                reasons.append(("act_move_node_right", "iedit_err_threshold_no_move"))
+            else:
+                cids = tuple(int(c) for c in getattr(parent, "child_ids", ()))
+                if nid in cids:
+                    idx = cids.index(nid)
+                    can_left = idx > 0
+                    can_right = idx < len(cids) - 1
+                    if not can_left:
+                        reasons.append(("act_move_node_left", "iedit_err_already_leftmost"))
+                    if not can_right:
+                        reasons.append(("act_move_node_right", "iedit_err_already_rightmost"))
+                else:
+                    reasons.append(("act_move_node_left", "iedit_err_root_no_move"))
+                    reasons.append(("act_move_node_right", "iedit_err_root_no_move"))
+
+        return build_node_edit_capabilities_dto(
+            nid,
+            can_grow_one_level=can_grow,
+            can_grow_branch=can_grow,
+            can_remove_branch=can_remove,
+            can_select_predictor=can_sel_pred,
+            can_select_surrogate=can_surr,
+            can_define_split=can_define,
+            can_move_left=can_left,
+            can_move_right=can_right,
+            disabled_reasons=reasons,
+        )
+
+    def edit_node_structure(
+        self,
+        action: str,
+        node_id: int | None,
+        *,
+        category: str,
+        reason: str,
+        params: Mapping[str, object] | None = None,
+        tree_id: str | None = None,
+    ) -> InterventionResultDTO:
+        """Apply an audited interactive structural edit on the Training sample."""
+        self._require_training_sample()
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        cat, rsn = str(category), str(reason)
+        p = dict(params) if isinstance(params, Mapping) else {}
+        act = str(action).strip()
+
+        if act == "grow_tree_one_level":
+            st = session.grow_one_level(node_id=None, category=cat, reason=rsn)
+        elif act == "grow_one_level":
+            st = session.grow_one_level(
+                node_id=None if node_id is None else int(node_id),
+                category=cat,
+                reason=rsn,
+            )
+        elif act in ("remove_one_level", "remove_tree_one_level"):
+            st = session.remove_one_level(category=cat, reason=rsn)
+        elif act == "grow_branch":
+            if node_id is None:
+                raise ValueError("[coordinator] grow_branch requires node_id")
+            st = session.grow_branch(
+                int(node_id),
+                max_additional_depth=p.get("max_additional_depth"),  # type: ignore[arg-type]
+                category=cat,
+                reason=rsn,
+            )
+        elif act in ("remove_branch", "prune_branch"):
+            if node_id is None:
+                raise ValueError("[coordinator] remove_branch requires node_id")
+            st = session.remove_branch(int(node_id), category=cat, reason=rsn)
+        elif act == "select_predictor":
+            if node_id is None or "predictor" not in p:
+                raise ValueError("[coordinator] select_predictor requires node_id and predictor")
+            st = session.select_predictor(
+                int(node_id), str(p["predictor"]), category=cat, reason=rsn
+            )
+        elif act == "select_surrogate":
+            if node_id is None or "surrogate_index" not in p:
+                raise ValueError(
+                    "[coordinator] select_surrogate requires node_id and surrogate_index"
+                )
+            st = session.select_surrogate(
+                int(node_id), int(p["surrogate_index"]), category=cat, reason=rsn  # type: ignore[arg-type]
+            )
+        elif act == "define_split":
+            if node_id is None or "predictor" not in p or "split_spec" not in p:
+                raise ValueError(
+                    "[coordinator] define_split requires node_id, predictor, and split_spec"
+                )
+            st = session.define_split(
+                int(node_id),
+                str(p["predictor"]),
+                p["split_spec"],  # type: ignore[arg-type]
+                category=cat,
+                reason=rsn,
+            )
+        elif act == "move_node_left":
+            if node_id is None:
+                raise ValueError("[coordinator] move_node_left requires node_id")
+            st = session.move_node_sibling(int(node_id), "left", category=cat, reason=rsn)
+        elif act == "move_node_right":
+            if node_id is None:
+                raise ValueError("[coordinator] move_node_right requires node_id")
+            st = session.move_node_sibling(int(node_id), "right", category=cat, reason=rsn)
+        elif act == "move_node_sibling":
+            if node_id is None or "direction" not in p:
+                raise ValueError(
+                    "[coordinator] move_node_sibling requires node_id and direction"
+                )
+            st = session.move_node_sibling(
+                int(node_id), str(p["direction"]), category=cat, reason=rsn
+            )
+        else:
+            raise ValueError(f"[coordinator] unknown structural edit action: {action!r}")
+        return self._finish_intervention(tid, st, act)
+
+    def undo_intervention(
+        self, tree_id: str | None = None
+    ) -> InterventionResultDTO:
+        """Undo the latest structural intervention (blocked on Testing/OOT)."""
+        self._require_training_sample()
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        st = session.undo_last_intervention()
+        return self._finish_intervention(tid, st, "revert_override")
+
+    def redo_intervention(
+        self, tree_id: str | None = None
+    ) -> InterventionResultDTO:
+        """Redo the latest undone structural intervention (blocked on Testing/OOT)."""
+        self._require_training_sample()
+        tid = self._resolve_tree_id(tree_id)
+        session = self._sessions[tid]
+        st = session.redo_last_intervention()
+        return self._finish_intervention(tid, st, "redo_override")
 
     def get_univariate_trees(
         self,

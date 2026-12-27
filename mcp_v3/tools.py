@@ -271,6 +271,31 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         method_name="grow_and_prune",
         min_state=FlowState.PARTITIONED,
     ),
+    # --- Phase 9.4 Interactive Tree Growth & Node-Level Editing (DEC-76) ---
+    ToolDescriptor(
+        name="list_node_candidates",
+        description="Return ranked candidate predictor splits, observed summaries, and surrogates for a node.",
+        method_name="list_node_candidates",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="grow_node",
+        description="Grow or remove tree levels or branches (grow_one_level, grow_branch, remove_branch, remove_one_level).",
+        method_name="grow_node",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="edit_node_split",
+        description="Edit a node split via select_predictor, select_surrogate, or manual define_split.",
+        method_name="edit_node_split",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="reorder_node_children",
+        description="Swap a categorical or binned child node with its left or right sibling (routing-invariant).",
+        method_name="move_node_sibling",
+        min_state=FlowState.TRAINED,
+    ),
 )
 
 

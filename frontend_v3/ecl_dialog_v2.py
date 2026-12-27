@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -102,7 +103,7 @@ class ECLDialog(QDialog):
 
         self.setObjectName("eclDialogV2")
         self.setModal(True)
-        self.resize(660, 520)
+        self.resize(760, 520)
 
         self._build_ui()
         self._apply_banking_gate()
@@ -165,13 +166,19 @@ class ECLDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(8)
 
-        # 1. GovernanceStamp header card
+        # 1. GovernanceStamp header card (DEC-78: compact fixed vertical policy)
         self._stamp_card = QFrame(self)
         self._stamp_card.setObjectName("eclGovStampCard")
+        self._stamp_card.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         stamp_lay = QHBoxLayout(self._stamp_card)
         stamp_lay.setContentsMargins(8, 6, 8, 6)
         self._lbl_gov_pill = QLabel(self._stamp_card)
         self._lbl_gov_pill.setObjectName("eclGovPill")
+        self._lbl_gov_pill.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
         self._lbl_stamp_info = QLabel(self._stamp_card)
         self._lbl_stamp_info.setObjectName("eclStampInfo")
         self._lbl_stamp_info.setProperty("numeric", True)
@@ -184,6 +191,9 @@ class ECLDialog(QDialog):
         self._blocked_banner = QFrame(self)
         self._blocked_banner.setObjectName("eclBlockedBanner")
         self._blocked_banner.setProperty("severity", "crit")
+        self._blocked_banner.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         blk_lay = QHBoxLayout(self._blocked_banner)
         blk_lay.setContentsMargins(8, 6, 8, 6)
         self._lbl_blocked = QLabel(self._blocked_banner)
@@ -196,8 +206,11 @@ class ECLDialog(QDialog):
         self._prudential_frame = QFrame(self)
         self._prudential_frame.setObjectName("eclPrudentialFrame")
         self._prudential_frame.setProperty("severity", "unknown")
+        self._prudential_frame.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         prud_lay = QVBoxLayout(self._prudential_frame)
-        prud_lay.setContentsMargins(8, 6, 8, 6)
+        prud_lay.setContentsMargins(6, 2, 6, 2)
         self._lbl_prudential_notice = QLabel(self._prudential_frame)
         self._lbl_prudential_notice.setObjectName("eclPrudentialNotice")
         self._lbl_prudential_notice.setWordWrap(True)
@@ -208,6 +221,9 @@ class ECLDialog(QDialog):
         self._stale_banner = QFrame(self)
         self._stale_banner.setObjectName("eclStaleBanner")
         self._stale_banner.setProperty("severity", "warn")
+        self._stale_banner.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         stale_lay = QHBoxLayout(self._stale_banner)
         stale_lay.setContentsMargins(8, 5, 8, 5)
         self._lbl_stale = QLabel(self._stale_banner)
@@ -233,6 +249,12 @@ class ECLDialog(QDialog):
         csv_box.setLayout(csv_row)
         self._lbl_csv = QLabel(self)
         form.addRow(self._lbl_csv, csv_box)
+
+        self._lbl_csv_hint = QLabel(self)
+        self._lbl_csv_hint.setObjectName("lblEclCsvHint")
+        self._lbl_csv_hint.setProperty("role", "secondary")
+        self._lbl_csv_hint.setWordWrap(True)
+        form.addRow("", self._lbl_csv_hint)
 
         self._pd_edit = QLineEdit("pd_current", self)
         self._pd_edit.setObjectName("eclPdColEdit")
@@ -284,6 +306,12 @@ class ECLDialog(QDialog):
         self._copy_shortcut = install_table_copy_shortcut(self._table)
         layout.addWidget(self._table, 1)
 
+        self._results_spacer = QWidget(self)
+        self._results_spacer.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        layout.addWidget(self._results_spacer, 1)
+
         btn_row = QHBoxLayout()
         self._btn_copy = QPushButton(self)
         self._btn_copy.setObjectName("btnCopyEclTsv")
@@ -294,6 +322,7 @@ class ECLDialog(QDialog):
 
         self._btn_calculate = QPushButton(self)
         self._btn_calculate.setObjectName("btnCalculateEcl")
+        self._btn_calculate.setProperty("primary", True)
         self._btn_calculate.setEnabled(False)
         self._btn_calculate.clicked.connect(self.execute_calculation)
         self._btn_close = QPushButton(self)
@@ -399,6 +428,7 @@ class ECLDialog(QDialog):
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
             )
             self._table.setItem(idx, 1, val_item)
+        self._results_spacer.setVisible(False)
         self._table.setVisible(True)
         self._btn_copy.setEnabled(True)
 
@@ -443,12 +473,15 @@ class ECLDialog(QDialog):
             tr("mrm2_ecl_blocked_banner").format(mode=mode)
         )
         self._lbl_prudential_notice.setText(tr("mrm2_ecl_prudential_notice"))
-        self._lbl_stale.setText(
-            tr("mrm2_ecl_stale_warn").format(
-                overrides=self._stamp.manual_overrides_count
-            )
-        )
+        n_ov = int(self._stamp.manual_overrides_count)
+        if n_ov > 0 and self._is_stale_eval:
+            self._lbl_stale.setText(tr("mrm2_ecl_warn_both").format(overrides=n_ov))
+        elif n_ov > 0:
+            self._lbl_stale.setText(tr("mrm2_ecl_warn_overrides_only").format(overrides=n_ov))
+        else:
+            self._lbl_stale.setText(tr("mrm2_ecl_warn_stale_only"))
         self._lbl_csv.setText(tr("ecl_input_csv"))
+        self._lbl_csv_hint.setText(tr("mrm2_ecl_csv_hint"))
         self._lbl_pd.setText(tr("ecl_pd_col"))
         self._lbl_lgd_ead_cap.setText(tr("mrm2_ecl_lgd_ead_label"))
         self._lbl_lgd_ead_val.setText(tr("mrm2_ecl_lgd_ead_value"))

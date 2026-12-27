@@ -9,9 +9,11 @@ from __future__ import annotations
 import copy
 import datetime
 import math
+import re
 from collections import deque
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
+from numbers import Integral
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -28,8 +30,10 @@ from .pruning import (
 from .tree_builder import (
     TreeBuilder,
     TreeModel,
+    TreeNode,
     _is_uniform_cost_matrix,
     classify_governance_mode,
+    route_rows,
 )
 
 if TYPE_CHECKING:
@@ -499,6 +503,275 @@ def _validate_strict_audit(
         )
 
 
+@dataclass(frozen=True)
+class _InterventionSnapshot:
+    """Immutable active-tree snapshot stored on the undo/redo history stacks."""
+
+    tree: TreeModel
+    node_id: int
+
+
+_OVERRIDE_SUFFIX_RE = re.compile(r"(?:-i\d+)+$")
+
+
+def _base_override_fingerprint(fp: str) -> str:
+    """Strip any trailing ``-iN`` override chain while preserving ``-p`` if present."""
+    return _OVERRIDE_SUFFIX_RE.sub("", fp)
+
+
+def _next_override_fp(session: Session, current: TreeModel) -> str:
+    """Return the canonical override fingerprint ``<base_fp>-iN`` (DEC-78)."""
+    base_fp = _base_override_fingerprint(current.params_fingerprint)
+    return f"{base_fp}-i{len(session._state.manual_overrides) + 1}"
+
+
+def _is_int(val: object) -> bool:
+    """Return True for non-boolean Python or NumPy integers."""
+    return not isinstance(val, (bool, np.bool_)) and isinstance(val, (Integral, np.integer))
+
+
+def _require_editable_session(
+    session: Session, op: str, *, require_cache: bool = False
+) -> TreeModel:
+    """Enforce transaction preconditions P-1 (trained), P-2 (scope), P-3 (cache)."""
+    from .session_state import FlowState
+
+    st, tree = session._state, session.active_tree
+    if tree is None or st.state not in (
+        FlowState.TRAINED, FlowState.OOT_LOADED, FlowState.OOT_EVALUATED
+    ):
+        raise ValueError(f"[session] {op} requires a trained model")
+    if st.model_scope != "MULTIVARIATE":
+        raise ValueError(f"[session] {op} is only supported for MULTIVARIATE trees")
+    if require_cache and (
+        session._last_train_engine is None or session._last_train_params is None
+        or session._X_train is None or session._y_train is None
+    ):
+        raise ValueError(
+            f"[session] {op} requires the live training cache; retrain the model"
+        )
+    return tree
+
+
+def _validate_node_id(tree: TreeModel, node_id: object, op: str) -> int:
+    """Validate non-bool integer node_id within ``0 <= node_id < len(tree.nodes)``."""
+    if not _is_int(node_id):
+        raise ValueError(f"[session] {op}: node_id must be an integer (got {node_id!r})")
+    nid = int(node_id)  # type: ignore[arg-type]
+    if not (0 <= nid < len(tree.nodes)):
+        raise ValueError(f"[session] {op}: node {nid} does not exist")
+    return nid
+
+
+def _validate_audit_args(
+    session: Session, category: object, reason: object, op: str
+) -> tuple[str, str]:
+    """Validate P-4 category/reason bounds and enforce strict BANKING audit."""
+    if not isinstance(category, str) or not (1 <= len(category.strip()) <= 64):
+        raise ValueError(f"[session] {op}: category must be a non-empty string (1..64 chars)")
+    if not isinstance(reason, str) or len(reason) > 1000:
+        raise ValueError(f"[session] {op}: reason must be a string (<= 1000 chars)")
+    cat = category.strip()
+    _validate_strict_audit(session, {"category": cat, "reason": reason}, strict_audit=True)
+    return cat, reason
+
+
+def _route_to_node(tree: TreeModel, X: Any, node_id: int) -> np.ndarray:
+    """Route full-matrix row indices from the root to ``node_id``."""
+    path: list[int] = []
+    cur: int | None = node_id
+    while cur is not None:
+        path.append(cur)
+        cur = tree.nodes[cur].parent_id
+    path.reverse()
+    idx = np.arange(len(X))
+    for pid, cid in zip(path, path[1:]):
+        parent = tree.nodes[pid]
+        if parent.split is None:
+            raise ValueError(f"[session] corrupted tree: internal node {pid} lacks split")
+        idx = route_rows(X, idx, parent.split)[parent.child_ids.index(cid)]
+    return idx
+
+
+def _count_subtree(tree: TreeModel, node_id: int) -> int:
+    """Count total nodes in the subtree rooted at ``node_id``."""
+    count, q = 0, deque([node_id])
+    while q:
+        count += 1
+        q.extend(tree.nodes[q.popleft()].child_ids)
+    return count
+
+
+def _merge_and_reindex(
+    session: Session, tree: TreeModel, reps: Mapping[int, TreeNode]
+) -> TreeModel:
+    """Apply node replacements by ID and re-index reachable nodes in BFS order."""
+    max_id = max([len(tree.nodes) - 1, *reps.keys()])
+    dense: list[Any] = list(tree.nodes) + [None] * (max_id + 1 - len(tree.nodes))
+    for nid, nd in reps.items():
+        dense[nid] = nd
+    return session._reindex_tree(tree, dense, _next_override_fp(session, tree))
+
+
+def _commit_structural_edit(
+    session: Session,
+    *,
+    node_id: int,
+    action: str,
+    payload: Mapping[str, object] | None,
+    new_tree: TreeModel,
+    allow_noop: bool = False,
+) -> SessionState:
+    """Validate no-op and commit a structural tree edit atomically (I-1..I-3)."""
+    current = session.active_tree
+    if current is None:
+        raise ValueError(f"[session] {action} requires a trained model")
+    if (
+        not allow_noop
+        and replace(new_tree, params_fingerprint=current.params_fingerprint)
+        == current
+    ):
+        raise ValueError(f"[session] {action} produced no structural change")
+
+    new_fp = _next_override_fp(session, current)
+    final_tree = (
+        new_tree
+        if new_tree.params_fingerprint == new_fp
+        else replace(new_tree, params_fingerprint=new_fp)
+    )
+    timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    params_str = str(dict(payload)) if payload else ""
+    override = (
+        timestamp,
+        node_id,
+        action,
+        params_str,
+        current.params_fingerprint,
+        new_fp,
+    )
+    new_overrides = session._state.manual_overrides + (override,)
+    evento = f"intervene:{action}|node={node_id}|fp={new_fp}"
+
+    session._override_tree_history.append(
+        _InterventionSnapshot(tree=current, node_id=node_id)
+    )
+    session._override_redo_history = []
+    session._cv_report = None
+    session._auto_prune_report = None
+    return session._commit(
+        session._state.state,
+        evento=evento,
+        tree=final_tree,
+        pruned_tree=None,
+        prune_alpha=None,
+        oos_metrics=None,
+        oot_report=None,
+        manual_overrides=new_overrides,
+    )
+
+
+def undo_last_intervention(
+    session: Session,
+    *,
+    payload: Mapping[str, object] | None = None,
+) -> SessionState:
+    """Restore the most recent tree snapshot from the undo stack (audited)."""
+    current = session.active_tree
+    if current is None:
+        raise ValueError("[session] undo_last_intervention requires a trained model")
+    if not session._override_tree_history:
+        raise ValueError("[session] no manual override available to revert")
+
+    snap = session._override_tree_history[-1]
+    prev_tree = snap.tree if isinstance(snap, _InterventionSnapshot) else snap
+    snap_node_id = snap.node_id if isinstance(snap, _InterventionSnapshot) else 0
+    new_fp = _next_override_fp(session, current)
+    final_tree = replace(prev_tree, params_fingerprint=new_fp)
+
+    timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    params_str = str(dict(payload)) if payload else ""
+    override = (
+        timestamp,
+        snap_node_id,
+        "revert_override",
+        params_str,
+        current.params_fingerprint,
+        new_fp,
+    )
+    new_overrides = session._state.manual_overrides + (override,)
+    evento = f"intervene:revert_override|node={snap_node_id}|fp={new_fp}"
+
+    session._override_tree_history.pop()
+    session._override_redo_history.append(
+        _InterventionSnapshot(tree=current, node_id=snap_node_id)
+    )
+    session._cv_report = None
+    session._auto_prune_report = None
+    return session._commit(
+        session._state.state,
+        evento=evento,
+        tree=final_tree,
+        pruned_tree=None,
+        prune_alpha=None,
+        oos_metrics=None,
+        oot_report=None,
+        manual_overrides=new_overrides,
+    )
+
+
+def redo_last_intervention(
+    session: Session,
+    *,
+    payload: Mapping[str, object] | None = None,
+) -> SessionState:
+    """Re-apply the most recently undone tree snapshot (audited)."""
+    current = session.active_tree
+    if current is None:
+        raise ValueError("[session] redo_last_intervention requires a trained model")
+    if not session._override_redo_history:
+        raise ValueError("[session] no manual override available to redo")
+
+    snap = session._override_redo_history[-1]
+    new_fp = _next_override_fp(session, current)
+    final_tree = replace(snap.tree, params_fingerprint=new_fp)
+
+    timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    params_str = str(dict(payload)) if payload else ""
+    override = (
+        timestamp,
+        snap.node_id,
+        "redo_override",
+        params_str,
+        current.params_fingerprint,
+        new_fp,
+    )
+    new_overrides = session._state.manual_overrides + (override,)
+    evento = f"intervene:redo_override|node={snap.node_id}|fp={new_fp}"
+
+    session._override_redo_history.pop()
+    session._override_tree_history.append(
+        _InterventionSnapshot(tree=current, node_id=snap.node_id)
+    )
+    session._cv_report = None
+    session._auto_prune_report = None
+    return session._commit(
+        session._state.state,
+        evento=evento,
+        tree=final_tree,
+        pruned_tree=None,
+        prune_alpha=None,
+        oos_metrics=None,
+        oot_report=None,
+        manual_overrides=new_overrides,
+    )
+
+
 def intervene_node(
     session: Session,
     node_id: int,
@@ -521,10 +794,6 @@ def intervene_node(
         raise TypeError("[session] payload must be a Mapping or None")
 
     _validate_strict_audit(session, payload, strict_audit=strict_audit)
-    timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
-        "%Y-%m-%dT%H:%M:%SZ"
-    )
-    params_str = str(payload) if payload else ""
 
     if action == "prune_branch":
         if tree.nodes[node_id].is_leaf:
@@ -540,72 +809,21 @@ def intervene_node(
             leaf_reason="podado",
             surrogates=(),
         )
-
-        new_fp = (
-            f"{tree.params_fingerprint}"
-            f"-i{len(session._state.manual_overrides) + 1}"
-        )
+        new_fp = _next_override_fp(session, tree)
         final_tree = session._reindex_tree(tree, updated_nodes, new_fp)
-
-        override = (
-            timestamp,
-            node_id,
-            action,
-            params_str,
-            tree.params_fingerprint,
-            new_fp,
-        )
-        new_overrides = session._state.manual_overrides + (override,)
-        evento = f"intervene:{action}|node={node_id}|fp={new_fp}"
-
-        session._override_tree_history.append(tree)
-        session._cv_report = None
-        session._auto_prune_report = None
-        return session._commit(
-            session._state.state,
-            evento=evento,
-            tree=final_tree,
-            pruned_tree=None,
-            prune_alpha=None,
-            oos_metrics=None,
-            oot_report=None,
-            manual_overrides=new_overrides,
+        return _commit_structural_edit(
+            session,
+            node_id=node_id,
+            action=action,
+            payload=payload,
+            new_tree=final_tree,
+            allow_noop=True,
         )
 
     if action == "revert_override":
-        if not session._override_tree_history:
-            raise ValueError("[session] no manual override available to revert")
+        return undo_last_intervention(session, payload=payload)
 
-        prev_tree = session._override_tree_history[-1]
-        new_fp = (
-            f"{tree.params_fingerprint}"
-            f"-i{len(session._state.manual_overrides) + 1}"
-        )
-        final_tree = replace(prev_tree, params_fingerprint=new_fp)
-
-        override = (
-            timestamp,
-            node_id,
-            action,
-            params_str,
-            tree.params_fingerprint,
-            new_fp,
-        )
-        new_overrides = session._state.manual_overrides + (override,)
-        evento = f"intervene:{action}|node={node_id}|fp={new_fp}"
-
-        session._override_tree_history.pop()
-        session._cv_report = None
-        session._auto_prune_report = None
-        return session._commit(
-            session._state.state,
-            evento=evento,
-            tree=final_tree,
-            pruned_tree=None,
-            prune_alpha=None,
-            oos_metrics=None,
-            oot_report=None,
-            manual_overrides=new_overrides,
-        )
+    if action == "redo_override":
+        return redo_last_intervention(session, payload=payload)
 
     raise NotImplementedError(f"Action {action} is not implemented yet")

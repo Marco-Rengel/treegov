@@ -239,8 +239,8 @@ class StoppingTab(QWidget):
         self.spin_max_depth = QSpinBox(self)
         self.spin_max_depth.setObjectName("spinMaxDepth")
         self.spin_max_depth.setLocale(_c_locale())
-        self.spin_max_depth.setRange(2, 20)
-        self.spin_max_depth.setValue(max(2, min(20, int(max_depth))))
+        self.spin_max_depth.setRange(0, 20)
+        self.spin_max_depth.setValue(max(0, min(20, int(max_depth))))
 
         self.chk_min_parent = QCheckBox(self)
         self.chk_min_parent.setObjectName("chkMinParentEnabled")
@@ -299,6 +299,8 @@ class StoppingTab(QWidget):
 
     def retranslate_ui(self) -> None:
         self._lbl_max_depth.setText(tr("step4_max_depth"))
+        self._lbl_max_depth.setToolTip(tr("wiz2_adv_max_depth_tip"))
+        self.spin_max_depth.setToolTip(tr("wiz2_adv_max_depth_tip"))
         self.chk_min_parent.setText(tr("wiz2_adv_min_parent_size"))
         self.spin_min_parent.setToolTip(tr("wiz2_adv_min_parent_tip"))
         self._lbl_min_child.setText(tr("step4_min_child"))
@@ -1055,6 +1057,7 @@ class CostsTab(QWidget):
         root.addWidget(self.tbl_costs, 1)
 
         ctrl_row = QHBoxLayout()
+        ctrl_row.setSpacing(8)
         self.chk_symmetric = QCheckBox(self)
         self.chk_symmetric.setObjectName("chkCostsSymmetric")
         self.btn_copy_upper = QPushButton(self)

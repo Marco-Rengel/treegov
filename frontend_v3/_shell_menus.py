@@ -25,7 +25,11 @@ from frontend_v3._shell_mrm_wiring import (
     open_grow_and_prune_dialog, open_load_oot_dialog, open_manual_override_dialog,
     open_prune_dialog, open_univariate_dialog,
 )
-from frontend_v3._shell_wiring import open_about_dialog
+from frontend_v3._shell_wiring import (
+    close_all_trees, close_project, close_univariate_trees,
+    open_about_dialog, open_academic_references_dialog,
+    open_governance_guide_dialog, open_keyboard_shortcuts_dialog,
+)
 from frontend_v3.action_registry import (
     ActionRegistry, EXPORT_ACTION_IDS, STANDARD_SHELL_SPECS, SUBTAB_ACTION_IDS,
 )
@@ -75,7 +79,6 @@ class _ShellHost(Protocol):
     def _on_define_variable(self) -> None: ...
     def _on_advanced_options(self) -> None: ...
     def _on_select_terminal_rule(self) -> None: ...
-    def _on_toggle_split_view(self, checked: bool) -> None: ...
     def _on_close_active_tab(self) -> None: ...
     def _on_close_other_tabs(self) -> None: ...
     def _show_status_message(self, message: str, timeout_ms: int = 5000) -> None: ...
@@ -89,7 +92,11 @@ def _repolish(widget: QWidget) -> None:
         style.polish(widget)
     widget.update()
 
+def _add_spacer(tb: QToolBar) -> None:
+    sp = QWidget(tb); sp.setObjectName("toolbarSpacer"); sp.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred); tb.addWidget(sp)
+
 def _populate_menu(menu: QMenu, registry: ActionRegistry, items: Sequence[str | None]) -> None:
+    menu.setToolTipsVisible(True); menu.setWindowFlags(menu.windowFlags() | Qt.WindowType.NoDropShadowWindowHint)
     for item in items: menu.addSeparator() if item is None else menu.addAction(registry[item])
 
 
@@ -142,6 +149,7 @@ class ShellMenuController:
             "act_open_dataset": h._on_open_dataset_dialog,
             "act_new_tree": h._on_new_tree,
             "act_revert_project": h._on_revert_project,
+            "act_close_project": lambda _c=False: close_project(h),
             "act_exit": h.close,
             "act_undo": h.undo_stack.undo,
             "act_redo": h.undo_stack.redo,
@@ -185,13 +193,15 @@ class ShellMenuController:
             "act_champion_challenger": lambda _c=False: open_champion_challenger_dialog(h),
             "act_ecl": lambda _c=False: open_ecl_dialog(h),
             "act_view_audit_trail": lambda _c=False: open_manual_override_dialog(h),
-            "act_window_split": h._on_toggle_split_view,
             "act_window_close_tab": h._on_close_active_tab,
             "act_window_close_others": h._on_close_other_tabs,
+            "act_close_univariate_trees": lambda _c=False: close_univariate_trees(h),
+            "act_close_all_trees": lambda _c=False: close_all_trees(h),
             "act_window_next_tab": lambda _c=False: h._workspace.step_tree_tab(1),
             "act_window_prev_tab": lambda _c=False: h._workspace.step_tree_tab(-1),
-            "act_shortcuts_help": lambda _c=False: notice(tr("msg_shortcuts_summary")),
-            "act_governance_guide": self.show_governance_guide,
+            "act_shortcuts_help": lambda _c=False: open_keyboard_shortcuts_dialog(self._window),
+            "act_governance_guide": lambda _c=False: open_governance_guide_dialog(self._window),
+            "act_academic_refs": lambda _c=False: open_academic_references_dialog(self._window),
             "act_about": lambda _c=False: open_about_dialog(self._window),
             "act_cycle_focus": self._cycle_focus,
         }
@@ -211,9 +221,7 @@ class ShellMenuController:
         regions[0].setFocus()
 
     def show_governance_guide(self, _checked: bool = False) -> None:
-        self._host._show_status_message(
-            f"{tr('gov_pill_banking')} / {tr('gov_pill_research')} / {tr('gov_pill_custom')}"
-        )
+        open_governance_guide_dialog(self._window)
 
     def set_orientation(self, orient: str) -> None:
         self._orientation = orient
@@ -287,7 +295,7 @@ class ShellMenuController:
         self._menu_export = self._menu_file.addMenu("")
         self._menu_export.setObjectName("menu_export")
         _populate_menu(self._menu_export, reg, EXPORT_ACTION_IDS)
-        _populate_menu(self._menu_file, reg, (None, "act_revert_project", None, "act_exit"))
+        _populate_menu(self._menu_file, reg, (None, "act_revert_project", "act_close_project", None, "act_exit"))
 
         self._menu_edit = mb.addMenu("")
         self._menu_edit.setObjectName("menu_edit")
@@ -300,7 +308,7 @@ class ShellMenuController:
         self._menu_edit.addAction(reg["act_clear_selection"])
 
         self._menu_view = mb.addMenu("")
-        self._menu_view.setObjectName("menu_view")
+        self._menu_view.setObjectName("menu_view"); self._menu_view.setToolTipsVisible(True); self._menu_view.setWindowFlags(self._menu_view.windowFlags() | Qt.WindowType.NoDropShadowWindowHint)
         self._menu_node = self._menu_view.addMenu("")
         self._menu_node.setObjectName("menu_node")
         _populate_menu(self._menu_node, reg, ("act_node_table", "act_node_chart", "act_node_both"))
@@ -326,37 +334,34 @@ class ShellMenuController:
         self._menu_lang.setObjectName("menu_language")
         _populate_menu(self._menu_lang, reg, ("act_lang_en", "act_lang_es"))
 
-        self._menu_tree = mb.addMenu("")
-        self._menu_tree.setObjectName("menu_tree")
+        self._menu_tree = mb.addMenu(""); self._menu_tree.setObjectName("menu_tree")
         _populate_menu(self._menu_tree, reg, (
             "act_new_tree", None, "act_define_variable", "act_advanced_options", None,
-            "act_train_grow", "act_univariate", None, "act_evaluate_oos", "act_view_cv",
-            "act_prune_tree", "act_grow_and_prune",
+            "act_train_grow", "act_univariate", None, "act_prune_tree", "act_grow_and_prune",
         ))
-        self._menu_validation = mb.addMenu("")
-        self._menu_validation.setObjectName("menu_validation")
+        self._menu_validation = mb.addMenu(""); self._menu_validation.setObjectName("menu_validation")
         _populate_menu(self._menu_validation, reg, (
-            "act_load_oot", "act_batch_scoring",
+            "act_evaluate_oos", "act_view_cv", None, "act_load_oot", "act_batch_scoring",
             "act_champion_challenger", None, "act_ecl", None, "act_view_audit_trail",
         ))
-        self._menu_window = mb.addMenu("")
-        self._menu_window.setObjectName("menu_window")
+        self._menu_window = mb.addMenu(""); self._menu_window.setObjectName("menu_window")
         _populate_menu(self._menu_window, reg, (
-            "act_window_split", "act_window_close_tab", "act_window_close_others",
+            "act_window_close_tab", "act_window_close_others",
+            "act_close_univariate_trees", "act_close_all_trees",
             "act_window_next_tab", "act_window_prev_tab", "act_reset_layout", None,
         ))
         self._menu_help = mb.addMenu("")
         self._menu_help.setObjectName("menu_help")
         _populate_menu(self._menu_help, reg, (
-            "act_shortcuts_help", "act_governance_guide", None, "act_about",
+            "act_shortcuts_help", "act_governance_guide", "act_academic_refs", None, "act_about",
         ))
 
     def _make_toolbar(self, title: str, obj_name: str) -> QToolBar:
         tb = QToolBar(title, self._window)
         tb.setObjectName(obj_name); tb.setMovable(False); tb.setFloatable(False)
-        tb.setFixedHeight(26); tb.setIconSize(QSize(16, 16))
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        return tb
+        tb.setFixedHeight(28); tb.setIconSize(QSize(16, 16)); tb.setContentsMargins(0, 0, 0, 0)
+        if (lay := tb.layout()) is not None: lay.setContentsMargins(4, 4, 4, 4)
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly); return tb
 
     def _build_toolbar(self, initial_mode: str) -> None:
         reg = self._registry
@@ -371,18 +376,15 @@ class ShellMenuController:
         self._sample_combo.setObjectName("sampleToolbarCombo")
         self._sample_combo.setMinimumWidth(122); self._sample_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._sample_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        for sample_val in ("Training", "Testing", "OOT"):
-            self._sample_combo.addItem(sample_val, sample_val)
+        for sample_val in ("Training", "Testing", "OOT"): self._sample_combo.addItem(sample_val, sample_val)
         self._sample_combo.currentIndexChanged.connect(self._on_sample_combo_changed)
         tb1.addWidget(self._sample_combo)
         for item in (
             "act_evaluate_oos", "act_load_oot", "act_ecl", "act_univariate", "act_view_audit_trail", None,
-            "act_toggle_dock_project", "act_toggle_dock_hud", "act_window_split",
+            "act_toggle_dock_project", "act_toggle_dock_hud",
         ):
             tb1.addSeparator() if item is None else tb1.addAction(reg[item])
-        spacer = QWidget(tb1)
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        tb1.addWidget(spacer)
+        _add_spacer(tb1)
         self._toolbar_sample_chip = QLabel(tb1)
         self._toolbar_sample_chip.setObjectName("sampleLockChip")
         self._toolbar_sample_chip_action = tb1.addWidget(self._toolbar_sample_chip)
@@ -409,8 +411,8 @@ class ShellMenuController:
         self._populate_zoom_combo(self._zoom_pct)
         self._zoom_combo.currentIndexChanged.connect(self._on_zoom_index_changed)
         tb2.addWidget(self._zoom_combo)
-        for aid in ("act_zoom_in", "act_zoom_fit"):
-            tb2.addAction(reg[aid])
+        for aid in ("act_zoom_in", "act_zoom_fit"): tb2.addAction(reg[aid])
+        _add_spacer(tb2)
         self._tree_toolbar = tb2
 
     def _on_sample_combo_changed(self, index: int) -> None:
@@ -465,8 +467,7 @@ class ShellMenuController:
         self._window_tree_actions.clear()
         for idx, dto in enumerate(summaries, start=1):
             act = QAction(f"{idx}. {dto.name}", self._window)
-            act.setCheckable(True)
-            act.setChecked(dto.tree_id == active_id)
+            act.setCheckable(True); act.setChecked(dto.tree_id == active_id)
             act.triggered.connect(lambda _c=False, tid=dto.tree_id: on_select_tree(tid))
             self._menu_window.addAction(act)
             self._window_tree_actions.append(act)

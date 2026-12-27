@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -68,16 +69,32 @@ def _repolish(widget: QWidget) -> None:
     widget.update()
 
 
+_MRM_CATEGORY_I18N: dict[str, str] = {
+    "Business Policy": "mrm_cat_business_policy",
+    "Monotonicity": "mrm_cat_monotonicity",
+    "Regulatory Alignment": "mrm_cat_regulatory_alignment",
+    "Low Sample Stability": "mrm_cat_low_sample_stability",
+    "Other": "mrm_cat_other",
+}
+
+
+def _localize_category(cat: str) -> str:
+    """Translate known canonical MRM category tags into the active language."""
+    key = _MRM_CATEGORY_I18N.get(cat)
+    return tr(key) if key is not None else cat
+
+
 def _format_justification(row: OverrideRowDTO) -> str:
     """Render structured category + justification details for column 6."""
     cat = row.category.strip()
+    loc_cat = _localize_category(cat) if cat else ""
     just = row.justification.strip()
-    if cat and just:
-        return f"[{cat}] {just}"
+    if loc_cat and just:
+        return f"[{loc_cat}] {just}"
     if just:
         return just
-    if cat:
-        return f"[{cat}]"
+    if loc_cat:
+        return f"[{loc_cat}]"
     raw = row.raw_params.strip()
     return raw if raw else "—"
 
@@ -104,7 +121,13 @@ class ManualOverrideDialog(QDialog):
         self._bus_connected = False
 
         self.setObjectName("manualOverrideDialogV2")
-        self.setModal(True)
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.WindowMinimizeButtonHint
+            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
+        self.setModal(False)
         self.resize(820, 380)
 
         self._build_ui()
@@ -153,10 +176,16 @@ class ManualOverrideDialog(QDialog):
 
         self._header_frame = QFrame(self)
         self._header_frame.setObjectName("overrideHeaderFrame")
+        self._header_frame.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         hdr_lay = QHBoxLayout(self._header_frame)
         hdr_lay.setContentsMargins(8, 6, 8, 6)
         self._lbl_gov_pill = QLabel(self._header_frame)
         self._lbl_gov_pill.setObjectName("overrideGovPill")
+        self._lbl_gov_pill.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
         self._lbl_stamp = QLabel(self._header_frame)
         self._lbl_stamp.setObjectName("overrideStampLabel")
         self._lbl_stamp.setProperty("numeric", True)
@@ -200,6 +229,13 @@ class ManualOverrideDialog(QDialog):
 
     def set_override_rows(self, rows: Sequence[OverrideRowDTO]) -> None:
         """Populate the 6-column table from immutable OverrideRowDTO entries."""
+        if self._coordinator is not None and hasattr(
+            self._coordinator, "get_governance_stamp"
+        ):
+            try:
+                self._stamp = self._coordinator.get_governance_stamp(self._tree_id)
+            except (KeyError, ValueError, RuntimeError):
+                pass
         self._rows = tuple(rows)
         self._table.setRowCount(0)
         self._table.setRowCount(len(self._rows))
@@ -280,6 +316,9 @@ class ManualOverrideDialog(QDialog):
             self._lbl_empty.setText(tr("mrm2_override_empty_banking"))
 
         self._table.setHorizontalHeaderLabels([tr(key) for key in _HEADERS])
+        for row_idx, entry in enumerate(self._rows):
+            if (it := self._table.item(row_idx, 5)) is not None:
+                it.setText(_format_justification(entry))
         self._btn_copy.setText(tr("mrm2_btn_copy_tsv"))
         self._btn_close.setText(tr("mrm2_btn_close"))
         self._update_stamp_header()

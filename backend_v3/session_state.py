@@ -7,6 +7,7 @@ State machine: EMPTY -> DATA_LOADED -> SPEC_FIXED -> PARTITIONED -> TRAINED
 
 from __future__ import annotations
 
+import copy
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -23,6 +24,7 @@ from . import (
     _session_modeling,
     _session_reporting,
     _session_scoring,
+    _session_structure,
     _session_univariate,
     _session_validation,
 )
@@ -32,12 +34,22 @@ from .crt_engine import CrtEngine
 from .engine_registry import (
     descriptor_to_dict,
     get_engine_descriptor as _get_engine_descriptor,
+    instantiate_engine as _instantiate_engine,
     list_engine_descriptors as _list_engine_descriptors,
 )
-from .imputation import TrainOnlyImputer
+from .imputation import ImputationSpec, TrainOnlyImputer
 from .log_config import get_logger
-from .project_io import load_project, save_project, validate_project_manifest
+from .project_io import (
+    deserialize_imputation_spec,
+    deserialize_tree_model,
+    load_project,
+    save_project,
+    serialize_imputation_spec,
+    serialize_tree_model,
+    validate_project_manifest,
+)
 from .quest_engine import QuestEngine
+from .splitting import stratified_kfold, stratified_split
 from .stability import OOTReport
 from .tree_builder import TreeModel
 from .types import PredictorType, TargetType
@@ -46,7 +58,10 @@ from .validation import OOSMetrics
 __all__ = [
     "FlowState", "PredictorType", "SessionState", "Session", "TargetType",
     "UnivariateCancelledError",
-    "load_project", "save_project", "validate_project_manifest",
+    "deserialize_imputation_spec", "deserialize_tree_model",
+    "load_project", "save_project",
+    "serialize_imputation_spec", "serialize_tree_model",
+    "validate_project_manifest",
 ]
 
 _ENGINE_FACTORIES = {
@@ -140,7 +155,8 @@ class Session:
         self._cv_report: dict | None = None
         self._cv_engine = None
         self._custom_intervals: dict[str, tuple[float, ...]] | None = None
-        self._override_tree_history: list[TreeModel] = []
+        self._override_tree_history: list[Any] = []
+        self._override_redo_history: list[Any] = []
         self._univariate_models: dict[str, TreeModel] = {}
         self._univariate_meta: dict[str, Any] | None = None
         self._univariate_study_session: Session | None = None
@@ -177,6 +193,16 @@ class Session:
         """Target predictor name when model_scope == 'UNIVARIATE', else None."""
         return self._state.univariate_predictor
 
+    @property
+    def can_undo_intervention(self) -> bool:
+        """True if at least one manual intervention snapshot can be undone."""
+        return bool(self._override_tree_history)
+
+    @property
+    def can_redo_intervention(self) -> bool:
+        """True if at least one undone intervention snapshot can be re-applied."""
+        return bool(self._override_redo_history)
+
     def _clear_univariate_catalog(self) -> None:
         """Atomically clear cached univariate models, metadata, and study cache."""
         self._univariate_models = {}
@@ -202,6 +228,7 @@ class Session:
         self._cv_engine = None
         self._custom_intervals = None
         self._override_tree_history = []
+        self._override_redo_history = []
         self._auto_prune_report = None
         self._clear_univariate_catalog()
         self._state = SessionState(
@@ -638,6 +665,9 @@ class Session:
     def get_tree_sample_stats(self, partition: str = "oos") -> dict[int, dict[str, object]]:
         return _session_reporting.get_tree_sample_stats(self, partition=partition)
 
+    def get_node_sample_breakdown(self, sample: str) -> dict[int, dict[str, object]]:
+        return _session_reporting.get_node_sample_breakdown(self, sample)
+
     def get_node_cases(
         self, node_id: int | None = None, *, partition: str = "train",
         n_rows: int = 50, offset: int = 0, node_ids: Sequence[int] | None = None,
@@ -675,6 +705,101 @@ class Session:
     ) -> SessionState:
         return _session_interventions.intervene_node(
             self, node_id, action, payload=payload, strict_audit=strict_audit
+        )
+
+    def undo_last_intervention(self) -> SessionState:
+        return _session_interventions.undo_last_intervention(self)
+
+    def redo_last_intervention(self) -> SessionState:
+        return _session_interventions.redo_last_intervention(self)
+
+    # -- Interactive tree growth & node-level editing (DEC-73..75) ---------
+
+    def grow_one_level(
+        self, node_id: int | None = None, *, category: str, reason: str
+    ) -> SessionState:
+        return _session_structure.grow_one_level(
+            self, node_id=node_id, category=category, reason=reason
+        )
+
+    def grow_branch(
+        self, node_id: int, *, max_additional_depth: int | None = None,
+        category: str, reason: str,
+    ) -> SessionState:
+        return _session_structure.grow_branch(
+            self, node_id, max_additional_depth=max_additional_depth,
+            category=category, reason=reason,
+        )
+
+    def remove_branch(
+        self, node_id: int, *, category: str, reason: str
+    ) -> SessionState:
+        return _session_structure.remove_branch(
+            self, node_id, category=category, reason=reason
+        )
+
+    def remove_one_level(self, *, category: str, reason: str) -> SessionState:
+        return _session_structure.remove_one_level(
+            self, category=category, reason=reason
+        )
+
+    def move_node_sibling(
+        self, node_id: int, direction: str, *, category: str, reason: str
+    ) -> SessionState:
+        return _session_structure.move_node_sibling(
+            self, node_id, direction, category=category, reason=reason
+        )
+
+    def list_node_candidates(self, node_id: int) -> dict[str, Any]:
+        return _session_structure.list_node_candidates(self, node_id)
+
+    def select_predictor(
+        self, node_id: int, predictor: str, *, category: str, reason: str
+    ) -> SessionState:
+        return _session_structure.select_predictor(
+            self, node_id, predictor, category=category, reason=reason
+        )
+
+    def select_surrogate(
+        self, node_id: int, surrogate_index: int, *, category: str, reason: str
+    ) -> SessionState:
+        return _session_structure.select_surrogate(
+            self, node_id, surrogate_index, category=category, reason=reason
+        )
+
+    def preview_split(
+        self, node_id: int, predictor: str, split_spec: Mapping[str, object]
+    ) -> dict[str, Any]:
+        return _session_structure.preview_split(self, node_id, predictor, split_spec)
+
+    def define_split(
+        self, node_id: int, predictor: str, split_spec: Mapping[str, object],
+        *, category: str, reason: str,
+    ) -> SessionState:
+        return _session_structure.define_split(
+            self, node_id, predictor, split_spec, category=category, reason=reason
+        )
+
+    def grow_node(
+        self, action: str, node_id: int | None = None,
+        max_additional_depth: int | None = None, *, category: str, reason: str,
+    ) -> SessionState:
+        return _session_structure.grow_node(
+            self, action, node_id=node_id,
+            max_additional_depth=max_additional_depth,
+            category=category, reason=reason,
+        )
+
+    def edit_node_split(
+        self, action: str, node_id: int, predictor: str | None = None,
+        surrogate_index: int | None = None,
+        split_spec: Mapping[str, object] | None = None,
+        *, category: str, reason: str,
+    ) -> SessionState:
+        return _session_structure.edit_node_split(
+            self, action, node_id, predictor=predictor,
+            surrogate_index=surrogate_index, split_spec=split_spec,
+            category=category, reason=reason,
         )
 
     # -- Scoring, ECL, champion-challenger, and exports --------------------
@@ -772,6 +897,674 @@ class Session:
             use_labels=use_labels,
             node_ids=node_ids,
         )
+
+    @staticmethod
+    def _parse_target_type(raw: object, n_classes: int) -> TargetType:
+        """Resolve serialized or enum target_type into a canonical TargetType."""
+        if isinstance(raw, TargetType):
+            return raw
+        if isinstance(raw, str):
+            norm = raw.strip().lower()
+            if norm.startswith("targettype."):
+                norm = norm.split(".", 1)[1]
+            if norm == "binary":
+                return TargetType.BINARY
+            if norm == "categorical":
+                return TargetType.CATEGORICAL
+            if norm == "continuous":
+                return TargetType.CONTINUOUS
+        return TargetType.BINARY if n_classes == 2 else TargetType.CATEGORICAL
+
+    def rehydrate_live_training_cache(
+        self,
+        df: pd.DataFrame | None,
+        *,
+        partition: Mapping[str, object] | None = None,
+        train_params: Mapping[str, object] | None = None,
+        engine_params: Mapping[str, object] | None = None,
+        weight_col: str | None = None,
+        population_col: str | None = None,
+        population_ok_values: Sequence[str] | None = None,
+        intervals: Mapping[str, Sequence[float]] | None = None,
+        dataset_n_rows: int | None = None,
+    ) -> bool:
+        """Non-destructively rehydrate live training caches for a restored tree (DEC-80).
+
+        Deterministically reconstructs ``_df``, ``_X_train``, ``_y_train``,
+        ``_w_train``, ``_X_test``, ``_y_test``, ``_w_test``, ``_last_train_engine``,
+        and ``_last_train_params`` for ``MULTIVARIATE`` trees without ever mutating
+        or retraining the persisted ``tree``, ``pruned_tree``, ``params_fingerprint``,
+        or ``manual_overrides``.
+
+        Returns ``True`` when live caches were successfully rehydrated, or ``False``
+        when cleanly falling back to read-only inspection mode (``_last_train_engine``
+        remains ``None`` without raising).
+        """
+        st = self._state
+        tree_obj = st.tree
+        if (
+            tree_obj is None
+            or st.model_scope != "MULTIVARIATE"
+            or df is None
+            or not isinstance(df, pd.DataFrame)
+            or len(df) == 0
+        ):
+            return False
+
+        if dataset_n_rows is not None and len(df) != int(dataset_n_rows):
+            return False
+
+        target = st.target
+        spec_items = st.spec
+        if not target or not spec_items:
+            return False
+
+        spec_d = dict(spec_items)
+        required_cols = [target, *spec_d.keys()]
+        if weight_col is not None:
+            required_cols.append(weight_col)
+        if population_col is not None:
+            required_cols.append(population_col)
+        if any(col not in df.columns for col in required_cols):
+            return False
+
+        part = dict(partition) if isinstance(partition, Mapping) else {}
+        scheme = str(
+            part.get("scheme")
+            or part.get("validation_scheme")
+            or st.validation_scheme
+            or "holdout"
+        ).strip().lower()
+        if scheme not in ("holdout", "cv", "none"):
+            return False
+
+        raw_seed = part.get("seed", st.seed)
+        raw_tf = part.get("train_frac", st.train_frac)
+        raw_cv_k = part.get("k", part.get("cv_k", st.cv_k))
+        stratify_by = str(
+            part.get("stratify_by") or st.stratify_by or "count"
+        ).strip().lower()
+        if stratify_by not in ("count", "weight"):
+            return False
+        if stratify_by == "weight" and (weight_col is None or scheme == "none"):
+            return False
+
+        try:
+            resolved_seed = 42 if raw_seed is None else int(raw_seed)  # type: ignore[arg-type]
+            resolved_tf = 0.7 if raw_tf is None else float(raw_tf)  # type: ignore[arg-type]
+            resolved_cv_k = 5 if raw_cv_k is None else int(raw_cv_k)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return False
+
+        pop_ok: tuple[str, ...] = (
+            tuple(str(v) for v in population_ok_values)
+            if population_ok_values is not None
+            else st.population_ok_values
+        )
+        if population_col is not None:
+            ok_mask = df[population_col].isin(pop_ok).to_numpy()
+            n_excluded = int((~ok_mask).sum())
+            non_ok = df.loc[~ok_mask, population_col]
+            vc = non_ok.value_counts()
+            breakdown = tuple(
+                (str(v), int(c))
+                for v, c in sorted(
+                    vc.items(), key=lambda kv: (-int(kv[1]), str(kv[0]))
+                )
+            )
+        else:
+            ok_mask = np.ones(len(df), dtype=bool)
+            n_excluded = 0
+            breakdown = ()
+        ok_indices = np.flatnonzero(ok_mask)
+        if len(ok_indices) == 0:
+            return False
+
+        w_full: np.ndarray | None = None
+        w_ok: np.ndarray | None = None
+        if weight_col is not None:
+            try:
+                w_full = df[weight_col].to_numpy(dtype=float)
+            except (TypeError, ValueError):
+                return False
+            w_ok = w_full[ok_indices]
+            if not np.isfinite(w_ok).all() or not (w_ok > 0.0).all():
+                return False
+
+        y_ok_series = df[target].iloc[ok_indices]
+        if y_ok_series.isna().any():
+            return False
+        try:
+            obs_classes = tuple(sorted(y_ok_series.unique().tolist()))
+        except TypeError:
+            return False
+        if len(obs_classes) != len(tree_obj.class_labels):
+            return False
+        if tree_obj.target_class not in obs_classes:
+            return False
+
+        is_int_binary = len(obs_classes) == 2 and all(
+            isinstance(c, (int, np.integer)) and not isinstance(c, (bool, np.bool_))
+            for c in obs_classes
+        )
+
+        def _coerce_y(ser: pd.Series) -> pd.Series:
+            return ser.astype(int) if is_int_binary else ser
+
+        X_all = df[[c for c in df.columns if c != target]]
+        try:
+            if scheme == "holdout":
+                idx_tr_rel, idx_te_rel = stratified_split(
+                    y_ok_series,
+                    resolved_tf,
+                    resolved_seed,
+                    self._log,
+                    weights=w_ok,
+                    stratify_by=stratify_by,
+                )
+                idx_tr = ok_indices[idx_tr_rel]
+                idx_te = ok_indices[idx_te_rel]
+                X_train_raw = X_all.iloc[idx_tr].reset_index(drop=True)
+                X_test_raw: pd.DataFrame | None = X_all.iloc[idx_te].reset_index(
+                    drop=True
+                )
+                y_train = _coerce_y(df[target].iloc[idx_tr]).reset_index(drop=True)
+                y_test: np.ndarray | None = _coerce_y(
+                    df[target].iloc[idx_te]
+                ).to_numpy()
+                w_train = w_full[idx_tr] if w_full is not None else None
+                w_test = w_full[idx_te] if w_full is not None else None
+                train_idx_tuple: tuple[int, ...] | None = tuple(int(i) for i in idx_tr)
+                test_idx_tuple: tuple[int, ...] | None = tuple(int(i) for i in idx_te)
+                cv_folds_tuple: tuple[tuple[tuple[int, ...], tuple[int, ...]], ...] = ()
+                out_train_frac: float | None = resolved_tf
+                out_cv_k: int | None = None
+            elif scheme == "cv":
+                folds_rel = stratified_kfold(
+                    y_ok_series,
+                    resolved_cv_k,
+                    resolved_seed,
+                    self._log,
+                    weights=w_ok,
+                    stratify_by=stratify_by,
+                )
+                cv_folds_tuple = tuple(
+                    (
+                        tuple(int(i) for i in ok_indices[itr]),
+                        tuple(int(i) for i in ok_indices[iva]),
+                    )
+                    for itr, iva in folds_rel
+                )
+                X_train_raw = X_all.iloc[ok_indices].reset_index(drop=True)
+                X_test_raw = None
+                y_train = _coerce_y(df[target].iloc[ok_indices]).reset_index(drop=True)
+                y_test = None
+                w_train = w_ok
+                w_test = None
+                train_idx_tuple = None
+                test_idx_tuple = None
+                out_train_frac = None
+                out_cv_k = resolved_cv_k
+            else:
+                X_train_raw = X_all.iloc[ok_indices].reset_index(drop=True)
+                X_test_raw = None
+                y_train = _coerce_y(df[target].iloc[ok_indices]).reset_index(drop=True)
+                y_test = None
+                w_train = w_ok
+                w_test = None
+                train_idx_tuple = tuple(int(i) for i in ok_indices)
+                test_idx_tuple = ()
+                cv_folds_tuple = ()
+                out_train_frac = 1.0
+                out_cv_k = None
+        except (ValueError, TypeError):
+            return False
+
+        # Verify training sample size matches persisted tree root to prevent drift.
+        if len(X_train_raw) != int(tree_obj.nodes[tree_obj.root_id].n):
+            return False
+
+        try:
+            if self._imputer is not None:
+                imp = self._imputer
+                X_train_imp = imp.transform(X_train_raw)
+            else:
+                imp = TrainOnlyImputer(logger=get_logger("imputation"))
+                imp.fit(X_train_raw, spec_d)
+                X_train_imp = imp.transform(X_train_raw)
+            X_test_imp = (
+                imp.transform(X_test_raw) if X_test_raw is not None else None
+            )
+        except (ValueError, TypeError, KeyError):
+            return False
+
+        resolved_intervals: dict[str, tuple[float, ...]] | None = None
+        if intervals is not None:
+            try:
+                resolved_intervals = {
+                    str(col): tuple(float(v) for v in seq)
+                    for col, seq in intervals.items()
+                }
+            except (TypeError, ValueError):
+                return False
+
+        tp: dict[str, Any] = (
+            dict(train_params)
+            if train_params is not None
+            else dict(self._last_train_params or {})
+        )
+        raw_ep = engine_params if engine_params is not None else tp.get("engine_params")
+        filtered_ep: dict[str, object] | None = None
+        if isinstance(raw_ep, Mapping) and raw_ep:
+            try:
+                desc = _get_engine_descriptor(tree_obj.method)
+                allowed_ep = {pspec.name for pspec in desc.parameters} - {
+                    "custom_intervals"
+                }
+            except (KeyError, ValueError):
+                return False
+            filtered = {
+                str(k): v
+                for k, v in raw_ep.items()
+                if isinstance(k, str) and k in allowed_ep
+            }
+            filtered_ep = filtered or None
+
+        try:
+            engine_obj = _instantiate_engine(
+                tree_obj.method,
+                filtered_ep,
+                custom_intervals=resolved_intervals,
+            )
+        except (KeyError, ValueError, TypeError):
+            return False
+
+        try:
+            if "max_depth" in tp:
+                md_val = tp["max_depth"]
+                resolved_max_depth: int | None = (
+                    None if md_val is None else int(md_val)
+                )
+            else:
+                resolved_max_depth = 4
+            mps_val = tp.get("min_parent_size")
+            resolved_min_parent: int | None = (
+                None if mps_val is None else int(mps_val)
+            )
+            mcs_val = tp.get("min_child_size")
+            resolved_min_child = 50 if mcs_val is None else int(mcs_val)
+            mcw_val = tp.get("min_child_weight")
+            resolved_min_weight: float | None = (
+                None if mcw_val is None else float(mcw_val)
+            )
+            resolved_jeffreys = bool(tp.get("apply_jeffreys", True))
+            resolved_pd_floor: float | None = (
+                None
+                if ("pd_floor" in tp and tp["pd_floor"] is None)
+                else float(tp.get("pd_floor", 0.0005))
+            )
+        except (TypeError, ValueError):
+            return False
+
+        resolved_target_type = self._parse_target_type(
+            tp.get("target_type"), len(tree_obj.class_labels)
+        )
+        rehydrated_params: dict[str, Any] = {
+            "target_type": resolved_target_type,
+            "max_depth": resolved_max_depth,
+            "min_parent_size": resolved_min_parent,
+            "min_child_size": resolved_min_child,
+            "min_child_weight": resolved_min_weight,
+            "pd_floor": resolved_pd_floor,
+            "apply_jeffreys": resolved_jeffreys,
+        }
+        if filtered_ep:
+            rehydrated_params["engine_params"] = dict(filtered_ep)
+
+        ordered_classes = (tree_obj.target_class,) + tuple(
+            sorted(c for c in obs_classes if c != tree_obj.target_class)
+        )
+        canonical_labels = tuple(
+            (cls_val, str(lbl))
+            for cls_val, lbl in zip(ordered_classes, tree_obj.class_labels)
+        )
+        cv_engine = copy.deepcopy(engine_obj) if scheme == "cv" else None
+
+        # Atomic live-cache commit: NEVER mutates tree, pruned_tree,
+        # params_fingerprint, or manual_overrides.
+        self._df = df
+        self._X_train = X_train_imp
+        self._X_test = X_test_imp
+        self._y_train = y_train
+        self._y_test = y_test
+        self._w_train = w_train
+        self._w_test = w_test
+        self._w_col = weight_col
+        self._pop_col = population_col
+        self._pop_ok_values = pop_ok if population_col is not None else None
+        self._custom_intervals = resolved_intervals
+        self._imputer = imp
+        self._last_train_engine = engine_obj
+        self._last_train_params = rehydrated_params
+        self._cv_engine = cv_engine
+        self._state = replace(
+            self._state,
+            n_rows=int(len(df)),
+            n_cols=int(df.shape[1]),
+            target_classes=obs_classes,
+            class_labels=canonical_labels,
+            train_idx=train_idx_tuple,
+            test_idx=test_idx_tuple,
+            train_frac=out_train_frac,
+            seed=resolved_seed,
+            validation_scheme=scheme,
+            cv_k=out_cv_k,
+            cv_folds=cv_folds_tuple,
+            stratify_by=stratify_by,
+            population_col=population_col,
+            population_ok_values=pop_ok if population_col is not None else (),
+            n_excluded_population=n_excluded,
+            population_breakdown=breakdown,
+        )
+        self._log.info(
+            "[session] rehydrate_live_training_cache: method=%s|scheme=%s|train=%d",
+            tree_obj.method,
+            scheme,
+            len(X_train_imp),
+        )
+        return True
+
+    def restore_persisted_tree(
+        self,
+        tree: TreeModel | Mapping[str, object],
+        *,
+        pruned_tree: TreeModel | Mapping[str, object] | None = None,
+        prune_alpha: float | None = None,
+        manual_overrides: Sequence[Sequence[object]] = (),
+        model_scope: str = "MULTIVARIATE",
+        univariate_predictor: str | None = None,
+        imputer_spec: ImputationSpec | Mapping[str, object] | None = None,
+        spec: Mapping[str, PredictorType | str] | Sequence[tuple[str, PredictorType | str]] | None = None,
+        target: str | None = None,
+        class_labels: Mapping[int | str, str] | Sequence[tuple[int | str, str]] | None = None,
+        train_params: Mapping[str, object] | None = None,
+        engine_params: Mapping[str, object] | None = None,
+        apply_jeffreys: bool | None = None,
+        pd_floor: float | None = None,
+        seed: int | None = None,
+        validation_scheme: str | None = None,
+        train_frac: float | None = None,
+        cv_k: int | None = None,
+        stratify_by: str | None = None,
+        partition: Mapping[str, object] | None = None,
+        weight_col: str | None = None,
+        population_col: str | None = None,
+        population_ok_values: Sequence[str] | None = None,
+        intervals: Mapping[str, Sequence[float]] | None = None,
+        dataset_n_rows: int | None = None,
+        df: pd.DataFrame | None = None,
+    ) -> SessionState:
+        """Rehydrate a persisted ``.tgproj`` v2 tree into ``FlowState.TRAINED`` (DEC-78 / DEC-80).
+
+        When ``df`` is ``None`` (or mismatched / non-multivariate), sets
+        ``_last_train_engine = None`` and clears live training caches so
+        visualization, ``get_summary()``, rule exports, audit trail, and
+        ``score_batch()`` (when ``imputer_spec`` is provided) work immediately,
+        while interactive re-growth / re-splitting fails fast cleanly with
+        ``"retrain the model"``.
+
+        When a compatible ``df`` is supplied for a ``MULTIVARIATE`` tree, also
+        invokes ``rehydrate_live_training_cache(...)`` non-destructively so
+        interactive editing resumes immediately without mutating or retraining
+        the persisted ``TreeModel``, ``pruned_tree``, ``params_fingerprint``, or
+        ``manual_overrides``.
+        """
+        tree_obj = (
+            tree
+            if isinstance(tree, TreeModel)
+            else deserialize_tree_model(tree)
+        )
+        pruned_obj: TreeModel | None
+        if pruned_tree is None:
+            pruned_obj = None
+        elif isinstance(pruned_tree, TreeModel):
+            pruned_obj = pruned_tree
+        else:
+            pruned_obj = deserialize_tree_model(pruned_tree)
+
+        if model_scope not in ("MULTIVARIATE", "UNIVARIATE"):
+            raise ValueError(
+                f"[session] restore_persisted_tree invalid model_scope: {model_scope!r}"
+            )
+        if model_scope == "UNIVARIATE" and (
+            not isinstance(univariate_predictor, str) or not univariate_predictor.strip()
+        ):
+            raise ValueError(
+                "[session] restore_persisted_tree with model_scope='UNIVARIATE' "
+                "requires a non-empty univariate_predictor"
+            )
+        if model_scope == "MULTIVARIATE" and univariate_predictor is not None:
+            raise ValueError(
+                "[session] restore_persisted_tree with model_scope='MULTIVARIATE' "
+                "forbids univariate_predictor"
+            )
+
+        norm_overrides: list[tuple[str, int, str, str, str, str]] = []
+        for idx, row in enumerate(manual_overrides):
+            if len(row) != 6:
+                raise ValueError(
+                    f"[session] restore_persisted_tree manual_overrides[{idx}] "
+                    f"must have 6 elements (got {len(row)})"
+                )
+            norm_overrides.append(
+                (
+                    str(row[0]),
+                    int(row[1]),  # type: ignore[arg-type]
+                    str(row[2]),
+                    str(row[3]),
+                    str(row[4]),
+                    str(row[5]),
+                )
+            )
+
+        norm_spec: tuple[tuple[str, PredictorType], ...] | None = self._state.spec
+        if spec is not None:
+            items = spec.items() if isinstance(spec, Mapping) else spec
+            parsed_spec: list[tuple[str, PredictorType]] = []
+            for col, ptype in items:
+                if isinstance(ptype, PredictorType):
+                    parsed_spec.append((str(col), ptype))
+                elif isinstance(ptype, str) and ptype in PredictorType.__members__:
+                    parsed_spec.append((str(col), PredictorType[ptype]))
+                else:
+                    raise ValueError(
+                        f"[session] restore_persisted_tree invalid predictor type for {col!r}: {ptype!r}"
+                    )
+            norm_spec = tuple(parsed_spec)
+
+        restored_imputer: TrainOnlyImputer | None = None
+        if imputer_spec is not None:
+            imp_spec_obj = (
+                imputer_spec
+                if isinstance(imputer_spec, ImputationSpec)
+                else deserialize_imputation_spec(imputer_spec)
+            )
+            restored_imputer = TrainOnlyImputer.from_spec(
+                imp_spec_obj, logger=get_logger("imputation")
+            )
+
+        norm_labels: tuple[tuple[int | str, str], ...] = self._state.class_labels
+        if class_labels is not None:
+            lbl_items = (
+                class_labels.items()
+                if isinstance(class_labels, Mapping)
+                else class_labels
+            )
+            norm_labels = tuple((k, str(v)) for k, v in lbl_items)
+        elif not norm_labels:
+            if len(tree_obj.class_labels) == 2 and tree_obj.target_class in (0, 1):
+                other_cls = 1 - int(tree_obj.target_class)
+                norm_labels = (
+                    (tree_obj.target_class, str(tree_obj.class_labels[0])),
+                    (other_cls, str(tree_obj.class_labels[1])),
+                )
+            else:
+                norm_labels = tuple(
+                    (tree_obj.target_class if idx == 0 else idx, str(lbl))
+                    for idx, lbl in enumerate(tree_obj.class_labels)
+                )
+
+        restored_params: dict[str, Any] | None = None
+        if (
+            train_params is not None
+            or engine_params is not None
+            or apply_jeffreys is not None
+            or pd_floor is not None
+        ):
+            restored_params = dict(train_params) if train_params is not None else {}
+            if engine_params is not None:
+                restored_params["engine_params"] = dict(engine_params)
+            if apply_jeffreys is not None:
+                restored_params["apply_jeffreys"] = bool(apply_jeffreys)
+            elif "apply_jeffreys" not in restored_params:
+                restored_params["apply_jeffreys"] = True
+            if pd_floor is not None or "pd_floor" not in restored_params:
+                restored_params["pd_floor"] = pd_floor
+
+        # Clear live training caches so inspection mode is clean by default.
+        self._X_train = None
+        self._X_test = None
+        self._y_train = None
+        self._y_test = None
+        self._w_train = None
+        self._w_test = None
+        self._last_train_engine = None
+        self._cv_engine = None
+        self._cv_report = None
+        self._auto_prune_report = None
+        self._override_tree_history = []
+        self._override_redo_history = []
+        self._imputer = restored_imputer
+        self._last_train_params = restored_params
+
+        if dataset_n_rows is not None:
+            if (
+                isinstance(dataset_n_rows, (bool, np.bool_))
+                or not isinstance(dataset_n_rows, (int, np.integer))
+                or int(dataset_n_rows) < 0
+            ):
+                raise ValueError(
+                    "[session] restore_persisted_tree dataset_n_rows must be "
+                    f"an integer >= 0 or None (received {dataset_n_rows!r})"
+                )
+            resolved_n_rows = int(dataset_n_rows)
+        elif self._state.n_rows is not None and int(self._state.n_rows) > 0:
+            resolved_n_rows = int(self._state.n_rows)
+        else:
+            resolved_n_rows = int(tree_obj.nodes[tree_obj.root_id].n)
+
+        resolved_target = (
+            str(target)
+            if target is not None
+            else (
+                str(tree["target"])
+                if isinstance(tree, Mapping) and tree.get("target") is not None
+                else self._state.target
+            )
+        )
+
+        part_map = dict(partition) if isinstance(partition, Mapping) else {}
+        resolved_scheme = (
+            str(validation_scheme)
+            if validation_scheme is not None
+            else (
+                str(part_map["scheme"])
+                if part_map.get("scheme") is not None
+                else self._state.validation_scheme
+            )
+        )
+        resolved_tf = (
+            float(train_frac)
+            if train_frac is not None
+            else (
+                float(part_map["train_frac"])  # type: ignore[arg-type]
+                if part_map.get("train_frac") is not None
+                else self._state.train_frac
+            )
+        )
+        resolved_seed = (
+            int(seed)
+            if seed is not None
+            else (
+                int(part_map["seed"])  # type: ignore[arg-type]
+                if part_map.get("seed") is not None
+                else self._state.seed
+            )
+        )
+        resolved_cv_k = (
+            int(cv_k)
+            if cv_k is not None
+            else (
+                int(part_map["k"])  # type: ignore[arg-type]
+                if part_map.get("k") is not None
+                else self._state.cv_k
+            )
+        )
+        resolved_stratify = (
+            str(stratify_by)
+            if stratify_by is not None
+            else (
+                str(part_map["stratify_by"])
+                if part_map.get("stratify_by") is not None
+                else self._state.stratify_by
+            )
+        )
+
+        active = pruned_obj if pruned_obj is not None else tree_obj
+        evento = f"restore_persisted_tree:method={active.method}|fp={active.params_fingerprint}"
+        committed = self._commit(
+            FlowState.TRAINED,
+            evento=evento,
+            n_rows=resolved_n_rows,
+            target=resolved_target,
+            target_class=tree_obj.target_class,
+            class_labels=norm_labels,
+            spec=norm_spec,
+            seed=resolved_seed,
+            validation_scheme=resolved_scheme,
+            train_frac=resolved_tf,
+            cv_k=resolved_cv_k,
+            stratify_by=resolved_stratify,
+            tree=tree_obj,
+            pruned_tree=pruned_obj,
+            prune_alpha=None if prune_alpha is None else float(prune_alpha),
+            manual_overrides=tuple(norm_overrides),
+            model_scope=model_scope,
+            univariate_predictor=(
+                None if univariate_predictor is None else univariate_predictor.strip()
+            ),
+            cost_matrix=tree_obj.cost_matrix,
+            priors_mode=tree_obj.priors_mode,
+            priors_vector=tree_obj.priors_vector,
+            adjust_priors_by_costs=bool(tree_obj.adjust_priors_by_costs),
+            oos_metrics=None,
+            oot_report=None,
+        )
+
+        if df is not None:
+            self.rehydrate_live_training_cache(
+                df,
+                partition=partition,
+                train_params=restored_params,
+                engine_params=engine_params,
+                weight_col=weight_col,
+                population_col=population_col,
+                population_ok_values=population_ok_values,
+                intervals=intervals,
+                dataset_n_rows=dataset_n_rows,
+            )
+            return self._state
+        return committed
 
     # -- Internal state-machine guards -------------------------------------
 

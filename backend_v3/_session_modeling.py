@@ -449,6 +449,64 @@ def _resolve_engine(
     return engine_cls(**rebuilt_kwargs)
 
 
+def _builder_from_cache(
+    session: Session,
+    *,
+    max_depth: int | None,
+    engine: Any = None,
+    params: Mapping[str, object] | None = None,
+    class_labels: tuple[str, ...] | None = None,
+) -> TreeBuilder:
+    """Construct a TreeBuilder from cached session training settings."""
+    st = session._state
+    resolved_params = session._last_train_params if params is None else params
+    resolved_engine = (
+        copy.deepcopy(session._last_train_engine) if engine is None else engine
+    )
+    if resolved_params is None or resolved_engine is None:
+        raise ValueError(
+            "[session] builder requires the live training cache; retrain the model"
+        )
+    if class_labels is None:
+        if session.active_tree is not None:
+            resolved_labels = session.active_tree.class_labels
+        else:
+            labels_map = dict(st.class_labels)
+            target_cls = st.target_class
+            rest = tuple(
+                labels_map[c]
+                for c in sorted(c for c in labels_map if c != target_cls)
+            )
+            resolved_labels = (labels_map[target_cls],) + rest  # type: ignore[index]
+    else:
+        resolved_labels = class_labels
+    return TreeBuilder(
+        resolved_engine,
+        target_type=resolved_params["target_type"],  # type: ignore[arg-type]
+        target_class=st.target_class,  # type: ignore[arg-type]
+        class_labels=resolved_labels,
+        max_depth=max_depth,
+        min_parent_size=resolved_params.get("min_parent_size"),  # type: ignore[arg-type]
+        min_child_size=int(resolved_params["min_child_size"]),  # type: ignore[arg-type]
+        pd_floor=resolved_params["pd_floor"],  # type: ignore[arg-type]
+        apply_jeffreys=bool(resolved_params["apply_jeffreys"]),
+        weights=session._w_train,
+        weight_col=session._w_col,
+        min_child_weight=resolved_params["min_child_weight"],  # type: ignore[arg-type]
+        population_col=st.population_col,
+        population_ok_values=st.population_ok_values,
+        seed=st.seed,
+        logger=get_logger("builder"),
+        validation_scheme=st.validation_scheme,
+        cv_k=st.cv_k,
+        stratify_by=st.stratify_by,
+        cost_matrix=st.cost_matrix or None,
+        priors_mode=st.priors_mode,
+        priors_vector=st.priors_vector,
+        adjust_priors_by_costs=st.adjust_priors_by_costs,
+    )
+
+
 def train(
     session: Session,
     engine,
@@ -525,30 +583,12 @@ def train(
     cv_engine = (
         copy.deepcopy(resolved_engine) if st.validation_scheme == "cv" else None
     )
-    builder = TreeBuilder(
-        resolved_engine,
-        target_type=resolved_target_type,
-        target_class=target_class,
-        class_labels=class_labels_canonical,
+    builder = _builder_from_cache(
+        session,
         max_depth=max_depth,
-        min_parent_size=min_parent_size,
-        min_child_size=min_child_size,
-        pd_floor=pd_floor,
-        apply_jeffreys=apply_jeffreys,
-        weights=session._w_train,
-        weight_col=session._w_col,
-        min_child_weight=min_child_weight,
-        population_col=st.population_col,
-        population_ok_values=st.population_ok_values,
-        seed=st.seed,
-        logger=get_logger("builder"),
-        validation_scheme=st.validation_scheme,
-        cv_k=st.cv_k,
-        stratify_by=st.stratify_by,
-        cost_matrix=st.cost_matrix or None,
-        priors_mode=st.priors_mode,
-        priors_vector=st.priors_vector,
-        adjust_priors_by_costs=st.adjust_priors_by_costs,
+        engine=resolved_engine,
+        params=new_params,
+        class_labels=class_labels_canonical,
     )
     model = builder.build(session._X_train, session._y_train, dict(st.spec))
 
@@ -567,6 +607,7 @@ def train(
     session._cv_report = None
     session._cv_engine = cv_engine
     session._override_tree_history = []
+    session._override_redo_history = []
     session._auto_prune_report = None
     session._clear_univariate_catalog()
     return session._commit(
@@ -651,30 +692,21 @@ def grow_and_prune(
 
     resolved_max_depth = 20 if max_depth is None else max_depth
 
-    builder = TreeBuilder(
-        resolved_engine,
-        target_type=resolved_target_type,
-        target_class=target_class,
-        class_labels=class_labels_canonical,
+    new_params_preview: dict[str, object] = {
+        "target_type": resolved_target_type,
+        "max_depth": resolved_max_depth,
+        "min_parent_size": min_parent_size,
+        "min_child_size": min_child_size,
+        "min_child_weight": min_child_weight,
+        "pd_floor": pd_floor,
+        "apply_jeffreys": apply_jeffreys,
+    }
+    builder = _builder_from_cache(
+        session,
         max_depth=resolved_max_depth,
-        min_parent_size=min_parent_size,
-        min_child_size=min_child_size,
-        pd_floor=pd_floor,
-        apply_jeffreys=apply_jeffreys,
-        weights=session._w_train,
-        weight_col=session._w_col,
-        min_child_weight=min_child_weight,
-        population_col=st.population_col,
-        population_ok_values=st.population_ok_values,
-        seed=st.seed,
-        logger=get_logger("builder"),
-        validation_scheme=st.validation_scheme,
-        cv_k=st.cv_k,
-        stratify_by=st.stratify_by,
-        cost_matrix=st.cost_matrix or None,
-        priors_mode=st.priors_mode,
-        priors_vector=st.priors_vector,
-        adjust_priors_by_costs=st.adjust_priors_by_costs,
+        engine=resolved_engine,
+        params=new_params_preview,
+        class_labels=class_labels_canonical,
     )
     method_id = builder._method_name()
     try:
@@ -728,6 +760,7 @@ def grow_and_prune(
     session._cv_report = None
     session._cv_engine = cv_engine
     session._override_tree_history = []
+    session._override_redo_history = []
     session._auto_prune_report = report
     session._clear_univariate_catalog()
     return session._commit(

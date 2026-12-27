@@ -1145,10 +1145,10 @@ def test_dec72_polish_four_ux_refinements(
     # 3. GainsRisksPanelV2: concise non-truncating Charts subtab & AdjustToContents sort combo
     panel = GainsRisksPanelV2(theme="light")
     assert panel._combo_gains_sort.sizeAdjustPolicy() == QComboBox.SizeAdjustPolicy.AdjustToContents
-    assert panel._sub_buttons[1].text() == "Charts (Gains / Lift)"
+    assert panel._sub_buttons[1].text() == "Charts (Lift · KS · ROC)"
     set_language("es")
     panel.retranslate_ui()
-    assert panel._sub_buttons[1].text() == "Gráficos (Ganancias / Lift)"
+    assert panel._sub_buttons[1].text() == "Gráficos (Lift · KS · ROC)"
     panel.close()
     panel.deleteLater()
 

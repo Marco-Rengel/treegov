@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
@@ -223,6 +224,7 @@ class IntervalsDialog(QDialog):
         )
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
+        localize_button_box(self._buttons)
         layout.addWidget(self._buttons)
 
         self._rb_auto.toggled.connect(lambda _c: self._sync_mode_state())
@@ -461,6 +463,7 @@ class IntervalsDialog(QDialog):
         self._btn_add.setToolTip(custom_tip)
         self._btn_delete.setToolTip(custom_tip)
         self._btn_reset.setToolTip(custom_tip)
+        localize_button_box(self._buttons)
         self._validate_live()
 
     def _on_language_changed(self, _lang: str) -> None:

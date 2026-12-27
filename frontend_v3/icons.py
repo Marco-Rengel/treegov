@@ -317,26 +317,28 @@ def load_brand_pixmap(
     *,
     dpr: float = 2.0,
 ) -> QPixmap:
-    """Load and cache a crisp HiDPI TreeGov brand pixmap (``"mark"`` or ``"logo"``).
+    """Load and cache a crisp HiDPI TreeGov brand pixmap (``"mark"``, ``"logo"``, or ``"lockup"``).
 
     Parameters
     ----------
     kind:
         ``"mark"`` renders the theme-aware geometric vector mark
         (``treegov_mark.svg``) as a ``size x size`` logical square.
-        ``"logo"`` scales the official horizontal wordmark banner
-        (``treegov_logo.png``) smoothly to logical width ``size`` preserving
-        aspect ratio.
+        ``"logo"`` / ``"lockup"`` scales the theme-matched transparent official
+        lockup PNG (``treegov_logo.png`` for light, ``treegov_logo_dark.png``
+        for dark) smoothly to logical width ``size`` preserving aspect ratio.
     size:
         Positive logical pixel size (square dimension for ``"mark"``, target
-        width for ``"logo"``).
+        width for ``"logo"`` / ``"lockup"``).
     theme:
         Palette theme name (``"light"`` or ``"dark"``).
     dpr:
         Device pixel ratio used for HiDPI backing resolution (default ``2.0``).
     """
-    if kind not in ("mark", "logo"):
-        raise ValueError(f"Unknown brand asset kind: {kind!r} (expected 'mark' or 'logo')")
+    if kind not in ("mark", "logo", "lockup"):
+        raise ValueError(
+            f"Unknown brand asset kind: {kind!r} (expected 'mark', 'logo', or 'lockup')"
+        )
     if theme not in PALETTES:
         raise ValueError(
             f"Unknown theme: {theme!r} (available: {available_themes()})"
@@ -347,10 +349,11 @@ def load_brand_pixmap(
         raise ValueError(f"Brand pixmap dpr must be positive, got: {dpr!r}")
 
     scale = float(dpr)
-    cache_key = (kind, theme, size, scale)
+    norm_kind = "lockup" if kind in ("logo", "lockup") else "mark"
+    cache_key = (norm_kind, theme, size, scale)
     cached_img = _BRAND_IMAGE_CACHE.get(cache_key)
     if cached_img is None:
-        if kind == "mark":
+        if norm_kind == "mark":
             svg_bytes = _render_brand_mark_svg(theme)
             renderer = QSvgRenderer(QByteArray(svg_bytes))
             if not renderer.isValid():
@@ -370,7 +373,10 @@ def load_brand_pixmap(
             finally:
                 painter.end()
         else:
-            logo_path = BRAND_DIR / "treegov_logo.png"
+            logo_name = (
+                "treegov_logo_dark.png" if theme == "dark" else "treegov_logo.png"
+            )
+            logo_path = BRAND_DIR / logo_name
             if not logo_path.is_file():
                 raise FileNotFoundError(
                     f"Missing brand logo PNG: expected file at {logo_path}"
@@ -378,8 +384,9 @@ def load_brand_pixmap(
             raw = QImage(str(logo_path))
             if raw.isNull():
                 raise ValueError(f"Failed to load brand logo PNG from {logo_path}")
+            pre = raw.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
             target_w = max(1, int(round(size * scale)))
-            image = raw.scaledToWidth(
+            image = pre.scaledToWidth(
                 target_w, Qt.TransformationMode.SmoothTransformation
             )
         image.setDevicePixelRatio(scale)
@@ -389,6 +396,17 @@ def load_brand_pixmap(
     pixmap = QPixmap.fromImage(cached_img)
     pixmap.setDevicePixelRatio(scale)
     return pixmap
+
+
+def load_brand_lockup_pixmap(
+    theme: str = "light",
+    width: int = 320,
+    dpr: float = 2.0,
+) -> QPixmap:
+    """Load the theme-aware transparent official TreeGov lockup PNG crisply (DEC-81 Pass 3)."""
+    if isinstance(width, bool) or not isinstance(width, int) or width <= 0:
+        raise ValueError(f"Brand lockup width must be a positive integer, got: {width!r}")
+    return load_brand_pixmap("lockup", size=width, theme=theme, dpr=dpr)
 
 
 __all__ = [
@@ -401,6 +419,7 @@ __all__ = [
     "clear_icon_cache",
     "icon_cache_size",
     "load_brand_icon",
+    "load_brand_lockup_pixmap",
     "load_brand_pixmap",
     "load_icon",
 ]

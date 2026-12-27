@@ -205,6 +205,9 @@ def test_dec56_univariate_dialog_holdout_cv_and_none_schemes(
 
             dlg = open_univariate_dialog(shell_h, modal=False)
             assert isinstance(dlg, UnivariateDialog)
+            dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+            assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+            dlg._btn_refresh.click()
             assert dlg.wait_for_screening() is True
             assert dlg.table.columnCount() == 9
             assert dlg.table.rowCount() == 4
@@ -275,6 +278,11 @@ def test_dec56_univariate_dialog_holdout_cv_and_none_schemes(
 
             dlg_cv = open_univariate_dialog(shell_cv, modal=False)
             assert isinstance(dlg_cv, UnivariateDialog)
+            dlg_cv._combo_target.setCurrentIndex(dlg_cv._combo_target.findData("bad"))
+            assert dlg_cv.select_engine("CHAID_EXHAUSTIVE") is True
+            dlg_cv._combo_validation.setCurrentIndex(dlg_cv._combo_validation.findData("cv"))
+            dlg_cv._spin_cv_k.setValue(4)
+            dlg_cv._btn_refresh.click()
             assert dlg_cv.wait_for_screening() is True
             assert dlg_cv._eval_banner.isHidden() is False
             assert "4-Fold CV" in dlg_cv._lbl_eval_banner.text()
@@ -295,6 +303,10 @@ def test_dec56_univariate_dialog_holdout_cv_and_none_schemes(
 
             dlg_n = open_univariate_dialog(shell_n, modal=False)
             assert isinstance(dlg_n, UnivariateDialog)
+            dlg_n._combo_target.setCurrentIndex(dlg_n._combo_target.findData("bad"))
+            assert dlg_n.select_engine("CHAID_EXHAUSTIVE") is True
+            dlg_n._combo_validation.setCurrentIndex(dlg_n._combo_validation.findData("none"))
+            dlg_n._btn_refresh.click()
             assert dlg_n.wait_for_screening() is True
             assert dlg_n._eval_banner.isHidden() is True
             assert dlg_n._in_sample_banner.isHidden() is False
@@ -330,6 +342,9 @@ def test_dec57_promote_univariate_trees_into_workbench_shell(
 
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
+        dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+        dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
 
         # Promote two predictors via checkboxes + Open Selected button
@@ -620,14 +635,17 @@ def test_dec59_tree_menu_placement_and_autonomous_study_from_data_loaded(
         assert defaults["governance_mode"] == "BANKING"
         assert defaults["has_multivariate_model"] is False
 
-        # 3. Open from DATA_LOADED: placeholder target until explicit choice (DEC-64)
+        # 3. Open from DATA_LOADED: placeholder target & engine until explicit choice (DEC-64/79/81)
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
         assert dlg._combo_target.objectName() == "comboUniTarget"
-        assert dlg._combo_target.currentData() == ""
+        assert dlg._combo_target.currentData() is None
+        assert dlg._combo_engine.currentData() == ""
         assert dlg._btn_refresh.isEnabled() is False
         dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
         assert dlg._combo_target.currentData() == "bad"
+        assert dlg._btn_refresh.isEnabled() is False
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
         assert dlg._combo_engine.currentData() == "CHAID_EXHAUSTIVE"
         assert dlg._btn_refresh.isEnabled() is True
 
@@ -669,6 +687,9 @@ def test_dec59_reopen_from_univariate_tab_preserves_all_predictors_and_selection
     try:
         dlg1 = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg1, UnivariateDialog)
+        dlg1._combo_target.setCurrentIndex(dlg1._combo_target.findData("bad"))
+        assert dlg1.select_engine("CHAID_EXHAUSTIVE") is True
+        dlg1._btn_refresh.click()
         assert dlg1.wait_for_screening() is True
         assert dlg1.table.rowCount() == 4
         assert dlg1.set_predictor_checked("income", True) is True
@@ -681,14 +702,21 @@ def test_dec59_reopen_from_univariate_tab_preserves_all_predictors_and_selection
         assert active_id is not None
         assert coord.get_governance_stamp(active_id).model_scope == "UNIVARIATE"
 
-        # Reopen Univariate Screening Studio while viewing Univ - region
+        # DEC-79: Reopening Univariate Screening Studio starts cleanly with blank placeholder target
+        # (never silently inheriting prior target or checked rows), and selecting target shows all 4 project predictors
         dlg2 = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg2, UnivariateDialog)
-        # Still shows ALL 4 project predictors (NOT limited to 1 predictor of Univ tab)
+        assert dlg2._combo_target.currentIndex() == 0
+        assert dlg2._combo_target.currentData() is None
+        assert dlg2.table.rowCount() == 0
+        assert dlg2.selected_predictors() == ()
+        assert dlg2._btn_refresh.isEnabled() is False
+        dlg2._combo_target.setCurrentIndex(dlg2._combo_target.findData("bad"))
+        assert dlg2.select_engine("CHAID_EXHAUSTIVE") is True
+        dlg2._btn_refresh.click()
+        assert dlg2.wait_for_screening() is True
         assert dlg2.table.rowCount() == 4
         assert set(dlg2.visible_predictors()) == {"income", "age", "risk_grade", "region"}
-        # Preserves checked selection across reopenings
-        assert set(dlg2.selected_predictors()) == {"income", "region"}
         dlg2.close()
     finally:
         shell.close()
@@ -709,6 +737,9 @@ def test_dec59_instant_filters_inspector_sync_and_bulk_exports(
     try:
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
+        dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+        dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
         assert dlg.table.rowCount() == 4
         assert "0 / 4 checked" in dlg._lbl_selected_count.text()
@@ -957,8 +988,8 @@ def test_dec61_standalone_window_candidates_majority_guard_and_subset_run(
         assert bool(dlg.windowFlags() & Qt.WindowType.WindowMinMaxButtonsHint) is True
         assert open_univariate_dialog(shell) is dlg
 
-        # 3. Explicit target selection from DATA_LOADED populates 4 candidate predictors (DEC-64)
-        assert dlg._combo_target.currentData() == ""
+        # 3. Explicit target selection from DATA_LOADED populates 4 candidate predictors (DEC-64/79)
+        assert dlg._combo_target.currentData() is None
         assert dlg._btn_refresh.isEnabled() is False
         dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
         assert dlg.all_candidate_predictors() == ("income", "age", "risk_grade", "region")
@@ -999,6 +1030,7 @@ def test_dec61_standalone_window_candidates_majority_guard_and_subset_run(
         dlg.set_candidate_checked("income", True)
         dlg.set_candidate_checked("region", True)
         assert dlg.selected_candidate_predictors() == ("income", "region")
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
         assert dlg._btn_refresh.isEnabled() is True
 
         dlg._btn_refresh.click()
@@ -1256,6 +1288,7 @@ def test_phase9_2f_class_labels_table_stale_eval_and_sample_combo(
         # Edit BOTH labels in #tblUniClassLabels -> run screening -> promote in Holdout
         assert dlg.set_class_label(1, "MALO") is True
         assert dlg.set_class_label(0, "BUENO") is True
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
         dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
         assert dlg.set_predictor_checked("income", True) is True
@@ -1339,6 +1372,7 @@ def test_phase9_2f_class_labels_table_stale_eval_and_sample_combo(
         assert dlg_mc.set_class_label("High", "ALTO") is True
         assert dlg_mc.set_class_label("Mid", "MEDIO") is True
         assert dlg_mc.set_class_label("Low", "BAJO") is True
+        assert dlg_mc.select_engine("CHAID_EXHAUSTIVE") is True
 
         dlg_mc._btn_refresh.click()
         assert dlg_mc.wait_for_screening() is True
@@ -1408,6 +1442,7 @@ def test_dec62_neutral_default_labels_and_explicit_preservation(
         assert dlg.set_class_label(1, "DEFAULT_90D") is True
         assert dlg.set_class_label(0, "CURRENT") is True
         assert dlg.class_labels_map() == {0: "CURRENT", 1: "DEFAULT_90D"}
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
         dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
         assert dlg.set_predictor_checked("income", True) is True
@@ -1436,7 +1471,7 @@ def test_dec63_async_worker_progress_cancel_more_params_and_full_width_search(
     """Verify DEC-63: full-width search, collapsible More parameters, QThread progress & Cancel."""
     import time as _time
     from PySide6.QtCore import QLocale
-    from PySide6.QtWidgets import QSpinBox
+    from PySide6.QtWidgets import QLabel, QSpinBox, QTabWidget
 
     prev_lang = get_language()
     set_language("en")
@@ -1458,19 +1493,23 @@ def test_dec63_async_worker_progress_cancel_more_params_and_full_width_search(
         assert dlg._edt_cand_search.width() > dlg._btn_cand_all.width()
         assert dlg._edt_cand_search.geometry().bottom() <= dlg._btn_cand_all.geometry().top() + 2
 
-        # 2. Collapsible More parameters block starts closed and exposes explicit MRM controls
-        assert dlg.is_more_parameters_expanded() is False
-        assert dlg._more_params_frame.isHidden() is True
-        assert dlg._btn_more_params.text().startswith("▸")
+        # 2. DEC-81 Pass 4: 2-tab calm config drawer (#uniConfigTabs: Variables | Parameters)
+        cfg_tabs = dlg.findChild(QTabWidget, "uniConfigTabs")
+        assert cfg_tabs is not None and cfg_tabs.count() == 2
+        assert cfg_tabs.tabText(0) == "Variables"
+        assert cfg_tabs.tabText(1) == "Parameters"
+        assert dlg.class_labels_table.verticalHeader().defaultSectionSize() == 28
 
-        dlg.set_more_parameters_expanded(True)
+        # Quiet run hint visible when engine missing, hidden once engine is selected
+        run_hint = dlg.findChild(QLabel, "lblUniRunHint")
+        assert run_hint is not None and run_hint.isHidden() is False
+        assert "Parameters" in run_hint.text()
+
+        cfg_tabs.setCurrentIndex(1)
         qapp.processEvents()
-        assert dlg.is_more_parameters_expanded() is True
-        assert dlg._more_params_frame.isHidden() is False
-        assert dlg._btn_more_params.text().startswith("▾")
 
         spin_train = dlg.findChild(QSpinBox, "spinUniTrainPct")
-        spin_cvk = dlg.findChild(QSpinBox, "spinUniCvK")
+        spin_cvk = dlg.findChild(QSpinBox, "spinUniCvFolds")
         spin_seed = dlg.findChild(QSpinBox, "spinUniSeed")
         spin_mcs = dlg.findChild(QSpinBox, "spinUniMinChildSize")
         assert spin_train is not None and spin_cvk is not None
@@ -1478,18 +1517,18 @@ def test_dec63_async_worker_progress_cancel_more_params_and_full_width_search(
         for sp in (spin_train, spin_cvk, spin_seed, spin_mcs):
             assert sp.locale() == QLocale.c()
 
-        # Strict branch disabling: Holdout enables Train %, disables Folds (k)
+        # Strict branch visibility & enabling: Holdout enables Train %, hides/disables Folds (k)
         assert dlg._combo_validation.currentData() == "holdout"
-        assert spin_train.isEnabled() is True
-        assert spin_cvk.isEnabled() is False
+        assert spin_train.isEnabled() is True and spin_train.isHidden() is False
+        assert spin_cvk.isEnabled() is False and spin_cvk.isHidden() is True
 
         dlg._combo_validation.setCurrentIndex(dlg._combo_validation.findData("cv"))
-        assert spin_train.isEnabled() is False
-        assert spin_cvk.isEnabled() is True
+        assert spin_train.isEnabled() is False and spin_train.isHidden() is True
+        assert spin_cvk.isEnabled() is True and spin_cvk.isHidden() is False
 
         dlg._combo_validation.setCurrentIndex(dlg._combo_validation.findData("none"))
-        assert spin_train.isEnabled() is False
-        assert spin_cvk.isEnabled() is False
+        assert spin_train.isEnabled() is False and spin_train.isHidden() is True
+        assert spin_cvk.isEnabled() is False and spin_cvk.isHidden() is True
 
         # Switch back to holdout and customize explicit MRM parameters
         dlg._combo_validation.setCurrentIndex(dlg._combo_validation.findData("holdout"))
@@ -1501,17 +1540,21 @@ def test_dec63_async_worker_progress_cancel_more_params_and_full_width_search(
         assert cfg["seed"] == 123
         assert cfg["min_child_size"] == 12
 
-        # Live EN -> ES retranslation updates More parameters & Cancel labels
+        # Live EN -> ES retranslation updates Parameters tab, run hint & Cancel labels
         set_language("es")
         language_bus.language_changed.emit("es")
-        assert "Más parámetros" in dlg._btn_more_params.text()
+        assert cfg_tabs.tabText(0) == "Variables"
+        assert cfg_tabs.tabText(1) == "Parámetros"
+        assert "Parámetros" in run_hint.text()
         assert dlg._btn_cancel.text() == "Cancelar"
         set_language("en")
         language_bus.language_changed.emit("en")
-        assert "More parameters" in dlg._btn_more_params.text()
+        assert cfg_tabs.tabText(1) == "Parameters"
         assert dlg._btn_cancel.text() == "Cancel"
 
         # 3. Background QThread run reports progress and propagates MRM parameters
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+        assert run_hint.isHidden() is True
         assert dlg._btn_cancel.isEnabled() is False
         dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
@@ -1622,7 +1665,7 @@ def test_dec64_explicit_target_placeholder_and_multiclass_modal_guard(
         assert isinstance(dlg, UnivariateDialog)
         combo_tgt = dlg.findChild(QComboBox, "comboUniTarget")
         assert combo_tgt is not None and combo_tgt is dlg._combo_target
-        assert combo_tgt.currentData() == ""
+        assert combo_tgt.currentData() is None
         assert combo_tgt.currentText() == "-- Select target --"
         assert dlg._combo_target_class.count() == 0
         assert dlg.class_labels_table.rowCount() == 0
@@ -1635,8 +1678,10 @@ def test_dec64_explicit_target_placeholder_and_multiclass_modal_guard(
         set_language("en")
         language_bus.language_changed.emit("en")
 
-        # 2. Selecting K=3 target auto-selects minority ('Default', no alert)
+        # 2. Selecting K=3 target + engine enables Run; auto-selects minority ('Default', no alert)
         combo_tgt.setCurrentIndex(combo_tgt.findData("tier"))
+        assert dlg._btn_refresh.isEnabled() is False
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
         assert dlg._btn_refresh.isEnabled() is True
         assert dlg.selected_target_class() == "Default"
         assert dlg.is_majority_warning_visible() is False
@@ -1718,6 +1763,7 @@ def test_dec64_research_terminology_parity_and_export_labels(
         set_language("en")
         language_bus.language_changed.emit("en")
         dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
         dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
 
@@ -1730,11 +1776,11 @@ def test_dec64_research_terminology_parity_and_export_labels(
             modal=False,
         )
         assert isinstance(exp_res, UnivariateExportDialog)
-        assert "Event Rate (raw)" in exp_res._chk_pd.text()
-        assert "pd_<predictor>" in exp_res._chk_pd.text()
+        assert exp_res._chk_pd.text() == "p_<var> — Raw Leaf Probability"
+        assert exp_res._chk_logit_pd.text() == "logit_<var> — Log-odds ln(p / (1 - p))"
         exp_res.close()
 
-        # Run in BANKING and verify PD (governed) label
+        # Run in BANKING and verify governed PD label
         dlg._combo_governance.setCurrentIndex(dlg._combo_governance.findData("BANKING"))
         dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
@@ -1747,7 +1793,8 @@ def test_dec64_research_terminology_parity_and_export_labels(
             modal=False,
         )
         assert isinstance(exp_bank, UnivariateExportDialog)
-        assert "PD (governed)" in exp_bank._chk_pd.text()
+        assert exp_bank._chk_pd.text() == "pd_<var> — Governed Leaf PD"
+        assert exp_bank._chk_logit_pd.text() == "logit_pd_<var> — Log-odds ln(p / (1 - p))"
         exp_bank.close()
         dlg.close()
     finally:
@@ -1778,6 +1825,9 @@ def test_dec64_two_row_bar_auto_focus_and_tonal_qss_hierarchy(
         # 2. Verify 2-row top studio bar (Row 1 = Header + inline KPIs; Row 2 = Filter | Select)
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
+        dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+        dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
         assert dlg._btn_toggle_config.property("filterChip") is not True
         assert dlg._kpi_strip.parentWidget() is not None
@@ -1852,6 +1902,9 @@ def test_phase9_2i_theme_sync_top_n_width_and_monotonicity_header(
     try:
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
+        dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+        dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
         dlg.show()
         qapp.processEvents()
@@ -1964,3 +2017,136 @@ def test_phase9_2_frontend_hygiene_and_invariants() -> None:
     assert len(shell_lines) <= 550
     assert len(list((REPO_ROOT / "frontend_v3" / "resources" / "icons").glob("*.svg"))) == 47
     assert set(_STRINGS["en"]) == set(_STRINGS["es"])
+
+
+def test_dec81_pass2_univariate_zero_inheritance_explicit_engine_split_and_ks_autosort(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """DEC-81 Pass 2: UnivariateDialog starts with placeholder engine, never inherits
+    multivariate class labels, displays explicit 70% / 30% split, and immediately
+    auto-sorts descending on Gini <-> KS switch.
+    """
+    prev_lang = get_language()
+    set_language("es")
+    shell, coord, _tid, _csv = _make_shell(
+        tmp_path, scheme="holdout", mode="BANKING", name="MV Custom Labels"
+    )
+    try:
+        # Train multivariate tree with explicit custom labels BUENO / MALO.
+        mv_tid = coord.active_tree_id
+        assert mv_tid is not None
+        coord.run_wizard_pipeline(
+            mv_tid,
+            {
+                "target": "bad",
+                "predictors": ["income", "age", "risk_grade", "region"],
+                "target_class": 1,
+                "class_labels": {0: "BUENO", 1: "MALO"},
+                "engine": "CRT",
+                "scheme": "holdout",
+                "train_frac": 0.7,
+                "seed": 42,
+                "max_depth": 3,
+                "min_child_size": 10,
+                "pd_floor": 0.0005,
+                "apply_jeffreys": True,
+            },
+        )
+
+        dlg = open_univariate_dialog(shell, modal=False)
+        assert isinstance(dlg, UnivariateDialog)
+
+        # 1. Explicit placeholder engine & target; Run Screening disabled.
+        assert dlg._combo_target.currentData() is None
+        assert dlg._combo_engine.currentData() == ""
+        assert dlg._combo_engine.currentText() == "-- Seleccione motor --"
+        assert dlg._btn_refresh.isEnabled() is False
+
+        # 2. Explicit 70% / 30% Holdout and 5-fold CV labels in ES & EN.
+        val_es = [dlg._combo_validation.itemText(i) for i in range(dlg._combo_validation.count())]
+        assert "70% / 30%" in val_es[0]
+        assert "5-fold" in val_es[1]
+        set_language("en")
+        dlg.retranslate_ui()
+        assert dlg._combo_engine.currentText() == "-- Select engine --"
+        val_en = [dlg._combo_validation.itemText(i) for i in range(dlg._combo_validation.count())]
+        assert "Holdout (70% / 30%)" == val_en[0]
+        assert "Cross-Validation (5-fold)" == val_en[1]
+
+        # 3. Selecting target NEVER inherits BUENO / MALO from multivariate tree!
+        dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+        assert dlg.class_labels_map() == {0: "0", 1: "1"}
+        # Still disabled until Engine is explicitly selected.
+        assert dlg._btn_refresh.isEnabled() is False
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+        assert dlg._btn_refresh.isEnabled() is True
+
+        # 4. Immediate auto-sort descending on Gini <-> KS switch + Top N coherence.
+        rows = [
+            UnivariateRowDTO(
+                predictor="p_gini_top",
+                predictor_type="CONTINUOUS",
+                gini=0.68,
+                ks=0.22,
+                auc=0.84,
+                gini_std=None,
+                ks_std=None,
+                n_leaves=3,
+                max_depth_actual=2,
+                cut_points=(("p_gini_top", 10.0),),
+                split_summary="<= 10 | > 10",
+                monotonicity_flag="MONOTONIC_INC",
+                eval_basis="oos",
+                is_unvalidated=False,
+                validation_warning=None,
+                governance_mode="BANKING",
+                params_fingerprint="fp_g",
+                status="ok",
+                error_detail=None,
+            ),
+            UnivariateRowDTO(
+                predictor="p_ks_top",
+                predictor_type="CONTINUOUS",
+                gini=0.31,
+                ks=0.61,
+                auc=0.655,
+                gini_std=None,
+                ks_std=None,
+                n_leaves=3,
+                max_depth_actual=2,
+                cut_points=(("p_ks_top", 5.0),),
+                split_summary="<= 5 | > 5",
+                monotonicity_flag="MONOTONIC_DEC",
+                eval_basis="oos",
+                is_unvalidated=False,
+                validation_warning=None,
+                governance_mode="BANKING",
+                params_fingerprint="fp_k",
+                status="ok",
+                error_detail=None,
+            ),
+        ]
+        dlg.set_data(rows)
+        assert dlg.visible_predictors() == ("p_gini_top", "p_ks_top")
+        dlg.select_top_n(1)
+        assert dlg.selected_predictors() == ("p_gini_top",)
+
+        # Switch metric selector from Gini -> KS: table immediately re-sorts KS desc!
+        dlg._combo_metric.setCurrentIndex(dlg._combo_metric.findData("ks"))
+        qapp.processEvents()
+        assert dlg.visible_predictors() == ("p_ks_top", "p_gini_top")
+        assert dlg._lbl_kpi_gini_cap.text() == "Best KS:"
+        assert dlg._lbl_kpi_gini_val.text() == "0.6100"
+        assert dlg.selected_predictors() == ("p_ks_top",)
+
+        # Switch back KS -> Gini: immediately re-sorts Gini desc!
+        dlg._combo_metric.setCurrentIndex(dlg._combo_metric.findData("gini"))
+        qapp.processEvents()
+        assert dlg.visible_predictors() == ("p_gini_top", "p_ks_top")
+        assert dlg.selected_predictors() == ("p_gini_top",)
+        dlg.close()
+    finally:
+        shell.close()
+        shell.deleteLater()
+        set_language(prev_lang)
+        language_bus.language_changed.emit(prev_lang)
