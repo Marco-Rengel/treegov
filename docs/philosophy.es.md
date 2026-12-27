@@ -6,146 +6,106 @@
 
 ## ¿Por qué existe TreeGov?
 
-Existe una generación de analistas de riesgo que necesita herramientas GUI para construir árboles auditables, y las herramientas que existían fueron discontinuadas sin reemplazo. Las librerías estadísticas y los entornos de scripting ofrecen potencia analítica, pero no gobernanza nativa. TreeGov llena ese vacío.
+Los analistas de riesgo de crédito, económetras, actuarios y científicos de datos aplicados deberían poder dedicar su tiempo al **análisis estadístico, la interpretación económica y la defensa ante comités y reguladores**, no a programar infraestructura repetitiva ni a dejar el análisis estadístico en un segundo plano.
+
+Una generación de profesionales cuantitativos confió en las estaciones visuales clásicas de árboles de decisión para explorar segmentos de manera interactiva y explicar modelos con claridad, pero esas herramientas fueron discontinuadas sin reemplazo. Las librerías de *scripting* de propósito general (`scikit-learn`, `statsmodels`, paquetes de R) ofrecen gran flexibilidad analítica, pero obligan al analista a programar manualmente el particionado, los diagnósticos y las pistas de auditoría, sin ofrecer gobernanza nativa de Gestión del Riesgo de Modelos (MRM). TreeGov llena ese vacío: restituye un entorno analítico visual, interactivo y de caja blanca con gobernanza regulatoria nativa (**SR 11-7**, **BCBS CRE 32.4**, **EBA/GL/2017/16**, **IFRS 9**), al tiempo que ofrece interfaces en Python y MCP local para los equipos que también requieren automatización *headless*.
 
 ## El diferenciador
 
-La gobernanza no es un añadido. Es el punto de partida:
+La gobernanza no es un añadido incorporado al final del entrenamiento. Es el punto de partida:
 
-- Configuración inmutable (*SplitConfig frozen*) = evidencia auditable.
-- *Logging DEBUG* transaccional = trazabilidad regulatoria.
-- Caja blanca matemática = fórmulas citables y verificables.
-- Bloqueo de librerías de caja negra = auditabilidad por diseño.
+- Configuración inmutable del modelo y huella SHA-256 = evidencia verificable y auditable.
+- Registro transaccional de auditoría = trazabilidad regulatoria extremo a extremo.
+- Matemática de caja blanca = fórmulas explícitas, citables y verificables a mano.
+- Bloqueo de librerías de caja negra a nivel de intérprete = auditabilidad por diseño.
 
 ## Independencia Tecnológica
 
-TreeGov es una reimplementación matemática moderna basada en papers académicos y en el estándar clásico de estaciones de árboles. Toda su lógica es de caja blanca, garantizando la independencia algorítmica y la máxima auditabilidad: sin implementaciones de terceros, sin cajas negras, cada fórmula explícita y trazable a su fuente bibliográfica (ver `docs/design_decisions.md` §0.5).
+TreeGov es una reimplementación matemática moderna en **Clean Room** derivada exclusivamente de artículos académicos arbitrados (Kass, Biggs et al., Breiman et al., Loh & Shih) y de la metodología clásica documentada de estaciones visuales de árboles (circa 2001). Toda su lógica es de caja blanca, garantizando independencia algorítmica y máxima auditabilidad: sin implementaciones externas de *machine learning*, sin envoltorios opacos y con cada fórmula explícita y trazable a su fuente bibliográfica primaria (consulte `docs/design_decisions.md` §0.5).
 
 ## ¿A quién sirve?
 
-- Analistas de riesgo de crédito que quieren dedicar tiempo al análisis, no a la programación.
-- Equipos de validación MRM que necesitan trazabilidad completa.
-- Reguladores que exigen auditabilidad de modelos de PD y clasificación.
-- Científicos de datos y analistas de negocio que prefieren centrarse en la interpretación del modelo en lugar de escribir código de infraestructura.
+- Analistas de riesgo de crédito y económetras que desean dedicar su tiempo al análisis estadístico y a la segmentación de riesgo, no a programar infraestructura.
+- Equipos de validación MRM que necesitan transparencia matemática completa y evidencia reproducible de auditoría.
+- Supervisores bancarios y reguladores que exigen explicabilidad y auditabilidad en modelos de PD y clasificación.
+- Actuarios, científicos de datos aplicados e investigadores de salud, biología, mercadotecnia y ciencias sociales que prefieren centrarse en la interpretación del modelo en lugar de escribir código auxiliar.
 
 ## Compromiso
 
-TreeGov compite en transparencia, gobernanza y defendibilidad regulatoria. La precisión predictiva sigue siendo importante, pero nunca a costa de la explicabilidad y la auditabilidad. Si un equipo necesita potencia predictiva bruta, debería usar *XGBoost*. Si necesita un modelo defendible ante un regulador, usa TreeGov.
+TreeGov compite en transparencia, gobernanza y defendibilidad regulatoria. La precisión predictiva sigue siendo importante, pero nunca a costa de la explicabilidad y la auditabilidad. Si un equipo necesita potencia predictiva bruta de caja negra, debe recurrir a XGBoost. Si necesita un modelo que pueda comprenderse, cuestionarse y defenderse ante un regulador, elige TreeGov.
 
 ## Referencias regulatorias
 
-- Basilea (BCBS CRE 32.4): pisos prudenciales de PD (0.05% para exposiciones no soberanas).
-- EBA/GL/2017/16: validación de parámetros PD/LGD.
-- IFRS 9: clasificación por etapas determinista y ECL simplificado de un periodo. **Frontera metodológica:** en modo `BANKING`, la PD por hoja de TreeGov integra suavizado de Jeffreys y el piso prudencial BCBS CRE 32.4 para ordenamiento y segmentación IRB; esta PD prudencial es explícitamente distinta de la PD contable Point-in-Time (PIT) sin piso exigida por IFRS 9 §5.5 / Apéndice A.
-- SR 11-7 / OCC 2011-12: Model Risk Management.
+- **Basilea (BCBS CRE 32.4):** pisos prudenciales IRB de PD ($\ge 0.05\%$ para exposiciones no soberanas).
+- **EBA/GL/2017/16:** especificación, estimación y validación de parámetros PD/LGD.
+- **IFRS 9 §5.5 / Apéndice A:** clasificación por etapas determinista y pérdida crediticia esperada simplificada a un periodo ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$). **Frontera metodológica:** en modo `BANKING`, la PD por hoja de TreeGov es una **probabilidad de incumplimiento estadística genérica a nivel de segmento** (tasa empírica de incumplimiento por segmento con suavizado bayesiano de Jeffreys y el piso prudencial BCBS CRE 32.4 para ordenamiento y segmentación IRB); **no** sustituye los modelos internos calibrados Through-the-Cycle (TTC) ni la PD contable Point-in-Time (PIT) sin piso exigida por IFRS 9. Asimismo, la calculadora ECL simplificada de un periodo actúa estrictamente como **estimador analítico de referencia y sensibilidad** para dimensionar el impacto económico de una segmentación; está diseñada para **complementar o alimentar** mediante reglas auditables el motor corporativo gobernado de pérdida crediticia esperada de cada entidad (curvas de PD a vida entera, ponderación de escenarios macroeconómicos y modelos internos de LGD, CCF y EAD), **nunca para reemplazarlo**.
+- **SR 11-7 / OCC 2011-12:** Guía supervisora sobre Gestión del Riesgo de Modelos.
 
 ## Filosofía bimodal — Banca regulada vs. Investigación abierta
 
-Los modos de gobernanza en TreeGov no son temas cosméticos; son contratos epistemológicos explícitos impuestos por `classify_governance_mode` y sellados en cada modelo, tabla y exportación (`GovernanceStamp`). Conforme a `DEC-78`, la interfaz de escritorio GUI y el asistente Model Wizard exponen estrictamente **dos modos oficiales de gobernanza (`BANKING` y `RESEARCH`)**, reforzados en la capa programática por una salvaguarda automática **`CUSTOM`** de fallo cerrado (*fail-closed*):
+Los modos de gobernanza en TreeGov no son temas cosméticos; son contratos epistemológicos explícitos aplicados por el motor analítico y sellados en cada modelo, tabla y exportación. La Estación de trabajo de escritorio y el asistente de modelado en 5 pasos exponen estrictamente **dos modos oficiales de gobernanza (`BANKING` y `RESEARCH`)**, reforzados en flujos programáticos por una salvaguarda automática **`CUSTOM`** de fallo cerrado (*fail-closed*):
 
-- **`BANKING` (Predeterminado Prudencial — GUI de escritorio y capa programática):** Exige suavizado de Jeffreys (`apply_jeffreys=True`) y el piso prudencial BCBS CRE 32.4 para exposiciones no soberanas (`pd_floor >= 0.0005`), impone categoría y justificación MRM obligatorias (`>= 10` caracteres) en intervenciones manuales de ramas, restringe a banca flujos como el motor ECL IFRS 9 simplificado (`ECL_REQUIRES_BANKING`) y aplica coloreado de riesgo relativo a la raíz. El validador bancario obtiene garantía estructural de que ningún árbol sin suavizado ni piso prudencial se filtre silenciosamente a gobernanza regulatoria.
-- **`RESEARCH` (Modo Estadístico Puro — GUI de escritorio y capa programática):** Emite probabilidades empíricas crudas (`k/n`) sin suavizado bayesiano ni piso prudencial, cambia las etiquetas de toda la estación de trabajo a terminología estadística neutra (`tr_term`), suprime semáforos crediticios y renderiza encabezados uniformes neutros. Los investigadores y analistas de salud, biología, marketing y ciencias sociales trabajan directamente sobre frecuencias empíricas intactas sin jerga bancaria ni ajustes prudenciales.
-- **`CUSTOM` (Salvaguarda programática de fallo cerrado):** Opera estrictamente como clasificación automática de salvaguarda dentro de `classify_governance_mode` en las capas Python y MCP (y en proyectos heredados abiertos), nunca como opción del asistente de escritorio. Cuando un script relaja explícitamente los invariantes prudenciales (por ejemplo, fijando un piso soberano de `0.0003` o desactivando el suavizado manteniendo un piso), TreeGov jamás etiqueta silenciosamente el artefacto como `BANKING`; estampa la huella criptográfica SHA-256, el HUD de trabajo y cada exportación posterior como `CUSTOM` para impedir cualquier deriva silenciosa fuera del régimen regulatorio.
+- **`BANKING` (Predeterminado Prudencial — Estación de trabajo de escritorio y capa programática):** Aplica suavizado bayesiano de Jeffreys y el piso prudencial BCBS CRE 32.4 para exposiciones no soberanas ($\ge 0.05\%$), exige categoría regulatoria y justificación escrita ($\ge 10$ caracteres) en cada intervención manual de ramas, habilita flujos exclusivos de banca como el motor ECL IFRS 9 simplificado y aplica coloreado de riesgo relativo a la raíz. El validador bancario obtiene garantía estructural de que ningún árbol sin suavizado ni piso prudencial se filtre silenciosamente a la gobernanza regulatoria.
+- **`RESEARCH` (Modo Estadístico Puro — Estación de trabajo de escritorio y capa programática):** Emite probabilidades empíricas crudas ($k/n$) sin suavizado bayesiano ni piso prudencial, cambia las etiquetas de toda la estación de trabajo a terminología estadística neutra, suprime los semáforos crediticios y presenta encabezados uniformes neutros. Los investigadores de salud, biología, mercadotecnia y ciencias sociales trabajan directamente sobre frecuencias empíricas intactas sin jerga bancaria ni ajustes prudenciales.
+- **`CUSTOM` (Salvaguarda programática de fallo cerrado):** Nunca se ofrece como opción del asistente de escritorio; opera exclusivamente como clasificación automática de salvaguarda en scripts de Python y MCP (y en proyectos heredados abiertos). Cuando un script relaja explícitamente las reglas prudenciales (por ejemplo, fijando un piso soberano de $0.03\%$ o desactivando el suavizado manteniendo un piso), TreeGov jamás etiqueta silenciosamente el artefacto como `BANKING`: sella la huella criptográfica SHA-256, el indicador del espacio de trabajo y cada exportación posterior como `CUSTOM` para impedir cualquier deriva silenciosa fuera del régimen regulatorio.
 
-En la práctica, este contrato bimodal en escritorio reforzado por la detección de fallo cerrado `CUSTOM` previene los dos fallos clásicos de las herramientas analíticas duales: que un banco despliegue sin advertirlo un prototipo estadístico sin pisos prudenciales, o que un investigador reporte tasas suavizadas con Jeffreys y acotadas por piso como si fueran frecuencias empíricas puras.
+En la práctica, este contrato de dos modos en escritorio reforzado por la detección *fail-closed* `CUSTOM` previene los dos fallos clásicos de las herramientas analíticas duales: que un banco despliegue sin advertirlo un prototipo estadístico sin pisos prudenciales, o que un investigador reporte tasas suavizadas con Jeffreys y acotadas por piso como si fueran frecuencias empíricas puras.
 
 ## El cribado univariado como puente auditable y extensibilidad algorítmica futura
 
 En el *credit scoring* institucional, los árboles de decisión rara vez operan de forma aislada: los equipos de modelado criban rutinariamente cientos o miles de predictores candidatos para seleccionar variables monotónicas y económicamente interpretables antes de estimar una regresión logística regulatoria. El **Estudio de Cribado Univariado Masivo** de TreeGov convierte esa etapa previa en un puente gobernado y libre de fugas:
 
-- **Cribado particionado y libre de fugas:** Cada predictor candidato se evalúa estrictamente desde Training bajo `Holdout`, `K-Fold CV` libre de fugas con imputación por pliegue o `In-Sample` advertido (`scheme="none"`), con guardas MRM de clase mayoritaria (`> 50%`) y modal más banderas deterministas de monotonicidad.
-- **Exportaciones transparentes para regresión logística (cero `WOE`/`IV`):** Los predictores seleccionados exportan variables deterministas ajustadas solo en Training — `pd_<var>`, `node_<var>`, `bin_<var>` y `logit_pd_<var>` acotado — junto con tablas consolidadas de bins y ANSI SQL unificado (`CASE WHEN` + `COALESCE` de Training), evitando transformaciones `WOE`/`IV` opacas que oculten inestabilidad en colas o bins con cero eventos sin piso.
-- **Promoción en un clic con procedencia inmutable:** Cualquier árbol univariado preseleccionado puede promoverse a una pestaña independiente del Workbench portando procedencia inmutable `UNIVARIATE` en Summary, Gains & Risks, Rules y exportaciones.
+- **Cribado particionado y libre de fugas:** Cada predictor candidato se evalúa estrictamente sobre datos de entrenamiento bajo *holdout*, validación cruzada $K$-Fold libre de fugas con imputación por pliegue o modo exploratorio sin partición advertido (100% entrenamiento), con guardas MRM de clase mayoritaria ($> 50\%$) y clase modal, además de indicadores deterministas de monotonicidad.
+- **Exportaciones transparentes para regresión logística (cero `WOE`/`IV`):** Los predictores seleccionados exportan variables deterministas ajustadas únicamente en entrenamiento — `pd_<var>`, `node_<var>`, `bin_<var>` y $\text{logit}(p) = \ln\!\left(\frac{p}{1 - p}\right)$ acotado como `logit_pd_<var>` — junto con tablas consolidadas de tramos y ANSI SQL unificado (`CASE WHEN` con valores por defecto `COALESCE` de entrenamiento), evitando transformaciones `WOE`/`IV` opacas que oculten inestabilidad en colas o tramos sin eventos y sin piso.
+- **Promoción en un clic con procedencia inmutable:** Cualquier árbol univariado preseleccionado puede promoverse a una pestaña independiente de la estación de trabajo portando procedencia univariada inmutable en resumen diagnóstico, tablas de ganancias y riesgo, reglas y exportaciones.
 
-La misma disciplina Clean Room — fórmulas explícitas trazadas a literatura revisada por pares, contratos inmutables `SplitConfig`, descriptores declarativos en `EngineRegistry`, aislamiento AST bidireccional y bloqueo de cajas negras en intérprete — prepara a TreeGov para evolucionar con orden más allá de la versión `v1.0` estable. Mediante el `EngineRegistry` declarativo, futuras familias algorítmicas extensibles podrán incorporarse con limpieza heredando desde el primer día exactamente las mismas garantías de validación, costos y probabilidades a priori activos, poda automatizada `1-SE`, edición interactiva a nivel de nodo (`Manual Override Audit Trail`), persistencia `.tgproj` v2, exportación de reglas, MCP y auditoría MRM, sin sacrificar jamás la transparencia matemática.
+La misma disciplina Clean Room — fórmulas explícitas trazadas a literatura arbitrada, especificaciones inmutables de modelo, arquitectura declarativa de motores de caja blanca, separación estricta entre cálculo analítico y presentación, y bloqueo de cajas negras a nivel de intérprete — prepara a TreeGov para evolucionar con orden más allá de la versión `v1.0` estable. Futuras familias algorítmicas extensibles podrán incorporarse con limpieza heredando desde el primer día exactamente las mismas garantías de validación, costes y probabilidades a priori activos, poda automatizada `1-SE`, edición interactiva por nodo con bitácora de auditoría, persistencia reproducible en archivos `.tgproj`, exportación de reglas, integración MCP local y gobernanza MRM, sin sacrificar jamás la transparencia matemática.
 
 ## Metodología de trabajo
 
-TreeGov se desarrolla con asistencia de IA bajo un flujo con disciplina MRM:
+TreeGov se desarrolla con asistencia de IA bajo un flujo gobernado por disciplina MRM:
 
-- Rigor metodológico: Diseñar, luego auditar el diseño, luego implementar, luego verificar, luego documentar. Nunca se codifica sin auditar el diseño primero.
-- Ráfagas cortas, verificación al final del bloque. Los prompts de una sub-fase se agrupan; la suite de tests se ejecuta al cerrar cada bloque, no entre prompts. Esto preserva la caché del proveedor de IA, reduce el coste, y mantiene la verificación como un punto de control claro.
-- Verificación empírica mayor que obediencia ciega. El asistente de IA puede reportar éxito sin haber ejecutado la tarea. Por eso cada commit exige `pytest` verde, `git status` limpio y `git diff --stat` coherente antes de aceptar el cambio.
-- Ningún agente corre solo durante horas o días. Cada cambio afecta invariantes estructurales (por ejemplo, la paridad binaria K=2 desde la Fase 3.1, o los invariantes de `TreeModel`). El humano audita cada sub-fase. Los agentes de larga duración tienen su lugar en proyectos desechables o de bajo riesgo; no en un modelo auditable por un regulador.
-- Documentación de cierre obligatoria. Cada sub-fase cierra con la actualización sincronizada de los documentos de estado, contexto y bitácora. Nada se aplaza a la siguiente sesión.
+- **Rigor metodológico:** Diseñar, auditar el diseño, implementar, verificar empíricamente y documentar. Nunca se escribe código sin auditar el diseño primero.
+- **Bloques cortos con compuertas claras de verificación:** El trabajo se agrupa en subfases coherentes y la suite completa de pruebas se ejecuta al cerrar cada bloque, manteniendo la verificación empírica como un punto de control claro e innegociable.
+- **Verificación empírica por encima de la confianza ciega:** Un asistente de IA puede reportar éxito sin haber comprobado cada detalle. Por ello, todo cambio aceptado exige una suite de verificación aprobada, un estado limpio del repositorio y una inspección coherente de las diferencias.
+- **Alcance supervisado por humanos:** Ningún agente autónomo se ejecuta sin supervisión durante horas o días. Cada cambio afecta invariantes estructurales y estadísticos (como la paridad entre clasificación binaria y multiclase o la integridad del árbol) y es auditado por un modelador humano. Los agentes autónomos prolongados pertenecen a prototipos de bajo riesgo, no a modelos auditables por un regulador.
+- **Documentación de cierre obligatoria:** Cada subfase concluye con la actualización sincronizada de la documentación de estado, metodología y bitácora de auditoría; nada se aplaza.
 
 ## Disciplina MRM en el Desarrollo de Software
 
-TreeGov no es solo una herramienta que *implementa* MRM; el software en sí mismo se *construye* bajo la misma disciplina MRM. Esto implica:
-- **Diseño antes que Código**: Cada fase o sub-fase exige una auditoría formal del diseño antes de escribir una sola línea de código. El documento de diseño es la fuente de verdad.
-- **Humano en el Circuito**: Ningún agente autónomo corre sin supervisión. Cada decisión arquitectónica, cada transición de estado y cada valor por defecto numérico es revisado, desafiado y aprobado explícitamente por el modelador humano.
-- **Verificación Adversarial**: Asumimos que el asistente de IA puede alucinar. La IA se utiliza como co-auditor para desafiar al humano, pero la verificación empírica (pytest, git diff, pruebas en entornos aislados) es siempre el árbitro final.
-- **Trazabilidad Inmutable**: Cada release, cada cambio en un valor por defecto y cada corrección de error se documenta en la bitácora con su justificación, impacto numérico y cita regulatoria antes de aceptar el commit.
+TreeGov no es solo una herramienta que *implementa* MRM; el software en sí mismo se *construye* bajo la misma disciplina MRM:
+
+- **Diseño antes que Código:** Cada fase exige una auditoría formal del diseño antes de escribir una sola línea de código. El documento de diseño es la fuente de verdad.
+- **Humano en el Circuito:** Ningún agente autónomo opera sin supervisión humana. Cada decisión arquitectónica, transición de estado y valor numérico por defecto es revisado, cuestionado y aprobado explícitamente por el modelador humano.
+- **Verificación Adversarial:** La salida de la IA se trata como falible. La IA actúa como co-auditor para desafiar supuestos, pero la verificación empírica (suites automatizadas de pruebas, oráculos matemáticos calculados a mano y comprobaciones en entornos aislados) es siempre el árbitro final.
+- **Trazabilidad Inmutable:** Cada versión, cambio en un valor por defecto y remediación de defectos se documenta con su justificación, impacto numérico y cita regulatoria antes de ser aceptado.
 
 ## Desarrollo vs uso final: dos regímenes de datos distintos
 
-TreeGov se desarrolla hoy con datasets públicos (German Credit, UCI) y sintéticos. Durante el desarrollo, la regla de privacidad es estricta: nunca se envían datos reales a API de IA de terceros. Solo se comparte código *open source*, documentación pública y datos sintéticos.
+TreeGov se desarrolla exclusivamente con conjuntos de datos públicos (German Credit, UCI) y datos sintéticos. Durante el desarrollo, la frontera de privacidad es absoluta: jamás se envían datos reales a API de IA de terceros. Solo se comparte código *open source*, documentación pública y datos sintéticos.
 
-Cuando TreeGov se use en producción, el escenario es otro: el analista carga su propio CSV con datos reales en su escritorio, y el modelo se entrena y evalúa localmente. Los datos nunca salen del equipo del analista. TreeGov no tiene servidor remoto, ni autenticación remota, ni base de datos, ni conexión a internet en tiempo de ejecución. Junto a la GUI de escritorio (incluido el **Estudio de Cribado Univariado Masivo** autónomo para *credit scoring* sobre 1,000+ predictores), TreeGov incluye además un adaptador MCP local sobre `stdio` (`mcp_v3`, **42 herramientas**) para clientes LLM — estrictamente local sin red ni telemetría, confinado bajo `TREEGOV_MCP_ROOT` (por defecto `CWD`) con soporte para exportaciones y scoring CSV/Parquet/SQL/JSON/XML, y con protección anti-sobrescritura de archivos existentes.
+En uso final, el régimen es estrictamente local: el analista carga su propia cartera en su equipo de escritorio, y cada modelo se entrena, valida y puntúa localmente. Los datos nunca salen del equipo del analista. TreeGov no tiene servidor remoto, ni autenticación remota, ni base de datos externa, ni tráfico de internet o telemetría en tiempo de ejecución. Junto a la Estación de trabajo de escritorio (incluido el **Estudio de Cribado Univariado Masivo** autónomo para *credit scoring* sobre 1,000+ predictores), TreeGov ofrece un adaptador MCP local sobre `stdio` (`mcp_v3`, **42 herramientas**) para clientes LLM — estrictamente local, confinado bajo `TREEGOV_MCP_ROOT` (por defecto el directorio de trabajo actual) en flujos CSV, Parquet, SQL, JSON y XML, y protegido contra la sobrescritura de archivos existentes.
 
-Esta distinción tiene consecuencias que el proyecto asume explícitamente:
+Este régimen local conlleva responsabilidades prácticas que el proyecto asume de forma explícita:
 
-- Los registros DEBUG contienen información sensible. Cuando se entrena sobre datos reales, el registro anota la PD por nodo, distribuciones de hojas, nombres de columnas del CSV real, huella del modelo y rutas de archivo. El analista debe tratarlos como material confidencial.
-- Los reportes HTML exportados contienen información sensible: tabla de ganancias, matriz de clasificación, conteos por segmento y PD por hoja. Compartir un reporte es compartir parte del modelo.
-- La política de datos sensibles se trata como trabajo explícito. TreeGov implementó el bloque de auditoría de seguridad y privacidad en la Fase 3.7.a (`docs/security_audit.md`): retención y limpieza de registros, advertencias en la GUI y un documento dedicado al modelo de amenazas. La auditoría se amplió después (§0, §1.1 y §8) para cubrir las exportaciones de producción (SQL / Python / Markdown), los archivos CSV de Batch Scoring, los artefactos de proyecto `.tgproj` v2 y las copias al portapapeles (tablas TSV y gráficos diagnósticos PNG).
+- Los registros `DEBUG` contienen información confidencial de la cartera (estimaciones de PD por nodo, distribuciones de hojas, nombres reales de columnas, huella del modelo y rutas locales de archivo) y deben tratarse como material institucional reservado.
+- Los informes HTML exportados contienen resultados sensibles del modelo (tablas de ganancias, matrices de clasificación, conteos por segmento y estimaciones de PD por hoja); compartir un informe equivale a compartir parte del modelo.
+- El tratamiento de datos sensibles se aborda como trabajo explícito de ingeniería: TreeGov mantiene una auditoría dedicada de seguridad y privacidad (`docs/security_audit.md`) que abarca retención y limpieza de registros, advertencias en la interfaz, exportaciones productivas de reglas (SQL, Python, Markdown), archivos CSV de puntuación por lotes, archivos de proyecto `.tgproj` y copias al portapapeles (tablas TSV y gráficos diagnósticos PNG).
 
-Resumen operativo: durante el desarrollo, cero datos reales en API de IA. En uso final, los datos quedan en el escritorio del analista, bajo su responsabilidad y las políticas de su institución.
+Resumen operativo: durante el desarrollo, cero datos reales en API de IA externas. En uso final, los datos permanecen estrictamente en el equipo del analista, bajo su responsabilidad y las políticas de su institución.
 
-Nota sobre estabilidad poblacional: aunque el entrenamiento aplica filtros estrictos (ej. excluir categorías Indet/No Perf), el monitoreo de estabilidad (PSI/CSI) puede y debe evaluarse sobre la población total de admisión para capturar la deriva real.
+Nota sobre estabilidad poblacional: aunque el entrenamiento puede aplicar filtros poblacionales estrictos (por ejemplo, excluir observaciones indeterminadas o sin desempeño), el monitoreo de estabilidad (`PSI`/`CSI`) puede y debe evaluarse sobre la población total de admisión para capturar la deriva real de distribución.
 
 ## Cómo se refleja esto en el diseño
 
-La filosofía no es abstracta: se traduce en decisiones de diseño
-concretas y auditables en el código.
+Esta filosofía no es abstracta: se traduce en garantías concretas y auditables en toda la plataforma:
 
-- Arquitectura de sala limpia → `backend_v3/` no tiene imports de
-  GUI; `frontend_v3/` no tiene lógica analítica. Se verifica mediante
-  guardrails AST bidireccionales (`test_frontend_clean_room` y
-  `test_backend_clean_room`).
-- Matemática de caja blanca → Cada fórmula estadística está escrita
-  explícitamente, con citas bibliográficas (Kass 1980, Breiman 1984,
-  Loh & Shih 1997, Cochran 1954, Kish 1965, Chan, Golub & LeVeque 1983,
-  Hosmer, Lemeshow & Sturdivant 2013). El bloqueo ampliado de librerías
-  de caja negra (`sklearn`, `scikit-learn`, `statsmodels`, `xgboost`,
-  `lightgbm`, `catboost`, `torch`, `optbinning`, `scorecardpy`,
-  `tensorflow`, `keras`) se aplica a nivel de intérprete mediante
-  `backend_v3/import_guard.py` y se auto-instala en `backend_v3`,
-  `frontend_v3`, `mcp_v3` y todos los puntos de entrada (`treegov.py`,
-  `treegov_gui.py`, `treegov_mcp.py`, `scripts/validate_uci.py`).
-- Gobernanza nativa → `SplitConfig` es un *dataclass frozen*
-  (evidencia auditable inmutable); `params_fingerprint` identifica cada
-  modelo de forma única; el logger transaccional DEBUG registra cada
-  decisión.
-- Extensibilidad declarativa, costos y probabilidades a priori activos y
-  poda automatizada `1-SE` → `EngineRegistry` centraliza metadatos y
-  capacidades de motores de caja blanca para futuras familias
-  algorítmicas extensibles, mientras los costos de clasificación
-  incorrecta activos, las probabilidades a priori de clase y la poda
-  automatizada `1-SE` de Breiman operan de forma determinista sobre la
-  misma tubería auditable.
-- Edición interactiva a nivel de nodo y persistencia `.tgproj` v2 → el
-  crecimiento por nodo, la selección de predictores y sustitutos, la
-  definición manual de cortes y el reordenamiento de nodos hermanos
-  registran cada intervención en el `Manual Override Audit Trail`
-  inmutable, estampan huellas canónicas `<base_fp>-iN` con deshacer y
-  rehacer reversibles, y persisten árboles completos serializados en
-  archivos de proyecto `.tgproj` v2 con rehidratación en vivo de la caché
-  de entrenamiento.
-- Gobernanza estricta y validación transparente SR 11-7 → conforme a
-  `DEC-78`, la GUI de escritorio y `ModelWizard` exponen estrictamente
-  dos modos oficiales de gobernanza (`BANKING` y `RESEARCH`), mientras
-  `classify_governance_mode` conserva la clasificación automática de
-  fallo cerrado `CUSTOM` para scripts Python/MCP que relajen
-  explícitamente invariantes prudenciales (exigiendo `apply_jeffreys=True`
-  y `pd_floor >= 0.0005` bajo BCBS CRE 32.4 para `BANKING`, explícitamente
-  separada de la PD contable PIT de IFRS 9). Tanto `ModelWizard` como el
-  Estudio de Cribado Univariado Masivo soportan Holdout, K-Fold CV
-  estratificado y el esquema exploratorio completo `scheme="none"` con
-  advertencias MRM obligatorias (`UNVALIDATED — 100% Training`,
-  `Evaluate OOS` bloqueado, `Load OOT` externo disponible). Aunque nació
-  en riesgo de crédito, TreeGov puede utilizarse en dominios no bancarios
-  (salud, biología, marketing y ciencias sociales) sin sacrificar el
-  rigor MRM donde importa.
+- **Arquitectura de sala limpia:** El motor analítico (`backend_v3/`) tiene cero acoplamiento gráfico y la interfaz de escritorio (`frontend_v3/`) no contiene lógica estadística, verificado de forma continua mediante controles arquitectónicos automatizados.
+- **Matemática de caja blanca:** Cada fórmula estadística está escrita explícitamente y citada a su publicación primaria (Kass 1980, Breiman et al. 1984, Loh & Shih 1997, Cochran 1954, Kish 1965, Chan, Golub & LeVeque 1983, Hosmer, Lemeshow & Sturdivant 2013). Una salvaguarda a nivel de intérprete bloquea `12` librerías externas de *machine learning* de caja negra (`sklearn`, `scikit-learn`, `scikit_learn`, `statsmodels`, `xgboost`, `lightgbm`, `catboost`, `torch`, `optbinning`, `scorecardpy`, `tensorflow`, `keras`) en todos los paquetes y puntos de entrada.
+- **Gobernanza nativa:** Las configuraciones del modelo son inmutables una vez selladas; una huella criptográfica SHA-256 identifica de forma única cada modelo; y el registro transaccional de auditoría documenta cada paso del modelado.
+- **Extensibilidad declarativa, costes/priors activos y poda automatizada `1-SE`:** Una arquitectura declarativa de motores de caja blanca prepara la plataforma para futuras familias algorítmicas extensibles, mientras los costes de clasificación errónea activos, las probabilidades a priori de clase y la poda coste-complejidad automatizada `1-SE` de Breiman operan de forma determinista sobre la misma tubería auditable.
+- **Edición interactiva por nodo y archivos de proyecto `.tgproj` reproducibles:** El crecimiento por nodo, la selección de predictores y subrogados, la definición manual de cortes y el reordenamiento de nodos hijos registran cada intervención en una bitácora inmutable de auditoría, actualizan de forma determinista la huella SHA-256 con deshacer y rehacer reversibles, y guardan árboles completos, reglas e imputaciones en archivos de proyecto `.tgproj` para reabrir proyectos guardados y continuar editando sin necesidad de reentrenar.
+- **Modos estrictos de gobernanza y validación transparente SR 11-7:** La Estación de trabajo de escritorio y el asistente de modelado en 5 pasos exponen estrictamente dos modos oficiales de gobernanza (`BANKING` y `RESEARCH`), mientras que los flujos programáticos en Python y MCP aplican detección automática *fail-closed* `CUSTOM` ante cualquier relajación de las reglas prudenciales (suavizado de Jeffreys y piso BCBS CRE 32.4 de $\ge 0.05\%$, explícitamente separado de la PD contable PIT de IFRS 9). Tanto la estación principal como el Estudio de Cribado Univariado Masivo admiten *holdout*, validación cruzada $K$-Fold estratificada y modo exploratorio sin partición (100% entrenamiento) con advertencias MRM permanentes y no descartables. Nacido en riesgo de crédito, TreeGov se extiende con naturalidad a salud, biología, mercadotecnia y ciencias sociales sin sacrificar jamás el rigor MRM donde rige la regulación.
 
 **Estado actual:** Fases 0–9.4 completadas (`v1.0.0rc10`, `943/943` pruebas aprobadas, `42` herramientas MCP).
 
