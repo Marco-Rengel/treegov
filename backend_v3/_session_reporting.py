@@ -728,6 +728,94 @@ def get_tree_sample_stats(
     return stats
 
 
+def get_node_sample_breakdown(
+    session: Session, sample: str
+) -> dict[int, dict[str, object]]:
+    """Compute exact per-node Testing/OOT class counts and rates (DEC-79).
+
+    Routes every row of the requested sample (``"Testing"`` -> ``_X_test``,
+    ``"OOT"`` -> ``_X_oot``) through ``validation.predict_leaf_assignment`` and
+    aggregates counts bottom-up across all visited internal nodes and leaves.
+    Returns native JSON-safe scalars and lists per ``node_id``.
+    """
+    tree = session.active_tree
+    if tree is None:
+        raise ValueError(
+            "[session] get_node_sample_breakdown requires a trained model"
+        )
+    if sample == "Testing":
+        partition = "oos"
+    elif sample == "OOT":
+        partition = "oot"
+    else:
+        raise ValueError(
+            f"[session] invalid sample: {sample!r} (valid: 'Testing', 'OOT')"
+        )
+
+    X, y, unseen_policy = session._routed_partition(partition)
+    leaf_assignment = predict_leaf_assignment(
+        tree, X, unseen_policy=unseen_policy
+    )
+    valid_mask = leaf_assignment >= 0
+    total_sample_n = int(valid_mask.sum())
+
+    n_nodes = len(tree.nodes)
+    n_classes = len(tree.class_labels)
+    node_n = np.zeros(n_nodes, dtype=np.int64)
+    node_counts = np.zeros((n_nodes, n_classes), dtype=np.int64)
+
+    valid_leaves = leaf_assignment[valid_mask].astype(np.int64)
+    np.add.at(node_n, valid_leaves, 1)
+    if n_classes > 0 and total_sample_n > 0:
+        y_internal = session._translate_y_to_internal(np.asarray(y))
+        valid_cls = y_internal[valid_mask].astype(np.int64)
+        np.add.at(node_counts, (valid_leaves, valid_cls), 1)
+
+    for nd in sorted(tree.nodes, key=lambda item: -int(item.depth)):
+        if nd.parent_id is not None:
+            pid = int(nd.parent_id)
+            nid = int(nd.node_id)
+            node_n[pid] += node_n[nid]
+            if n_classes > 0:
+                node_counts[pid] += node_counts[nid]
+
+    target_idx = int(tree.target_class_index)
+    breakdown: dict[int, dict[str, object]] = {}
+    for nd in tree.nodes:
+        nid = int(nd.node_id)
+        n_val = int(node_n[nid])
+        pct_pop = (
+            float(100.0 * n_val / total_sample_n)
+            if total_sample_n > 0
+            else 0.0
+        )
+        class_counts = [int(c) for c in node_counts[nid]]
+        class_rates = (
+            [float(c / n_val) for c in class_counts]
+            if n_val > 0
+            else [0.0 for _ in range(n_classes)]
+        )
+        event_rate = (
+            float(class_rates[target_idx])
+            if (n_val > 0 and 0 <= target_idx < len(class_rates))
+            else 0.0
+        )
+        breakdown[nid] = {
+            "n": n_val,
+            "pct_pop": pct_pop,
+            "class_counts": class_counts,
+            "class_rates": class_rates,
+            "event_rate": event_rate,
+        }
+
+    session._log.info(
+        "[session] get_node_sample_breakdown: sample=%s n_routed=%d",
+        sample,
+        total_sample_n,
+    )
+    return breakdown
+
+
 def get_node_cases(
     session: Session,
     node_id: int | None = None,

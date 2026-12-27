@@ -221,7 +221,7 @@ def test_coordinator_ecl_guard_cc_homogeneity_and_tgproj_roundtrip(
 
     coord2 = SessionCoordinator()
     loaded_manifest = coord2.open_project(proj_path)
-    assert loaded_manifest.schema_version == "1.0"
+    assert loaded_manifest.schema_version == "2.0"
     assert len(loaded_manifest.trees) == 2
     assert {s.name for s in coord2.list_tree_summaries()} == {
         "Banking Tree",

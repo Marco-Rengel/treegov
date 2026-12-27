@@ -15,15 +15,17 @@ Architectural contract (docs/8.0.c section 4.2, DEC-17, REM-16):
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QButtonGroup,
-    QCheckBox,
     QComboBox,
     QDialog,
+    QDialogButtonBox,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -31,6 +33,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -39,6 +43,7 @@ from PySide6.QtWidgets import (
 )
 
 from frontend_v3.define_variable_dialog import DefineVariableDialog
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import tr
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
@@ -49,7 +54,12 @@ from frontend_v3.view_models import (
     VariableRoleLiteral,
 )
 
-__all__ = ["DataVariablesStep", "LOW_CARDINALITY_THRESHOLD", "MAX_TARGET_CLASSES"]
+__all__ = [
+    "DataVariablesStep",
+    "LOW_CARDINALITY_THRESHOLD",
+    "MAX_TARGET_CLASSES",
+    "PopulationValuesDialog",
+]
 
 LOW_CARDINALITY_THRESHOLD: int = 10
 MAX_TARGET_CLASSES: int = 20
@@ -60,6 +70,205 @@ _LEVEL_ICON_MAP: dict[str, str] = {
     "ORDINAL": "type-ordinal",
     "NOMINAL": "type-nominal",
 }
+_LEVEL_I18N_MAP: dict[str, str] = {
+    "CONTINUOUS": "wiz2_defvar_level_continuous",
+    "ORDINAL": "wiz2_defvar_level_ordinal",
+    "NOMINAL": "wiz2_defvar_level_nominal",
+    "IGNORE": "wiz2_defvar_level_ignore",
+}
+
+
+def _localized_level(level: str) -> str:
+    """Return localized display text for a canonical measurement level code."""
+    key = _LEVEL_I18N_MAP.get(str(level).strip().upper())
+    return tr(key) if key is not None else str(level)
+
+
+class PopulationValuesDialog(QDialog):
+    """Compact modal dialog to configure Population OK values (DEC-79)."""
+
+    def __init__(
+        self,
+        column_name: str,
+        entries: Sequence[tuple[str, int]],
+        selected_values: Collection[str],
+        *,
+        theme: str = _DEFAULT_THEME,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._column_name = str(column_name)
+        self._entries: tuple[tuple[str, int], ...] = tuple(
+            (str(v), int(c)) for v, c in entries
+        )
+        self._selected: set[str] = {str(v) for v in selected_values}
+        self._theme = theme
+        self._updating = False
+
+        self.setObjectName("populationValuesDialog")
+        self.setModal(True)
+        self.setMinimumSize(460, 380)
+        self.resize(500, 420)
+        self._build_ui()
+        self._populate()
+        self._update_counter()
+
+    def _build_ui(self) -> None:
+        self.setWindowTitle(f"{tr('wiz2_pop_dlg_title')} — {self._column_name}")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(8)
+
+        lbl_hint = QLabel(tr("wizard_population_ok_hint"), self)
+        lbl_hint.setProperty("role", "secondary")
+        lbl_hint.setWordWrap(True)
+        lay.addWidget(lbl_hint)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        self._edt_search = QLineEdit(self)
+        self._edt_search.setObjectName("edtPopValuesSearch")
+        self._edt_search.setClearButtonEnabled(True)
+        self._edt_search.setPlaceholderText(tr("wiz2_pop_dlg_search_placeholder"))
+        self._edt_search.textChanged.connect(self._apply_filter)
+
+        self._btn_select_all = QPushButton(tr("wiz2_pop_dlg_select_all"), self)
+        self._btn_select_all.setObjectName("btnPopSelectAll")
+        self._btn_select_all.clicked.connect(self.select_all)
+
+        self._btn_clear_all = QPushButton(tr("wiz2_pop_dlg_clear_all"), self)
+        self._btn_clear_all.setObjectName("btnPopClearAll")
+        self._btn_clear_all.clicked.connect(self.clear_all)
+
+        bar.addWidget(self._edt_search, 1)
+        bar.addWidget(self._btn_select_all)
+        bar.addWidget(self._btn_clear_all)
+        lay.addLayout(bar)
+
+        self._tbl = QTableWidget(0, 3, self)
+        self._tbl.setObjectName("tblPopulationValues")
+        self._tbl.verticalHeader().setVisible(False)
+        self._tbl.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._tbl.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self._tbl.setAlternatingRowColors(True)
+        self._tbl.setHorizontalHeaderLabels(
+            [
+                tr("wizard_population_ok_col_ok"),
+                tr("wizard_population_ok_col_value"),
+                tr("wizard_population_ok_col_count"),
+            ]
+        )
+        hdr = self._tbl.horizontalHeader()
+        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self._tbl.itemChanged.connect(self._on_item_changed)
+        lay.addWidget(self._tbl, 1)
+
+        footer = QHBoxLayout()
+        self._lbl_counter = QLabel(self)
+        self._lbl_counter.setObjectName("lblPopValuesCounter")
+        self._lbl_counter.setProperty("role", "secondary")
+        footer.addWidget(self._lbl_counter, 1)
+
+        self._buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            self,
+        )
+        if (ok_btn := self._buttons.button(QDialogButtonBox.StandardButton.Ok)) is not None:
+            ok_btn.setProperty("primary", True)
+            if (st := ok_btn.style()) is not None:
+                st.unpolish(ok_btn)
+                st.polish(ok_btn)
+        self._buttons.accepted.connect(self.accept)
+        self._buttons.rejected.connect(self.reject)
+        localize_button_box(self._buttons)
+        footer.addWidget(self._buttons)
+        lay.addLayout(footer)
+
+    def _populate(self) -> None:
+        self._updating = True
+        try:
+            self._tbl.setRowCount(len(self._entries))
+            for idx, (val, cnt) in enumerate(self._entries):
+                chk_item = QTableWidgetItem()
+                chk_item.setData(Qt.ItemDataRole.UserRole, val)
+                chk_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable
+                )
+                chk_item.setCheckState(
+                    Qt.CheckState.Checked
+                    if val in self._selected
+                    else Qt.CheckState.Unchecked
+                )
+                val_item = QTableWidgetItem(val)
+                val_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                cnt_item = QTableWidgetItem(f"{cnt:,}")
+                cnt_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                cnt_item.setTextAlignment(
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                )
+                self._tbl.setItem(idx, 0, chk_item)
+                self._tbl.setItem(idx, 1, val_item)
+                self._tbl.setItem(idx, 2, cnt_item)
+        finally:
+            self._updating = False
+
+    def _on_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._updating or item.column() != 0:
+            return
+        val = str(item.data(Qt.ItemDataRole.UserRole) or "")
+        if item.checkState() == Qt.CheckState.Checked:
+            self._selected.add(val)
+        else:
+            self._selected.discard(val)
+        self._update_counter()
+
+    def _apply_filter(self, text: str) -> None:
+        needle = text.strip().casefold()
+        for row in range(self._tbl.rowCount()):
+            val_item = self._tbl.item(row, 1)
+            val_txt = val_item.text().casefold() if val_item is not None else ""
+            self._tbl.setRowHidden(row, bool(needle) and needle not in val_txt)
+
+    def select_all(self) -> None:
+        self._updating = True
+        try:
+            for row in range(self._tbl.rowCount()):
+                if self._tbl.isRowHidden(row):
+                    continue
+                it = self._tbl.item(row, 0)
+                if it is not None:
+                    it.setCheckState(Qt.CheckState.Checked)
+                    self._selected.add(str(it.data(Qt.ItemDataRole.UserRole) or ""))
+        finally:
+            self._updating = False
+        self._update_counter()
+
+    def clear_all(self) -> None:
+        self._updating = True
+        try:
+            for row in range(self._tbl.rowCount()):
+                if self._tbl.isRowHidden(row):
+                    continue
+                it = self._tbl.item(row, 0)
+                if it is not None:
+                    it.setCheckState(Qt.CheckState.Unchecked)
+                    self._selected.discard(str(it.data(Qt.ItemDataRole.UserRole) or ""))
+        finally:
+            self._updating = False
+        self._update_counter()
+
+    def _update_counter(self) -> None:
+        self._lbl_counter.setText(
+            tr("wiz2_pop_dlg_counter_fmt").format(
+                sel=len(self._selected), total=len(self._entries)
+            )
+        )
+
+    def selected_values(self) -> tuple[str, ...]:
+        """Return checked values preserving original display order."""
+        return tuple(val for val, _cnt in self._entries if val in self._selected)
 
 
 def _to_native_class_key(raw: object) -> int | float | str:
@@ -164,7 +373,9 @@ class DataVariablesStep(QWizardPage):
 
         self._class_rows: list[dict[str, object]] = []
         self._interest_group: QButtonGroup | None = None
-        self._population_rows: list[dict[str, object]] = []
+        self._updating_class_table: bool = False
+        self._population_entries: list[tuple[str, int]] = []
+        self._population_selected: set[str] = set()
         self._last_target: str = ""
         self._target_overflow_warning: bool = False
 
@@ -176,6 +387,8 @@ class DataVariablesStep(QWizardPage):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(8)
 
         # Dataset summary strip (logical filename only).
         self._lbl_dataset = QLabel()
@@ -183,8 +396,14 @@ class DataVariablesStep(QWizardPage):
         self._lbl_dataset.setProperty("role", "secondary")
         layout.addWidget(self._lbl_dataset)
 
-        # Target, Weight (enabled for all 4 engines, DEC-17), and Population combos.
-        combos_row = QHBoxLayout()
+        # Two-row role selectors (DEC-80): Target + Weight on Row 1; Population + OK Values on Row 2.
+        selectors_grid = QGridLayout()
+        selectors_grid.setContentsMargins(0, 0, 0, 0)
+        selectors_grid.setHorizontalSpacing(10)
+        selectors_grid.setVerticalSpacing(6)
+        selectors_grid.setColumnStretch(1, 1)
+        selectors_grid.setColumnStretch(3, 1)
+
         self._lbl_target = QLabel()
         self._combo_target = QComboBox()
         self._combo_target.setObjectName("comboTarget")
@@ -206,13 +425,29 @@ class DataVariablesStep(QWizardPage):
         for col in self._columns:
             self._combo_population.addItem(col, userData=col)
 
-        combos_row.addWidget(self._lbl_target)
-        combos_row.addWidget(self._combo_target, 1)
-        combos_row.addWidget(self._lbl_weight)
-        combos_row.addWidget(self._combo_weight, 1)
-        combos_row.addWidget(self._lbl_population)
-        combos_row.addWidget(self._combo_population, 1)
-        layout.addLayout(combos_row)
+        self._btn_configure_pop_ok = QPushButton()
+        self._btn_configure_pop_ok.setObjectName("btnConfigurePopulationOk")
+        self._btn_configure_pop_ok.setSizePolicy(
+            QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed
+        )
+        self._btn_configure_pop_ok.setEnabled(False)
+        self._btn_configure_pop_ok.clicked.connect(self._on_configure_population_ok)
+
+        selectors_grid.addWidget(self._lbl_target, 0, 0)
+        selectors_grid.addWidget(self._combo_target, 0, 1)
+        selectors_grid.addWidget(self._lbl_weight, 0, 2)
+        selectors_grid.addWidget(self._combo_weight, 0, 3)
+
+        pop_btn_row = QHBoxLayout()
+        pop_btn_row.setContentsMargins(0, 0, 0, 0)
+        pop_btn_row.setSpacing(6)
+        pop_btn_row.addWidget(self._btn_configure_pop_ok, 0)
+        pop_btn_row.addStretch(1)
+
+        selectors_grid.addWidget(self._lbl_population, 1, 0)
+        selectors_grid.addWidget(self._combo_population, 1, 1)
+        selectors_grid.addLayout(pop_btn_row, 1, 2, 1, 2)
+        layout.addLayout(selectors_grid)
 
         # Inline non-blocking warnings (weight, population, REM-16 low cardinality).
         self._lbl_weight_warning = QLabel()
@@ -239,10 +474,18 @@ class DataVariablesStep(QWizardPage):
         self._lbl_low_card_banner.setVisible(False)
         layout.addWidget(self._lbl_low_card_banner)
 
+        # Vertical splitter protects variables table height when Population expands (DEC-78).
+        self._vsplitter = QSplitter(Qt.Orientation.Vertical)
+        self._vsplitter.setObjectName("dataVariablesSplitter")
+        self._vsplitter.setChildrenCollapsible(False)
+
         # Variables table (Target pinned to Row 1) + Define Variable button.
-        var_row = QHBoxLayout()
+        var_host = QWidget()
+        var_row = QHBoxLayout(var_host)
+        var_row.setContentsMargins(0, 0, 0, 0)
         self._tbl_variables = QTableWidget(0, 4)
         self._tbl_variables.setObjectName("tblVariables")
+        self._tbl_variables.setMinimumHeight(150)
         self._tbl_variables.verticalHeader().setVisible(False)
         self._tbl_variables.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._tbl_variables.setSelectionBehavior(
@@ -263,31 +506,14 @@ class DataVariablesStep(QWizardPage):
         var_btns.addWidget(self._btn_define_var)
         var_btns.addStretch(1)
         var_row.addLayout(var_btns)
-        layout.addLayout(var_row, 1)
+        self._vsplitter.addWidget(var_host)
 
-        # Population OK values group (shown only when population_col is selected).
-        self._group_population = QGroupBox()
-        self._group_population.setObjectName("groupPopulationOK")
-        self._group_population.setVisible(False)
-        pop_layout = QVBoxLayout(self._group_population)
-        self._lbl_pop_ok_hint = QLabel()
-        self._lbl_pop_ok_hint.setObjectName("lblPopulationOkHint")
-        self._lbl_pop_ok_hint.setProperty("role", "secondary")
-        self._lbl_pop_ok_hint.setWordWrap(True)
-        pop_layout.addWidget(self._lbl_pop_ok_hint)
+        lower_host = QWidget()
+        lower_lay = QVBoxLayout(lower_host)
+        lower_lay.setContentsMargins(0, 2, 0, 0)
+        lower_lay.setSpacing(6)
 
-        self._tbl_population = QTableWidget(0, 3)
-        self._tbl_population.setObjectName("tblPopulation")
-        self._tbl_population.verticalHeader().setVisible(False)
-        self._tbl_population.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._tbl_population.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch
-        )
-        self._tbl_population.setMaximumHeight(110)
-        pop_layout.addWidget(self._tbl_population)
-        layout.addWidget(self._group_population)
-
-        # Class-of-interest table.
+        # Class-of-interest table (native click-only editable items; zero hover focus-stealing, DEC-79).
         self._group_class = QGroupBox()
         self._group_class.setObjectName("groupClassOfInterest")
         cls_layout = QVBoxLayout(self._group_class)
@@ -300,11 +526,22 @@ class DataVariablesStep(QWizardPage):
         self._tbl_classes = QTableWidget(0, 4)
         self._tbl_classes.setObjectName("tblClasses")
         self._tbl_classes.verticalHeader().setVisible(False)
+        self._tbl_classes.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.SelectedClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+        )
+        self._tbl_classes.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._tbl_classes.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self._tbl_classes.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self._tbl_classes.setMouseTracking(False)
+        self._tbl_classes.viewport().setMouseTracking(False)
         self._tbl_classes.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.Stretch
         )
         self._tbl_classes.setMinimumHeight(88)
-        self._tbl_classes.setMaximumHeight(150)
+        self._tbl_classes.setMaximumHeight(160)
+        self._tbl_classes.itemChanged.connect(self._on_class_item_changed)
         cls_layout.addWidget(self._tbl_classes)
 
         self._lbl_class_warning = QLabel()
@@ -314,7 +551,12 @@ class DataVariablesStep(QWizardPage):
         self._lbl_class_warning.setWordWrap(True)
         self._lbl_class_warning.setVisible(False)
         cls_layout.addWidget(self._lbl_class_warning)
-        layout.addWidget(self._group_class)
+        lower_lay.addWidget(self._group_class)
+
+        self._vsplitter.addWidget(lower_host)
+        self._vsplitter.setStretchFactor(0, 3)
+        self._vsplitter.setStretchFactor(1, 2)
+        layout.addWidget(self._vsplitter, 1)
 
         self._combo_target.currentIndexChanged.connect(self._on_target_change)
         self._combo_weight.currentIndexChanged.connect(self._on_weight_change)
@@ -350,10 +592,19 @@ class DataVariablesStep(QWizardPage):
         if self.population_col() is None:
             return ()
         return tuple(
-            str(r["value"])
-            for r in self._population_rows
-            if isinstance(r["checkbox"], QCheckBox) and r["checkbox"].isChecked()
+            val for val, _cnt in self._population_entries if val in self._population_selected
         )
+
+    def selected_ok_values(self) -> tuple[str, ...]:
+        """Alias for ``population_ok_values()`` preserving Step 2 modal API."""
+        return self.population_ok_values()
+
+    def population_config(self) -> dict[str, object]:
+        """Return selected population column and OK values mapping."""
+        return {
+            "population_col": self.population_col(),
+            "population_ok_values": self.population_ok_values(),
+        }
 
     def effective_types(self) -> dict[str, str]:
         """Return active measurement levels excluding ignored columns."""
@@ -406,9 +657,9 @@ class DataVariablesStep(QWizardPage):
     def class_labels(self) -> dict[object, str]:
         out: dict[object, str] = {}
         for row in self._class_rows:
-            edit = row["label_edit"]
-            if isinstance(edit, QLineEdit):
-                txt = edit.text().strip()
+            item = row.get("label_item")
+            if isinstance(item, QTableWidgetItem):
+                txt = item.text().strip()
                 out[row["value"]] = txt if txt else str(row["value"])
         return out
 
@@ -464,7 +715,8 @@ class DataVariablesStep(QWizardPage):
                 name_item.setIcon(load_icon(icon_name, theme=self._theme))
 
             role_item = QTableWidgetItem(self._role_for_column(col))
-            lvl_item = QTableWidgetItem(lvl)
+            lvl_item = QTableWidgetItem(_localized_level(lvl))
+            lvl_item.setData(Qt.ItemDataRole.UserRole, lvl)
 
             prof = self._column_profiles.get(col, {})
             n_uniq = prof.get("n_unique")
@@ -610,14 +862,44 @@ class DataVariablesStep(QWizardPage):
         self._lbl_weight_warning.setVisible(False)
         self.weight_changed.emit()
 
+    def _refresh_pop_ok_button(self) -> None:
+        pcol = self.population_col()
+        if pcol is None:
+            self._btn_configure_pop_ok.setEnabled(False)
+            self._btn_configure_pop_ok.setText(tr("wiz2_s1_btn_configure_pop_ok"))
+            return
+        self._btn_configure_pop_ok.setEnabled(True)
+        self._btn_configure_pop_ok.setText(
+            tr("wiz2_s1_btn_configure_pop_ok_fmt").format(
+                sel=len(self._population_selected),
+                total=len(self._population_entries),
+            )
+        )
+
+    def _on_configure_population_ok(self) -> None:
+        pcol = self.population_col()
+        if pcol is None:
+            return
+        dlg = PopulationValuesDialog(
+            pcol,
+            self._population_entries,
+            self._population_selected,
+            theme=self._theme,
+            parent=self,
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._population_selected = set(dlg.selected_values())
+            self._refresh_pop_ok_button()
+            self.spec_changed.emit()
+
     def _reset_population_silently(self) -> None:
         self._combo_population.blockSignals(True)
         self._combo_population.setCurrentIndex(0)
         self._combo_population.blockSignals(False)
-        self._population_rows.clear()
-        self._tbl_population.setRowCount(0)
-        self._group_population.setVisible(False)
+        self._population_entries.clear()
+        self._population_selected.clear()
         self._lbl_pop_warning.setVisible(False)
+        self._refresh_pop_ok_button()
 
     def _reset_target_silently(self) -> None:
         self._combo_target.blockSignals(True)
@@ -669,11 +951,11 @@ class DataVariablesStep(QWizardPage):
                 self._reset_target_silently()
             if pcol == self.weight_col():
                 self._reset_weight_silently()
-        self._population_rows.clear()
-        self._tbl_population.setRowCount(0)
+        self._population_entries.clear()
+        self._population_selected.clear()
         self._lbl_pop_warning.setVisible(False)
         if pcol is None:
-            self._group_population.setVisible(False)
+            self._refresh_pop_ok_button()
             self._refresh_variables_table()
             self.spec_changed.emit()
             return
@@ -693,93 +975,113 @@ class DataVariablesStep(QWizardPage):
         if has_nan:
             self._lbl_pop_warning.setText(tr("wizard_population_warning"))
 
-        self._group_population.setVisible(True)
-        self._tbl_population.setRowCount(len(values))
-        for idx, val in enumerate(values):
-            chk = QCheckBox()
-            chk.setChecked(True)
-            chk.toggled.connect(lambda _c: self.spec_changed.emit())
-            self._tbl_population.setCellWidget(idx, 0, chk)
-            self._tbl_population.setItem(idx, 1, QTableWidgetItem(val))
-            cnt = counts.get(val, 0) if isinstance(counts, Mapping) else 0
-            self._tbl_population.setItem(idx, 2, QTableWidgetItem(str(cnt)))
-            self._population_rows.append({"value": val, "checkbox": chk})
+        for val in values:
+            raw_cnt = counts.get(val, 0) if isinstance(counts, Mapping) else 0
+            try:
+                cnt = int(raw_cnt)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                cnt = 0
+            self._population_entries.append((val, cnt))
+            self._population_selected.add(val)
+
+        self._refresh_pop_ok_button()
         self._refresh_variables_table()
+        self.spec_changed.emit()
+
+    def _on_class_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._updating_class_table or item.column() != 2:
+            return
         self.spec_changed.emit()
 
     def _refresh_class_table(self, *, preserve_labels: bool = False) -> None:
         prev_labels: dict[object, str] = {}
         if preserve_labels:
             for row in self._class_rows:
-                edit = row.get("label_edit")
-                if isinstance(edit, QLineEdit):
-                    prev_labels[row["value"]] = edit.text()
+                item = row.get("label_item")
+                if isinstance(item, QTableWidgetItem):
+                    prev_labels[row["value"]] = item.text()
 
-        self._class_rows.clear()
-        self._tbl_classes.setRowCount(0)
-        self._target_overflow_warning = False
-        self._lbl_class_warning.setVisible(False)
-        tgt = self.target()
-        if tgt is None:
-            return
+        self._updating_class_table = True
+        try:
+            self._class_rows.clear()
+            self._tbl_classes.setRowCount(0)
+            self._target_overflow_warning = False
+            self._lbl_class_warning.setVisible(False)
+            tgt = self.target()
+            if tgt is None:
+                return
 
-        if self.target_level() == "CONTINUOUS":
-            self._target_overflow_warning = True
-            self._lbl_class_warning.setText(tr("wiz2_s1_target_too_many_classes"))
-            self._lbl_class_warning.setVisible(True)
-            return
+            if self.target_level() == "CONTINUOUS":
+                self._target_overflow_warning = True
+                self._lbl_class_warning.setText(tr("wiz2_s1_target_too_many_classes"))
+                self._lbl_class_warning.setVisible(True)
+                return
 
-        info: Mapping[object, object] | None = None
-        if tgt in self._target_profiles:
-            info = self._target_profiles[tgt]
-        elif self._target_provider is not None:
-            info = self._target_provider(tgt)
-        if not isinstance(info, Mapping):
-            return
+            info: Mapping[object, object] | None = None
+            if tgt in self._target_profiles:
+                info = self._target_profiles[tgt]
+            elif self._target_provider is not None:
+                info = self._target_provider(tgt)
+            if not isinstance(info, Mapping):
+                return
 
-        classes, counts, default_interest = _normalize_target_info(info)
-        if not classes:
-            return
+            classes, counts, default_interest = _normalize_target_info(info)
+            if not classes:
+                return
 
-        if len(classes) > MAX_TARGET_CLASSES:
-            self._target_overflow_warning = True
-            self._lbl_class_warning.setText(tr("wiz2_s1_target_too_many_classes"))
-            self._lbl_class_warning.setVisible(True)
-            return
+            if len(classes) > MAX_TARGET_CLASSES:
+                self._target_overflow_warning = True
+                self._lbl_class_warning.setText(tr("wiz2_s1_target_too_many_classes"))
+                self._lbl_class_warning.setVisible(True)
+                return
 
-        self._interest_group = QButtonGroup(self)
-        self._interest_group.setExclusive(True)
-        self._tbl_classes.setRowCount(len(classes))
-        total_n = sum(counts.values())
+            self._interest_group = QButtonGroup(self)
+            self._interest_group.setExclusive(True)
+            self._tbl_classes.setRowCount(len(classes))
+            total_n = sum(counts.values())
 
-        for idx, cls_val in enumerate(classes):
-            radio = QRadioButton()
-            self._interest_group.addButton(radio)
-            is_default = (
-                cls_val == default_interest
-                if default_interest is not None
-                else idx == len(classes) - 1
-            )
-            radio.setChecked(is_default)
-            radio.toggled.connect(lambda _c: self._update_class_warning())
+            for idx, cls_val in enumerate(classes):
+                radio = QRadioButton()
+                radio.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+                self._interest_group.addButton(radio)
+                is_default = (
+                    cls_val == default_interest
+                    if default_interest is not None
+                    else idx == len(classes) - 1
+                )
+                radio.setChecked(is_default)
+                radio.toggled.connect(lambda _c: self._update_class_warning())
 
-            init_label = prev_labels.get(cls_val, str(cls_val))
-            edit = QLineEdit(init_label)
-            cnt = int(counts.get(cls_val, 0))
-            pct_str = f"{cnt} ({100.0 * cnt / total_n:.1f}%)" if total_n > 0 else str(cnt)
+                init_label = prev_labels.get(cls_val, str(cls_val))
+                label_item = QTableWidgetItem(init_label)
+                label_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                    | Qt.ItemFlag.ItemIsEditable
+                )
+                cnt = int(counts.get(cls_val, 0))
+                pct_str = f"{cnt} ({100.0 * cnt / total_n:.1f}%)" if total_n > 0 else str(cnt)
 
-            val_item = QTableWidgetItem(str(cls_val))
-            val_item.setFlags(val_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            cnt_item = QTableWidgetItem(pct_str)
-            cnt_item.setFlags(cnt_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                val_item = QTableWidgetItem(str(cls_val))
+                val_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                cnt_item = QTableWidgetItem(pct_str)
+                cnt_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
 
-            self._tbl_classes.setCellWidget(idx, 0, radio)
-            self._tbl_classes.setItem(idx, 1, val_item)
-            self._tbl_classes.setCellWidget(idx, 2, edit)
-            self._tbl_classes.setItem(idx, 3, cnt_item)
-            self._class_rows.append(
-                {"value": cls_val, "radio": radio, "label_edit": edit, "count": cnt}
-            )
+                self._tbl_classes.setCellWidget(idx, 0, radio)
+                self._tbl_classes.setItem(idx, 1, val_item)
+                self._tbl_classes.setItem(idx, 2, label_item)
+                self._tbl_classes.setItem(idx, 3, cnt_item)
+                self._class_rows.append(
+                    {
+                        "value": cls_val,
+                        "radio": radio,
+                        "label_item": label_item,
+                        "label_edit": label_item,
+                        "count": cnt,
+                    }
+                )
+        finally:
+            self._updating_class_table = False
         self._update_class_warning()
 
     def _update_class_warning(self) -> None:
@@ -845,15 +1147,7 @@ class DataVariablesStep(QWizardPage):
                 tr("wiz2_s1_col_info"),
             ]
         )
-        self._group_population.setTitle(tr("wizard_population_ok_title"))
-        self._lbl_pop_ok_hint.setText(tr("wizard_population_ok_hint"))
-        self._tbl_population.setHorizontalHeaderLabels(
-            [
-                tr("wizard_population_ok_col_ok"),
-                tr("wizard_population_ok_col_value"),
-                tr("wizard_population_ok_col_count"),
-            ]
-        )
+        self._refresh_pop_ok_button()
         if self._lbl_pop_warning.isVisible():
             self._lbl_pop_warning.setText(tr("wizard_population_warning"))
         if self._lbl_weight_warning.isVisible():

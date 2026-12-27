@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from frontend_v3.advanced_options_dialog import format_engine_display_name
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import PALETTES, available_themes
@@ -388,7 +389,9 @@ def _build_summary_sections(
 
     method = mp.get("method") or mp.get("engine")
     if not _is_empty(method):
-        sec1_rows.append((tr("v2p_sum_rpt_method"), str(method)))
+        sec1_rows.append(
+            (tr("v2p_sum_rpt_method"), format_engine_display_name(str(method)))
+        )
         consumed_mp.update({"method", "engine"})
 
     criterion = mp.get("criterion")
@@ -818,7 +821,12 @@ def format_summary_markdown(dto: SummaryDTO) -> str:
             continue
         lines.extend([f"## {title}", "", "| Field | Value |", "|---|---|"])
         for k, v in filtered:
-            lines.append(f"| {k} | {v} |")
+            v_disp = (
+                format_engine_display_name(v)
+                if str(k).strip().lower() in ("method", "engine")
+                else v
+            )
+            lines.append(f"| {k} | {v_disp} |")
         lines.append("")
     return "\n".join(lines).strip() + "\n"
 

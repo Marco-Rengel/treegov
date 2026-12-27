@@ -308,9 +308,9 @@ def test_gains_risks_panel_v2_and_format_dialog_dec02(qapp: QApplication) -> Non
     panel = GainsRisksPanelV2(theme="light")
     panel.set_snapshot(dto)
 
-    # Typo fix: QPushButton uses && so Qt draws literal '&' and never "Risks _Classification".
+    # Short non-clipped sub-tab label for Risks (DEC-80).
     risks_btn_txt = panel._sub_buttons[2].text()
-    assert risks_btn_txt == "Risks && Classification"
+    assert risks_btn_txt == "Risks"
     assert "Risks _Classification" not in risks_btn_txt
 
     tbl = panel._tbl_gains
@@ -450,7 +450,7 @@ def test_gains_risks_panel_v2_and_format_dialog_dec02(qapp: QApplication) -> Non
     # Spanish localization check on OOS / OOT labels and Risks button.
     set_language("es")
     panel.retranslate_ui()
-    assert panel._sub_buttons[2].text() == "Riesgos y Clasificación"
+    assert panel._sub_buttons[2].text() == "Riesgos"
     es_metrics = [st_tbl.item(r, 1).text() for r in range(st_tbl.rowCount())]
     assert "Observaciones de Prueba (N)" in es_metrics
     assert "Coeficiente de Gini" in es_metrics
@@ -940,7 +940,7 @@ def test_ola3l_gains_charts_payload_sorting_and_rules_header(
     # GainsCharts hides empty label and draws all 3 curves (cumulative / response / lift).
     panel = GainsRisksPanelV2(theme="light")
     panel.set_snapshot(dto)
-    assert panel._sub_buttons[1].text() == "Charts (Gains / Lift)"
+    assert panel._sub_buttons[1].text() == "Charts (Lift · KS · ROC)"
     charts = panel.gains_charts
     assert charts._empty_label.isHidden() is True
     for kind in ("cumulative", "response", "lift"):
@@ -999,7 +999,7 @@ def test_ola3l_gains_charts_payload_sorting_and_rules_header(
     # Spanish sub-view title parity check.
     set_language("es")
     panel.retranslate_ui()
-    assert panel._sub_buttons[1].text() == "Gráficos (Ganancias / Lift)"
+    assert panel._sub_buttons[1].text() == "Gráficos (Lift · KS · ROC)"
     set_language("en")
     panel.close()
 
@@ -1200,11 +1200,11 @@ def test_ola3m_format_visibility_response_scale_and_kfold_cv(
     assert resp_view._compute_y_max() == pytest.approx(0.20 * 1.15)
     assert resp_view._compute_y_max() < 0.30
 
-    # Tiny rates respect lower floor 0.05 * 1.15; high rates cap at 1.05.
+    # Tiny rates respect lower floor 0.05 * 1.15; high rates cap cleanly at 1.0 (100%).
     resp_view.set_points([(0.5, 0.01), (1.0, 0.005)], reference=0.008)
     assert resp_view._compute_y_max() == pytest.approx(0.05 * 1.15)
     resp_view.set_points([(0.5, 0.96), (1.0, 0.40)], reference=0.50)
-    assert resp_view._compute_y_max() == pytest.approx(1.05)
+    assert resp_view._compute_y_max() == pytest.approx(1.0)
 
     # Paint offscreen onto a QPixmap without raising.
     resp_view.set_points([(0.3, 0.18), (0.7, 0.09), (1.0, 0.03)], reference=0.08)
@@ -1216,10 +1216,10 @@ def test_ola3m_format_visibility_response_scale_and_kfold_cv(
         painter.end()
     resp_view.close()
 
-    # Cumulative and lift scales remain unchanged.
+    # Cumulative/KS/ROC use exact 1.0 (0%..100% at 20% intervals); lift keeps * 1.05.
     cum_view = _GainsChartView("cumulative")
     cum_view.set_points([(0.5, 0.8), (1.0, 1.0)], reference=1.0)
-    assert cum_view._compute_y_max() == pytest.approx(1.05)
+    assert cum_view._compute_y_max() == pytest.approx(1.0)
     cum_view.close()
 
     lift_view = _GainsChartView("lift")
@@ -1547,3 +1547,150 @@ def test_ola3c_ast_guardrails() -> None:
             elif isinstance(node, ast.ImportFrom) and node.module:
                 root = node.module.split(".")[0]
                 assert root not in FORBIDDEN_IMPORTS, f"Forbidden import {root} in {filename}"
+
+
+def test_dec81_pass2_gains_charts_five_curves_kpis_subtabs_and_bidirectional_sync(
+    qapp: QApplication,
+) -> None:
+    """DEC-81 Pass 2: 5 GainsCharts curves (Gains, KS, ROC, Response, Lift), exact
+    AUC/Gini/KS/Max Lift KPIs, unclipped EN/ES sub-tabs, and bidirectional node sync.
+    """
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent, QPainter, QPixmap
+
+    from frontend_v3.i18n import get_language
+
+    prev_lang = get_language()
+    try:
+        set_language("en")
+        stamp = GovernanceStamp.from_summary_fields(
+            governance_mode="BANKING",
+            params_fingerprint="fp_dec81_p2",
+            apply_jeffreys=True,
+            pd_floor=0.0005,
+        )
+        dto = GainsRisksSnapshotDTO(
+            tree_id="t_dec81",
+            active_sample="Training",
+            gains_by="leaf",
+            gains_columns=(
+                "label", "pd", "n", "n_good", "n_bad", "bad_rate",
+                "n_cum", "n_bad_cum", "bad_rate_cum", "lift_cum",
+                "pop_cum_pct", "bad_cum_pct",
+            ),
+            gains_rows=(
+                ("L1", 0.03, 500, 485, 15, 0.03, 500, 15, 0.03, 0.30, 0.50, 0.15),
+                ("L2", 0.12, 300, 264, 36, 0.12, 800, 51, 0.0638, 0.638, 0.80, 0.51),
+                ("L3", 0.245, 200, 151, 49, 0.245, 1000, 100, 0.10, 1.00, 1.00, 1.00),
+            ),
+            roc_points=(),
+            gains_curve=(),
+            lift_curve=(),
+            confusion_labels=("Good", "Bad"),
+            confusion_matrix=((860.0, 40.0), (50.0, 50.0)),
+            risk_estimate=None,
+            risk_se=None,
+            oos_metrics=(),
+            cv_folds_summary=(),
+            oot_stability=(),
+            stale_eval=False,
+            stamp=stamp,
+        )
+
+        panel = GainsRisksPanelV2(theme="light")
+        panel.resize(780, 560)
+        panel.show()
+        qapp.processEvents()
+
+        # 1. Zero clipping on all 4 sub-tabs in EN and ES at compact width.
+        for lang in ("en", "es"):
+            set_language(lang)
+            panel.retranslate_ui()
+            qapp.processEvents()
+            for btn in panel._sub_buttons:
+                assert btn.width() >= btn.sizeHint().width(), (
+                    f"{btn.objectName()} clipped in {lang}: {btn.width()} < {btn.sizeHint().width()}"
+                )
+        set_language("en")
+        panel.retranslate_ui()
+
+        # KPI strip is hidden when empty.
+        assert panel.gains_charts._kpi_strip.isHidden() is True
+
+        # 2. Populate DTO -> all 5 curves rendered and exact KPI metrics computed.
+        panel.set_snapshot(dto)
+        panel.select_subview("charts")
+        qapp.processEvents()
+        charts = panel.gains_charts
+        assert charts._kpi_strip.isHidden() is False
+        assert tuple(charts._charts.keys()) == (
+            "cumulative", "ks", "roc", "response", "lift"
+        )
+        for kind, view in charts._charts.items():
+            assert view.minimumHeight() >= 220
+            view.resize(280, 225)
+            pix = QPixmap(280, 225)
+            painter = QPainter(pix)
+            try:
+                view._paint(painter)
+            finally:
+                painter.end()
+            assert not pix.isNull(), f"{kind} failed to paint"
+
+        # Exact expected math:
+        # L3: pop=0.20, tpr=0.49, fpr=151/900=0.167778
+        # L2: pop=0.50, tpr=0.85, fpr=415/900=0.461111
+        # L1: pop=1.00, tpr=1.00, fpr=1.00
+        # AUC = 0.736111..., Gini = 0.472222..., KS = 0.85 - 415/900 = 0.388889 @ 0.50, Max Lift = 2.45
+        kpis = charts.kpi_metrics()
+        assert kpis["auc"] == pytest.approx(0.7361111111, abs=1e-4)
+        assert kpis["gini"] == pytest.approx(0.4722222222, abs=1e-4)
+        assert kpis["ks"] == pytest.approx(0.3888888889, abs=1e-4)
+        assert kpis["ks_pop_pct"] == pytest.approx(0.50, abs=1e-4)
+        assert kpis["max_lift"] == pytest.approx(2.45, abs=1e-4)
+        assert "0.472" in charts._kpi_vals["gini"].text()
+        assert "38.9%" in charts._kpi_vals["ks"].text()
+        assert "0.736" in charts._kpi_vals["auc"].text()
+        assert "2.45x" in charts._kpi_vals["max_lift"].text()
+
+        # Copy Charts (PNG) captures KPI strip + all 5 charts cleanly.
+        panel._on_copy_charts_image()
+        copied = QApplication.clipboard().pixmap()
+        assert not copied.isNull() and copied.height() >= 400
+
+        # 3. Bidirectional sync signals with zero recursion ping-pong.
+        emitted_nodes: list[int] = []
+        emitted_points: list[int] = []
+        panel.node_selected.connect(emitted_nodes.append)
+        charts.point_selected.connect(emitted_points.append)
+
+        # Programmatic highlight_node MUST NOT emit node_selected back.
+        assert panel.highlight_node(2) is True
+        assert emitted_nodes == []
+        assert charts.active_index() == 1
+
+        # Clicking a point on the KS chart emits point_selected & node_selected(node_id=3).
+        ks_view = charts._charts["ks"]
+        ks_entries = ks_view._mapped_point_entries()
+        pt0 = ks_entries[0][0]  # L3
+        ev_click = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            pt0,
+            pt0,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        ks_view.mousePressEvent(ev_click)
+        assert emitted_points == [0]
+        assert emitted_nodes == [3]
+        assert all(v.active_index() == 0 for v in charts._charts.values())
+
+        # Clicking a row in Gains Table emits node_selected(1) (L1 is row 2 in desc order).
+        panel.select_subview("gains")
+        panel._on_gains_table_cell_clicked(2, 0)
+        assert emitted_nodes[-1] == 1
+        assert charts.active_index() == 2
+        panel.close()
+    finally:
+        set_language(prev_lang)

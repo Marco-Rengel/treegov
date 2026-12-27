@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 from frontend_v3.batch_scoring_dialog import BatchScoringDialog
 from frontend_v3.champion_challenger_dialog import ChampionChallengerDialog
 from frontend_v3.ecl_dialog_v2 import ECLDialog
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import tr
 from frontend_v3.manual_override_dialog_v2 import ManualOverrideDialog
 from frontend_v3.prune_dialog_v2 import PruneDialog
@@ -47,6 +48,7 @@ from frontend_v3.univariate_export_dialog import UnivariateExportDialog
 from frontend_v3.view_models import OOTReportDTO
 
 __all__ = [
+    "close_all_auxiliary_windows",
     "open_batch_scoring_dialog",
     "open_champion_challenger_dialog",
     "open_ecl_dialog",
@@ -57,6 +59,25 @@ __all__ = [
     "open_univariate_dialog",
     "open_univariate_export_dialog",
 ]
+
+
+def close_all_auxiliary_windows(shell: Any) -> int:
+    """Cleanly close open non-modal MRM auxiliary windows and reset shell refs (DEC-79)."""
+    closed = 0
+    for attr in (
+        "_univariate_window",
+        "_open_champion_challenger_dialog",
+        "_open_manual_override_dialog",
+    ):
+        win = getattr(shell, attr, None)
+        setattr(shell, attr, None)
+        if win is not None:
+            try:
+                win.close()
+                closed += 1
+            except RuntimeError:
+                pass
+    return closed
 
 
 class _PruneTreeCommand(QUndoCommand):
@@ -323,6 +344,7 @@ def open_grow_and_prune_dialog(
         )
         btns.accepted.connect(dlg.accept)
         btns.rejected.connect(dlg.reject)
+        localize_button_box(btns)
 
         lay.addWidget(rb_min)
         lay.addWidget(rb_se)
@@ -611,13 +633,19 @@ def open_batch_scoring_dialog(
 
 
 def open_champion_challenger_dialog(
-    shell: Any, *, modal: bool = True
+    shell: Any, *, modal: bool = False
 ) -> ChampionChallengerDialog | None:
-    """Open Layer L2 ChampionChallengerDialog over SessionCoordinator."""
+    """Open non-modal Layer L2 ChampionChallengerDialog over SessionCoordinator (DEC-78)."""
     coord = shell.coordinator
     tid = coord.active_tree_id
     if tid is None:
         return None
+    existing = getattr(shell, "_open_champion_challenger_dialog", None)
+    if isinstance(existing, ChampionChallengerDialog) and existing.isVisible():
+        existing.show()
+        existing.raise_()
+        existing.activateWindow()
+        return existing
     try:
         dlg = ChampionChallengerDialog(
             coord,
@@ -628,8 +656,19 @@ def open_champion_challenger_dialog(
     except (KeyError, ValueError, RuntimeError) as exc:
         shell._show_status_message(str(exc))
         return None
+    setattr(shell, "_open_champion_challenger_dialog", dlg)
+
+    def _clear_cc_ref(_result: int = 0) -> None:
+        if getattr(shell, "_open_champion_challenger_dialog", None) is dlg:
+            setattr(shell, "_open_champion_challenger_dialog", None)
+
+    dlg.finished.connect(_clear_cc_ref)
     if modal:
         dlg.exec()
+    else:
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
     return dlg
 
 
@@ -660,13 +699,23 @@ def open_ecl_dialog(shell: Any, *, modal: bool = True) -> ECLDialog | None:
 
 
 def open_manual_override_dialog(
-    shell: Any, *, modal: bool = True
+    shell: Any, *, modal: bool = False
 ) -> ManualOverrideDialog | None:
-    """Open Layer L2 6-column ManualOverrideDialog over SessionCoordinator."""
+    """Open non-modal Layer L2 6-column ManualOverrideDialog over SessionCoordinator (DEC-78)."""
     coord = shell.coordinator
     tid = coord.active_tree_id
     if tid is None:
         return None
+    existing = getattr(shell, "_open_manual_override_dialog", None)
+    if isinstance(existing, ManualOverrideDialog) and existing.isVisible():
+        try:
+            existing.set_override_rows(coord.get_override_rows(tid))
+        except (KeyError, ValueError, RuntimeError):
+            pass
+        existing.show()
+        existing.raise_()
+        existing.activateWindow()
+        return existing
     try:
         dlg = ManualOverrideDialog(
             coord,
@@ -677,6 +726,17 @@ def open_manual_override_dialog(
     except (KeyError, ValueError, RuntimeError) as exc:
         shell._show_status_message(str(exc))
         return None
+    setattr(shell, "_open_manual_override_dialog", dlg)
+
+    def _clear_ref(_result: int = 0) -> None:
+        if getattr(shell, "_open_manual_override_dialog", None) is dlg:
+            setattr(shell, "_open_manual_override_dialog", None)
+
+    dlg.finished.connect(_clear_ref)
     if modal:
         dlg.exec()
+    else:
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
     return dlg

@@ -782,8 +782,8 @@ def test_ola2c_empty_states_no_phantom_table_and_live_transitions(tmp_path: Path
             stack = subtabs.widget(idx)
             assert isinstance(stack, QStackedWidget)
             assert stack.currentIndex() == 0
-            brand = stack.widget(0).findChild(QLabel, "emptyStateBrand")
-            assert brand is not None and brand.text() == "TreeGov"
+            mark = stack.widget(0).findChild(QLabel, "emptyStateMark")
+            assert mark is not None and mark.pixmap() is not None and not mark.pixmap().isNull()
 
         tree_stack = subtabs.widget(0)
         assert isinstance(tree_stack, QStackedWidget)
@@ -1253,6 +1253,11 @@ def test_dec49_b6_toolbar_5_groups_orientation_display_mode_and_b7_b8(tmp_path: 
             "act_univariate", "act_view_audit_trail",
         ):
             assert expected_proj in proj_ids, f"Missing {expected_proj} in projectToolbar"
+        # DEC-81 Pass 6: retired act_window_split placeholder; Champion-Challenger stays dedicated comparison workflow.
+        assert "act_window_split" not in proj_ids
+        assert "act_window_split" not in shell.action_registry
+        assert "act_champion_challenger" in shell.action_registry
+        assert not hasattr(shell.workspace, "split_pane")
         for expected_tree in (
             "act_node_table", "act_node_chart", "act_node_both",
             "act_orient_td", "act_orient_lr", "act_orient_rl",
@@ -1379,7 +1384,7 @@ def test_hotfix_about_dialog_executive_card_en_es():
                     "Marco Rengel",
                     "marcrengel@gmail.com",
                     "https://github.com/Marco-Rengel/treegov",
-                    "1.0.0rc9",
+                    "1.0.0rc10",
                     "Apache 2.0",
                     "SR 11-7",
                     "BCBS CRE 32.4",
@@ -1395,5 +1400,190 @@ def test_hotfix_about_dialog_executive_card_en_es():
                 dlg.close()
                 dlg.deleteLater()
                 app.processEvents()
+    finally:
+        set_language(prev_lang)
+
+
+
+def test_dec81_help_menu_suite_toolbar_spacers_and_canvas_noframe(tmp_path: Path):
+    """DEC-81 Pass 1: Help menu includes Academic & Regulatory References above About,
+    both toolbars host #toolbarSpacer, TreeCanvas view is NoFrame, and help_dialogs is
+    strict Layer L2/L3 clean-room.
+    """
+    from PySide6.QtWidgets import QFrame, QMenu, QWidget
+
+    from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
+
+    app = _get_app()
+    shell = WorkbenchShell(settings=_make_settings(tmp_path))
+    try:
+        shell.show()
+        app.processEvents()
+
+        # Help menu order: shortcuts, governance_guide, academic_refs, sep, about.
+        help_menu = shell.findChild(QMenu, "menu_help")
+        assert help_menu is not None
+        ids = [a.objectName() for a in help_menu.actions() if not a.isSeparator()]
+        assert ids == [
+            "act_shortcuts_help",
+            "act_governance_guide",
+            "act_academic_refs",
+            "act_about",
+        ]
+        assert shell.action_registry.audit() == []
+
+        # Both toolbars host transparent #toolbarSpacer widgets.
+        proj_tb = shell.findChild(QToolBar, "projectToolbar")
+        tree_tb = shell.findChild(QToolBar, "treeCanvasToolbar")
+        assert proj_tb is not None and tree_tb is not None
+        assert proj_tb.findChild(QWidget, "toolbarSpacer") is not None
+        assert tree_tb.findChild(QWidget, "toolbarSpacer") is not None
+
+        # TreeCanvas graphics view is frameless with objectName="treeCanvas".
+        view = shell.workspace.tree_canvas._view
+        assert view.objectName() == "treeCanvas"
+        assert view.frameShape() == QFrame.Shape.NoFrame
+
+        # AdvancedOptionsDialog minimum width prevents ES/EN matrix button clipping.
+        adv = AdvancedOptionsDialog("CRT", theme="light", parent=shell)
+        try:
+            assert adv.minimumWidth() >= 650
+        finally:
+            adv.close()
+
+        # help_dialogs.py AST clean-room audit.
+        help_path = _REPO_ROOT / "frontend_v3" / "help_dialogs.py"
+        raw = help_path.read_bytes()
+        assert not raw.startswith(b"\xef\xbb\xbf") and b"\r\n" not in raw
+        src = raw.decode("utf-8")
+        assert not _HEX_COLOR_RE.findall(src)
+        tree = ast.parse(src)
+        for node in ast.walk(tree):
+            assert not isinstance(node, ast.Assert)
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name.split(".")[0] not in _BLOCKED_ROOTS
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                assert node.module.split(".")[0] not in _BLOCKED_ROOTS
+    finally:
+        shell.close()
+        shell.deleteLater()
+
+
+def test_dec81_pass2_explorer_project_name_univariate_banner_and_tab_menu_guards(
+    tmp_path: Path,
+) -> None:
+    """DEC-81 Pass 2: Project Explorer shows .tgproj project stem (not CSV filename),
+    #inspectionModeBanner stays hidden on [U] univariate trees, act_close_univariate_trees
+    is disabled when 0 [U] trees are open, and workspace keeps exactly 5 bottom subtabs.
+    """
+    app = _get_app()
+    prev_lang = get_language()
+    try:
+        set_language("es")
+        raw_csv = _write_sample_csv(tmp_path)
+        csv_path = raw_csv.rename(tmp_path / "hmeq.csv")
+        coord = SessionCoordinator()
+        shell = WorkbenchShell(coordinator=coord, settings=_make_settings(tmp_path))
+        try:
+            # Workspace keeps exactly 5 bottom analytical tabs.
+            assert shell.workspace.analysis_subtabs.count() == 5
+
+            tid_mv = coord.open_dataset(str(csv_path), tree_name="Modelo 1")
+            coord.run_wizard_pipeline(
+                tid_mv,
+                {
+                    "target": "default",
+                    "predictors": ["age", "income"],
+                    "target_class": 1,
+                    "class_labels": {0: "Bueno", 1: "Malo"},
+                    "engine": "CRT",
+                    "scheme": "holdout",
+                    "train_frac": 0.7,
+                    "seed": 42,
+                    "max_depth": 2,
+                    "min_child_size": 5,
+                    "pd_floor": 0.0005,
+                    "apply_jeffreys": True,
+                },
+            )
+            app.processEvents()
+
+            # Before saving .tgproj: Explorer shows dataset name; 0 [U] trees -> disabled.
+            root_item = shell.project_explorer.item_model.item(0, 0)
+            assert root_item is not None and root_item.text() == "Proyecto · hmeq.csv"
+            assert shell.action_registry["act_close_univariate_trees"].isEnabled() is False
+
+            # Promote 1 [U] tree -> act_close_univariate_trees becomes enabled; banner hidden on [U].
+            tid_uni = coord.promote_univariate_trees(["age"], tree_id=tid_mv, max_depth=2)[0]
+            app.processEvents()
+            assert shell.action_registry["act_close_univariate_trees"].isEnabled() is True
+            shell._select_tree(tid_uni)
+            app.processEvents()
+            assert shell.workspace._inspection_banner.isHidden() is True
+
+            # Save as prueba_dec80.tgproj -> Explorer displays "Proyecto · prueba_dec80",
+            # while HUD Dataset continues showing "hmeq.csv".
+            proj_path = tmp_path / "prueba_dec80.tgproj"
+            assert shell.save_project_to(proj_path) is True
+            app.processEvents()
+            root_saved = shell.project_explorer.item_model.item(0, 0)
+            assert root_saved is not None and root_saved.text() == "Proyecto · prueba_dec80"
+            assert shell.properties_hud._lbl_file_val.text() == "hmeq.csv"
+
+            # Close [U] trees -> act_close_univariate_trees disabled again!
+            from frontend_v3._shell_wiring import close_univariate_trees
+
+            assert close_univariate_trees(shell, force=True) == 1
+            app.processEvents()
+            assert shell.action_registry["act_close_univariate_trees"].isEnabled() is False
+        finally:
+            shell.close()
+            shell.deleteLater()
+
+        # Reopen prueba_dec80.tgproj AFTER removing CSV -> Explorer shows "Project · prueba_dec80"
+        # in EN, multivariate tree shows inspection banner (missing CSV), [U] hides banner!
+        csv_path.unlink()
+        coord2 = SessionCoordinator()
+        shell2 = WorkbenchShell(coordinator=coord2, settings=_make_settings(tmp_path))
+        try:
+            set_language("en")
+            shell2.retranslate_ui()
+            assert shell2.open_project_from(proj_path) is True
+            app.processEvents()
+            root_reopen = shell2.project_explorer.item_model.item(0, 0)
+            assert root_reopen is not None and root_reopen.text() == "Project · prueba_dec80"
+            assert shell2.properties_hud._lbl_file_val.text() == "hmeq.csv"
+
+            # Multivariate tree with missing CSV -> inspection banner visible.
+            mv_ids = [
+                s.tree_id for s in coord2.list_tree_summaries()
+                if not coord2.is_univariate_tree(s.tree_id)
+            ]
+            uni_ids = [
+                s.tree_id for s in coord2.list_tree_summaries()
+                if coord2.is_univariate_tree(s.tree_id)
+            ]
+            assert mv_ids and uni_ids
+            shell2._select_tree(mv_ids[0])
+            app.processEvents()
+            assert shell2.workspace._inspection_banner.isHidden() is False
+
+            # Switching to [U] tree with missing CSV -> inspection banner stays HIDDEN!
+            shell2._select_tree(uni_ids[0])
+            app.processEvents()
+            assert shell2.workspace._inspection_banner.isHidden() is True
+            assert shell2.action_registry["act_close_univariate_trees"].isEnabled() is True
+
+            # Close project resets project_display_name & Explorer cleanly.
+            from frontend_v3._shell_wiring import close_project
+
+            assert close_project(shell2, force=True) is True
+            assert coord2.project_display_name is None
+            root_closed = shell2.project_explorer.item_model.item(0, 0)
+            assert root_closed is not None and root_closed.text() == tr("explorer_no_project")
+        finally:
+            shell2.close()
+            shell2.deleteLater()
     finally:
         set_language(prev_lang)

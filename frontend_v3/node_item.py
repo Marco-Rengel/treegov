@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from frontend_v3.i18n import tr_term
+from frontend_v3.i18n import tr, tr_term
 from frontend_v3.theme import PALETTES, available_themes
 from frontend_v3.view_models import NodeViewDTO
 
@@ -72,12 +72,35 @@ def _normalize_mode(mode: str) -> str:
     return norm if norm in ("BANKING", "RESEARCH", "CUSTOM") else "BANKING"
 
 
+_TOOLTIP_LEAF_REASON_I18N: dict[str, str] = {
+    "rama_insuficiente": "leaf_reason_rama_insuficiente",
+    "profundidad_maxima": "leaf_reason_profundidad_maxima",
+    "max_depth": "leaf_reason_profundidad_maxima",
+    "nodo_puro": "leaf_reason_nodo_puro",
+    "sin_split_significativo": "leaf_reason_sin_split_significativo",
+    "sin_predictores": "leaf_reason_sin_predictores",
+    "podado": "leaf_reason_podado",
+    "min_child_size": "leaf_reason_min_child_size",
+    "min_child_weight": "leaf_reason_min_child_weight",
+}
+
+
+def _localized_sample_label(active_sample: str) -> str:
+    if active_sample == "Training":
+        return tr("menu_view_sample_train")
+    if active_sample == "Testing":
+        return tr("sample_lock_testing")
+    if active_sample == "OOT":
+        return tr("sample_lock_oot")
+    return str(active_sample)
+
+
 def node_tooltip_text(
     node: NodeViewDTO,
     governance_mode: str = "BANKING",
     active_sample: str = "Training",
 ) -> str:
-    """Format a tri-state read-only tooltip summary for a NodeViewDTO."""
+    """Format a localized, tri-state read-only tooltip summary for a NodeViewDTO."""
     mode = _normalize_mode(governance_mode)
     rate_label = tr_term("pd", mode)
     idx = (
@@ -85,32 +108,48 @@ def node_tooltip_text(
         if 0 <= node.target_class_index < len(node.event_rates)
         else 0
     )
-    rate = node.event_rates[idx] if node.event_rates else 0.0
+    use_sample_stats = (
+        active_sample in ("Testing", "OOT") and node.sample_n is not None
+    )
+    if use_sample_stats:
+        total_n = node.sample_n
+        if node.sample_pct_pop is not None:
+            total_val = f"{total_n:,} ({node.sample_pct_pop:.2f}%)"
+        else:
+            total_val = f"{total_n:,}"
+        if node.sample_event_rate is not None:
+            rate_val = f"{node.sample_event_rate * 100.0:.2f}%"
+        elif 0 <= idx < len(node.sample_class_rates):
+            rate_val = f"{node.sample_class_rates[idx] * 100.0:.2f}%"
+        else:
+            rate_val = "—"
+    else:
+        total_val = f"{node.n:,} ({node.pct_total * 100.0:.2f}%)"
+        rate = node.event_rates[idx] if node.event_rates else 0.0
+        rate_val = f"{rate * 100.0:.2f}%"
+
     lines = [
-        f"Node {node.node_id} (Depth {node.depth})",
-        f"Sample: {active_sample}",
-        f"Total: {node.n:,} ({node.pct_total * 100.0:.2f}%)",
-        f"{rate_label}: {rate * 100.0:.2f}%",
-        f"Predicted: {node.predicted_class}",
+        f"{tr('tree_prop_node')} {node.node_id} ({tr('tree_prop_depth')} {node.depth})",
+        f"{tr('menu_view_sample')}: {_localized_sample_label(active_sample)}",
+        f"{tr('tree_node_total')}: {total_val}",
+        f"{rate_label}: {rate_val}",
+        f"{tr('node_tip_predicted')}: {node.predicted_class}",
+        f"{tr('node_tip_impurity')}: {node.gini_impurity:.3f}",
     ]
-    if active_sample in ("Testing", "OOT") and node.sample_n is not None:
-        s_rate = (
-            f"{node.sample_event_rate * 100.0:.2f}%"
-            if node.sample_event_rate is not None
-            else "—"
-        )
-        lines.append(f"{active_sample} projection: n={node.sample_n:,}, rate={s_rate}")
-    lines.append(f"Impurity (I_G): {node.gini_impurity:.3f}")
     if node.is_leaf:
         if node.leaf_reason:
-            lines.append(f"Reason: {node.leaf_reason}")
+            reason_key = _TOOLTIP_LEAF_REASON_I18N.get(node.leaf_reason)
+            reason_text = (
+                tr(reason_key) if reason_key is not None else node.leaf_reason
+            )
+            lines.append(f"{tr('node_tip_reason')}: {reason_text}")
     else:
         if node.split_feature:
-            lines.append(f"Split: {node.split_feature}")
+            lines.append(f"{tr('node_tip_split')}: {node.split_feature}")
         if node.split_stat_label:
             lines.append(node.split_stat_label)
     if node.is_pruned_override:
-        lines.append("Manual override: Pruned [P]")
+        lines.append(tr("node_tip_pruned_override"))
     return "\n".join(lines)
 
 
@@ -262,7 +301,38 @@ class NodeItem(QGraphicsItem):
             return f"{base} {' '.join(markers)}"
         return base
 
+    def _use_sample_breakdown(self) -> bool:
+        """Return True when true per-node Testing/OOT class counts are populated (DEC-79)."""
+        return (
+            self._active_sample in ("Testing", "OOT")
+            and bool(self._node.sample_class_counts)
+            and len(self._node.sample_class_counts) == len(self._node.class_labels)
+        )
+
+    def _effective_counts_and_rates(self) -> tuple[tuple[int, ...], tuple[float, ...]]:
+        """Return per-class counts and rates consistent with the active sample (DEC-79)."""
+        if self._use_sample_breakdown():
+            rates = (
+                self._node.sample_class_rates
+                if len(self._node.sample_class_rates) == len(self._node.class_labels)
+                else self._node.event_rates
+            )
+            return self._node.sample_class_counts, rates
+        return self._node.n_events, self._node.event_rates
+
     def _total_row_values(self) -> tuple[float, int]:
+        if self._use_sample_breakdown():
+            pct_val = (
+                self._node.sample_pct_pop
+                if self._node.sample_pct_pop is not None
+                else self._node.pct_total * 100.0
+            )
+            n_disp = (
+                self._node.sample_n
+                if self._node.sample_n is not None
+                else sum(self._node.sample_class_counts)
+            )
+            return pct_val, n_disp
         pct_val = self._node.pct_total * 100.0
         n_disp = (
             self._node.sample_n
@@ -271,6 +341,12 @@ class NodeItem(QGraphicsItem):
             else self._node.n
         )
         return pct_val, n_disp
+
+    def _painted_total_row_values(self) -> tuple[float, int]:
+        """Return Total row (pct, n) strictly consistent with painted class rows (DEC-79)."""
+        if self._use_sample_breakdown():
+            return self._total_row_values()
+        return self._node.pct_total * 100.0, self._node.n
 
     def total_row_text(self) -> str:
         """Return exact 3.11 §5.1 Total row text: ``Total ({pct:.2f}) {n:,}``."""
@@ -319,6 +395,49 @@ class NodeItem(QGraphicsItem):
         col.setAlpha(105)
         return col
 
+    def _has_sample_overlay(self) -> bool:
+        return (
+            self._active_sample in ("Testing", "OOT")
+            and self._node.sample_n is not None
+        )
+
+    def _paint_sample_band(
+        self,
+        painter: QPainter,
+        *,
+        band_y: float,
+        band_h: float,
+    ) -> None:
+        """Render a clean, non-overlapping Testing/OOT sample strip (DEC-78)."""
+        s_rate = (
+            f"{self._node.sample_event_rate * 100.0:.1f}%"
+            if self._node.sample_event_rate is not None
+            else "—"
+        )
+        band_rect = QRectF(5.0, band_y, NODE_W - 10.0, band_h)
+        painter.fillRect(band_rect, QColor(self._palette["SAMPLE_LOCK_BG"]))
+        painter.setPen(QPen(QColor(self._palette["SAMPLE_LOCK_BORDER"]), 0.8))
+        painter.drawLine(QPointF(5.0, band_y), QPointF(NODE_W - 5.0, band_y))
+        sample_font = QFont("Segoe UI")
+        sample_font.setPointSizeF(7.5)
+        sample_font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(sample_font)
+        painter.setPen(QColor(self._palette["SAMPLE_LOCK_FG"]))
+        sample_tag = (
+            tr("sample_lock_testing")
+            if self._active_sample == "Testing"
+            else (
+                tr("sample_lock_oot")
+                if self._active_sample == "OOT"
+                else self._active_sample
+            )
+        )
+        painter.drawText(
+            QRectF(8.0, band_y, NODE_W - 16.0, band_h),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            f"[{sample_tag}] n={self._node.sample_n:,} · {s_rate}",
+        )
+
     def _paint_table_section(
         self,
         painter: QPainter,
@@ -362,6 +481,7 @@ class NodeItem(QGraphicsItem):
 
         n_classes = len(self._node.class_labels)
         max_rows = min(n_classes, 3)
+        eff_counts, eff_rates = self._effective_counts_and_rates()
         y = body_top
         for idx in range(max_rows):
             if y + row_h > sep_bot_y:
@@ -377,11 +497,11 @@ class NodeItem(QGraphicsItem):
                 92.0,
             )
             rate = (
-                self._node.event_rates[idx] * 100.0
-                if idx < len(self._node.event_rates)
+                eff_rates[idx] * 100.0
+                if idx < len(eff_rates)
                 else 0.0
             )
-            cnt = self._node.n_events[idx] if idx < len(self._node.n_events) else 0
+            cnt = eff_counts[idx] if idx < len(eff_counts) else 0
             painter.setPen(QColor(_NODE_SHEET_FG))
             painter.drawText(
                 QRectF(19.0, y, 95.0, row_h),
@@ -399,23 +519,6 @@ class NodeItem(QGraphicsItem):
                 f"{cnt:,}",
             )
             y += row_h
-
-        if (
-            self._active_sample in ("Testing", "OOT")
-            and self._node.sample_n is not None
-            and y + row_h <= sep_bot_y
-        ):
-            s_rate = (
-                f"{self._node.sample_event_rate * 100.0:.1f}%"
-                if self._node.sample_event_rate is not None
-                else "—"
-            )
-            painter.setPen(QColor(self._palette["SAMPLE_LOCK_FG"]))
-            painter.drawText(
-                QRectF(7.0, y, NODE_W - 14.0, row_h),
-                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                f"[{self._active_sample}] n={self._node.sample_n:,} ({s_rate})",
-            )
 
     def _paint_chart_section(
         self,
@@ -441,14 +544,15 @@ class NodeItem(QGraphicsItem):
 
         pred_idx = self.predicted_class_row_index()
         pred_bg = self._predicted_row_highlight_color()
+        _eff_counts, eff_rates = self._effective_counts_and_rates()
 
         for idx in range(n_classes):
             y = body_top + idx * row_step
             if pred_idx is not None and idx == pred_idx:
                 painter.fillRect(QRectF(5.0, y, NODE_W - 10.0, row_step), pred_bg)
             rate = (
-                max(0.0, min(1.0, float(self._node.event_rates[idx])))
-                if idx < len(self._node.event_rates)
+                max(0.0, min(1.0, float(eff_rates[idx])))
+                if idx < len(eff_rates)
                 else 0.0
             )
             # Subtle track behind each horizontal class bar.
@@ -485,7 +589,7 @@ class NodeItem(QGraphicsItem):
     ) -> None:
         painter.setPen(grid_pen)
         painter.drawLine(QPointF(5.0, sep_bot_y), QPointF(NODE_W - 5.0, sep_bot_y))
-        pct_val, n_disp = self._total_row_values()
+        pct_val, n_disp = self._painted_total_row_values()
         bold_font = QFont("Segoe UI", 8, QFont.Weight.Bold)
         painter.setFont(bold_font)
         painter.setPen(QColor(_NODE_SHEET_FG))
@@ -554,19 +658,24 @@ class NodeItem(QGraphicsItem):
             elided_hdr,
         )
 
-        # 3-5. Mode-specific body + Total row + optional stacked bar.
+        # 3-5. Mode-specific body + optional Testing/OOT band + Total row + stacked bar.
         grid_pen = QPen(QColor(_NODE_SHEET_BORDER), 1.0)
+        has_sample = self._has_sample_overlay()
+        sample_band_h = 13.0 if has_sample else 0.0
         if self._display_mode == "table":
-            row_h = 15.0
-            total_y = NODE_H - row_h - 4.0
+            row_h = 13.5 if has_sample else 15.0
+            total_y = NODE_H - 15.0 - 4.0
             sep_bot_y = total_y - 1.0
+            body_bot_y = sep_bot_y - sample_band_h
             self._paint_table_section(
-                painter, row_h=row_h, sep_bot_y=sep_bot_y, grid_pen=grid_pen
+                painter, row_h=row_h, sep_bot_y=body_bot_y, grid_pen=grid_pen
             )
+            if has_sample:
+                self._paint_sample_band(painter, band_y=body_bot_y, band_h=sample_band_h)
             self._paint_total_row(
                 painter,
                 total_y=total_y,
-                row_h=row_h,
+                row_h=15.0,
                 sep_bot_y=sep_bot_y,
                 grid_pen=grid_pen,
                 reserve_collapse_corner=self.has_collapse_button,
@@ -575,7 +684,10 @@ class NodeItem(QGraphicsItem):
             row_h = 13.0
             total_y = NODE_H - row_h - 4.0
             sep_bot_y = total_y - 1.0
-            self._paint_chart_section(painter, sep_bot_y=sep_bot_y)
+            body_bot_y = sep_bot_y - sample_band_h
+            self._paint_chart_section(painter, sep_bot_y=body_bot_y)
+            if has_sample:
+                self._paint_sample_band(painter, band_y=body_bot_y, band_h=sample_band_h)
             self._paint_total_row(
                 painter,
                 total_y=total_y,
@@ -585,29 +697,33 @@ class NodeItem(QGraphicsItem):
                 reserve_collapse_corner=self.has_collapse_button,
             )
         else:
-            row_h = 13.0
+            row_h = 11.5 if has_sample else 13.0
             bar_top = NODE_H - BAR_H - 5.0
-            total_y = bar_top - row_h - 2.0
+            total_y = bar_top - 13.0 - 2.0
             sep_bot_y = total_y - 1.0
+            body_bot_y = sep_bot_y - sample_band_h
             self._paint_table_section(
-                painter, row_h=row_h, sep_bot_y=sep_bot_y, grid_pen=grid_pen
+                painter, row_h=row_h, sep_bot_y=body_bot_y, grid_pen=grid_pen
             )
+            if has_sample:
+                self._paint_sample_band(painter, band_y=body_bot_y, band_h=sample_band_h)
             self._paint_total_row(
                 painter,
                 total_y=total_y,
-                row_h=row_h,
+                row_h=13.0,
                 sep_bot_y=sep_bot_y,
                 grid_pen=grid_pen,
                 reserve_collapse_corner=False,
             )
             # Stacked bar (7 px, omitted if n == 0; reserves 18 px on the right for [-]/[+] button).
-            total_events = sum(self._node.n_events)
-            if self._node.n > 0 and total_events > 0:
+            eff_counts, _eff_rates = self._effective_counts_and_rates()
+            total_events = sum(eff_counts)
+            if total_events > 0:
                 bar_x = 7.0
                 collapse_reserve = 18.0 if self.has_collapse_button else 0.0
                 bar_w = max(20.0, NODE_W - 2.0 * bar_x - collapse_reserve)
                 cur_x = bar_x
-                for idx, cnt in enumerate(self._node.n_events):
+                for idx, cnt in enumerate(eff_counts):
                     if cnt <= 0:
                         continue
                     seg_w = bar_w * (cnt / total_events)

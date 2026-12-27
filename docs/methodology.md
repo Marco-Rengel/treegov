@@ -834,18 +834,22 @@ In the constructor (__post_init__) the following is verified:
 
 ## 5. Anti-leakage imputation (TrainOnlyImputer)
 
-### 5.1. MRM rule
+### 5.1. MRM rule and policy by measurement level
 
-Imputation statistics (mean for continuous, mode for categorical) are computed EXCLUSIVELY on the training fold. The same value is applied to any other fold (test, OOS, OOT).
+Imputation statistics are computed **EXCLUSIVELY** on the training fold (`X_train`) and applied unchanged to any subsequent fold (test, OOS, OOT, or batch scoring):
+
+- **`PredictorType.CONTINUOUS`:** arithmetic mean of finite training observations (requires numeric dtype; rejects `±inf` fail-fast).
+- **`PredictorType.ORDINAL` (DEC-78):** **training-set mode** for **all** ordinal predictors — both numeric-coded (e.g., delinquency counts `0, 1, 2, …` or integer rating grades `1..5`) and symbolic — preserving exact observed ordinal categories without fabricating non-existent decimal values (e.g., `0.43687…`) that would distort ordered category splits, exported rules, and MRM auditability. Numeric ordinal columns still reject non-finite values (`±inf`) fail-fast in both `fit()` and `transform()`.
+- **`PredictorType.NOMINAL`:** training-set mode.
 
 ### 5.2. Rationale
 
-Computing the mean over the full dataset introduces data leakage: the model "sees" information from the test set before being evaluated. Train-only imputation prevents this leak and is a regulatory requirement (SR 11-7).
+Computing imputation statistics over the full dataset introduces data leakage: the model "sees" information from the test set before being evaluated. Train-only imputation prevents this leak and is a regulatory requirement (SR 11-7). Using the training-set mode for discrete ordinal variables guarantees domain-valid imputed categories while maintaining full determinism and zero data leakage.
 
 ### 5.3. Determinism in ties
 
 If the mode is tied:
-- Orderable labels → the smallest one.
+- Orderable labels → the smallest one (e.g., `0` over `1` for numeric ordinal scales, or `"A"` over `"B"` for strings).
 - Non-comparable labels → first in order of appearance (sequential pass, not pandas' internal order).
 
 ### 5.4. Outlier policy (SR 11-7)

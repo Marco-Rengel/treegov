@@ -281,6 +281,15 @@ def test_univariate_dialog_v2_sorting_formatting_and_tsv(
     try:
         dlg = open_univariate_dialog(shell, modal=False)
         assert isinstance(dlg, UnivariateDialog)
+        # DEC-79: fresh open starts with blank placeholder target (MRM discipline)
+        assert dlg._combo_target.currentIndex() == 0
+        assert dlg._combo_target.currentData() is None
+        assert dlg._btn_refresh.isEnabled() is False
+        dlg._combo_target.setCurrentIndex(dlg._combo_target.findData("bad"))
+        assert dlg.selected_engine() == ""
+        assert dlg._btn_refresh.isEnabled() is False
+        assert dlg.select_engine("CHAID_EXHAUSTIVE") is True
+        dlg._btn_refresh.click()
         assert dlg.wait_for_screening() is True
         assert isinstance(dlg, QMainWindow)
         assert UnivariateStudioWindow is UnivariateDialog
@@ -659,13 +668,14 @@ def test_manual_override_dialog_v2_six_columns_and_hud_wiring(
         dlg.close()
         assert dlg._bus_connected is False
 
-        # HUD audit button triggers open_manual_override_dialog
+        # HUD audit button triggers non-modal open_manual_override_dialog (DEC-78)
         opened: list[object] = []
         with patch.object(
-            ManualOverrideDialog, "exec", lambda self: (opened.append(self), 1)[1]
+            ManualOverrideDialog, "show", lambda self: opened.append(self)
         ):
             shell.properties_hud.audit_button.click()
         assert len(opened) == 1
+        opened[0].close()  # type: ignore[union-attr]
         assert isinstance(opened[0], ManualOverrideDialog)
         assert opened[0].table.columnCount() == 6
     finally:

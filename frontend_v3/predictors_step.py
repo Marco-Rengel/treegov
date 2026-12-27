@@ -123,6 +123,8 @@ class PredictorsStep(QWizardPage):
         self._weight_col: str | None = None
         self._population_col: str | None = None
         self._custom_intervals: dict[str, list[float]] = {}
+        self._active_list: QListWidget | None = None
+        self._syncing_selection: bool = False
 
         self._build_ui()
         self._refresh_icons()
@@ -165,7 +167,19 @@ class PredictorsStep(QWizardPage):
             QAbstractItemView.SelectionMode.ExtendedSelection
         )
         self._lst_available.currentItemChanged.connect(
-            lambda _c, _p: self._update_intervals_button_state()
+            lambda cur, _p: self._on_list_selection_active(
+                self._lst_available, self._lst_selected, cur
+            )
+        )
+        self._lst_available.itemClicked.connect(
+            lambda item: self._on_list_selection_active(
+                self._lst_available, self._lst_selected, item
+            )
+        )
+        self._lst_available.itemSelectionChanged.connect(
+            lambda: self._on_list_selection_changed(
+                self._lst_available, self._lst_selected
+            )
         )
         self._lst_available.itemDoubleClicked.connect(self._on_available_double_clicked)
         left_box.addWidget(self._lbl_available)
@@ -199,7 +213,19 @@ class PredictorsStep(QWizardPage):
             QAbstractItemView.SelectionMode.ExtendedSelection
         )
         self._lst_selected.currentItemChanged.connect(
-            lambda _c, _p: self._update_intervals_button_state()
+            lambda cur, _p: self._on_list_selection_active(
+                self._lst_selected, self._lst_available, cur
+            )
+        )
+        self._lst_selected.itemClicked.connect(
+            lambda item: self._on_list_selection_active(
+                self._lst_selected, self._lst_available, item
+            )
+        )
+        self._lst_selected.itemSelectionChanged.connect(
+            lambda: self._on_list_selection_changed(
+                self._lst_selected, self._lst_available
+            )
         )
         self._lst_selected.itemDoubleClicked.connect(self._on_selected_double_clicked)
         right_box.addWidget(self._lbl_selected)
@@ -251,6 +277,7 @@ class PredictorsStep(QWizardPage):
     def set_engine(self, engine: str) -> None:
         """Update active engine from Step 1 and refresh Intervals eligibility."""
         self._engine = str(engine).strip().upper()
+        self._refresh_predictor_labels()
         self._update_intervals_button_state()
         self._clear_error()
 
@@ -265,6 +292,7 @@ class PredictorsStep(QWizardPage):
                 self._custom_intervals[str(col)] = [float(x) for x in cuts]
             else:
                 self._custom_intervals.pop(str(col), None)
+        self._refresh_predictor_labels()
 
     def _valid_predictor_columns(self) -> list[str]:
         excluded = {
@@ -326,9 +354,29 @@ class PredictorsStep(QWizardPage):
         self._clear_error()
         self.completeChanged.emit()
 
+    def _format_predictor_label(self, col: str) -> str:
+        """Format display label, appending custom-intervals marker when active."""
+        if (
+            self._engine in ("CHAID", "CHAID_EXHAUSTIVE")
+            and col in self._custom_intervals
+            and self._types.get(col) == "CONTINUOUS"
+        ):
+            return tr("wiz2_s3_intervals_marker_fmt").format(col=col)
+        return col
+
+    def _refresh_predictor_labels(self) -> None:
+        """Refresh display labels across both lists while preserving raw UserRole."""
+        for lst in (self._lst_available, self._lst_selected):
+            for idx in range(lst.count()):
+                item = lst.item(idx)
+                if item is None:
+                    continue
+                col = str(item.data(Qt.ItemDataRole.UserRole))
+                item.setText(self._format_predictor_label(col))
+
     def _make_predictor_item(self, col: str) -> QListWidgetItem:
         ptype = self._types.get(col, "CONTINUOUS")
-        item = QListWidgetItem(col)
+        item = QListWidgetItem(self._format_predictor_label(col))
         icon_name = _TYPE_ICON_MAP.get(ptype, "type-continuous")
         item.setIcon(load_icon(icon_name, theme=self._theme))
         item.setToolTip(ptype)
@@ -365,12 +413,51 @@ class PredictorsStep(QWizardPage):
         self.predictors_changed.emit()
         self.completeChanged.emit()
 
+    def _on_list_selection_active(
+        self,
+        src: QListWidget,
+        other: QListWidget,
+        item: QListWidgetItem | None,
+    ) -> None:
+        if self._syncing_selection:
+            return
+        if item is not None:
+            self._syncing_selection = True
+            try:
+                other.clearSelection()
+                other.setCurrentItem(None)
+                self._active_list = src
+            finally:
+                self._syncing_selection = False
+        self._update_intervals_button_state()
+
+    def _on_list_selection_changed(
+        self, src: QListWidget, other: QListWidget
+    ) -> None:
+        if self._syncing_selection:
+            return
+        selected = src.selectedItems()
+        if selected:
+            self._syncing_selection = True
+            try:
+                other.clearSelection()
+                other.setCurrentItem(None)
+                if src.currentItem() not in selected:
+                    src.setCurrentItem(selected[0])
+                self._active_list = src
+            finally:
+                self._syncing_selection = False
+        self._update_intervals_button_state()
+
     def _on_available_double_clicked(self, item: QListWidgetItem) -> None:
         if not self._rb_custom.isChecked():
             return
         row = self._lst_available.row(item)
         if row >= 0:
-            self._lst_selected.addItem(self._lst_available.takeItem(row))
+            moved = self._lst_available.takeItem(row)
+            if moved is not None:
+                self._lst_selected.addItem(moved)
+                self._select_moved_items(self._lst_selected, self._lst_available, [moved])
             self._after_move()
 
     def _on_selected_double_clicked(self, item: QListWidgetItem) -> None:
@@ -378,17 +465,44 @@ class PredictorsStep(QWizardPage):
             return
         row = self._lst_selected.row(item)
         if row >= 0:
-            self._lst_available.addItem(self._lst_selected.takeItem(row))
+            moved = self._lst_selected.takeItem(row)
+            if moved is not None:
+                self._lst_available.addItem(moved)
+                self._select_moved_items(self._lst_available, self._lst_selected, [moved])
             self._after_move()
+
+    def _select_moved_items(
+        self,
+        dst: QListWidget,
+        src: QListWidget,
+        moved_items: list[QListWidgetItem],
+    ) -> None:
+        if not moved_items:
+            return
+        self._syncing_selection = True
+        try:
+            src.clearSelection()
+            src.setCurrentItem(None)
+            dst.clearSelection()
+            for it in moved_items:
+                it.setSelected(True)
+            dst.setCurrentItem(moved_items[-1])
+            self._active_list = dst
+        finally:
+            self._syncing_selection = False
 
     def _move(self, *, to_available: bool, all_items: bool) -> None:
         if not self._rb_custom.isChecked():
             return
         src = self._lst_selected if to_available else self._lst_available
         dst = self._lst_available if to_available else self._lst_selected
+        moved: list[QListWidgetItem] = []
         if all_items:
             while src.count() > 0:
-                dst.addItem(src.takeItem(0))
+                it = src.takeItem(0)
+                if it is not None:
+                    dst.addItem(it)
+                    moved.append(it)
         else:
             selected = src.selectedItems()
             if not selected and src.currentItem() is not None:
@@ -398,6 +512,8 @@ class PredictorsStep(QWizardPage):
             for it in reversed(taken):
                 if it is not None:
                     dst.addItem(it)
+                    moved.append(it)
+        self._select_moved_items(dst, src, moved)
         self._after_move()
 
     def _after_move(self) -> None:
@@ -407,11 +523,20 @@ class PredictorsStep(QWizardPage):
         self.completeChanged.emit()
 
     def _highlighted_predictor(self) -> str | None:
-        ordered = (
-            (self._lst_available, self._lst_selected)
-            if self._lst_available.hasFocus()
-            else (self._lst_selected, self._lst_available)
-        )
+        if self._active_list is self._lst_available:
+            ordered = (self._lst_available, self._lst_selected)
+        elif self._active_list is self._lst_selected:
+            ordered = (self._lst_selected, self._lst_available)
+        elif self._lst_available.hasFocus():
+            ordered = (self._lst_available, self._lst_selected)
+        else:
+            ordered = (self._lst_selected, self._lst_available)
+        for lst in ordered:
+            sel = lst.selectedItems()
+            if sel:
+                cur = lst.currentItem()
+                chosen = cur if cur in sel else sel[0]
+                return str(chosen.data(Qt.ItemDataRole.UserRole))
         for lst in ordered:
             item = lst.currentItem()
             if item is not None:
@@ -468,6 +593,7 @@ class PredictorsStep(QWizardPage):
                 self._custom_intervals.pop(pred, None)
             else:
                 self._custom_intervals[pred] = cuts
+            self._refresh_predictor_labels()
             self.predictors_changed.emit()
 
     # --- Public API & validation ------------------------------------------
@@ -596,3 +722,4 @@ class PredictorsStep(QWizardPage):
         self._btn_remove_all.setToolTip(tr("step2_btn_move_back_all"))
         self._btn_intervals.setText(tr("wiz2_s2_btn_intervals"))
         self._btn_intervals.setToolTip(tr("wiz2_s2_intervals_tip"))
+        self._refresh_predictor_labels()

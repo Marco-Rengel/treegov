@@ -18,23 +18,35 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from .tree_builder import classify_governance_mode
+from .imputation import ImputationSpec
+from .tree_builder import TreeModel, TreeNode, classify_governance_mode
+from .types import SplitConfig, SurrogateRule
 
 __all__ = [
     "PROJECT_FILE_SUFFIX",
     "PROJECT_SCHEMA_VERSION",
     "SUPPORTED_SCHEMA_VERSIONS",
+    "deserialize_imputation_spec",
+    "deserialize_tree_model",
     "load_project",
     "save_project",
+    "serialize_imputation_spec",
+    "serialize_tree_model",
     "validate_project_manifest",
 ]
 
-PROJECT_SCHEMA_VERSION: str = "1.0"
-SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset({"1.0"})
+PROJECT_SCHEMA_VERSION: str = "2.0"
+SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset({"1.0", "2.0"})
 PROJECT_FILE_SUFFIX: str = ".tgproj"
 
 _VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
     {"BANKING", "RESEARCH", "CUSTOM"}
+)
+_VALID_MODEL_SCOPES: frozenset[str] = frozenset(
+    {"MULTIVARIATE", "UNIVARIATE"}
+)
+_VALID_VALIDATION_SCHEMES: frozenset[str] = frozenset(
+    {"holdout", "cv", "none"}
 )
 _ISO8601_UTC_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$"
@@ -44,7 +56,7 @@ _REQUIRED_TOP_KEYS: frozenset[str] = frozenset(
     {"schema_version", "dataset_ref", "trees", "utc_timestamp"}
 )
 _ALLOWED_TOP_KEYS: frozenset[str] = _REQUIRED_TOP_KEYS | frozenset(
-    {"dataset_sha256"}
+    {"dataset_sha256", "dataset_n_rows"}
 )
 _REQUIRED_TREE_KEYS: frozenset[str] = frozenset(
     {
@@ -160,6 +172,449 @@ def _validate_manual_overrides(
     return normalized
 
 
+def _req_int(value: object, context: str, *, min_val: int | None = None) -> int:
+    """Validate a non-boolean integer scalar."""
+    if _is_bool_like(value) or not isinstance(value, numbers.Integral):
+        raise ValueError(f"[project_io] {context} must be an integer (got {value!r})")
+    iv = int(value)
+    if min_val is not None and iv < min_val:
+        raise ValueError(f"[project_io] {context} must be >= {min_val} (got {iv})")
+    return iv
+
+
+def _req_float(value: object, context: str) -> float:
+    """Validate a non-boolean finite float scalar."""
+    if _is_bool_like(value) or not isinstance(value, numbers.Real):
+        raise ValueError(f"[project_io] {context} must be a finite number (got {value!r})")
+    fv = float(value)
+    if not math.isfinite(fv):
+        raise ValueError(f"[project_io] non-finite numeric value at {context}: {value!r}")
+    return fv
+
+
+def _serialize_split_config(cfg: SplitConfig) -> dict[str, object]:
+    """Serialize a SplitConfig into a finite JSON-safe dictionary."""
+    branches = (
+        None
+        if cfg.branches is None
+        else [
+            [_validate_finite_json_value(v, "split.branches") for v in grp]
+            for grp in cfg.branches
+        ]
+    )
+    return {
+        "predictor": str(cfg.predictor),
+        "method": str(cfg.method),
+        "statistic": _req_float(cfg.statistic, "split.statistic"),
+        "statistic_name": str(cfg.statistic_name),
+        "df": [int(d) for d in cfg.df],
+        "parent_n": int(cfg.parent_n),
+        "child_ns": [int(c) for c in cfg.child_ns],
+        "p_value": None if cfg.p_value is None else _req_float(cfg.p_value, "split.p_value"),
+        "p_value_adjusted": (
+            None
+            if cfg.p_value_adjusted is None
+            else _req_float(cfg.p_value_adjusted, "split.p_value_adjusted")
+        ),
+        "bonferroni_multiplier": (
+            None if cfg.bonferroni_multiplier is None else int(cfg.bonferroni_multiplier)
+        ),
+        "n_merges": None if cfg.n_merges is None else int(cfg.n_merges),
+        "threshold": (
+            None if cfg.threshold is None else _req_float(cfg.threshold, "split.threshold")
+        ),
+        "branches": branches,
+        "impurity_gain": (
+            None
+            if cfg.impurity_gain is None
+            else _req_float(cfg.impurity_gain, "split.impurity_gain")
+        ),
+        "bin_edges": [_req_float(e, "split.bin_edges") for e in cfg.bin_edges],
+    }
+
+
+def _deserialize_split_config(data: object, context: str) -> SplitConfig:
+    """Validate and reconstruct a SplitConfig from a JSON mapping."""
+    if not isinstance(data, Mapping):
+        raise ValueError(f"[project_io] {context} must be a mapping")
+    required = {
+        "predictor",
+        "method",
+        "statistic",
+        "statistic_name",
+        "df",
+        "parent_n",
+        "child_ns",
+    }
+    missing = sorted(required - set(data.keys()))
+    if missing:
+        raise ValueError(f"[project_io] {context} missing keys: {missing!r}")
+    raw_df = data["df"]
+    if isinstance(raw_df, (str, bytes)) or not isinstance(raw_df, Sequence):
+        raise ValueError(f"[project_io] {context}.df must be a sequence")
+    raw_cns = data["child_ns"]
+    if isinstance(raw_cns, (str, bytes)) or not isinstance(raw_cns, Sequence):
+        raise ValueError(f"[project_io] {context}.child_ns must be a sequence")
+    raw_branches = data.get("branches")
+    branches: tuple[tuple[object, ...], ...] | None
+    if raw_branches is None:
+        branches = None
+    elif isinstance(raw_branches, (str, bytes)) or not isinstance(raw_branches, Sequence):
+        raise ValueError(f"[project_io] {context}.branches must be a sequence or None")
+    else:
+        parsed_groups: list[tuple[object, ...]] = []
+        for gi, grp in enumerate(raw_branches):
+            if isinstance(grp, (str, bytes)) or not isinstance(grp, Sequence):
+                raise ValueError(f"[project_io] {context}.branches[{gi}] must be a sequence")
+            parsed_groups.append(
+                tuple(
+                    _validate_finite_json_value(v, f"{context}.branches[{gi}]")
+                    for v in grp
+                )
+            )
+        branches = tuple(parsed_groups)
+    raw_edges = data.get("bin_edges", ())
+    if isinstance(raw_edges, (str, bytes)) or not isinstance(raw_edges, Sequence):
+        raise ValueError(f"[project_io] {context}.bin_edges must be a sequence")
+    return SplitConfig(
+        predictor=str(data["predictor"]),
+        method=str(data["method"]),  # type: ignore[arg-type]
+        statistic=_req_float(data["statistic"], f"{context}.statistic"),
+        statistic_name=str(data["statistic_name"]),  # type: ignore[arg-type]
+        df=tuple(_req_int(d, f"{context}.df[{i}]") for i, d in enumerate(raw_df)),
+        parent_n=_req_int(data["parent_n"], f"{context}.parent_n", min_val=1),
+        child_ns=tuple(_req_int(c, f"{context}.child_ns[{i}]", min_val=1) for i, c in enumerate(raw_cns)),
+        p_value=(
+            None
+            if data.get("p_value") is None
+            else _req_float(data["p_value"], f"{context}.p_value")
+        ),
+        p_value_adjusted=(
+            None
+            if data.get("p_value_adjusted") is None
+            else _req_float(data["p_value_adjusted"], f"{context}.p_value_adjusted")
+        ),
+        bonferroni_multiplier=(
+            None
+            if data.get("bonferroni_multiplier") is None
+            else _req_int(data["bonferroni_multiplier"], f"{context}.bonferroni_multiplier", min_val=1)
+        ),
+        n_merges=(
+            None
+            if data.get("n_merges") is None
+            else _req_int(data["n_merges"], f"{context}.n_merges", min_val=0)
+        ),
+        threshold=(
+            None
+            if data.get("threshold") is None
+            else _req_float(data["threshold"], f"{context}.threshold")
+        ),
+        branches=branches,  # type: ignore[arg-type]
+        impurity_gain=(
+            None
+            if data.get("impurity_gain") is None
+            else _req_float(data["impurity_gain"], f"{context}.impurity_gain")
+        ),
+        bin_edges=tuple(_req_float(e, f"{context}.bin_edges[{i}]") for i, e in enumerate(raw_edges)),
+    )
+
+
+def _serialize_surrogate_rule(rule: SurrogateRule) -> dict[str, object]:
+    """Serialize a SurrogateRule into a finite JSON-safe dictionary."""
+    return {
+        "split": _serialize_split_config(rule.split),
+        "agreement": _req_float(rule.agreement, "surrogate.agreement"),
+        "majority_agreement": _req_float(rule.majority_agreement, "surrogate.majority_agreement"),
+        "n_used": int(rule.n_used),
+        "invert": bool(rule.invert),
+    }
+
+
+def _deserialize_surrogate_rule(data: object, context: str) -> SurrogateRule:
+    """Validate and reconstruct a SurrogateRule from a JSON mapping."""
+    if not isinstance(data, Mapping):
+        raise ValueError(f"[project_io] {context} must be a mapping")
+    required = {"split", "agreement", "majority_agreement", "n_used", "invert"}
+    missing = sorted(required - set(data.keys()))
+    if missing:
+        raise ValueError(f"[project_io] {context} missing keys: {missing!r}")
+    if not _is_bool_like(data["invert"]):
+        raise ValueError(f"[project_io] {context}.invert must be a boolean")
+    return SurrogateRule(
+        split=_deserialize_split_config(data["split"], f"{context}.split"),
+        agreement=_req_float(data["agreement"], f"{context}.agreement"),
+        majority_agreement=_req_float(data["majority_agreement"], f"{context}.majority_agreement"),
+        n_used=_req_int(data["n_used"], f"{context}.n_used", min_val=1),
+        invert=bool(data["invert"]),
+    )
+
+
+def serialize_tree_model(
+    tree: TreeModel,
+    *,
+    target: str | None = None,
+    target_type: str | None = None,
+    predictors: Sequence[str] | None = None,
+) -> dict[str, object]:
+    """Serialize a TreeModel into a pure, zero-pickle, finite JSON-safe dict (DEC-78)."""
+    if not isinstance(tree, TreeModel):
+        raise TypeError(f"[project_io] expected TreeModel, got {type(tree).__name__}")
+    nodes_out: list[dict[str, object]] = []
+    for nd in tree.nodes:
+        pd_raw = [
+            float(k / nd.n) if nd.n > 0 else 0.0
+            for k in nd.n_events
+        ]
+        nodes_out.append(
+            {
+                "node_id": int(nd.node_id),
+                "depth": int(nd.depth),
+                "parent_id": None if nd.parent_id is None else int(nd.parent_id),
+                "n": int(nd.n),
+                "n_events": [int(k) for k in nd.n_events],
+                "w_events": [_req_float(w, f"node[{nd.node_id}].w_events") for w in nd.w_events],
+                "pd_raw": pd_raw,
+                "pd_jeffreys": [_req_float(p, f"node[{nd.node_id}].pd_jeffreys") for p in nd.pd_jeffreys],
+                "pd_final": [_req_float(p, f"node[{nd.node_id}].pd_final") for p in nd.pd_final],
+                "class_labels": [str(lbl) for lbl in nd.class_labels],
+                "is_leaf": bool(nd.is_leaf),
+                "split": None if nd.split is None else _serialize_split_config(nd.split),
+                "child_ids": [int(cid) for cid in nd.child_ids],
+                "leaf_reason": None if nd.leaf_reason is None else str(nd.leaf_reason),
+                "surrogates": [_serialize_surrogate_rule(s) for s in nd.surrogates],
+                "predicted_class_index": (
+                    None if nd.predicted_class_index is None else int(nd.predicted_class_index)
+                ),
+            }
+        )
+    out: dict[str, object] = {
+        "root_id": int(tree.root_id),
+        "method": str(tree.method),
+        "params_fingerprint": str(tree.params_fingerprint),
+        "class_labels": [str(lbl) for lbl in tree.class_labels],
+        "target_class": _validate_finite_json_value(tree.target_class, "tree.target_class"),
+        "target_class_index": int(tree.target_class_index),
+        "cost_matrix": [
+            [_req_float(v, "tree.cost_matrix") for v in row]
+            for row in tree.cost_matrix
+        ],
+        "priors_mode": str(tree.priors_mode),
+        "priors_vector": [_req_float(v, "tree.priors_vector") for v in tree.priors_vector],
+        "adjust_priors_by_costs": bool(tree.adjust_priors_by_costs),
+        "nodes": nodes_out,
+    }
+    if target is not None:
+        out["target"] = str(target)
+    if target_type is not None:
+        out["target_type"] = str(target_type)
+    if predictors is not None:
+        out["predictors"] = [str(p) for p in predictors]
+    return out
+
+
+def deserialize_tree_model(data: Mapping[str, object]) -> TreeModel:
+    """Validate and reconstruct an immutable TreeModel from a serialized dict (DEC-78)."""
+    if not isinstance(data, Mapping):
+        raise ValueError("[project_io] tree_snapshot must be a mapping")
+    required = {
+        "root_id",
+        "method",
+        "params_fingerprint",
+        "class_labels",
+        "target_class",
+        "target_class_index",
+        "nodes",
+    }
+    missing = sorted(required - set(data.keys()))
+    if missing:
+        raise ValueError(f"[project_io] tree_snapshot missing required keys: {missing!r}")
+
+    raw_labels = data["class_labels"]
+    if isinstance(raw_labels, (str, bytes)) or not isinstance(raw_labels, Sequence):
+        raise ValueError("[project_io] tree_snapshot.class_labels must be a sequence")
+    class_labels = tuple(str(lbl) for lbl in raw_labels)
+
+    raw_tc = data["target_class"]
+    if isinstance(raw_tc, str):
+        target_class: int | str = raw_tc
+    elif not _is_bool_like(raw_tc) and isinstance(raw_tc, numbers.Integral):
+        target_class = int(raw_tc)
+    else:
+        raise ValueError(
+            f"[project_io] tree_snapshot.target_class must be int or str (got {raw_tc!r})"
+        )
+
+    raw_nodes = data["nodes"]
+    if isinstance(raw_nodes, (str, bytes)) or not isinstance(raw_nodes, Sequence) or not raw_nodes:
+        raise ValueError("[project_io] tree_snapshot.nodes must be a non-empty sequence")
+
+    nodes: list[TreeNode] = []
+    for idx, raw_nd in enumerate(raw_nodes):
+        nctx = f"tree_snapshot.nodes[{idx}]"
+        if not isinstance(raw_nd, Mapping):
+            raise ValueError(f"[project_io] {nctx} must be a mapping")
+        req_nd = {
+            "node_id",
+            "depth",
+            "parent_id",
+            "n",
+            "n_events",
+            "pd_jeffreys",
+            "pd_final",
+            "class_labels",
+            "is_leaf",
+            "split",
+            "child_ids",
+            "leaf_reason",
+        }
+        miss_nd = sorted(req_nd - set(raw_nd.keys()))
+        if miss_nd:
+            raise ValueError(f"[project_io] {nctx} missing keys: {miss_nd!r}")
+        if not _is_bool_like(raw_nd["is_leaf"]):
+            raise ValueError(f"[project_io] {nctx}.is_leaf must be a boolean")
+        raw_parent = raw_nd["parent_id"]
+        parent_id = None if raw_parent is None else _req_int(raw_parent, f"{nctx}.parent_id", min_val=0)
+        raw_nev = raw_nd["n_events"]
+        raw_wev = raw_nd.get("w_events", ())
+        raw_pdj = raw_nd["pd_jeffreys"]
+        raw_pdf = raw_nd["pd_final"]
+        raw_clbl = raw_nd["class_labels"]
+        raw_cids = raw_nd["child_ids"]
+        raw_surrs = raw_nd.get("surrogates", ())
+        for fname, seq in (
+            ("n_events", raw_nev),
+            ("w_events", raw_wev),
+            ("pd_jeffreys", raw_pdj),
+            ("pd_final", raw_pdf),
+            ("class_labels", raw_clbl),
+            ("child_ids", raw_cids),
+            ("surrogates", raw_surrs),
+        ):
+            if isinstance(seq, (str, bytes)) or not isinstance(seq, Sequence):
+                raise ValueError(f"[project_io] {nctx}.{fname} must be a sequence")
+        raw_pred_idx = raw_nd.get("predicted_class_index")
+        pred_idx = (
+            None
+            if raw_pred_idx is None
+            else _req_int(raw_pred_idx, f"{nctx}.predicted_class_index", min_val=0)
+        )
+        raw_reason = raw_nd["leaf_reason"]
+        if raw_reason is not None and not isinstance(raw_reason, str):
+            raise ValueError(f"[project_io] {nctx}.leaf_reason must be str or None")
+        split_obj = (
+            None
+            if raw_nd["split"] is None
+            else _deserialize_split_config(raw_nd["split"], f"{nctx}.split")
+        )
+        nodes.append(
+            TreeNode(
+                node_id=_req_int(raw_nd["node_id"], f"{nctx}.node_id", min_val=0),
+                depth=_req_int(raw_nd["depth"], f"{nctx}.depth", min_val=0),
+                parent_id=parent_id,
+                n=_req_int(raw_nd["n"], f"{nctx}.n", min_val=0),
+                n_events=tuple(_req_int(v, f"{nctx}.n_events[{i}]", min_val=0) for i, v in enumerate(raw_nev)),
+                pd_jeffreys=tuple(_req_float(v, f"{nctx}.pd_jeffreys[{i}]") for i, v in enumerate(raw_pdj)),
+                pd_final=tuple(_req_float(v, f"{nctx}.pd_final[{i}]") for i, v in enumerate(raw_pdf)),
+                class_labels=tuple(str(v) for v in raw_clbl),
+                is_leaf=bool(raw_nd["is_leaf"]),
+                split=split_obj,
+                child_ids=tuple(_req_int(c, f"{nctx}.child_ids[{i}]", min_val=0) for i, c in enumerate(raw_cids)),
+                leaf_reason=raw_reason,
+                w_events=tuple(_req_float(v, f"{nctx}.w_events[{i}]") for i, v in enumerate(raw_wev)),
+                surrogates=tuple(
+                    _deserialize_surrogate_rule(s, f"{nctx}.surrogates[{i}]")
+                    for i, s in enumerate(raw_surrs)
+                ),
+                predicted_class_index=pred_idx,
+            )
+        )
+
+    raw_cm = data.get("cost_matrix", ())
+    if isinstance(raw_cm, (str, bytes)) or not isinstance(raw_cm, Sequence):
+        raise ValueError("[project_io] tree_snapshot.cost_matrix must be a sequence")
+    cost_matrix: list[tuple[float, ...]] = []
+    for ri, row in enumerate(raw_cm):
+        if isinstance(row, (str, bytes)) or not isinstance(row, Sequence):
+            raise ValueError(f"[project_io] tree_snapshot.cost_matrix[{ri}] must be a sequence")
+        cost_matrix.append(
+            tuple(_req_float(v, f"tree_snapshot.cost_matrix[{ri}][{ci}]") for ci, v in enumerate(row))
+        )
+
+    raw_pv = data.get("priors_vector", ())
+    if isinstance(raw_pv, (str, bytes)) or not isinstance(raw_pv, Sequence):
+        raise ValueError("[project_io] tree_snapshot.priors_vector must be a sequence")
+    priors_vector = tuple(
+        _req_float(v, f"tree_snapshot.priors_vector[{i}]") for i, v in enumerate(raw_pv)
+    )
+    raw_adj = data.get("adjust_priors_by_costs", False)
+    if not _is_bool_like(raw_adj):
+        raise ValueError("[project_io] tree_snapshot.adjust_priors_by_costs must be a boolean")
+
+    return TreeModel(
+        root_id=_req_int(data["root_id"], "tree_snapshot.root_id", min_val=0),
+        nodes=tuple(nodes),
+        method=str(data["method"]),
+        params_fingerprint=str(data["params_fingerprint"]),
+        class_labels=class_labels,
+        target_class=target_class,
+        target_class_index=_req_int(data["target_class_index"], "tree_snapshot.target_class_index", min_val=0),
+        cost_matrix=tuple(cost_matrix),
+        priors_mode=str(data.get("priors_mode", "training")),
+        priors_vector=priors_vector,
+        adjust_priors_by_costs=bool(raw_adj),
+    )
+
+
+def serialize_imputation_spec(spec: ImputationSpec) -> dict[str, object]:
+    """Serialize an ImputationSpec into a finite JSON-safe dict (DEC-78)."""
+    if not isinstance(spec, ImputationSpec):
+        raise TypeError(f"[project_io] expected ImputationSpec, got {type(spec).__name__}")
+    return {
+        "means": {str(k): _req_float(v, f"imputer_spec.means.{k}") for k, v in spec.means.items()},
+        "modes": {
+            str(k): _validate_finite_json_value(v, f"imputer_spec.modes.{k}")
+            for k, v in spec.modes.items()
+        },
+        "fitted_n": _req_int(spec.fitted_n, "imputer_spec.fitted_n", min_val=0),
+    }
+
+
+def deserialize_imputation_spec(data: Mapping[str, object]) -> ImputationSpec:
+    """Validate and reconstruct an ImputationSpec from a JSON mapping (DEC-78)."""
+    if not isinstance(data, Mapping):
+        raise ValueError("[project_io] imputer_spec must be a mapping")
+    required = {"means", "modes", "fitted_n"}
+    missing = sorted(required - set(data.keys()))
+    if missing:
+        raise ValueError(f"[project_io] imputer_spec missing keys: {missing!r}")
+    raw_means = data["means"]
+    raw_modes = data["modes"]
+    if not isinstance(raw_means, Mapping):
+        raise ValueError("[project_io] imputer_spec.means must be a mapping")
+    if not isinstance(raw_modes, Mapping):
+        raise ValueError("[project_io] imputer_spec.modes must be a mapping")
+    means: dict[str, float] = {}
+    for k, v in raw_means.items():
+        if not isinstance(k, str):
+            raise ValueError(f"[project_io] imputer_spec.means key must be str: {k!r}")
+        means[k] = _req_float(v, f"imputer_spec.means.{k}")
+    modes: dict[str, object] = {}
+    for k, v in raw_modes.items():
+        if not isinstance(k, str):
+            raise ValueError(f"[project_io] imputer_spec.modes key must be str: {k!r}")
+        norm_v = _validate_finite_json_value(v, f"imputer_spec.modes.{k}")
+        if norm_v is None or isinstance(norm_v, (list, dict)):
+            raise ValueError(
+                f"[project_io] imputer_spec.modes.{k} must be a hashable scalar (got {v!r})"
+            )
+        modes[k] = norm_v
+    return ImputationSpec(
+        means=means,
+        modes=modes,  # type: ignore[arg-type]
+        fitted_n=_req_int(data["fitted_n"], "imputer_spec.fitted_n", min_val=0),
+    )
+
+
 def _validate_tree_entry(
     tree_id: str,
     entry: object,
@@ -197,11 +652,16 @@ def _validate_tree_entry(
         )
 
     raw_train_params = entry["train_params"]
-    if not isinstance(raw_train_params, Mapping):
-        raise ValueError(f"[project_io] {ctx}.train_params must be a mapping")
-    train_params = _validate_finite_json_value(
-        raw_train_params, f"{ctx}.train_params"
-    )
+    if raw_train_params is None:
+        train_params: object = None
+    elif not isinstance(raw_train_params, Mapping):
+        raise ValueError(
+            f"[project_io] {ctx}.train_params must be a mapping or None"
+        )
+    else:
+        train_params = _validate_finite_json_value(
+            raw_train_params, f"{ctx}.train_params"
+        )
 
     raw_seed = entry["seed"]
     if raw_seed is None:
@@ -278,6 +738,190 @@ def _validate_tree_entry(
             normalized_entry[optional_key] = _validate_finite_json_value(
                 entry[optional_key], f"{ctx}.{optional_key}"
             )
+
+    # Schema v2 optional persisted tree artifacts (DEC-78).
+    if "tree_snapshot" in entry:
+        raw_snap = entry["tree_snapshot"]
+        if raw_snap is None:
+            normalized_entry["tree_snapshot"] = None
+        else:
+            deserialize_tree_model(raw_snap)  # type: ignore[arg-type]
+            normalized_entry["tree_snapshot"] = _validate_finite_json_value(
+                raw_snap, f"{ctx}.tree_snapshot"
+            )
+    if "pruned_tree_snapshot" in entry:
+        raw_psnap = entry["pruned_tree_snapshot"]
+        if raw_psnap is None:
+            normalized_entry["pruned_tree_snapshot"] = None
+        else:
+            deserialize_tree_model(raw_psnap)  # type: ignore[arg-type]
+            normalized_entry["pruned_tree_snapshot"] = _validate_finite_json_value(
+                raw_psnap, f"{ctx}.pruned_tree_snapshot"
+            )
+    if "prune_alpha" in entry:
+        raw_pa = entry["prune_alpha"]
+        if raw_pa is None:
+            normalized_entry["prune_alpha"] = None
+        else:
+            pa_f = _req_float(raw_pa, f"{ctx}.prune_alpha")
+            if pa_f < 0.0:
+                raise ValueError(
+                    f"[project_io] {ctx}.prune_alpha must be >= 0.0 (got {pa_f})"
+                )
+            normalized_entry["prune_alpha"] = pa_f
+
+    if "model_scope" in entry:
+        raw_scope = entry["model_scope"]
+        if not isinstance(raw_scope, str) or raw_scope not in _VALID_MODEL_SCOPES:
+            raise ValueError(
+                f"[project_io] {ctx}.model_scope must be one of "
+                f"{sorted(_VALID_MODEL_SCOPES)!r} (received: {raw_scope!r})"
+            )
+        normalized_entry["model_scope"] = raw_scope
+    if "univariate_predictor" in entry:
+        raw_up = entry["univariate_predictor"]
+        if raw_up is None:
+            normalized_entry["univariate_predictor"] = None
+        elif isinstance(raw_up, str) and raw_up.strip():
+            normalized_entry["univariate_predictor"] = raw_up.strip()
+        else:
+            raise ValueError(
+                f"[project_io] {ctx}.univariate_predictor must be a non-empty string or None"
+            )
+    if normalized_entry.get("model_scope") == "UNIVARIATE":
+        if not normalized_entry.get("univariate_predictor"):
+            raise ValueError(
+                f"[project_io] {ctx} with model_scope='UNIVARIATE' requires a non-empty univariate_predictor"
+            )
+    elif normalized_entry.get("model_scope") == "MULTIVARIATE":
+        if normalized_entry.get("univariate_predictor") is not None:
+            raise ValueError(
+                f"[project_io] {ctx} with model_scope='MULTIVARIATE' forbids univariate_predictor"
+            )
+
+    if "imputer_spec" in entry:
+        raw_imp = entry["imputer_spec"]
+        if raw_imp is None:
+            normalized_entry["imputer_spec"] = None
+        else:
+            deserialize_imputation_spec(raw_imp)  # type: ignore[arg-type]
+            normalized_entry["imputer_spec"] = _validate_finite_json_value(
+                raw_imp, f"{ctx}.imputer_spec"
+            )
+
+    if "summary_metrics" in entry:
+        raw_sm = entry["summary_metrics"]
+        if raw_sm is None:
+            normalized_entry["summary_metrics"] = None
+        elif not isinstance(raw_sm, Mapping):
+            raise ValueError(f"[project_io] {ctx}.summary_metrics must be a mapping or None")
+        else:
+            normalized_entry["summary_metrics"] = _validate_finite_json_value(
+                raw_sm, f"{ctx}.summary_metrics"
+            )
+
+    if "dataset_n_rows" in entry:
+        raw_dnr = entry["dataset_n_rows"]
+        if raw_dnr is None:
+            normalized_entry["dataset_n_rows"] = None
+        else:
+            normalized_entry["dataset_n_rows"] = _req_int(
+                raw_dnr, f"{ctx}.dataset_n_rows", min_val=0
+            )
+
+    # Schema v2 optional training / rehydration metadata (DEC-80).
+    if "engine_params" in entry:
+        raw_ep = entry["engine_params"]
+        if raw_ep is None:
+            normalized_entry["engine_params"] = None
+        elif not isinstance(raw_ep, Mapping):
+            raise ValueError(
+                f"[project_io] {ctx}.engine_params must be a mapping or None"
+            )
+        else:
+            normalized_entry["engine_params"] = _validate_finite_json_value(
+                raw_ep, f"{ctx}.engine_params"
+            )
+
+    if "validation_scheme" in entry:
+        raw_vs = entry["validation_scheme"]
+        if raw_vs is None:
+            normalized_entry["validation_scheme"] = None
+        elif (
+            not isinstance(raw_vs, str)
+            or raw_vs.strip().lower() not in _VALID_VALIDATION_SCHEMES
+        ):
+            raise ValueError(
+                f"[project_io] {ctx}.validation_scheme must be one of "
+                f"{sorted(_VALID_VALIDATION_SCHEMES)!r} or None "
+                f"(received: {raw_vs!r})"
+            )
+        else:
+            normalized_entry["validation_scheme"] = raw_vs.strip().lower()
+
+    for opt_col in ("weight_col", "population_col"):
+        if opt_col in entry:
+            raw_col = entry[opt_col]
+            if raw_col is None:
+                normalized_entry[opt_col] = None
+            elif isinstance(raw_col, str) and raw_col.strip():
+                normalized_entry[opt_col] = raw_col.strip()
+            else:
+                raise ValueError(
+                    f"[project_io] {ctx}.{opt_col} must be a non-empty string or None"
+                )
+
+    if "population_ok_values" in entry:
+        raw_pok = entry["population_ok_values"]
+        if raw_pok is None:
+            normalized_entry["population_ok_values"] = None
+        elif isinstance(raw_pok, (str, bytes)) or not isinstance(
+            raw_pok, Sequence
+        ):
+            raise ValueError(
+                f"[project_io] {ctx}.population_ok_values must be a sequence of strings or None"
+            )
+        else:
+            normalized_entry["population_ok_values"] = [
+                str(v) for v in raw_pok
+            ]
+
+    if "intervals" in entry:
+        raw_iv = entry["intervals"]
+        if raw_iv is None:
+            normalized_entry["intervals"] = None
+        elif not isinstance(raw_iv, Mapping):
+            raise ValueError(
+                f"[project_io] {ctx}.intervals must be a mapping or None"
+            )
+        else:
+            norm_iv: dict[str, list[float]] = {}
+            for pred_key, edges in raw_iv.items():
+                if not isinstance(pred_key, str) or not pred_key.strip():
+                    raise ValueError(
+                        f"[project_io] {ctx}.intervals key must be a non-empty string: {pred_key!r}"
+                    )
+                if isinstance(edges, (str, bytes)) or not isinstance(
+                    edges, Sequence
+                ):
+                    raise ValueError(
+                        f"[project_io] {ctx}.intervals.{pred_key} must be a sequence of finite numbers"
+                    )
+                norm_iv[pred_key] = [
+                    _req_float(e, f"{ctx}.intervals.{pred_key}[{i}]")
+                    for i, e in enumerate(edges)
+                ]
+            normalized_entry["intervals"] = norm_iv
+
+    if "class_labels" in entry:
+        raw_cl = entry["class_labels"]
+        if raw_cl is None:
+            normalized_entry["class_labels"] = None
+        else:
+            normalized_entry["class_labels"] = _validate_finite_json_value(
+                raw_cl, f"{ctx}.class_labels"
+            )
+
     return normalized_entry
 
 
@@ -358,13 +1002,22 @@ def validate_project_manifest(
             norm_tid, entry, seen_names
         )
 
-    return {
+    result: dict[str, object] = {
         "schema_version": schema_version,
         "dataset_ref": dataset_ref,
         "dataset_sha256": dataset_sha256,
         "trees": normalized_trees,
         "utc_timestamp": utc_timestamp,
     }
+    if "dataset_n_rows" in manifest:
+        raw_top_dnr = manifest["dataset_n_rows"]
+        if raw_top_dnr is None:
+            result["dataset_n_rows"] = None
+        else:
+            result["dataset_n_rows"] = _req_int(
+                raw_top_dnr, "dataset_n_rows", min_val=0
+            )
+    return result
 
 
 def _reject_json_constant(token: str) -> object:

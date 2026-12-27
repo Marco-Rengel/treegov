@@ -82,6 +82,15 @@ def _repolish(widget: QWidget) -> None:
     widget.update()
 
 
+def _format_short_fingerprint(full_fp: str) -> str:
+    """Format canonical fingerprint while ALWAYS keeping -p / -iN suffixes visible (DEC-78)."""
+    if "-" in full_fp:
+        base, rest = full_fp.split("-", 1)
+        suffix = f"-{rest}"
+        return f"{base[:12]}…{suffix}" if len(base) > 12 else full_fp
+    return full_fp[:12] if len(full_fp) > 12 else full_fp
+
+
 def _severity_for_rate(rate: float | None) -> str:
     """Map event rate / PD to semantic traffic-light severity."""
     if rate is None:
@@ -454,6 +463,7 @@ class PropertiesHudWidget(QFrame):
         self._dataset_cols = cols
         self._active_sample = active_sample
         self._render_dataset()
+        self._render_node()
 
     def set_tree_summary(
         self,
@@ -503,14 +513,21 @@ class PropertiesHudWidget(QFrame):
         self._render_rule()
 
     def clear(self) -> None:
-        """Reset HUD to clean empty state."""
+        """Reset all 4 HUD cards (Governance, Dataset, Node, Split Rule) to clean empty state."""
         self._stamp = None
         self._has_model = False
         self._is_stale_eval = False
         self._validation_scheme = "holdout"
         self._engine_label = ""
+        self._full_fingerprint = ""
+        self._dataset_name = None
+        self._dataset_rows = None
+        self._dataset_cols = None
+        self._active_sample = "Training"
         self._node = None
         self._render_all()
+
+    reset = clear
 
     def _copy_fingerprint(self) -> None:
         text = self._full_fingerprint or self._lbl_fp_val.text().strip()
@@ -599,8 +616,7 @@ class PropertiesHudWidget(QFrame):
         full_fp = stamp.params_fingerprint or ""
         self._full_fingerprint = full_fp
         if full_fp:
-            short_fp = full_fp[:12] if len(full_fp) > 12 else full_fp
-            self._lbl_fp_val.setText(short_fp)
+            self._lbl_fp_val.setText(_format_short_fingerprint(full_fp))
             self._lbl_fp_val.setToolTip(full_fp)
         else:
             self._lbl_fp_val.setText(none_txt)
@@ -681,15 +697,38 @@ class PropertiesHudWidget(QFrame):
 
         node = self._node
         idx = node.target_class_index
-        events = node.n_events[idx] if 0 <= idx < len(node.n_events) else 0
-        rate = (
-            node.sample_event_rate
-            if node.sample_event_rate is not None
-            else (node.event_rates[idx] if 0 <= idx < len(node.event_rates) else 0.0)
+        use_sample = (
+            self._active_sample in {"Testing", "OOT"}
+            or node.sample_n is not None
+            or bool(node.sample_class_counts)
+            or node.sample_event_rate is not None
         )
-        n_display = node.sample_n if node.sample_n is not None else node.n
+        n_display = (
+            int(node.sample_n)
+            if use_sample and node.sample_n is not None
+            else int(node.n)
+        )
+        if use_sample and node.sample_event_rate is not None:
+            rate = float(node.sample_event_rate)
+        elif use_sample and 0 <= idx < len(node.sample_class_rates):
+            rate = float(node.sample_class_rates[idx])
+        else:
+            rate = float(node.event_rates[idx]) if 0 <= idx < len(node.event_rates) else 0.0
 
-        self._lbl_pop_val.setText(f"{n_display:,} ({node.pct_total * 100.0:.1f}%)")
+        if use_sample and 0 <= idx < len(node.sample_class_counts):
+            events = int(node.sample_class_counts[idx])
+        elif use_sample and node.sample_n is not None and node.sample_event_rate is not None:
+            events = int(round(node.sample_n * node.sample_event_rate))
+        else:
+            events = int(node.n_events[idx]) if 0 <= idx < len(node.n_events) else 0
+
+        pct_display = (
+            float(node.sample_pct_pop)
+            if use_sample and node.sample_pct_pop is not None
+            else float(node.pct_total * 100.0)
+        )
+
+        self._lbl_pop_val.setText(f"{n_display:,} ({pct_display:.1f}%)")
         self._lbl_events_val.setText(f"{events:,}")
         self._lbl_rate_val.setText(f"{rate * 100.0:.2f}%")
         self._lbl_imp_val.setText(f"{node.gini_impurity:.4f}")

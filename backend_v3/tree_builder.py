@@ -77,9 +77,12 @@ from .types import (
 
 __all__ = [
     "BASEL_PD_FLOOR_MIN",
+    "BuildContext",
+    "GrowSeed",
     "classify_governance_mode",
     "compute_altered_priors",
     "predict_node_class",
+    "route_rows",
     "SurrogateRule",
     "TreeNode",
     "TreeModel",
@@ -87,6 +90,84 @@ __all__ = [
 ]
 
 BASEL_PD_FLOOR_MIN: float = 0.0005
+
+
+@dataclass(frozen=True)
+class BuildContext:
+    """Immutable full-training context shared across prepare and grow_from."""
+
+    ordered_classes: tuple[object, ...]
+    class_labels: tuple[str, ...]
+    k_classes: int
+    ycodes: np.ndarray
+    y_index: pd.Index
+    weights: np.ndarray
+    base_priors: tuple[float, ...]
+    effective_priors: tuple[float, ...]
+    root_class_weights: tuple[float, ...]
+    active_cost_matrix: tuple[tuple[float, ...], ...]
+    non_uniform_costs: bool
+    has_prior_or_cost_growth: bool
+    track_predicted_class: bool
+    natural_code_order: tuple[int, ...]
+    use_ordered_twoing: bool
+    method_name: str
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class GrowSeed:
+    """Initial frontier entry for TreeBuilder.grow_from."""
+
+    node_id: int
+    parent_id: int | None
+    depth: int
+    row_idx: np.ndarray
+    forced_split: SplitConfig | None = None
+
+
+def route_rows(
+    X: pd.DataFrame, idx: np.ndarray, cfg: SplitConfig
+) -> list[np.ndarray]:
+    """Route row indices ``idx`` according to ``cfg`` (threshold, bins, or branches).
+
+    Raises ValueError if any row is left unrouted or if numeric values are non-finite.
+    """
+    col = X[cfg.predictor]
+    if cfg.bin_edges:
+        vals = col.iloc[idx].to_numpy(dtype=float)
+        if not np.all(np.isfinite(vals)):
+            raise ValueError(
+                f"[tree_builder] non-finite values in predictor {cfg.predictor!r}"
+            )
+        bin_idx = np.digitize(vals, cfg.bin_edges, right=True)
+        n_bins = len(cfg.bin_edges) + 1
+        mapa = np.full(n_bins, -1, dtype=int)
+        ramas = cfg.branches or ()
+        for j, grupo in enumerate(ramas):
+            for lbl in grupo:
+                mapa[int(str(lbl)[4:])] = j
+        partes = [idx[mapa[bin_idx] == j] for j in range(len(ramas))]
+    elif cfg.threshold is not None:
+        vals = col.iloc[idx].to_numpy(dtype=float)
+        if not np.all(np.isfinite(vals)):
+            raise ValueError(
+                f"[tree_builder] non-finite values in predictor {cfg.predictor!r}"
+            )
+        izq = vals <= float(cfg.threshold)
+        partes = [idx[izq], idx[~izq]]
+    else:
+        partes = []
+        for grupo in cfg.branches or ():
+            mask = col.iloc[idx].isin(list(grupo)).to_numpy()
+            partes.append(idx[mask])
+    total = sum(len(p) for p in partes)
+    if total != len(idx):
+        raise ValueError(
+            f"[tree_builder] incomplete partition: {total} != {len(idx)} "
+            f"(predictor {cfg.predictor!r})"
+        )
+    return partes
 
 
 def _is_uniform_cost_matrix(
@@ -550,9 +631,9 @@ class TreeBuilder:
         class_labels = tuple(class_labels)
         if max_depth is not None and (
             isinstance(max_depth, bool) or not isinstance(max_depth, Integral)
-            or int(max_depth) < 1
+            or int(max_depth) < 0
         ):
-            raise ValueError(f"max_depth must be integer >= 1 or None: {max_depth!r}")
+            raise ValueError(f"max_depth must be integer >= 0 or None: {max_depth!r}")
         if min_parent_size is not None and (
             isinstance(min_parent_size, bool)
             or not isinstance(min_parent_size, Integral)
@@ -717,27 +798,18 @@ class TreeBuilder:
 
     # ------------------------------------------------------------------
 
-    def build(
+    def prepare(
         self,
         X: pd.DataFrame,
         y: pd.Series,
         spec: dict[str, PredictorType],
-    ) -> TreeModel:
-        """Construye el arbol completo. Las excepciones del motor se propagan.
-
-        Phase 3.1 (multiclass): the target may have K >= 2 classes. The
-        canonical ordering places target_class at index 0 of every
-        per-class vector; the remaining classes follow in ascending order.
-        NaN targets, single-class targets and a target_class absent from
-        the data are rejected here, at a single validation point.
-        """
+    ) -> BuildContext:
+        """Validate target/weights/priors/costs on the full training matrix."""
         if not spec:
             raise ValueError("[tree_builder] spec vacio")
         if len(X) != len(y) or len(X) == 0:
             raise ValueError("[tree_builder] X e y invalidos o de distinta longitud")
 
-        # Phase 3.1: validate the target and fix the canonical class order
-        # (class of interest at index 0; remaining classes ascending).
         yv = pd.Series(y)
         if yv.isna().any():
             raise ValueError(
@@ -763,8 +835,6 @@ class TreeBuilder:
                 "arbol exige al menos 2 clases"
             )
         class_to_index = {c: i for i, c in enumerate(ordered_classes)}
-        # Natural ascending ordinal order of canonical class codes for
-        # Ordered Twoing (Breiman et al. 1984 section 4.3.3; DEC-67).
         if isinstance(yv.dtype, pd.CategoricalDtype) and yv.cat.ordered:
             natural_domain = tuple(
                 c for c in yv.cat.categories if c in class_to_index
@@ -775,7 +845,6 @@ class TreeBuilder:
         use_ordered_twoing = (
             getattr(self._engine, "criterion", None) == "ordered_twoing"
         )
-        # Per-row canonical codes (0 = class of interest).
         ycodes = yv.map(class_to_index).to_numpy(dtype=np.int64)
         if len(self._class_labels) != K:
             raise ValueError(
@@ -785,7 +854,6 @@ class TreeBuilder:
             )
         class_labels_tuple = self._class_labels
 
-        # Phase 3.2.e: vector de pesos por fila (unos si no ponderado)
         if self._weights is None:
             w = np.ones(len(X))
         else:
@@ -800,7 +868,6 @@ class TreeBuilder:
             self._weights is not None, self._weight_col, self._min_child_weight,
         )
 
-        # Phase 9.3 (DEC-68): validate engine capabilities and resolve base/altered priors.
         method_name = self._method_name()
         try:
             eng_desc = get_engine_descriptor(method_name)
@@ -853,34 +920,75 @@ class TreeBuilder:
         track_predicted_class = non_uniform_costs or self._priors_mode != "training"
         root_class_weights_tuple = tuple(float(c) for c in root_w_counts)
         active_cost_matrix = self._cost_matrix if non_uniform_costs else ()
-
         fingerprint = self._fingerprint(spec, class_labels_tuple)
+        return BuildContext(
+            ordered_classes=ordered_classes,
+            class_labels=class_labels_tuple,
+            k_classes=K,
+            ycodes=ycodes,
+            y_index=yv.index,
+            weights=w,
+            base_priors=base_priors,
+            effective_priors=effective_priors,
+            root_class_weights=root_class_weights_tuple,
+            active_cost_matrix=active_cost_matrix,
+            non_uniform_costs=non_uniform_costs,
+            has_prior_or_cost_growth=has_prior_or_cost_growth,
+            track_predicted_class=track_predicted_class,
+            natural_code_order=natural_code_order,
+            use_ordered_twoing=use_ordered_twoing,
+            method_name=method_name,
+            fingerprint=fingerprint,
+        )
+
+    def grow_from(
+        self,
+        ctx: BuildContext,
+        X: pd.DataFrame,
+        spec: dict[str, PredictorType],
+        *,
+        seeds: Sequence[GrowSeed],
+        depth_limit: int | None,
+        first_node_id: int,
+    ) -> tuple[TreeNode, ...]:
+        """Run FIFO BFS growth from ``seeds`` using full-training ``ctx``."""
+        K = ctx.k_classes
+        ycodes = ctx.ycodes
+        y_index = ctx.y_index
+        w = ctx.weights
+        class_labels_tuple = ctx.class_labels
+        base_priors = ctx.base_priors
+        effective_priors = ctx.effective_priors
+        root_class_weights_tuple = ctx.root_class_weights
+        active_cost_matrix = ctx.active_cost_matrix
+        non_uniform_costs = ctx.non_uniform_costs
+        has_prior_or_cost_growth = ctx.has_prior_or_cost_growth
+        track_predicted_class = ctx.track_predicted_class
+        natural_code_order = ctx.natural_code_order
+        use_ordered_twoing = ctx.use_ordered_twoing
+
         nodos: list[TreeNode] = []
-        cola: deque[tuple[int, int | None, int, np.ndarray]] = deque()
-        cola.append((0, None, 0, np.arange(len(X))))
-        next_id = 1
+        cola: deque[GrowSeed] = deque(seeds)
+        next_id = int(first_node_id)
 
         while cola:
-            node_id, parent_id, depth, idx = cola.popleft()  # FIFO BFS
+            seed = cola.popleft()  # FIFO BFS
+            node_id = seed.node_id
+            parent_id = seed.parent_id
+            depth = seed.depth
+            idx = seed.row_idx
+            forced_split = seed.forced_split
+
             Yn = ycodes[idx]
             n = int(len(idx))
-            # Per-class counts in canonical order (index 0 = target_class).
             counts = np.bincount(Yn, minlength=K)
             n_events_tuple = tuple(int(c) for c in counts)
-            # Phase 3.2.e: masa ponderada por clase. Con weights=None es
-            # counts.astype(float) (mismos valores, tipo float: paridad
-            # exacta con el codigo pre-3.2).
             if self._weights is None:
                 w_counts = counts.astype(float)
             else:
                 w_counts = np.bincount(Yn, weights=w[idx], minlength=K)
             w_events_tuple = tuple(float(c) for c in w_counts)
             if self.apply_jeffreys:
-                # Multivariate Jeffreys: posterior mean under a symmetric
-                # Dirichlet(0.5, ..., 0.5) prior (Jeffreys 1946). For K = 2
-                # it reduces exactly to the binary (k + 0.5) / (n + 1.0).
-                # Phase 3.2.e: usa la masa ponderada w_counts; con
-                # weights=None, sum(w_counts) == n (identico al pre-3.2).
                 denom = float(w_counts.sum()) + K * 0.5
                 pd_j_tuple = tuple(
                     float((k_c + 0.5) / denom) for k_c in w_counts
@@ -893,11 +1001,6 @@ class TreeBuilder:
                 )
             if self.pd_floor is not None:
                 if K == 2:
-                    # Phase 3.7.e (pre-1.0.0rc1): hard floor in binary.
-                    # Applying the soft-floor renormalization to K=2 can push
-                    # the class-of-interest PD BELOW pd_floor (BCBS CRE 32.4
-                    # is a hard lower bound). In binary, assign the complement
-                    # directly without renormalizing.
                     p0 = max(self.pd_floor, pd_j_tuple[0])
                     p1 = 1.0 - p0
                     if p1 < self.pd_floor:
@@ -905,8 +1008,6 @@ class TreeBuilder:
                         p0 = 1.0 - p1
                     pd_f_tuple = (float(p0), float(p1))
                 else:
-                    # Multivariate soft floor + renormalization (design 3.1
-                    # section 3.3, unchanged for K > 2).
                     temp = np.array(
                         [max(self.pd_floor, p) for p in pd_j_tuple], dtype=float
                     )
@@ -942,8 +1043,14 @@ class TreeBuilder:
             cfg: SplitConfig | None = None
             partes: list[np.ndarray] | None = None
 
-            if self.max_depth is not None and depth >= self.max_depth:
-                razon = "max_depth"
+            if forced_split is not None:
+                cfg = forced_split
+            elif depth_limit is not None and depth >= depth_limit:
+                razon = (
+                    "profundidad_maxima"
+                    if depth == 0 and depth_limit == 0
+                    else "max_depth"
+                )
             elif self.min_parent_size is not None and n < self.min_parent_size:
                 razon = "min_parent"
             elif n < 2 * self.min_child_size:
@@ -966,25 +1073,23 @@ class TreeBuilder:
                     )
                 cfg = self._engine.best_split(
                     X.iloc[idx],
-                    pd.Series(ycodes[idx], index=yv.iloc[idx].index),
+                    pd.Series(ycodes[idx], index=y_index[idx]),
                     spec,
                     **split_kwargs,
-                )  # exceptions propagate fail-fast
+                )
                 if cfg is None:
                     razon = "sin_split"
-                else:
-                    partes = self._partition(X, idx, cfg)
-                    # min_child_size mide FILAS FISICAS (sin cambios)
-                    if any(len(p) < self.min_child_size for p in partes):
-                        razon = "rama_insuficiente"  # rechazo del split entero
+
+            if razon is None and cfg is not None:
+                partes = route_rows(X, idx, cfg)
+                if any(len(p) < self.min_child_size for p in partes):
+                    razon = "rama_insuficiente"
+                    cfg = None
+                elif self._min_child_weight is not None:
+                    pesos_rama = [float(w[p].sum()) for p in partes]
+                    if any(pr < self._min_child_weight for pr in pesos_rama):
+                        razon = "rama_insuficiente"
                         cfg = None
-                    elif self._min_child_weight is not None:
-                        # min_child_weight mide MASA PONDERADA (acumulativo
-                        # con min_child_size; mismo criterio absoluto)
-                        pesos_rama = [float(w[p].sum()) for p in partes]
-                        if any(pr < self._min_child_weight for pr in pesos_rama):
-                            razon = "rama_insuficiente"
-                            cfg = None
 
             if razon is not None:
                 nodos.append(TreeNode(
@@ -1018,7 +1123,7 @@ class TreeBuilder:
                 raw_surrogates = self._engine.surrogate_splits(
                     cfg,
                     X.iloc[idx],
-                    pd.Series(ycodes[idx], index=yv.iloc[idx].index),
+                    pd.Series(ycodes[idx], index=y_index[idx]),
                     spec,
                     **surr_kwargs,
                 )
@@ -1045,25 +1150,42 @@ class TreeBuilder:
                 node_id, cfg.predictor, k_child, child_ids,  # type: ignore[union-attr]
             )
             for cid, part in zip(child_ids, partes):  # type: ignore[arg-type]
-                cola.append((cid, node_id, depth + 1, part))
+                cola.append(GrowSeed(cid, node_id, depth + 1, part))
 
-        metodo = method_name
+        return tuple(nodos)
+
+    def build(
+        self,
+        X: pd.DataFrame,
+        y: pd.Series,
+        spec: dict[str, PredictorType],
+    ) -> TreeModel:
+        """Build the complete tree by delegating to prepare() and grow_from()."""
+        ctx = self.prepare(X, y, spec)
+        nodos = self.grow_from(
+            ctx,
+            X,
+            spec,
+            seeds=(GrowSeed(0, None, 0, np.arange(len(X))),),
+            depth_limit=self.max_depth,
+            first_node_id=1,
+        )
         modelo = TreeModel(
-            root_id=0, nodes=tuple(nodos), method=metodo,
-            params_fingerprint=fingerprint,
-            class_labels=class_labels_tuple,
+            root_id=0, nodes=nodos, method=ctx.method_name,
+            params_fingerprint=ctx.fingerprint,
+            class_labels=ctx.class_labels,
             target_class=self._target_class,
             target_class_index=0,
-            cost_matrix=active_cost_matrix,
+            cost_matrix=ctx.active_cost_matrix,
             priors_mode=self._priors_mode,
             priors_vector=self._priors_vector if self._priors_mode == "custom" else (),
             adjust_priors_by_costs=bool(
-                self._adjust_priors_by_costs and non_uniform_costs
+                self._adjust_priors_by_costs and ctx.non_uniform_costs
             ),
         )
         self._log.info(
             "[builder] arbol %s: %d nodos (%d hojas), fingerprint=%s",
-            metodo, len(nodos), sum(nd.is_leaf for nd in nodos), fingerprint,
+            ctx.method_name, len(nodos), sum(nd.is_leaf for nd in nodos), ctx.fingerprint,
         )
         return modelo
 
@@ -1072,56 +1194,8 @@ class TreeBuilder:
     def _partition(
         self, X: pd.DataFrame, idx: np.ndarray, cfg: SplitConfig
     ) -> list[np.ndarray]:
-        """Reparte las filas idx segun el split (threshold o branches).
-
-        Guard de integridad: la particion DEBE ser exacta (suma de ramas ==
-        filas de entrada); cualquier fila huerfana es un bug del routing y
-        se detecta aqui (p. ej. NaN residual no imputado).
-        """
-        col = X[cfg.predictor]
-        if cfg.bin_edges:
-            # H14 (Fase 3.10.b): routing por rangos numericos. np.digitize
-            # asigna cada fila a un bin 0..len(edges) y cada bin se mapea a
-            # su rama via las etiquetas "bin_i" de cfg.branches (las ramas
-            # llegan ya fusionadas del motor: una parte por RAMA, no por
-            # bin; la guarda de integridad de abajo detecta huerfanos).
-            # DECISIÓN (25/10/2026): la partición es por RAMA
-            # (consolidada por el motor), no por bin individual. Una
-            # partición por bin desincronizaría el árbol de
-            # cfg.branches/child_ns. Ver design_decisions.md §16.3.
-            vals = col.iloc[idx].to_numpy(dtype=float)
-            if not np.all(np.isfinite(vals)):
-                raise ValueError(
-                    f"[tree_builder] valores NaN o no finitos en predictor {cfg.predictor!r}"
-                )
-            bin_idx = np.digitize(vals, cfg.bin_edges, right=True)
-            n_bins = len(cfg.bin_edges) + 1
-            mapa = np.full(n_bins, -1, dtype=int)
-            ramas = cfg.branches or ()
-            for j, grupo in enumerate(ramas):
-                for lbl in grupo:
-                    mapa[int(str(lbl)[4:])] = j
-            partes = [idx[mapa[bin_idx] == j] for j in range(len(ramas))]
-        elif cfg.threshold is not None:
-            vals = col.iloc[idx].to_numpy(dtype=float)
-            if not np.all(np.isfinite(vals)):
-                raise ValueError(
-                    f"[tree_builder] valores NaN o no finitos en predictor {cfg.predictor!r}"
-                )
-            izq = vals <= float(cfg.threshold)
-            partes = [idx[izq], idx[~izq]]
-        else:
-            partes = []
-            for grupo in cfg.branches or ():
-                mask = col.iloc[idx].isin(list(grupo)).to_numpy()
-                partes.append(idx[mask])
-        total = sum(len(p) for p in partes)
-        if total != len(idx):
-            raise ValueError(
-                f"[tree_builder] particion incompleta: {total} != {len(idx)} "
-                f"(predictor {cfg.predictor!r})"
-            )
-        return partes
+        """Delegate row partitioning to the module-level ``route_rows`` helper."""
+        return route_rows(X, idx, cfg)
 
     def _method_name(self) -> str:
         explicit_id = getattr(self._engine, "engine_id", None)

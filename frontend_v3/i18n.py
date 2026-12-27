@@ -168,14 +168,14 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Warning: the selected column has missing values (NaN). "
             "Encode them as a string in the CSV before proceeding."
         ),
-        "wizard_population_ok_title": "Population OK values",
+        "wizard_population_ok_title": "Population Filter",
         "wizard_population_ok_hint": (
-            "Check every value that should be treated as OK. Every "
-            "unchecked value becomes an exclusion reason."
+            "Check every category that should be included in the population. "
+            "Every unchecked category becomes an exclusion reason."
         ),
         "wizard_population_ok_col_value": "Value",
         "wizard_population_ok_col_count": "Rows",
-        "wizard_population_ok_col_ok": "OK",
+        "wizard_population_ok_col_ok": "Included",
         "step3_title": "Step 3 — Validation scheme",
         "step3_subtitle": "Stratified holdout partition (Hamilton-Hare).",
         "step3_scheme_none": "No validation (100% training)",
@@ -514,8 +514,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Pruning node {node_id} will log a manual override in the Manual "
             "Override Log and change the model fingerprint. Continue?"
         ),
-        "menu_tree_select_predictor": "Select Predictor",
-        "menu_tree_define_split": "Define Split",
+        "menu_tree_select_predictor": "Select Predictor...",
+        "menu_tree_define_split": "Define Split...",
         "override_title": "Manual Override Log",
         "override_empty": "No manual overrides have been applied.",
         "override_col_time": "Time",
@@ -664,16 +664,30 @@ _STRINGS: dict[str, dict[str, str]] = {
         "data_viewer_node_empty": (
             "No cases for the selected node and partition."
         ),
-        # --- Phase 3.12.g: Gains curves ---
+        # --- Phase 3.12.g / DEC-81: Gains, KS & ROC diagnostic curves ---
         "gains_chart_title_cumulative": "Cumulative gains",
         "gains_chart_title_response": "Response rate",
         "gains_chart_title_lift": "Lift",
+        "gains_chart_title_ks": "KS curve",
+        "gains_chart_title_roc": "ROC curve",
         "gains_chart_axis_percentile": "Percentile",
+        "gains_chart_axis_fpr": "Non-Events % (FPR)",
         "gains_chart_empty": "No gains table to plot.",
         "gains_chart_ref_random": "Random",
         "gains_chart_ref_mean_fmt": "Mean: {pct}",
         "gains_chart_ref_base": "Base (1.0x)",
+        "gains_chart_legend_events": "Events (TPR)",
+        "gains_chart_legend_non_events": "Non-Events (FPR)",
+        "gains_chart_ks_annot_fmt": "KS = {ks:.1f}%",
+        "gains_chart_roc_annot_fmt": "AUC = {auc:.3f} · Gini = {gini:.3f}",
+        "gains_chart_kpi_gini": "Gini",
+        "gains_chart_kpi_ks": "KS",
+        "gains_chart_kpi_ks_val_fmt": "{ks:.1f}% (@ {pop:.0f}% pop)",
+        "gains_chart_kpi_auc": "AUC",
+        "gains_chart_kpi_max_lift": "Max Lift",
         "gains_chart_tooltip_fmt": "{node}\nCum. Population: {pop}\n{metric}: {val}",
+        "gains_chart_tooltip_ks_fmt": "{node}\nCum. Population: {pop}\nEvents (TPR): {tpr}\nNon-Events (FPR): {fpr}\nKS: {ks}",
+        "gains_chart_tooltip_roc_fmt": "{node}\nFPR: {fpr}\nTPR: {tpr}",
         # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
         "menu_file_new_project": "New Project",
         "menu_file_open_project": "Open Project...",
@@ -719,9 +733,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_view_format_active": "Format Active View...",
         "menu_tree_define_variable": "Define Variable...",
         "menu_tree_advanced_options": "Advanced Options...",
-        "menu_window_split_side_by_side": "Split Side-by-Side",
-        "menu_window_close_active": "Close Active Tree",
-        "menu_window_close_others": "Close Other Trees",
+        "menu_window_close_active": "Close This Tab",
+        "menu_window_close_others": "Close All Except This",
         "menu_window_next_tree": "Next Tree",
         "menu_window_prev_tree": "Previous Tree",
         "menu_help_shortcuts": "Keyboard Shortcuts Reference",
@@ -838,11 +851,6 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_export_rules": "Rules (SQL/Python/Decision)...",
         "menu_export_summary": "Summary (Markdown/HTML)...",
         "menu_cycle_focus": "Cycle Focus",
-        "split_empty_hint": "Add a second tree to compare side-by-side.",
-        "split_summary_fmt": (
-            "Engine: {engine}\nState: {state}\n"
-            "Nodes: {nodes} | Leaves: {leaves}\nFingerprint: {fp}"
-        ),
         "tree_col_node": "Node",
         "tree_col_depth": "Depth",
         "tree_col_n": "N",
@@ -946,7 +954,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Select the tree engine, choose predictors, and configure options."
         ),
         "wiz2_s2_group_engine": "Tree Algorithm",
-        "wiz2_s2_btn_intervals": "Intervals...",
+        "wiz2_s2_btn_intervals": "Intervals",
+        "wiz2_s3_intervals_marker_fmt": "{col} · [Intervals]",
         "wiz2_s2_intervals_tip": (
             "Available for CHAID / Exhaustive CHAID when a Continuous predictor is selected."
         ),
@@ -1041,9 +1050,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_data_prev": "Previous",
         "v2p_data_next": "Next",
         "v2p_data_copy_tsv": "Copy TSV",
-        "v2p_gains_sub_table": "Gains Table",
-        "v2p_gains_sub_charts": "Charts (Gains / Lift)",
-        "v2p_gains_sub_risks": "Risks & Classification",
+        "v2p_gains_sub_table": "Gains",
+        "v2p_gains_sub_charts": "Charts (Lift · KS · ROC)",
+        "v2p_gains_sub_risks": "Risks",
         "v2p_gains_sub_stability": "OOS / OOT Stability",
         "v2p_gains_btn_format": "Format...",
         "v2p_gains_fmt_title": "Format Gains Table",
@@ -1446,10 +1455,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "uni_exp_pred_summary_fmt": "{n} predictor(s) selected: {names}",
         "uni_exp_grp_columns": "Columns to Export (Training-fitted, zero leakage)",
-        "uni_exp_col_pd": "pd_<predictor> — Leaf default probability",
-        "uni_exp_col_node": "node_<predictor> — Terminal node ID",
-        "uni_exp_col_bin": "bin_<predictor> — Human-readable segment label",
-        "uni_exp_col_logit_pd": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
+        "uni_exp_col_pd": "pd_<var> — Governed Leaf PD",
+        "uni_exp_col_node": "node_<var> — Terminal Node ID",
+        "uni_exp_col_bin": "bin_<var> — Segment Label",
+        "uni_exp_col_logit_pd": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
         "uni_exp_col_logit_pd_tip": (
             "Computes finite log-odds ln(p / (1 - p)) for binary logistic regression "
             "without emitting +/-inf."
@@ -1504,10 +1513,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         # --- Phase 9.2C-2: Master-Detail Univariate Studio & Scope Provenance (DEC-59..60) ---
         "uni_cfg_target": "Target:",
         "uni_cfg_engine": "Engine:",
+        "uni_engine_placeholder": "-- Select engine --",
+        "uni_engine_required_tip": "Select a modeling engine before running univariate screening.",
         "uni_cfg_validation": "Validation:",
         "uni_cfg_governance": "Governance:",
-        "uni_val_holdout": "Holdout",
-        "uni_val_cv": "K-Fold CV",
+        "uni_val_holdout": "Holdout (70% / 30%)",
+        "uni_val_holdout_fmt": "Holdout ({train}% / {test}%)",
+        "uni_val_cv": "Cross-Validation (5-fold)",
+        "uni_val_cv_fmt": "Cross-Validation ({k}-fold)",
         "uni_val_none": "None",
         "uni_filter_search_ph": "Filter results...",
         "uni_filter_leaves_ge2": "Leaves ≥ 2",
@@ -1558,6 +1571,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         # --- Phase 9.2D: Standalone Univariate Studio Window (DEC-61) ---
         "uni_dock_config_title": "Configuration",
         "uni_btn_toggle_config": "Configuration",
+        "uni_tab_variables": "Variables",
+        "uni_tab_parameters": "Parameters",
+        "uni_run_hint_target_engine": "Select a target and an engine in Parameters",
+        "uni_run_hint_target": "Select a target variable",
+        "uni_run_hint_engine": "Select an engine in Parameters",
+        "uni_run_hint_candidates": "Select at least one predictor",
         "uni_sec_target": "1. Target & Event of Interest",
         "uni_cfg_target_class": "Event / Interest class:",
         "uni_cfg_target_label": "Event label:",
@@ -1582,6 +1601,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_kpi_with_splits": "With splits (≥2)",
         "uni_kpi_monotonic": "Monotonic",
         "uni_kpi_best_gini": "Best Gini",
+        "uni_kpi_best_ks": "Best KS",
         "uni_rule_mode_clean": "Clean rule",
         "uni_rule_mode_mrm": "MRM header",
         "uni_rule_mode_clean_tip": (
@@ -1643,12 +1663,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "term_custom_uni_gov_tooltip": (
             "CUSTOM (Non-regulatory): custom smoothing or floor settings."
         ),
-        "term_banking_uni_exp_col_pd": "pd_<predictor> — Leaf PD (governed)",
-        "term_research_uni_exp_col_pd": "pd_<predictor> — Leaf Event Rate (raw)",
-        "term_custom_uni_exp_col_pd": "pd_<predictor> — Leaf Event Rate (custom)",
-        "term_banking_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (PD governed)",
-        "term_research_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (Event Rate raw)",
-        "term_custom_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
+        "term_banking_uni_exp_col_pd": "pd_<var> — Governed Leaf PD",
+        "term_research_uni_exp_col_pd": "p_<var> — Raw Leaf Probability",
+        "term_custom_uni_exp_col_pd": "p_<var> — Leaf Probability (custom)",
+        "term_banking_uni_exp_col_logit": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
+        "term_research_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
+        "term_custom_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
         # Phase 9.3 (DEC-66..71) — Dynamic Advanced Options, 1-SE Pruning & Weight Stratification
         "wiz2_adv_tab_stopping": "Stopping Rules",
         "wiz2_adv_tab_chaid": "CHAID",
@@ -1700,6 +1720,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s3_stratify_label": "Stratify by:",
         "wiz2_s3_stratify_count": "Row count",
         "wiz2_s3_stratify_weight": "Sample weight",
+        "wiz2_s3_stratify_hint_no_weight": "Requires a weight column in Step 2",
         "wiz2_s3_stratify_disabled_no_weight_tip": "Select a sample weight column in Step 2 to enable weighted mass stratification.",
         "wiz2_s3_stratify_disabled_none_tip": "Stratification is not applicable when Validation Scheme is 'No validation (100% Training)'.",
         "wiz2_s3_stratify_active_tip": "Balance train/test or CV folds by physical row count or by cumulative sample weight mass.",
@@ -1740,6 +1761,341 @@ _STRINGS: dict[str, dict[str, str]] = {
             "increase cell row Actual: {event} × column Predicted: {other}."
         ),
         "wiz2_adv_priors_adj_costs_inline_hint": "Requires non-uniform costs in the Costs tab.",
+        # --- Phase 9.4 Interactive Tree Editing (DEC-77) ---
+        "menu_tree_interactive_section": "Interactive Editing",
+        "menu_tree_grow_one_level": "Grow Tree One Level",
+        "menu_tree_remove_one_level": "Remove Tree One Level",
+        "menu_tree_grow_branch": "Grow Branch",
+        "menu_tree_remove_branch": "Remove Branch",
+        "menu_tree_select_surrogate": "Select Surrogate...",
+        "menu_tree_move_left": "Move Node Left",
+        "menu_tree_move_right": "Move Node Right",
+        "ctx_grow_one_level": "Grow Node One Level",
+        "ctx_grow_branch": "Grow Branch",
+        "ctx_select_predictor": "Select Predictor...",
+        "ctx_select_surrogate": "Select Surrogate...",
+        "ctx_define_split": "Define Split...",
+        "ctx_move_left": "Move Node Left",
+        "ctx_move_right": "Move Node Right",
+        "ctx_edit_locked_tip": "Switch to Training sample to perform structural edits.",
+        "mrm_strip_reason_hint": "Document the business, risk, or analytical rationale for this edit...",
+        "mrm_strip_custom_banner": (
+            "CUSTOM governance mode — non-regulatory parameters active. "
+            "A structured MRM justification is still required for audit traceability."
+        ),
+        "mrm_strip_counter_fmt": "{n}/{min_n} non-whitespace characters minimum ({mode} MRM)",
+        "mrm_strip_research_optional": "Optional in RESEARCH mode (recorded in the audit trail if provided).",
+        "iedit_def_mrm_hint_warn_fmt": "MRM justification: {n} / {min_n} min characters",
+        "iedit_def_mrm_hint_ok_fmt": "✓ Valid MRM justification ({n})",
+        "iedit_def_apply_tip_mrm_fmt": "Enter at least {min_n} non-whitespace characters in the MRM justification to enable Apply ({n}/{min_n}).",
+        "iedit_def_apply_tip_split_invalid": "Resolve the split specification errors above to enable Apply.",
+        "iedit_btn_apply": "Apply",
+        "iedit_quick_node_fmt": "{action} — Node {node_id}",
+        "iedit_msg_ccp_committed": "Active CCP prune committed as base; earlier undo entries cleared.",
+        "iedit_err_univariate": "Structural edits are only available for multivariate trees.",
+        "iedit_err_requires_leaf": "This action requires a terminal leaf node.",
+        "iedit_err_requires_internal": "This action requires an internal split node.",
+        "iedit_err_no_cache": "Retrain the model to enable interactive re-fitting.",
+        "iedit_err_no_score_split": "The active engine does not support scoring manual splits.",
+        "iedit_err_no_surrogate_support": "The active engine has no surrogate split capability.",
+        "iedit_err_no_surrogates": "No surrogate splits are available for this node.",
+        "iedit_err_root_no_move": "The root node has no siblings to reorder.",
+        "iedit_err_threshold_no_move": "Threshold splits have a fixed left (<=) / right (>) order.",
+        "iedit_err_already_leftmost": "This node is already the leftmost sibling.",
+        "iedit_err_already_rightmost": "This node is already the rightmost sibling.",
+        "iedit_skip_constant": "Constant at node",
+        "iedit_skip_no_split": "No valid split",
+        "iedit_skip_min_child": "Violates minimum child size/weight",
+        "iedit_badge_current": "Current",
+        "iedit_ineligible_tip_fmt": "Ineligible predictor: {reason}",
+        "iedit_col_improvement": "Improvement",
+        "iedit_col_delta_i": "ΔI",
+        "iedit_col_stat_quest": "F (QUEST)",
+        "iedit_col_p_value": "p-value",
+        "iedit_col_g2": "G²",
+        "iedit_col_f_stat": "F",
+        "iedit_col_chi2": "Chi-square",
+        "iedit_col_adj_p": "Adj. p",
+        "iedit_col_predictor": "Predictor",
+        "iedit_col_type": "Type",
+        "iedit_col_branches": "Branches",
+        "iedit_col_split_preview": "Split Preview",
+        "iedit_col_rank": "Rank",
+        "iedit_col_lambda_w": "Agreement λ_w",
+        "iedit_sel_pred_title": "Select Predictor — Node {node_id}",
+        "iedit_sel_pred_header_fmt": "Node {node_id} (n = {n}) · Engine: {engine} · Current: {current}",
+        "iedit_none_leaf": "None (leaf)",
+        "iedit_quest_single_pred_note": (
+            "Note: QUEST p-values reflect single-predictor forced evaluation "
+            "and are not directly comparable to training-time Bonferroni adjustments."
+        ),
+        "iedit_btn_copy_tsv": "Copy TSV",
+        "iedit_btn_apply_split": "Apply Split",
+        "iedit_sel_surr_title": "Select Surrogate — Node {node_id}",
+        "iedit_sel_surr_header_fmt": "Node {node_id} · Engine: {engine} · Primary: {current}",
+        "iedit_surr_tooltip_fmt": "Raw agreement: {agreement} | Majority: {majority} | n_used: {n_used} | invert: {invert}",
+        "iedit_btn_promote_surrogate": "Promote Surrogate",
+        "iedit_def_title": "Define Split — Node {node_id}",
+        "iedit_def_node_fmt": "Node {node_id} (n = {n})",
+        "iedit_def_arity_binary": "{engine} · Binary (2 branches)",
+        "iedit_def_arity_multi": "{engine} · Multiway (≥ 2 branches)",
+        "iedit_def_predictor_lbl": "Predictor:",
+        "iedit_def_preview_title": "Live Split Preview (Training rows)",
+        "menu_file_close_project": "Close Project",
+        "dlg_close_project_body": (
+            "Close the current project and clear all open trees? "
+            "Unsaved changes will be lost."
+        ),
+        "menu_window_close_univariate": "Close Only Univariate Trees [U]",
+        "menu_window_close_all": "Close All Project Trees",
+        "dlg_close_univariate_body": (
+            "Close {n} univariate tree(s) [U]? "
+            "Multivariate trees will be preserved."
+        ),
+        "dlg_close_all_trees_body": (
+            "Close all {n} open tree(s)? "
+            "The loaded dataset will remain available."
+        ),
+        "msg_no_univariate_trees": "No univariate trees [U] are currently open.",
+        "inspection_mode_banner": (
+            "Project loaded in inspection mode — retrain the model to enable "
+            "interactive tree growth or split editing."
+        ),
+        "iedit_grow_no_split_title": "Unable to Expand Node",
+        "iedit_grow_no_split_body": (
+            "The node could not be split automatically under the current "
+            "stopping criteria ({detail}).\n\n"
+            "Use 'Select Predictor...' or 'Define Split...' to force an "
+            "analytical split manually."
+        ),
+        "iedit_grow_reason_rama_insuficiente": "insufficient observations to meet minimum branch size",
+        "iedit_grow_reason_sin_split": "no statistically valid split was found",
+        "iedit_grow_reason_min_parent": "node size is below the minimum parent size",
+        "iedit_grow_reason_min_child": "child branches would be below the minimum child size",
+        "iedit_grow_reason_max_depth": "maximum allowed tree depth was reached",
+        "iedit_grow_reason_pure": "the node is already pure (single class)",
+        "iedit_grow_reason_generic": "stopping rules prevented further automatic splitting",
+        "iedit_col_node": "Branch",
+        "iedit_col_range_cats": "Range / Categories",
+        "iedit_col_n": "n",
+        "iedit_def_deciles_fmt": "Observed range: [{lo}, {hi}] · Deciles: {deciles}",
+        "iedit_def_cutpoint_fmt": "Cutpoint {n}:",
+        "iedit_def_non_increasing_err": "Cutpoints must be strictly increasing.",
+        "iedit_btn_add_cutpoint": "Add Cutpoint",
+        "iedit_btn_remove_cutpoint": "Remove Cutpoint",
+        "iedit_btn_add_cut": "Add Cut",
+        "iedit_btn_remove_cut": "Remove Cut",
+        "iedit_ord_cut_active": "── [CUT] ──",
+        "iedit_ord_cut_inactive": "· · · (no cut) · · ·",
+        "iedit_btn_new_group": "New Group",
+        "iedit_btn_delete_group": "Delete Group",
+        "iedit_btn_move_left": "Move Left",
+        "iedit_btn_move_right": "Move Right",
+        "iedit_nom_group_fmt": "Group {n}",
+        "iedit_nom_cov_complete": "100% categories assigned",
+        "iedit_nom_unassigned_fmt": "{n} unassigned",
+        "iedit_nom_duplicate_err": "Duplicate category assignment detected.",
+        "iedit_nom_empty_group_err": "Every group must contain at least one category.",
+        "iedit_nom_arity_binary_err": "Binary engine requires exactly 2 groups.",
+        "iedit_nom_arity_multi_err": "At least 2 groups are required.",
+        "wiz2_s4_banking_floor_tip": (
+            "Prudential PD floor (BCBS CRE 32.4 minimum 0.0005). Any value >= 0.0005 "
+            "with Jeffreys Bayesian smoothing active remains strictly BANKING."
+        ),
+        "about_brand_subtitle": "RISK SEGMENTATION WORKBENCH",
+        "gov_details_title": "Governance Configuration Diagnostics",
+        "gov_details_custom_intro": (
+            "This project uses a non-regulatory CUSTOM governance configuration "
+            "(loaded from an external, scripted, or legacy artifact) that relaxes "
+            "one or more prudential BANKING invariants."
+        ),
+        "gov_details_std_intro": (
+            "Active governance configuration for the selected model tree."
+        ),
+        "gov_details_mode_lbl": "Active mode:",
+        "gov_details_invariants_lbl": "Relaxed invariants:",
+        "gov_details_guidance": (
+            "To restore full regulatory compliance (SR 11-7 / BCBS CRE 32.4), "
+            "retrain the model in BANKING mode with Jeffreys smoothing enabled "
+            "and a PD floor >= 0.0005."
+        ),
+        "mrm_cat_business_policy": "Business Policy",
+        "mrm_cat_monotonicity": "Monotonicity",
+        "mrm_cat_regulatory_alignment": "Regulatory Alignment",
+        "mrm_cat_low_sample_stability": "Low Sample Stability",
+        "mrm_cat_other": "Other",
+        "pred_type_continuous": "Continuous",
+        "pred_type_ordinal": "Ordinal",
+        "pred_type_nominal": "Nominal",
+        "iedit_sel_pred_hint_none": (
+            "Select an eligible candidate predictor row to enable Apply Split."
+        ),
+        "iedit_sel_pred_hint_no_eligible": (
+            "No eligible candidate predictors are available to split this node."
+        ),
+        "iedit_def_err_min_child_size": (
+            "One or more branches fall below the minimum child node size."
+        ),
+        "iedit_def_err_min_child_weight": (
+            "One or more branches fall below the minimum child node weight."
+        ),
+        "iedit_def_err_empty_branch": (
+            "Every branch must contain at least one training observation."
+        ),
+        "iedit_def_err_binary_required": (
+            "This engine requires a strictly binary split (2 branches)."
+        ),
+        "iedit_def_err_out_of_bounds": (
+            "Cutpoints must lie strictly within the observed predictor range."
+        ),
+        "iedit_def_err_invalid_spec": (
+            "The proposed split specification is not valid for this node."
+        ),
+        "prune_zone_manual_title": "Manual Subtree Pruning",
+        "prune_zone_auto_title": "Automated Breiman m-SE Pruning",
+        "defvar_intervals_reason_engine": (
+            "CHAID intervals apply only when using a CHAID or Exhaustive CHAID engine."
+        ),
+        "defvar_intervals_reason_role": (
+            "CHAID intervals apply only to predictor variables (not Target, Weight, or Population)."
+        ),
+        "defvar_intervals_reason_non_cont": (
+            "CHAID intervals apply only to Continuous predictor variables."
+        ),
+        "mrm2_ecl_warn_both": (
+            "MRM notice: this model has {overrides} manual override(s) and pending or stale "
+            "OOS/OOT validation metrics. Re-evaluate validation before regulatory reporting."
+        ),
+        "mrm2_ecl_warn_overrides_only": (
+            "MRM notice: this model has {overrides} manual override(s) recorded in the audit trail."
+        ),
+        "mrm2_ecl_warn_stale_only": (
+            "MRM notice: OOS/OOT validation metrics are pending or stale. Re-evaluate validation "
+            "before regulatory reporting."
+        ),
+        "mrm2_ecl_csv_hint": (
+            "Select a scored portfolio CSV containing pd_current, lgd, ead, exposure_id, "
+            "days_past_due, and pd_initial to enable Calculate."
+        ),
+        "mrm2_cc_empty_hint": (
+            "Configure Champion, Challenger, and evaluation dataset above, then click Execute "
+            "to compute comparative discrimination and calibration metrics."
+        ),
+        "wiz2_s1_btn_configure_pop_ok": "Included Categories...",
+        "wiz2_s1_btn_configure_pop_ok_fmt": "Included Categories ({sel}/{total})...",
+        "wiz2_pop_dlg_title": "Population Filter — Included Categories",
+        "wiz2_pop_dlg_search_placeholder": "Search values...",
+        "wiz2_pop_dlg_select_all": "Select All",
+        "wiz2_pop_dlg_clear_all": "Clear All",
+        "wiz2_pop_dlg_counter_fmt": "{sel} of {total} categories included",
+        "wiz2_adv_max_depth_tip": (
+            "0 = root node only (interactive construction from Node 0); "
+            "1–20 = automatic tree depth."
+        ),
+        "iedit_ord_col_category": "Category",
+        "iedit_ord_col_n": "n",
+        "iedit_ord_col_group": "Group",
+        "iedit_ord_col_cut_below": "Cut Below",
+        "mrm2_cc_btn_export_report": "Export Report...",
+        "mrm2_cc_export_dialog_title": "Export Comparison Report",
+        "mrm2_cc_export_filter": "CSV Report (*.csv);;Markdown Report (*.md)",
+        "node_tip_predicted": "Predicted",
+        "node_tip_impurity": "Impurity (I_G)",
+        "node_tip_reason": "Reason",
+        "node_tip_split": "Split",
+        "node_tip_pruned_override": "Manual override: Pruned [P]",
+        # --- DEC-81: Institutional finish (Pass 1) ---
+        "dec81_algo_family_classical": "Classical Recursive Partitioning",
+        "dec81_algo_family_specialized": "Specialized Engines",
+        "dec81_algo_catalog_label": "Algorithm catalog",
+        "dec81_algo_empty_prompt": "Select an algorithm in the catalog to inspect its technical specification and MRM requirements.",
+        "dec81_algo_lbl_family": "Family",
+        "dec81_algo_lbl_arity": "Split arity",
+        "dec81_algo_arity_multi": "Multi-way",
+        "dec81_algo_arity_binary": "Binary",
+        "dec81_algo_lbl_targets": "Supported target types",
+        "dec81_algo_tgt_binary": "Binary",
+        "dec81_algo_tgt_categorical": "Categorical (multiclass)",
+        "dec81_algo_tgt_continuous": "Continuous",
+        "dec81_algo_lbl_caps": "Active capabilities",
+        "dec81_algo_cap_pruning": "Cost-Complexity Pruning",
+        "dec81_algo_cap_surrogates": "Surrogate Splits",
+        "dec81_algo_cap_costs": "Misclassification Costs & Priors",
+        "dec81_algo_cap_merging": "Multi-way Category Merging",
+        "dec81_algo_lbl_citation": "Primary reference",
+        "dec81_algo_lbl_governance": "MRM governance note",
+        "dec81_algo_desc_chaid": "Chi-square automatic interaction detection. Grows multi-way trees by merging predictor categories that are statistically indistinguishable and splitting on the most significant predictor.",
+        "dec81_algo_desc_chaid_exhaustive": "Exhaustive variant of CHAID. Keeps merging categories until only two groups remain and then selects the best-supported partition, which reduces the sensitivity to the merging threshold.",
+        "dec81_algo_desc_crt": "Classification and Regression Trees. Grows strictly binary trees by searching the split with the largest impurity reduction, with cost-complexity pruning and surrogate splits for missing values.",
+        "dec81_algo_desc_quest": "Quick, Unbiased, Efficient Statistical Tree. Chooses the split variable with significance tests before selecting the cut point, removing the bias toward predictors with many levels. Splits are binary.",
+        "dec81_algo_gov_chaid": "Bonferroni multiplicity adjustment limits spurious splits. Every run is exactly reproducible from its immutable SplitConfig and SHA-256 params_fingerprint.",
+        "dec81_algo_gov_chaid_exhaustive": "Bonferroni-adjusted p-values govern every split. The frozen SplitConfig and its SHA-256 params_fingerprint guarantee exact reproducibility of the merge path.",
+        "dec81_algo_gov_crt": "Cost-complexity pruning limits overfitting. Priors and misclassification costs are part of the SplitConfig fingerprint, so results reproduce exactly.",
+        "dec81_algo_gov_quest": "Unbiased variable selection avoids favouring high-cardinality predictors. The configuration is frozen in SplitConfig and fingerprinted with SHA-256 for exact reproducibility.",
+        "btn_accept": "OK",
+        "dec81_sc_title": "Keyboard Shortcuts Reference",
+        "dec81_sc_col_action": "Action",
+        "dec81_sc_col_shortcut": "Shortcut",
+        "dec81_sc_cat_file": "File",
+        "dec81_sc_cat_edit": "Edit",
+        "dec81_sc_cat_tree": "Tree & Canvas",
+        "dec81_sc_cat_mrm": "Validation & MRM",
+        "dec81_sc_cat_window": "Window & Help",
+        "dec81_sc_wheel_action": "Zoom the tree canvas",
+        "dec81_sc_wheel_keys": "Ctrl + Mouse Wheel",
+        "dec81_gg_title": "Governance Modes Guide",
+        "dec81_gg_intro": "TreeGov provides two official governance modes in the GUI. The mode is chosen in the wizard, stamped on the tree and enforced consistently by every downstream dialog and export.",
+        "dec81_gg_col_topic": "Control",
+        "dec81_gg_mode_banking": "BANKING — MRM / IFRS 9",
+        "dec81_gg_mode_research": "RESEARCH — Raw",
+        "dec81_gg_row_purpose": "Intended use",
+        "dec81_gg_row_estimator": "Probability estimator",
+        "dec81_gg_row_floor": "PD floor",
+        "dec81_gg_row_immutable": "Configuration immutability",
+        "dec81_gg_row_fingerprint": "Reproducibility stamp",
+        "dec81_gg_row_interventions": "Manual interventions",
+        "dec81_gg_banking_purpose": "Regulated credit-risk models validated under MRM and IFRS 9 expectations.",
+        "dec81_gg_research_purpose": "Exploratory and academic analysis on raw empirical rates.",
+        "dec81_gg_banking_estimator": "Jeffreys estimator (Beta(½, ½) prior) smooths every node probability.",
+        "dec81_gg_research_estimator": "Raw empirical frequencies, no smoothing.",
+        "dec81_gg_banking_floor": "0.0005 (BCBS CRE 32.4, non-sovereign exposures); it can only be raised.",
+        "dec81_gg_research_floor": "No PD floor is applied.",
+        "dec81_gg_both_immutable": "SplitConfig is a frozen configuration: a trained tree cannot be silently altered.",
+        "dec81_gg_both_fingerprint": "A SHA-256 params_fingerprint stamps the full configuration.",
+        "dec81_gg_banking_interventions": "MRM justification is mandatory (category plus a reason of at least 10 characters) and is stored in the audit trail.",
+        "dec81_gg_research_interventions": "Justification is optional (category defaults to Other); interventions are still recorded.",
+        "dec81_gg_footer": "Models loaded from external or legacy artifacts that relax BANKING invariants are shown as CUSTOM (non-regulatory) and flagged with an amber banner.",
+        "menu_help_academic_refs": "Academic & Regulatory References...",
+        "dec81_ar_title": "Academic & Regulatory References",
+        "dec81_ar_intro": "Primary sources behind the algorithms, statistics and governance controls. Links open the official DOI or publisher page in your browser.",
+        "dec81_ar_search_placeholder": "Filter references (author, year, topic)...",
+        "dec81_ar_counter_fmt": "{shown} of {total} references shown",
+        "dec81_ar_no_match": "No references match the filter.",
+        "dec81_ar_cat_chaid": "CHAID & Exhaustive CHAID",
+        "dec81_ar_cat_crt": "C&RT & Pruning",
+        "dec81_ar_cat_quest": "QUEST",
+        "dec81_ar_cat_stats": "Validation, Inference & MRM Statistics",
+        "dec81_ar_cat_regulatory": "Regulatory Frameworks",
+        "dec81_ar_open_source": "Open source",
+        "dec81_ar_reg_sr117": "Supervisory guidance on model risk management: development, validation, governance and use of models.",
+        "dec81_ar_reg_bcbs": "Basel Framework, IRB approach risk components: probability of default estimation and floors.",
+        "dec81_ar_reg_eba": "EBA guidelines on PD estimation, LGD estimation and the treatment of defaulted exposures.",
+        "dec81_ar_reg_ifrs9": "Financial Instruments: classification, measurement and the expected credit loss impairment model.",
+        "btn_reset": "Reset",
+        "gains_copy_full_panel": "Copy full panel (KPIs + 5 charts)",
+        "gains_copy_this_chart": "Copy this chart (PNG)",
+        "gains_copy_full_panel_ctx": "Copy full panel (PNG)",
+        "gains_copy_chart_cumulative": "Cumulative Gains",
+        "gains_copy_chart_ks": "KS Curve",
+        "gains_copy_chart_roc": "ROC Curve",
+        "gains_copy_chart_response": "Response Rate",
+        "gains_copy_chart_lift": "Lift",
+        "explorer_ctx_rename_project": "Rename Project...",
+        "explorer_ctx_save_project_as": "Save Project As...",
+        "dlg_rename_project_title": "Rename Project",
+        "dlg_rename_project_label": "Project name:",
+        "dlg_rename_project_err_empty": "Project name cannot be empty.",
+        "dlg_rename_project_err_max_len": "Project name must be at most {max_len} characters.",
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -1889,14 +2245,14 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Aviso: la columna seleccionada tiene valores faltantes (NaN). "
             "Codifíquelos como string en el CSV antes de continuar."
         ),
-        "wizard_population_ok_title": "Valores OK de población",
+        "wizard_population_ok_title": "Filtro de población",
         "wizard_population_ok_hint": (
-            "Marque todos los valores que deban tratarse como OK. Cada "
-            "valor no marcado se convierte en un motivo de exclusión."
+            "Marque todas las categorías que deban incluirse en la población. "
+            "Cada categoría no marcada se convierte en un motivo de exclusión."
         ),
         "wizard_population_ok_col_value": "Valor",
         "wizard_population_ok_col_count": "Filas",
-        "wizard_population_ok_col_ok": "OK",
+        "wizard_population_ok_col_ok": "Incluida",
         "step3_title": "Paso 3 — Esquema de validación",
         "step3_subtitle": "Partición holdout estratificada (Hamilton-Hare).",
         "step3_scheme_none": "Sin validación (100% entrenamiento)",
@@ -2239,8 +2595,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "el Manual Override Log y alterará el fingerprint del modelo. "
             "¿Continuar?"
         ),
-        "menu_tree_select_predictor": "Seleccionar Predictor",
-        "menu_tree_define_split": "Definir Corte",
+        "menu_tree_select_predictor": "Seleccionar Predictor...",
+        "menu_tree_define_split": "Definir División...",
         "override_title": "Registro de Intervenciones Manuales",
         "override_empty": "No se han aplicado intervenciones manuales.",
         "override_col_time": "Hora",
@@ -2389,16 +2745,30 @@ _STRINGS: dict[str, dict[str, str]] = {
         "data_viewer_node_empty": (
             "No hay casos para el nodo y la partición seleccionados."
         ),
-        # --- Phase 3.12.g: Gains curves ---
+        # --- Phase 3.12.g / DEC-81: Gains, KS & ROC diagnostic curves ---
         "gains_chart_title_cumulative": "Ganancias acumuladas",
         "gains_chart_title_response": "Tasa de respuesta",
         "gains_chart_title_lift": "Elevación",
+        "gains_chart_title_ks": "Curva KS",
+        "gains_chart_title_roc": "Curva ROC",
         "gains_chart_axis_percentile": "Percentil",
+        "gains_chart_axis_fpr": "No Eventos % (FPR)",
         "gains_chart_empty": "No hay tabla de ganancias que dibujar.",
         "gains_chart_ref_random": "Azar",
         "gains_chart_ref_mean_fmt": "Media: {pct}",
         "gains_chart_ref_base": "Base (1.0x)",
+        "gains_chart_legend_events": "Eventos (TPR)",
+        "gains_chart_legend_non_events": "No Eventos (FPR)",
+        "gains_chart_ks_annot_fmt": "KS = {ks:.1f}%",
+        "gains_chart_roc_annot_fmt": "AUC = {auc:.3f} · Gini = {gini:.3f}",
+        "gains_chart_kpi_gini": "Gini",
+        "gains_chart_kpi_ks": "KS",
+        "gains_chart_kpi_ks_val_fmt": "{ks:.1f}% (@ {pop:.0f}% pob.)",
+        "gains_chart_kpi_auc": "AUC",
+        "gains_chart_kpi_max_lift": "Lift Máx.",
         "gains_chart_tooltip_fmt": "{node}\nPob. Acumulada: {pop}\n{metric}: {val}",
+        "gains_chart_tooltip_ks_fmt": "{node}\nPob. Acumulada: {pop}\nEventos (TPR): {tpr}\nNo Eventos (FPR): {fpr}\nKS: {ks}",
+        "gains_chart_tooltip_roc_fmt": "{node}\nFPR: {fpr}\nTPR: {tpr}",
         # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
         "menu_file_new_project": "Nuevo proyecto",
         "menu_file_open_project": "Abrir proyecto...",
@@ -2444,9 +2814,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_view_format_active": "Formato de vista activa...",
         "menu_tree_define_variable": "Definir variable...",
         "menu_tree_advanced_options": "Opciones avanzadas...",
-        "menu_window_split_side_by_side": "Dividir lado a lado",
-        "menu_window_close_active": "Cerrar árbol activo",
-        "menu_window_close_others": "Cerrar otros árboles",
+        "menu_window_close_active": "Cerrar esta pestaña",
+        "menu_window_close_others": "Cerrar todas menos esta",
         "menu_window_next_tree": "Árbol siguiente",
         "menu_window_prev_tree": "Árbol anterior",
         "menu_help_shortcuts": "Referencia de atajos de teclado",
@@ -2569,11 +2938,6 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_export_rules": "Reglas (SQL/Python/Decisión)...",
         "menu_export_summary": "Resumen (Markdown/HTML)...",
         "menu_cycle_focus": "Alternar foco",
-        "split_empty_hint": "Añada un segundo árbol para comparar lado a lado.",
-        "split_summary_fmt": (
-            "Motor: {engine}\nEstado: {state}\n"
-            "Nodos: {nodes} | Hojas: {leaves}\nHuella: {fp}"
-        ),
         "tree_col_node": "Nodo",
         "tree_col_depth": "Profundidad",
         "tree_col_n": "N",
@@ -2677,7 +3041,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Seleccione el motor del árbol, elija predictores y configure opciones."
         ),
         "wiz2_s2_group_engine": "Algoritmo del Árbol",
-        "wiz2_s2_btn_intervals": "Intervalos...",
+        "wiz2_s2_btn_intervals": "Intervalos",
+        "wiz2_s3_intervals_marker_fmt": "{col} · [Intervalos]",
         "wiz2_s2_intervals_tip": (
             "Disponible para CHAID / CHAID Exhaustivo cuando se selecciona un predictor Continuo."
         ),
@@ -2750,7 +3115,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "canvas_empty_hint": "Entrene o abra un árbol de decisión para inspeccionar su estructura aquí.",
         "ctx_prune_branch": "Podar Rama...",
-        "ctx_prune_locked_tip": "Cambie a la muestra Training para podar ramas.",
+        "ctx_prune_locked_tip": "Cambie a la muestra Entrenamiento para podar ramas.",
         "ctx_prune_leaf_tip": "Las hojas terminales no se pueden podar.",
         "ctx_inspect_cases": "Inspeccionar Casos (Visor de Datos)",
         "ctx_view_rules": "Ver Reglas (Subárbol)",
@@ -2772,9 +3137,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_data_prev": "Anterior",
         "v2p_data_next": "Siguiente",
         "v2p_data_copy_tsv": "Copiar TSV",
-        "v2p_gains_sub_table": "Tabla de Ganancias",
-        "v2p_gains_sub_charts": "Gráficos (Ganancias / Lift)",
-        "v2p_gains_sub_risks": "Riesgos y Clasificación",
+        "v2p_gains_sub_table": "Ganancias",
+        "v2p_gains_sub_charts": "Gráficos (Lift · KS · ROC)",
+        "v2p_gains_sub_risks": "Riesgos",
         "v2p_gains_sub_stability": "Estabilidad OOS / OOT",
         "v2p_gains_btn_format": "Formato...",
         "v2p_gains_fmt_title": "Formato de Tabla de Ganancias",
@@ -3176,10 +3541,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "uni_exp_pred_summary_fmt": "{n} predictor(es) seleccionado(s): {names}",
         "uni_exp_grp_columns": "Columnas a exportar (ajustadas en Entrenamiento, sin fuga)",
-        "uni_exp_col_pd": "pd_<predictor> — Probabilidad de incumplimiento por hoja",
-        "uni_exp_col_node": "node_<predictor> — ID de nodo terminal",
-        "uni_exp_col_bin": "bin_<predictor> — Etiqueta legible del segmento",
-        "uni_exp_col_logit_pd": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
+        "uni_exp_col_pd": "pd_<var> — PD de hoja (gobernada)",
+        "uni_exp_col_node": "node_<var> — ID de nodo terminal",
+        "uni_exp_col_bin": "bin_<var> — Etiqueta de segmento",
+        "uni_exp_col_logit_pd": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
         "uni_exp_col_logit_pd_tip": (
             "Calcula log-odds finitos ln(p / (1 - p)) para regresión logística binaria "
             "sin emitir +/-inf."
@@ -3234,10 +3599,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         # --- Phase 9.2C-2: Master-Detail Univariate Studio & Scope Provenance (DEC-59..60) ---
         "uni_cfg_target": "Objetivo:",
         "uni_cfg_engine": "Motor:",
+        "uni_engine_placeholder": "-- Seleccione motor --",
+        "uni_engine_required_tip": "Seleccione un motor de modelado antes de ejecutar el cribado univariado.",
         "uni_cfg_validation": "Validación:",
         "uni_cfg_governance": "Gobernanza:",
-        "uni_val_holdout": "Holdout",
-        "uni_val_cv": "CV K-Pliegues",
+        "uni_val_holdout": "Partición (70% / 30%)",
+        "uni_val_holdout_fmt": "Partición ({train}% / {test}%)",
+        "uni_val_cv": "Validación Cruzada (5-fold)",
+        "uni_val_cv_fmt": "Validación Cruzada ({k}-fold)",
         "uni_val_none": "Ninguna",
         "uni_filter_search_ph": "Filtrar resultados...",
         "uni_filter_leaves_ge2": "Hojas ≥ 2",
@@ -3288,6 +3657,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         # --- Phase 9.2D: Standalone Univariate Studio Window (DEC-61) ---
         "uni_dock_config_title": "Configuración",
         "uni_btn_toggle_config": "Configuración",
+        "uni_tab_variables": "Variables",
+        "uni_tab_parameters": "Parámetros",
+        "uni_run_hint_target_engine": "Seleccione un objetivo y un motor en Parámetros",
+        "uni_run_hint_target": "Seleccione una variable objetivo",
+        "uni_run_hint_engine": "Seleccione un motor en Parámetros",
+        "uni_run_hint_candidates": "Seleccione al menos un predictor",
         "uni_sec_target": "1. Objetivo y evento de interés",
         "uni_cfg_target_class": "Clase de interés:",
         "uni_cfg_target_label": "Etiqueta del evento:",
@@ -3312,6 +3687,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_kpi_with_splits": "Con cortes (≥2)",
         "uni_kpi_monotonic": "Monotónicos",
         "uni_kpi_best_gini": "Mejor Gini",
+        "uni_kpi_best_ks": "Mejor KS",
         "uni_rule_mode_clean": "Regla limpia",
         "uni_rule_mode_mrm": "Cabecera MRM",
         "uni_rule_mode_clean_tip": (
@@ -3373,12 +3749,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "term_custom_uni_gov_tooltip": (
             "CUSTOM (No regulatorio): parámetros personalizados de suavizamiento o piso."
         ),
-        "term_banking_uni_exp_col_pd": "pd_<predictor> — PD por hoja (gobernada)",
-        "term_research_uni_exp_col_pd": "pd_<predictor> — Tasa de evento por hoja (cruda)",
-        "term_custom_uni_exp_col_pd": "pd_<predictor> — Tasa de evento por hoja (custom)",
-        "term_banking_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (PD gobernada)",
-        "term_research_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p)) (Tasa cruda)",
-        "term_custom_uni_exp_col_logit": "logit_pd_<predictor> — Log-odds ln(p / (1 - p))",
+        "term_banking_uni_exp_col_pd": "pd_<var> — PD de hoja (gobernada)",
+        "term_research_uni_exp_col_pd": "p_<var> — Probabilidad de hoja (cruda)",
+        "term_custom_uni_exp_col_pd": "p_<var> — Probabilidad de hoja (custom)",
+        "term_banking_uni_exp_col_logit": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
+        "term_research_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
+        "term_custom_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
         # Phase 9.3 (DEC-66..71) — Opciones Avanzadas Dinámicas, Poda 1-SE y Estratificación por Peso
         "wiz2_adv_tab_stopping": "Reglas de Parada",
         "wiz2_adv_tab_chaid": "CHAID",
@@ -3430,6 +3806,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s3_stratify_label": "Estratificar por:",
         "wiz2_s3_stratify_count": "Conteo de filas",
         "wiz2_s3_stratify_weight": "Peso muestral",
+        "wiz2_s3_stratify_hint_no_weight": "Requiere columna de pesos en Paso 2",
         "wiz2_s3_stratify_disabled_no_weight_tip": "Seleccione una columna de peso en el Paso 2 para habilitar la estratificación por masa ponderada.",
         "wiz2_s3_stratify_disabled_none_tip": "La estratificación no aplica cuando el esquema es 'Sin validación (100% Entrenamiento)'.",
         "wiz2_s3_stratify_active_tip": "Equilibra train/test o pliegues CV por conteo físico de filas o por masa acumulada de pesos.",
@@ -3470,6 +3847,341 @@ _STRINGS: dict[str, dict[str, str]] = {
             "suba la celda fila Real: {event} × columna Predicho: {other}."
         ),
         "wiz2_adv_priors_adj_costs_inline_hint": "Requiere costos no uniformes en la pestaña Costos.",
+        # --- Phase 9.4 Interactive Tree Editing (DEC-77) ---
+        "menu_tree_interactive_section": "Edición Interactiva",
+        "menu_tree_grow_one_level": "Crecer Árbol Un Nivel",
+        "menu_tree_remove_one_level": "Quitar Un Nivel del Árbol",
+        "menu_tree_grow_branch": "Crecer Rama",
+        "menu_tree_remove_branch": "Quitar Rama",
+        "menu_tree_select_surrogate": "Seleccionar Subrogado...",
+        "menu_tree_move_left": "Mover Nodo a la Izquierda",
+        "menu_tree_move_right": "Mover Nodo a la Derecha",
+        "ctx_grow_one_level": "Crecer Nodo Un Nivel",
+        "ctx_grow_branch": "Crecer Rama",
+        "ctx_select_predictor": "Seleccionar Predictor...",
+        "ctx_select_surrogate": "Seleccionar Subrogado...",
+        "ctx_define_split": "Definir División...",
+        "ctx_move_left": "Mover Nodo a la Izquierda",
+        "ctx_move_right": "Mover Nodo a la Derecha",
+        "ctx_edit_locked_tip": "Cambie a la muestra Entrenamiento para realizar ediciones estructurales.",
+        "mrm_strip_reason_hint": "Documente el fundamento de negocio, riesgo o analítico de esta edición...",
+        "mrm_strip_custom_banner": (
+            "Modo de gobernanza CUSTOM — parámetros no regulatorios activos. "
+            "Se requiere una justificación MRM estructurada para la trazabilidad de auditoría."
+        ),
+        "mrm_strip_counter_fmt": "{n}/{min_n} caracteres visibles mínimo (MRM {mode})",
+        "mrm_strip_research_optional": "Opcional en modo RESEARCH (se registra en la pista de auditoría si se ingresa).",
+        "iedit_def_mrm_hint_warn_fmt": "Justificación MRM: {n} / {min_n} caracteres mínimos",
+        "iedit_def_mrm_hint_ok_fmt": "✓ Justificación MRM válida ({n})",
+        "iedit_def_apply_tip_mrm_fmt": "Ingrese al menos {min_n} caracteres visibles en la justificación MRM para habilitar Aplicar ({n}/{min_n}).",
+        "iedit_def_apply_tip_split_invalid": "Resuelva los errores de definición de división para habilitar Aplicar.",
+        "iedit_btn_apply": "Aplicar",
+        "iedit_quick_node_fmt": "{action} — Nodo {node_id}",
+        "iedit_msg_ccp_committed": "Poda CCP activa confirmada como base; se limpió el historial previo de deshacer.",
+        "iedit_err_univariate": "Las ediciones estructurales solo están disponibles para árboles multivariados.",
+        "iedit_err_requires_leaf": "Esta acción requiere un nodo hoja terminal.",
+        "iedit_err_requires_internal": "Esta acción requiere un nodo interno con división.",
+        "iedit_err_no_cache": "Reentrene el modelo para habilitar el reajuste interactivo.",
+        "iedit_err_no_score_split": "El motor activo no admite puntuar divisiones manuales.",
+        "iedit_err_no_surrogate_support": "El motor activo no dispone de divisiones subrogadas.",
+        "iedit_err_no_surrogates": "No hay divisiones subrogadas disponibles para este nodo.",
+        "iedit_err_root_no_move": "El nodo raíz no tiene hermanos para reordenar.",
+        "iedit_err_threshold_no_move": "Las divisiones por umbral tienen orden fijo izquierda (<=) / derecha (>).",
+        "iedit_err_already_leftmost": "Este nodo ya es el hermano situado más a la izquierda.",
+        "iedit_err_already_rightmost": "Este nodo ya es el hermano situado más a la derecha.",
+        "iedit_skip_constant": "Constante en el nodo",
+        "iedit_skip_no_split": "Sin división válida",
+        "iedit_skip_min_child": "Incumple tamaño/peso mínimo de hijo",
+        "iedit_badge_current": "Actual",
+        "iedit_ineligible_tip_fmt": "Predictor no elegible: {reason}",
+        "iedit_col_improvement": "Mejora",
+        "iedit_col_delta_i": "ΔI",
+        "iedit_col_stat_quest": "F (QUEST)",
+        "iedit_col_p_value": "Valor p",
+        "iedit_col_g2": "G²",
+        "iedit_col_f_stat": "F",
+        "iedit_col_chi2": "Chi-cuadrado",
+        "iedit_col_adj_p": "p aj.",
+        "iedit_col_predictor": "Predictor",
+        "iedit_col_type": "Tipo",
+        "iedit_col_branches": "Ramas",
+        "iedit_col_split_preview": "Vista Previa de División",
+        "iedit_col_rank": "Rango",
+        "iedit_col_lambda_w": "Concordancia λ_w",
+        "iedit_sel_pred_title": "Seleccionar Predictor — Nodo {node_id}",
+        "iedit_sel_pred_header_fmt": "Nodo {node_id} (n = {n}) · Motor: {engine} · Actual: {current}",
+        "iedit_none_leaf": "Ninguno (hoja)",
+        "iedit_quest_single_pred_note": (
+            "Nota: los valores p de QUEST reflejan evaluación forzada de un solo predictor "
+            "y no son comparables directamente con los ajustes de Bonferroni del entrenamiento."
+        ),
+        "iedit_btn_copy_tsv": "Copiar TSV",
+        "iedit_btn_apply_split": "Aplicar División",
+        "iedit_sel_surr_title": "Seleccionar Subrogado — Nodo {node_id}",
+        "iedit_sel_surr_header_fmt": "Nodo {node_id} · Motor: {engine} · Principal: {current}",
+        "iedit_surr_tooltip_fmt": "Concordancia bruta: {agreement} | Mayoría: {majority} | n_used: {n_used} | invert: {invert}",
+        "iedit_btn_promote_surrogate": "Promover Subrogado",
+        "iedit_def_title": "Definir División — Nodo {node_id}",
+        "iedit_def_node_fmt": "Nodo {node_id} (n = {n})",
+        "iedit_def_arity_binary": "{engine} · Binario (2 ramas)",
+        "iedit_def_arity_multi": "{engine} · Multivía (≥ 2 ramas)",
+        "iedit_def_predictor_lbl": "Predictor:",
+        "iedit_def_preview_title": "Vista Previa en Vivo (Filas de Entrenamiento)",
+        "menu_file_close_project": "Cerrar proyecto",
+        "dlg_close_project_body": (
+            "¿Cerrar el proyecto actual y limpiar todos los árboles abiertos? "
+            "Se perderán los cambios sin guardar."
+        ),
+        "menu_window_close_univariate": "Cerrar solo árboles univariados [U]",
+        "menu_window_close_all": "Cerrar todos los árboles del proyecto",
+        "dlg_close_univariate_body": (
+            "¿Cerrar {n} árbol(es) univariado(s) [U]? "
+            "Los árboles multivariados se conservarán."
+        ),
+        "dlg_close_all_trees_body": (
+            "¿Cerrar los {n} árbol(es) abiertos? "
+            "El conjunto de datos cargado permanecerá disponible."
+        ),
+        "msg_no_univariate_trees": "No hay árboles univariados [U] abiertos actualmente.",
+        "inspection_mode_banner": (
+            "Proyecto cargado en modo inspección — reentrene el modelo para "
+            "habilitar crecimiento o edición de cortes."
+        ),
+        "iedit_grow_no_split_title": "No fue posible expandir el nodo",
+        "iedit_grow_no_split_body": (
+            "No se pudo dividir el nodo automáticamente bajo los criterios de "
+            "parada actuales ({detail}).\n\n"
+            "Utilice «Seleccionar predictor...» o «Definir división...» para "
+            "aplicar un corte analítico manualmente."
+        ),
+        "iedit_grow_reason_rama_insuficiente": "observaciones insuficientes para cumplir el tamaño mínimo de rama",
+        "iedit_grow_reason_sin_split": "no se encontró una división estadísticamente válida",
+        "iedit_grow_reason_min_parent": "el tamaño del nodo es inferior al tamaño mínimo de nodo padre",
+        "iedit_grow_reason_min_child": "las ramas hijas quedarían por debajo del tamaño mínimo de hijo",
+        "iedit_grow_reason_max_depth": "se alcanzó la profundidad máxima permitida del árbol",
+        "iedit_grow_reason_pure": "el nodo ya es puro (una sola clase)",
+        "iedit_grow_reason_generic": "las reglas de parada impidieron una división automática adicional",
+        "iedit_col_node": "Rama",
+        "iedit_col_range_cats": "Rango / Categorías",
+        "iedit_col_n": "n",
+        "iedit_def_deciles_fmt": "Rango observado: [{lo}, {hi}] · Deciles: {deciles}",
+        "iedit_def_cutpoint_fmt": "Punto de corte {n}:",
+        "iedit_def_non_increasing_err": "Los puntos de corte deben ser estrictamente crecientes.",
+        "iedit_btn_add_cutpoint": "Agregar Corte",
+        "iedit_btn_remove_cutpoint": "Quitar Corte",
+        "iedit_btn_add_cut": "Agregar Corte",
+        "iedit_btn_remove_cut": "Quitar Corte",
+        "iedit_ord_cut_active": "── [CORTE] ──",
+        "iedit_ord_cut_inactive": "· · · (sin corte) · · ·",
+        "iedit_btn_new_group": "Nuevo Grupo",
+        "iedit_btn_delete_group": "Eliminar Grupo",
+        "iedit_btn_move_left": "Mover Izquierda",
+        "iedit_btn_move_right": "Mover Derecha",
+        "iedit_nom_group_fmt": "Grupo {n}",
+        "iedit_nom_cov_complete": "100% categorías asignadas",
+        "iedit_nom_unassigned_fmt": "{n} sin asignar",
+        "iedit_nom_duplicate_err": "Se detectó una categoría asignada por duplicado.",
+        "iedit_nom_empty_group_err": "Cada grupo debe contener al menos una categoría.",
+        "iedit_nom_arity_binary_err": "El motor binario requiere exactamente 2 grupos.",
+        "iedit_nom_arity_multi_err": "Se requieren al menos 2 grupos.",
+        "wiz2_s4_banking_floor_tip": (
+            "Piso prudencial de PD (mínimo BCBS CRE 32.4 de 0.0005). Cualquier valor "
+            ">= 0.0005 con suavizado bayesiano de Jeffreys activo permanece estrictamente en BANKING."
+        ),
+        "about_brand_subtitle": "ENTORNO DE SEGMENTACIÓN DE RIESGOS",
+        "gov_details_title": "Diagnóstico de Configuración de Gobernanza",
+        "gov_details_custom_intro": (
+            "Este proyecto utiliza una configuración de gobernanza CUSTOM no regulatoria "
+            "(cargada desde un artefacto externo, automatizado o heredado) que relaja "
+            "uno o más invariantes prudenciales del modo BANKING."
+        ),
+        "gov_details_std_intro": (
+            "Configuración de gobernanza activa para el árbol seleccionado."
+        ),
+        "gov_details_mode_lbl": "Modo activo:",
+        "gov_details_invariants_lbl": "Invariantes relajados:",
+        "gov_details_guidance": (
+            "Para restablecer el cumplimiento regulatorio pleno (SR 11-7 / BCBS CRE 32.4), "
+            "reentrene el modelo en modo BANKING con suavizado de Jeffreys activo y "
+            "piso de PD >= 0.0005."
+        ),
+        "mrm_cat_business_policy": "Política de negocio",
+        "mrm_cat_monotonicity": "Monotonicidad",
+        "mrm_cat_regulatory_alignment": "Requerimiento regulatorio",
+        "mrm_cat_low_sample_stability": "Estabilidad de muestra",
+        "mrm_cat_other": "Otro",
+        "pred_type_continuous": "Continua",
+        "pred_type_ordinal": "Ordinal",
+        "pred_type_nominal": "Nominal",
+        "iedit_sel_pred_hint_none": (
+            "Seleccione una fila de predictor candidato elegible para habilitar Aplicar División."
+        ),
+        "iedit_sel_pred_hint_no_eligible": (
+            "No existen predictores candidatos elegibles para dividir este nodo."
+        ),
+        "iedit_def_err_min_child_size": (
+            "Una o más ramas quedan por debajo del tamaño mínimo de nodo hijo."
+        ),
+        "iedit_def_err_min_child_weight": (
+            "Una o más ramas quedan por debajo del peso mínimo de nodo hijo."
+        ),
+        "iedit_def_err_empty_branch": (
+            "Cada rama debe contener al menos una observación de entrenamiento."
+        ),
+        "iedit_def_err_binary_required": (
+            "Este motor requiere una división estrictamente binaria (2 ramas)."
+        ),
+        "iedit_def_err_out_of_bounds": (
+            "Los puntos de corte deben situarse dentro del rango observado del predictor."
+        ),
+        "iedit_def_err_invalid_spec": (
+            "La especificación de división propuesta no es válida para este nodo."
+        ),
+        "prune_zone_manual_title": "Poda Manual de Subárbol",
+        "prune_zone_auto_title": "Poda Automática Breiman m-SE",
+        "defvar_intervals_reason_engine": (
+            "Los intervalos CHAID aplican únicamente con un motor CHAID o Exhaustive CHAID."
+        ),
+        "defvar_intervals_reason_role": (
+            "Los intervalos CHAID aplican únicamente a variables predictoras (no a Objetivo, Peso o Población)."
+        ),
+        "defvar_intervals_reason_non_cont": (
+            "Los intervalos CHAID aplican únicamente a predictores con nivel de medición Continuo."
+        ),
+        "mrm2_ecl_warn_both": (
+            "Aviso MRM: este modelo registra {overrides} intervención(es) manual(es) y presenta "
+            "métricas OOS/OOT pendientes o desactualizadas. Reevalúe la validación antes de reportar."
+        ),
+        "mrm2_ecl_warn_overrides_only": (
+            "Aviso MRM: este modelo registra {overrides} intervención(es) manual(es) en la pista de auditoría."
+        ),
+        "mrm2_ecl_warn_stale_only": (
+            "Aviso MRM: las métricas de validación OOS/OOT están pendientes o desactualizadas. "
+            "Reevalúe la validación antes de reportar."
+        ),
+        "mrm2_ecl_csv_hint": (
+            "Seleccione un CSV de cartera calificada con las columnas pd_current, lgd, ead, "
+            "exposure_id, days_past_due y pd_initial para habilitar Calcular."
+        ),
+        "mrm2_cc_empty_hint": (
+            "Configure Campeón, Retador y el conjunto de evaluación arriba y haga clic en "
+            "Ejecutar para calcular las métricas comparativas."
+        ),
+        "wiz2_s1_btn_configure_pop_ok": "Categorías incluidas...",
+        "wiz2_s1_btn_configure_pop_ok_fmt": "Categorías incluidas ({sel}/{total})...",
+        "wiz2_pop_dlg_title": "Filtro de población — Categorías incluidas",
+        "wiz2_pop_dlg_search_placeholder": "Buscar valores...",
+        "wiz2_pop_dlg_select_all": "Seleccionar todo",
+        "wiz2_pop_dlg_clear_all": "Limpiar todo",
+        "wiz2_pop_dlg_counter_fmt": "{sel} de {total} categorías incluidas",
+        "wiz2_adv_max_depth_tip": (
+            "0 = solo nodo raíz (construcción interactiva desde Nodo 0); "
+            "1–20 = profundidad automática del árbol."
+        ),
+        "iedit_ord_col_category": "Categoría",
+        "iedit_ord_col_n": "n",
+        "iedit_ord_col_group": "Grupo",
+        "iedit_ord_col_cut_below": "Corte debajo",
+        "mrm2_cc_btn_export_report": "Exportar reporte...",
+        "mrm2_cc_export_dialog_title": "Exportar reporte de comparación",
+        "mrm2_cc_export_filter": "Reporte CSV (*.csv);;Reporte Markdown (*.md)",
+        "node_tip_predicted": "Predicho",
+        "node_tip_impurity": "Impureza (I_G)",
+        "node_tip_reason": "Motivo",
+        "node_tip_split": "División",
+        "node_tip_pruned_override": "Intervención manual: Podado [P]",
+        # --- DEC-81: Institutional finish (Pass 1) ---
+        "dec81_algo_family_classical": "Partición Recursiva Clásica",
+        "dec81_algo_family_specialized": "Motores especializados",
+        "dec81_algo_catalog_label": "Catálogo de algoritmos",
+        "dec81_algo_empty_prompt": "Seleccione un algoritmo en el catálogo para inspeccionar su ficha técnica y requisitos MRM",
+        "dec81_algo_lbl_family": "Familia",
+        "dec81_algo_lbl_arity": "Aridad de partición",
+        "dec81_algo_arity_multi": "Multivía",
+        "dec81_algo_arity_binary": "Binaria",
+        "dec81_algo_lbl_targets": "Tipos de objetivo admitidos",
+        "dec81_algo_tgt_binary": "Binario",
+        "dec81_algo_tgt_categorical": "Categórico (multiclase)",
+        "dec81_algo_tgt_continuous": "Continuo",
+        "dec81_algo_lbl_caps": "Capacidades activas",
+        "dec81_algo_cap_pruning": "Poda por costo-complejidad",
+        "dec81_algo_cap_surrogates": "Particiones sustitutas",
+        "dec81_algo_cap_costs": "Costos de mala clasificación y probabilidades a priori",
+        "dec81_algo_cap_merging": "Fusión multivía de categorías",
+        "dec81_algo_lbl_citation": "Referencia principal",
+        "dec81_algo_lbl_governance": "Nota de gobernanza MRM",
+        "dec81_algo_desc_chaid": "Detección automática de interacciones por chi-cuadrado. Construye árboles multivía fusionando categorías del predictor estadísticamente indistinguibles y particionando por el predictor más significativo.",
+        "dec81_algo_desc_chaid_exhaustive": "Variante exhaustiva de CHAID. Continúa fusionando categorías hasta que quedan solo dos grupos y luego elige la partición mejor respaldada, reduciendo la sensibilidad al umbral de fusión.",
+        "dec81_algo_desc_crt": "Árboles de clasificación y regresión. Construye árboles estrictamente binarios buscando la partición con mayor reducción de impureza, con poda por costo-complejidad y particiones sustitutas para valores faltantes.",
+        "dec81_algo_desc_quest": "Árbol estadístico rápido, insesgado y eficiente. Elige la variable de partición mediante pruebas de significancia antes de seleccionar el punto de corte, eliminando el sesgo hacia predictores con muchos niveles. Las particiones son binarias.",
+        "dec81_algo_gov_chaid": "El ajuste de multiplicidad de Bonferroni limita las particiones espurias. Cada corrida es exactamente reproducible desde su SplitConfig inmutable y su params_fingerprint SHA-256.",
+        "dec81_algo_gov_chaid_exhaustive": "Los valores p ajustados por Bonferroni gobiernan cada partición. El SplitConfig congelado y su params_fingerprint SHA-256 garantizan la reproducibilidad exacta de la ruta de fusión.",
+        "dec81_algo_gov_crt": "La poda por costo-complejidad limita el sobreajuste. Las probabilidades a priori y los costos de mala clasificación forman parte de la huella del SplitConfig, por lo que los resultados se reproducen exactamente.",
+        "dec81_algo_gov_quest": "La selección insesgada de variables evita favorecer predictores de alta cardinalidad. La configuración queda congelada en SplitConfig y se firma con SHA-256 para una reproducibilidad exacta.",
+        "btn_accept": "Aceptar",
+        "dec81_sc_title": "Referencia de atajos de teclado",
+        "dec81_sc_col_action": "Acción",
+        "dec81_sc_col_shortcut": "Atajo",
+        "dec81_sc_cat_file": "Archivo",
+        "dec81_sc_cat_edit": "Edición",
+        "dec81_sc_cat_tree": "Árbol y Lienzo",
+        "dec81_sc_cat_mrm": "Validación y MRM",
+        "dec81_sc_cat_window": "Ventana y Ayuda",
+        "dec81_sc_wheel_action": "Ampliar o reducir el lienzo del árbol",
+        "dec81_sc_wheel_keys": "Ctrl + Rueda del ratón",
+        "dec81_gg_title": "Guía de modos de gobernanza",
+        "dec81_gg_intro": "TreeGov ofrece dos modos oficiales de gobernanza en la interfaz. El modo se elige en el asistente, queda estampado en el árbol y se aplica de forma consistente en cada diálogo y exportación posterior.",
+        "dec81_gg_col_topic": "Control",
+        "dec81_gg_mode_banking": "BANKING — MRM / IFRS 9",
+        "dec81_gg_mode_research": "RESEARCH — Crudo",
+        "dec81_gg_row_purpose": "Uso previsto",
+        "dec81_gg_row_estimator": "Estimador de probabilidad",
+        "dec81_gg_row_floor": "Piso de PD",
+        "dec81_gg_row_immutable": "Inmutabilidad de la configuración",
+        "dec81_gg_row_fingerprint": "Sello de reproducibilidad",
+        "dec81_gg_row_interventions": "Intervenciones manuales",
+        "dec81_gg_banking_purpose": "Modelos regulados de riesgo de crédito validados bajo expectativas MRM e IFRS 9.",
+        "dec81_gg_research_purpose": "Análisis exploratorio y académico sobre tasas empíricas crudas.",
+        "dec81_gg_banking_estimator": "El estimador de Jeffreys (a priori Beta(½, ½)) suaviza la probabilidad de cada nodo.",
+        "dec81_gg_research_estimator": "Frecuencias empíricas crudas, sin suavizado.",
+        "dec81_gg_banking_floor": "0.0005 (BCBS CRE 32.4, exposiciones no soberanas); solo puede aumentarse.",
+        "dec81_gg_research_floor": "No se aplica piso de PD.",
+        "dec81_gg_both_immutable": "SplitConfig es una configuración congelada: un árbol entrenado no puede alterarse silenciosamente.",
+        "dec81_gg_both_fingerprint": "Un params_fingerprint SHA-256 sella la configuración completa.",
+        "dec81_gg_banking_interventions": "La justificación MRM es obligatoria (categoría y un motivo de al menos 10 caracteres) y se almacena en la pista de auditoría.",
+        "dec81_gg_research_interventions": "La justificación es opcional (la categoría por defecto es Otra); las intervenciones se siguen registrando.",
+        "dec81_gg_footer": "Los modelos cargados desde artefactos externos o heredados que relajan invariantes de BANKING se muestran como CUSTOM (no regulatorio) con un banner ámbar.",
+        "menu_help_academic_refs": "Referencias académicas y regulatorias...",
+        "dec81_ar_title": "Referencias académicas y regulatorias",
+        "dec81_ar_intro": "Fuentes primarias de los algoritmos, la estadística y los controles de gobernanza. Los enlaces abren el DOI oficial o la página del editor en su navegador.",
+        "dec81_ar_search_placeholder": "Filtrar referencias (autor, año, tema)...",
+        "dec81_ar_counter_fmt": "{shown} de {total} referencias mostradas",
+        "dec81_ar_no_match": "Ninguna referencia coincide con el filtro.",
+        "dec81_ar_cat_chaid": "CHAID y CHAID exhaustivo",
+        "dec81_ar_cat_crt": "C&RT y poda",
+        "dec81_ar_cat_quest": "QUEST",
+        "dec81_ar_cat_stats": "Validación, inferencia y estadística MRM",
+        "dec81_ar_cat_regulatory": "Marcos regulatorios",
+        "dec81_ar_open_source": "Abrir fuente",
+        "dec81_ar_reg_sr117": "Guía supervisora sobre gestión del riesgo de modelo: desarrollo, validación, gobernanza y uso de modelos.",
+        "dec81_ar_reg_bcbs": "Marco de Basilea, componentes de riesgo del enfoque IRB: estimación y pisos de la probabilidad de incumplimiento.",
+        "dec81_ar_reg_eba": "Directrices de la EBA sobre la estimación de PD y LGD y el tratamiento de las exposiciones en incumplimiento.",
+        "dec81_ar_reg_ifrs9": "Instrumentos financieros: clasificación, medición y modelo de deterioro por pérdida crediticia esperada.",
+        "btn_reset": "Restablecer",
+        "gains_copy_full_panel": "Copiar panel completo (KPIs + 5 gráficos)",
+        "gains_copy_this_chart": "Copiar este gráfico (PNG)",
+        "gains_copy_full_panel_ctx": "Copiar panel completo (PNG)",
+        "gains_copy_chart_cumulative": "Ganancias acumuladas",
+        "gains_copy_chart_ks": "Curva KS",
+        "gains_copy_chart_roc": "Curva ROC",
+        "gains_copy_chart_response": "Tasa de respuesta",
+        "gains_copy_chart_lift": "Elevación (Lift)",
+        "explorer_ctx_rename_project": "Renombrar proyecto...",
+        "explorer_ctx_save_project_as": "Guardar proyecto como...",
+        "dlg_rename_project_title": "Renombrar proyecto",
+        "dlg_rename_project_label": "Nombre del proyecto:",
+        "dlg_rename_project_err_empty": "El nombre del proyecto no puede estar vacío.",
+        "dlg_rename_project_err_max_len": "El nombre del proyecto debe tener como máximo {max_len} caracteres.",
     },
 }
 

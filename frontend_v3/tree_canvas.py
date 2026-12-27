@@ -16,9 +16,8 @@ Architectural contract (docs/3.11 §5.2, docs/8.0.c §3, DEC-18, MAY-04):
 
 from __future__ import annotations
 
-import html
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -26,6 +25,7 @@ from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QFont,
+    QFontMetricsF,
     QImage,
     QKeySequence,
     QMouseEvent,
@@ -40,8 +40,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
+    QGraphicsItem,
     QGraphicsPathItem,
-    QGraphicsRectItem,
     QGraphicsScene,
     QGraphicsTextItem,
     QGraphicsView,
@@ -74,6 +74,7 @@ __all__ = [
     "ZOOM_MAX",
     "ZOOM_MIN",
     "ZOOM_STEP",
+    "_CanvasLabelItem",
     "layout_snapshot",
 ]
 
@@ -184,6 +185,87 @@ def layout_snapshot(
     return pos
 
 
+def _lock_canvas_text_item(item: QGraphicsTextItem) -> None:
+    """Prevent Qt6 click-selection/focus inversion on canvas text labels (DEC-79)."""
+    item.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+    item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, False)
+    item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsFocusable, False)
+    item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+
+
+class _CanvasLabelItem(QGraphicsTextItem):
+    """Atomic canvas label painting opaque background and centered text in one paint() (DEC-80).
+
+    Replaces separate stacked ``QGraphicsRectItem`` + ``QGraphicsTextItem`` pairs
+    so clicking or panning (``ScrollHandDrag``) over split variable names or branch
+    labels can never cover or blank out text.
+    """
+
+    def __init__(
+        self,
+        lines: Sequence[tuple[str, QFont, QColor]],
+        bg_brush: QBrush,
+        *,
+        pad_x: float = 5.0,
+        pad_y: float = 2.0,
+        line_spacing: float = 1.5,
+    ) -> None:
+        super().__init__()
+        self._bg_brush = bg_brush
+        self._pad_x = float(pad_x)
+        self._pad_y = float(pad_y)
+        self._line_spacing = float(line_spacing)
+        self._entries: list[tuple[str, QFont, QColor, float]] = []
+
+        max_w = 0.0
+        total_h = 0.0
+        for idx, (text, font, color) in enumerate(lines):
+            fm = QFontMetricsF(font)
+            w = max(fm.horizontalAdvance(text), fm.boundingRect(text).width())
+            h = fm.height()
+            self._entries.append((text, font, color, h))
+            if w > max_w:
+                max_w = w
+            total_h += h + (self._line_spacing if idx > 0 else 0.0)
+
+        width = max_w + 2.0 * self._pad_x
+        height = total_h + 2.0 * self._pad_y
+        self._rect = QRectF(0.0, 0.0, width, height)
+
+        _lock_canvas_text_item(self)
+        self.setPlainText("\n".join(text for text, _f, _c, _h in self._entries))
+        self.document().setDefaultTextOption(
+            QTextOption(Qt.AlignmentFlag.AlignHCenter)
+        )
+        self.setTextWidth(width)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt override)
+        return QRectF(self._rect)
+
+    def shape(self) -> QPainterPath:  # noqa: N802 (Qt override)
+        return QPainterPath()
+
+    def paint(self, painter: QPainter, option, widget=None) -> None:  # noqa: N802
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self._bg_brush)
+        painter.drawRoundedRect(self._rect, 3.0, 3.0)
+        y = self._pad_y
+        w = self._rect.width()
+        for idx, (text, font, color, line_h) in enumerate(self._entries):
+            if idx > 0:
+                y += self._line_spacing
+            painter.setFont(font)
+            painter.setPen(color)
+            painter.drawText(
+                QRectF(0.0, y, w, line_h),
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
+                text,
+            )
+            y += line_h
+        painter.restore()
+
+
 def _sanitize_edge_label(raw: str | None) -> str:
     """Enforce 3.11 Rule 5.2.1 (never expose raw ``bin_N`` tokens on edges)."""
     if not raw:
@@ -201,6 +283,8 @@ class _TreeGraphicsView(QGraphicsView):
 
     def __init__(self, scene: QGraphicsScene, parent: QWidget | None = None) -> None:
         super().__init__(scene, parent)
+        self.setObjectName("treeCanvas")
+        self.setFrameShape(QFrame.Shape.NoFrame)
         self.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
         )
@@ -258,6 +342,7 @@ class TreeCanvas(QWidget):
     """Interactive tree visualization canvas consuming ``TreeViewSnapshot`` (L2)."""
 
     prune_branch_requested = Signal(int, str, str)
+    node_edit_requested = Signal(str, int)
     inspect_cases_requested = Signal(tuple)
     view_rules_requested = Signal(tuple)
     node_selected = Signal(object)
@@ -471,6 +556,7 @@ class TreeCanvas(QWidget):
         self._positions.clear()
         self._scene.setBackgroundBrush(QBrush(QColor(pal["SURFACE_ELEVATED"])))
         txt = QGraphicsTextItem()
+        _lock_canvas_text_item(txt)
         txt.setHtml(
             f"<div style='text-align:center;'>"
             f"<h2 style='color:{pal['ACCENT']}; margin:0;'>TreeGov</h2>"
@@ -487,50 +573,28 @@ class TreeCanvas(QWidget):
         center_y: float,
         pal: dict[str, str],
         bg_brush: QBrush,
-        no_pen: QPen,
     ) -> None:
-        if not (parent_nd.split_feature or parent_nd.split_stat_label):
-            return
-        lines_html: list[str] = []
+        lines: list[tuple[str, QFont, QColor]] = []
         if parent_nd.split_feature:
-            feat_esc = html.escape(str(parent_nd.split_feature), quote=True)
-            lines_html.append(
-                f"<div align='center' style='text-align:center; font-family:Segoe UI; "
-                f"font-size:8.5pt; font-weight:bold; color:{pal['FG']};'>{feat_esc}</div>"
-            )
+            feat_font = QFont("Segoe UI")
+            feat_font.setPointSizeF(8.5)
+            feat_font.setWeight(QFont.Weight.Bold)
+            lines.append((str(parent_nd.split_feature), feat_font, QColor(pal["FG"])))
         if parent_nd.split_stat_label:
-            stat_esc = html.escape(str(parent_nd.split_stat_label), quote=True)
-            lines_html.append(
-                f"<div align='center' style='text-align:center; font-family:Segoe UI; "
-                f"font-size:8pt; color:{pal['FG_SECONDARY']};'>{stat_esc}</div>"
+            stat_font = QFont("Segoe UI")
+            stat_font.setPointSizeF(8.0)
+            lines.append(
+                (str(parent_nd.split_stat_label), stat_font, QColor(pal["FG_SECONDARY"]))
             )
-        split_item = QGraphicsTextItem()
-        split_item.document().setDefaultTextOption(
-            QTextOption(Qt.AlignmentFlag.AlignHCenter)
+        if not lines:
+            return
+        split_item = _CanvasLabelItem(lines, bg_brush, pad_x=5.0, pad_y=2.0)
+        bounds = split_item.boundingRect()
+        split_item.setPos(
+            center_x - bounds.width() / 2.0,
+            center_y - bounds.height() / 2.0,
         )
-        split_item.setHtml(
-            f"<div align='center' style='text-align:center;'>{''.join(lines_html)}</div>"
-        )
-        split_item.document().setDefaultTextOption(
-            QTextOption(Qt.AlignmentFlag.AlignHCenter)
-        )
-        s_bounds = split_item.boundingRect()
-        split_item.setTextWidth(s_bounds.width())
-        s_bounds = split_item.boundingRect()
-        split_x = center_x - s_bounds.width() / 2.0
-        split_y = center_y - s_bounds.height() / 2.0
-        split_item.setPos(split_x, split_y)
         split_item.setZValue(0.6)
-        split_bg = QGraphicsRectItem(
-            split_x - 4.0,
-            split_y - 2.0,
-            s_bounds.width() + 8.0,
-            s_bounds.height() + 4.0,
-        )
-        split_bg.setPen(no_pen)
-        split_bg.setBrush(bg_brush)
-        split_bg.setZValue(0.5)
-        self._scene.addItem(split_bg)
         self._scene.addItem(split_item)
 
     def _add_edge_label(
@@ -541,30 +605,23 @@ class TreeCanvas(QWidget):
         label_font: QFont,
         label_color: QColor,
         bg_brush: QBrush,
-        no_pen: QPen,
     ) -> None:
         lbl_text = _sanitize_edge_label(raw_label)
         if not lbl_text:
             return
-        txt_item = QGraphicsTextItem(lbl_text)
-        txt_item.setFont(label_font)
-        txt_item.setDefaultTextColor(label_color)
-        bounds = txt_item.boundingRect()
-        lbl_x = center_x - bounds.width() / 2.0
-        lbl_y = center_y - bounds.height() / 2.0
-        txt_item.setPos(lbl_x, lbl_y)
-        txt_item.setZValue(0.6)
-        lbl_bg = QGraphicsRectItem(
-            lbl_x - 4.0,
-            lbl_y - 1.0,
-            bounds.width() + 8.0,
-            bounds.height() + 2.0,
+        lbl_item = _CanvasLabelItem(
+            [(lbl_text, label_font, label_color)],
+            bg_brush,
+            pad_x=5.0,
+            pad_y=1.5,
         )
-        lbl_bg.setPen(no_pen)
-        lbl_bg.setBrush(bg_brush)
-        lbl_bg.setZValue(0.5)
-        self._scene.addItem(lbl_bg)
-        self._scene.addItem(txt_item)
+        bounds = lbl_item.boundingRect()
+        lbl_item.setPos(
+            center_x - bounds.width() / 2.0,
+            center_y - bounds.height() / 2.0,
+        )
+        lbl_item.setZValue(0.6)
+        self._scene.addItem(lbl_item)
 
     def _render_snapshot(self, snapshot: TreeViewSnapshot) -> None:
         pal = PALETTES[self._theme]
@@ -599,6 +656,7 @@ class TreeCanvas(QWidget):
             else:
                 header_caption = f"{eng_tag} — {sample_lbl}" if eng_tag else sample_lbl
             title_item = QGraphicsTextItem(header_caption)
+            _lock_canvas_text_item(title_item)
             title_font = QFont("Segoe UI")
             title_font.setPointSizeF(8.5)
             title_font.setWeight(QFont.Weight.Bold)
@@ -619,7 +677,6 @@ class TreeCanvas(QWidget):
         # Draw orthogonal fork edges (z=0), centered split blocks, and child edge labels.
         edge_pen = QPen(QColor(pal["FG_SECONDARY"]), 1.4)
         bg_brush = QBrush(QColor(pal["SURFACE_ELEVATED"]))
-        no_pen = QPen(Qt.PenStyle.NoPen)
         label_font = QFont("Segoe UI", 8)
         label_color = QColor(pal["FG_SECONDARY"])
 
@@ -658,7 +715,6 @@ class TreeCanvas(QWidget):
                     (p_bottom_y + fork_y) / 2.0,
                     pal,
                     bg_brush,
-                    no_pen,
                 )
                 for cid in valid_children:
                     cx, cy = self._positions[cid]
@@ -669,7 +725,6 @@ class TreeCanvas(QWidget):
                         label_font,
                         label_color,
                         bg_brush,
-                        no_pen,
                     )
             else:
                 is_lr = orient == "LR"
@@ -702,7 +757,6 @@ class TreeCanvas(QWidget):
                     p_mid_y,
                     pal,
                     bg_brush,
-                    no_pen,
                 )
                 for cid in valid_children:
                     cx, cy = self._positions[cid]
@@ -714,7 +768,6 @@ class TreeCanvas(QWidget):
                         label_font,
                         label_color,
                         bg_brush,
-                        no_pen,
                     )
 
         # Compute root event rate r_0 for relative-to-root risk coloring (DEC-62).
@@ -901,6 +954,8 @@ class TreeCanvas(QWidget):
             if node_id in self.selection.selected_ids()
             else (node_id,)
         )
+        caps_provider = getattr(self, "_capabilities_provider", None)
+        caps = caps_provider(node_id) if callable(caps_provider) else None
         menu = build_node_context_menu(
             node,
             mode,
@@ -909,9 +964,29 @@ class TreeCanvas(QWidget):
             on_prune=_do_prune,
             on_inspect=lambda: self.inspect_cases_requested.emit(target_ids),
             on_rules=lambda: self.view_rules_requested.emit(target_ids),
+            capabilities=caps,
+            on_grow_level=lambda: self.node_edit_requested.emit("grow_one_level", node_id),
+            on_grow_branch=lambda: self.node_edit_requested.emit("grow_branch", node_id),
+            on_select_predictor=lambda: self.node_edit_requested.emit("act_select_predictor", node_id),
+            on_select_surrogate=lambda: self.node_edit_requested.emit("act_select_surrogate", node_id),
+            on_define_split=lambda: self.node_edit_requested.emit("act_define_split", node_id),
+            on_move_left=lambda: self.node_edit_requested.emit("act_move_node_left", node_id),
+            on_move_right=lambda: self.node_edit_requested.emit("act_move_node_right", node_id),
             parent=self,
         )
+        if caps is not None and not caps.can_remove_branch:
+            reasons = dict(caps.disabled_reasons)
+            for act in menu.actions():
+                if act.objectName() == "actCtxPruneBranch":
+                    act.setEnabled(False)
+                    if "act_remove_branch" in reasons:
+                        act.setToolTip(tr(reasons["act_remove_branch"]))
+                    break
         menu.exec(global_pos)
+
+    def set_capabilities_provider(self, provider: object | None) -> None:
+        """Register an optional callback returning NodeEditCapabilitiesDTO for a node."""
+        self._capabilities_provider = provider
 
     # --- Theme, i18n, and lifecycle (MAY-04) -------------------------------
 

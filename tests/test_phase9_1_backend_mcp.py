@@ -182,7 +182,7 @@ def test_dec52_mcp_describe_all_variables_and_registry_sync(mcp_dir: Path) -> No
     assert "get_univariate_rules_bundle" in registered
     assert "list_engines" in registered
     assert "grow_and_prune" in registered
-    assert len(TOOLS) == 38
+    assert len(TOOLS) == 42
 
     server.load_dataset(csv_path)
     server.fix_spec(

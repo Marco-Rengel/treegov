@@ -61,6 +61,7 @@ TREE_NAME_ROLE: int = int(Qt.ItemDataRole.UserRole) + 2
 GOV_MODE_ROLE: int = int(Qt.ItemDataRole.UserRole) + 3
 TREE_ENGINE_ROLE: int = int(Qt.ItemDataRole.UserRole) + 4
 TREE_TRAINED_ROLE: int = int(Qt.ItemDataRole.UserRole) + 5
+PROJECT_ROOT_ROLE: int = int(Qt.ItemDataRole.UserRole) + 6
 
 _UNTRAINED_FLOW_STATES: frozenset[str] = frozenset(
     {"EMPTY", "DATA_LOADED", "SPEC_FIXED", "PARTITIONED"}
@@ -234,6 +235,8 @@ class ProjectExplorerWidget(QWidget):
     tree_duplicate_requested = Signal(str)
     tree_delete_requested = Signal(str)
     new_tree_requested = Signal()
+    project_rename_requested = Signal()
+    project_save_as_requested = Signal()
     validation_error = Signal(str)
 
     def __init__(
@@ -456,6 +459,7 @@ class ProjectExplorerWidget(QWidget):
             root_item = QStandardItem(root_label)
             root_item.setEditable(False)
             root_item.setSelectable(False)
+            root_item.setData(True, PROJECT_ROOT_ROLE)
             root_item.setIcon(load_icon("open-project", theme=self._theme))
             root_blank_1 = QStandardItem("")
             root_blank_1.setEditable(False)
@@ -603,14 +607,27 @@ class ProjectExplorerWidget(QWidget):
         if tid is not None:
             self.tree_delete_requested.emit(tid)
 
-    def _open_context_menu(self, pos: QPoint) -> None:
-        idx = self._view.indexAt(pos)
+    def build_context_menu(self, idx: QModelIndex) -> QMenu:
+        """Build localized context menu for Project root, tree row, or empty area."""
+        is_project_root = bool(
+            idx.isValid() and idx.siblingAtColumn(0).data(PROJECT_ROOT_ROLE)
+        )
         tid = (
             idx.siblingAtColumn(0).data(TREE_ID_ROLE)
             if idx.isValid()
             else None
         )
         menu = QMenu(self)
+        menu.setObjectName("projectExplorerContextMenu")
+        if is_project_root:
+            act_ren_proj = menu.addAction(tr("explorer_ctx_rename_project"))
+            act_ren_proj.setIcon(load_icon("define-variable", theme=self._theme))
+            act_ren_proj.triggered.connect(self.project_rename_requested.emit)
+            act_save_as = menu.addAction(tr("explorer_ctx_save_project_as"))
+            act_save_as.setIcon(load_icon("save-project", theme=self._theme))
+            act_save_as.triggered.connect(self.project_save_as_requested.emit)
+            menu.addSeparator()
+
         act_new = menu.addAction(tr("menu_file_new_tree"))
         act_new.setIcon(load_icon("new-model", theme=self._theme))
         act_new.triggered.connect(self.new_tree_requested.emit)
@@ -628,7 +645,11 @@ class ProjectExplorerWidget(QWidget):
             act_del.triggered.connect(
                 lambda: self.tree_delete_requested.emit(tid_s)
             )
+        return menu
 
+    def _open_context_menu(self, pos: QPoint) -> None:
+        idx = self._view.indexAt(pos)
+        menu = self.build_context_menu(idx)
         menu.exec(self._view.viewport().mapToGlobal(pos))
 
     def retheme(self, theme: str) -> None:

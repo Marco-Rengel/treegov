@@ -31,6 +31,9 @@ __all__ = [
     "GovernanceStamp",
     "InterventionResultDTO",
     "ModelScopeLiteral",
+    "NodeCandidateDTO",
+    "NodeCandidatesSnapshotDTO",
+    "NodeEditCapabilitiesDTO",
     "NodeViewDTO",
     "OOTReportDTO",
     "OverrideRowDTO",
@@ -38,7 +41,9 @@ __all__ = [
     "ProjectTreeSummaryDTO",
     "RulesViewDTO",
     "SampleLiteral",
+    "SplitPreviewDTO",
     "SummaryDTO",
+    "SurrogateCandidateDTO",
     "TaskProgressDTO",
     "TreeViewSnapshot",
     "UnivariateBinRowDTO",
@@ -271,6 +276,7 @@ class ActionContext:
     target_type: TargetTypeLiteral
     validation_scheme: ValidationSchemeLiteral = "holdout"
     supports_pruning: bool = False
+    univariate_tree_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -382,6 +388,9 @@ class NodeViewDTO:
     sample_n: int | None
     sample_event_rate: float | None
     is_pruned_override: bool
+    sample_class_counts: tuple[int, ...] = ()
+    sample_class_rates: tuple[float, ...] = ()
+    sample_pct_pop: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -678,3 +687,90 @@ class AutoPruneSummaryDTO:
     steps: tuple[tuple[float, int, float, float, float, bool], ...] = ()
     tree_id: str = ""
     stamp: GovernanceStamp | None = None
+
+
+# ---------------------------------------------------------------------------
+# D. Interactive Tree Editing DTOs (Phase 9.4, DEC-77)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class NodeCandidateDTO:
+    """Immutable candidate predictor evaluation DTO for SelectPredictorDialog."""
+
+    rank: int | None
+    predictor: str
+    predictor_type: str
+    eligible: bool
+    skip_reason: str | None
+    is_current: bool
+    statistic_name: str | None
+    statistic: float | None
+    p_value_adjusted: float | None
+    impurity_gain: float | None
+    n_branches: int | None
+    child_ns: tuple[int, ...]
+    split_preview: str
+    observed_kind: str
+    observed_min: float | None
+    observed_max: float | None
+    observed_deciles: tuple[float, ...]
+    observed_categories: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SurrogateCandidateDTO:
+    """Immutable surrogate split candidate DTO for SelectSurrogateDialog."""
+
+    index: int
+    rank: int
+    predictor: str
+    agreement: float
+    majority_agreement: float
+    lambda_w: float
+    n_used: int
+    invert: bool
+    split_preview: str
+
+
+@dataclass(frozen=True, slots=True)
+class NodeCandidatesSnapshotDTO:
+    """Immutable snapshot of candidate predictors and surrogates for a node."""
+
+    tree_id: str
+    node_id: int
+    engine: str
+    ranking_key: str
+    adjustment_family: str
+    current_predictor: str | None
+    node_n: int
+    is_leaf: bool
+    supports_surrogates: bool
+    candidates: tuple[NodeCandidateDTO, ...]
+    surrogates: tuple[SurrogateCandidateDTO, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SplitPreviewDTO:
+    """Immutable live preview DTO for analyst-supplied manual splits."""
+
+    valid: bool
+    violations: tuple[str, ...]
+    child_ns: tuple[int, ...]
+    child_weights: tuple[float, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NodeEditCapabilitiesDTO:
+    """Immutable per-node interactive editing eligibility flags and reasons."""
+
+    node_id: int
+    can_grow_one_level: bool
+    can_grow_branch: bool
+    can_remove_branch: bool
+    can_select_predictor: bool
+    can_select_surrogate: bool
+    can_define_split: bool
+    can_move_left: bool
+    can_move_right: bool
+    disabled_reasons: tuple[tuple[str, str], ...]

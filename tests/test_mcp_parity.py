@@ -110,10 +110,7 @@ def test_all_tools_return_jsonable(csv_path):
         # Esto lanzará ValueError si hay NaN/Inf
         json.dumps(out, allow_nan=False)
 
-# TODO(zona_gris): el contenido original de la sub-fase pedía llamar
-# server.export_to_python() y server.export_to_markdown(); esas firmas
-# existen solo en backend_v3.session_state.Session. La capa servidor
-# (mcp_v3/server.py, Grupo F) expone export_sql/export_python/
-# export_markdown. Se resolvió conservadoramente hacia los nombres de
-# la capa servidor porque el test simula un cliente LLM consumiendo el
-# server MCP, y registrar el desvío aquí y en docs/audit_log.md.
+# Note: The MCP server layer (mcp_v3/server.py) exposes export_sql,
+# export_python, and export_markdown, whereas backend_v3.session_state.Session
+# defines export_to_python and export_to_markdown. These parity tests invoke
+# the public MCP server tool names directly to mirror an LLM client.

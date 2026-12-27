@@ -62,6 +62,7 @@ class ModelWizard(QWizard):
         population_provider: Callable[[str], Mapping[str, object]] | None = None,
         quantile_provider: Callable[[str, int], Sequence[float]] | None = None,
         engine_descriptors: Mapping[str, EngineDescriptorDTO] | Sequence[EngineDescriptorDTO] | None = None,
+        initial_engine: str | None = None,
         theme: str = _DEFAULT_THEME,
         parent: QWidget | None = None,
     ) -> None:
@@ -95,7 +96,12 @@ class ModelWizard(QWizard):
         self.setWindowIcon(load_brand_icon(theme=self._theme))
 
         # Instantiate and register the 5 uncluttered modular steps.
-        self.page_algorithm = AlgorithmStep(theme=self._theme, parent=self)
+        self.page_algorithm = AlgorithmStep(
+            initial_engine=initial_engine,
+            engine_descriptors=self._engine_descriptors or None,
+            theme=self._theme,
+            parent=self,
+        )
         self.page_data = DataVariablesStep(
             dataset_meta,
             target_profiles=target_profiles,
@@ -217,6 +223,16 @@ class ModelWizard(QWizard):
         elif page_id == self._page_id_governance:
             self._sync_governance_context()
             self._refresh_governance_summary()
+        self._style_finish_button()
+
+    def _style_finish_button(self) -> None:
+        fin_btn = self.button(QWizard.WizardButton.FinishButton)
+        if fin_btn is not None:
+            fin_btn.setProperty("primary", True)
+            if (st := fin_btn.style()) is not None:
+                st.unpolish(fin_btn)
+                st.polish(fin_btn)
+            fin_btn.update()
 
     def _refresh_governance_summary(self) -> None:
         self.page_governance.update_summary(self.build_wizard_spec())
@@ -290,7 +306,10 @@ class ModelWizard(QWizard):
     def validateCurrentPage(self) -> bool:
         """Validate current page consistently on Next and Finish (DEC-02)."""
         cur_id = self.currentId()
-        if cur_id == self._page_id_predictors:
+        if cur_id == self._page_id_algorithm:
+            if not self.page_algorithm.isComplete():
+                return False
+        elif cur_id == self._page_id_predictors:
             if not self.page_predictors.validatePage():
                 return False
         elif cur_id == self._page_id_governance:
@@ -336,6 +355,7 @@ class ModelWizard(QWizard):
             self.setPalette(app.palette())
         for page in self._all_pages():
             page.retheme(theme)  # type: ignore[attr-defined]
+        self._style_finish_button()
 
     def retranslate_ui(self) -> None:
         """Update wizard chrome and all 5 steps for the active language."""
@@ -344,6 +364,7 @@ class ModelWizard(QWizard):
         self.setButtonText(QWizard.WizardButton.BackButton, tr("wizard_back"))
         self.setButtonText(QWizard.WizardButton.FinishButton, tr("wizard_finish"))
         self.setButtonText(QWizard.WizardButton.CancelButton, tr("wizard_cancel"))
+        self._style_finish_button()
         for page in self._all_pages():
             page.retranslate_ui()  # type: ignore[attr-defined]
         self._refresh_governance_summary()

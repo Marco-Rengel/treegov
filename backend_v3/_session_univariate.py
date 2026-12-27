@@ -321,6 +321,47 @@ def _safe_logit(p: float | None, logit_eps: float | None) -> float | None:
     return val if math.isfinite(val) else None
 
 
+def _resolve_cached_method(
+    session: Session, cached: Mapping[str, Any]
+) -> str:
+    """Return the uppercase engine ID associated with cached training params."""
+    raw = cached.get("method")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip().upper()
+    active_tree = session.active_tree
+    if active_tree is not None and active_tree.method:
+        return str(active_tree.method).strip().upper()
+    return ""
+
+
+def _filter_inherited_engine_params(
+    session: Session,
+    cached: Mapping[str, Any],
+    resolved_method: str,
+) -> dict[str, object] | None:
+    """Inherit cached engine_params strictly when methods match and keys are valid (DEC-80)."""
+    from .engine_registry import get_engine_descriptor
+
+    raw_ep = cached.get("engine_params")
+    if not isinstance(raw_ep, Mapping) or not raw_ep:
+        return None
+    target_method = str(resolved_method).strip().upper()
+    cached_method = _resolve_cached_method(session, cached)
+    if not cached_method or target_method != cached_method:
+        return None
+    try:
+        desc = get_engine_descriptor(target_method)
+    except (KeyError, ValueError):
+        return None
+    allowed = {pspec.name for pspec in desc.parameters} - {"custom_intervals"}
+    filtered = {
+        str(key): val
+        for key, val in raw_ep.items()
+        if isinstance(key, str) and key in allowed
+    }
+    return filtered or None
+
+
 def _resolve_train_params(session: Session, tree: TreeModel) -> dict[str, Any]:
     """Extract active training parameters with safe defaults."""
     cached = session._last_train_params or {}
@@ -329,6 +370,7 @@ def _resolve_train_params(session: Session, tree: TreeModel) -> dict[str, Any]:
         if len(tree.class_labels) == 2
         else TargetType.CATEGORICAL
     )
+    resolved_method = str(tree.method).strip().upper()
     return {
         "target_type": cached.get("target_type", default_tt),
         "min_parent_size": cached.get("min_parent_size", None),
@@ -336,10 +378,8 @@ def _resolve_train_params(session: Session, tree: TreeModel) -> dict[str, Any]:
         "min_child_weight": cached.get("min_child_weight", None),
         "pd_floor": cached.get("pd_floor", 0.0005),
         "apply_jeffreys": bool(cached.get("apply_jeffreys", True)),
-        "engine_params": (
-            dict(cached["engine_params"])
-            if cached.get("engine_params") is not None
-            else None
+        "engine_params": _filter_inherited_engine_params(
+            session, cached, resolved_method
         ),
     }
 
@@ -360,10 +400,16 @@ def _extract_engine_params_for_univariate(
     last_engine = getattr(session, "_last_train_engine", None)
     if last_engine is None:
         return None
+    target_method = str(method).strip().upper()
+    cached_method = _resolve_cached_method(
+        session, getattr(session, "_last_train_params", None) or {}
+    )
+    if cached_method and target_method != cached_method:
+        return None
     try:
-        desc = get_engine_descriptor(method)
+        desc = get_engine_descriptor(target_method)
         allowed = {pspec.name for pspec in desc.parameters}
-    except ValueError:
+    except (KeyError, ValueError):
         engine_cls = type(last_engine)
         allowed = _session_modeling._allowed_engine_param_keys(engine_cls)
     extracted: dict[str, object] = {}
@@ -1680,11 +1726,7 @@ def run_univariate_study(
     resolved_engine_params = (
         dict(engine_params)
         if engine_params is not None
-        else (
-            dict(cached["engine_params"])
-            if cached.get("engine_params") is not None
-            else None
-        )
+        else _filter_inherited_engine_params(session, cached, resolved_method)
     )
 
     labels_map = dict(study_st.class_labels)
@@ -1701,6 +1743,7 @@ def run_univariate_study(
     )
 
     study_params: dict[str, Any] = {
+        "method": resolved_method,
         "target_type": resolved_target_type,
         "max_depth": depth_limit,
         "min_parent_size": resolved_min_parent,

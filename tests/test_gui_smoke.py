@@ -560,12 +560,12 @@ def test_toolbar_icons_use_svg():
 
 
 def test_wizard_engine_icons_use_svg():
-    """All 4 algorithm radios in AlgorithmStep carry non-null SVG icons."""
+    """All 4 algorithm catalog items in AlgorithmStep carry non-null SVG icons."""
     _get_app()
     step = AlgorithmStep()
     try:
-        assert len(step._radios) == 4
-        assert all(not radio.icon().isNull() for radio in step._radios.values())
+        assert len(step._items) == 4
+        assert all(not item.icon(0).isNull() for item in step._items.values())
     finally:
         step.close()
         step.deleteLater()

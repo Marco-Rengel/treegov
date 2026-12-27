@@ -32,6 +32,8 @@ __all__ = [
     "ActionRegistry",
     "ActionSpec",
     "EXPORT_ACTION_IDS",
+    "INTERACTIVE_EDIT_ACTION_IDS",
+    "INTERACTIVE_EDIT_SPECS",
     "STANDARD_SHELL_SPECS",
     "SUBTAB_ACTION_IDS",
 ]
@@ -69,7 +71,28 @@ _SAMPLE_LOCKED_ACTIONS: frozenset[str] = frozenset(
         "act_grow_and_prune",
         "act_undo",
         "act_redo",
+        "act_grow_tree_one_level",
+        "act_remove_tree_one_level",
+        "act_grow_branch",
+        "act_remove_branch",
+        "act_select_predictor",
+        "act_select_surrogate",
+        "act_define_split",
+        "act_move_node_left",
+        "act_move_node_right",
     }
+)
+
+INTERACTIVE_EDIT_ACTION_IDS: tuple[str, ...] = (
+    "act_grow_tree_one_level",
+    "act_remove_tree_one_level",
+    "act_grow_branch",
+    "act_remove_branch",
+    "act_select_predictor",
+    "act_select_surrogate",
+    "act_define_split",
+    "act_move_node_left",
+    "act_move_node_right",
 )
 
 
@@ -121,6 +144,7 @@ class ActionPolicy:
             "act_lang_es",
             "act_shortcuts_help",
             "act_governance_guide",
+            "act_academic_refs",
             "act_about",
             "act_cycle_focus",
             *SUBTAB_ACTION_IDS,
@@ -135,6 +159,8 @@ class ActionPolicy:
         if action_id == "act_revert_project":
             can_revert = is_loaded and ctx.has_saved_path and ctx.is_dirty and not busy
             return True, can_revert, None
+        if action_id == "act_close_project":
+            return True, (is_loaded or n_trees >= 1) and not busy, None
 
         # Exports (6 active destinations + Model XML/JSON via EXT-05) (REM-15)
         if action_id in EXPORT_ACTION_IDS:
@@ -179,6 +205,25 @@ class ActionPolicy:
             if ctx.validation_scheme == "none":
                 return True, False, tr("act_grow_prune_unvalidated_tip")
             return True, not busy, None
+
+        # Interactive tree editing (Phase 9.4, DEC-77)
+        if action_id in {"act_grow_tree_one_level", "act_remove_tree_one_level"}:
+            if sample_locked:
+                return True, False, _sample_lock_tip(ctx.active_sample)
+            return True, is_trained and not busy, None
+        if action_id in {
+            "act_grow_branch",
+            "act_remove_branch",
+            "act_select_predictor",
+            "act_select_surrogate",
+            "act_define_split",
+            "act_move_node_left",
+            "act_move_node_right",
+        }:
+            if sample_locked:
+                return True, False, _sample_lock_tip(ctx.active_sample)
+            has_single = ctx.selection_state in {"SINGLE_INTERNAL", "SINGLE_LEAF"}
+            return True, is_trained and not busy and has_single, None
 
         # Evaluation & diagnostics
         if action_id == "act_evaluate_oos":
@@ -234,10 +279,14 @@ class ActionPolicy:
             return True, is_trained, None
 
         # Multi-tree Window actions
-        if action_id == "act_window_close_tab":
+        if action_id == "act_close_univariate_trees":
+            return True, ctx.univariate_tree_count >= 1 and not busy, None
+        if action_id in {
+            "act_window_close_tab",
+            "act_close_all_trees",
+        }:
             return True, n_trees >= 1 and not busy, None
         if action_id in {
-            "act_window_split",
             "act_window_close_others",
             "act_window_next_tab",
             "act_window_prev_tab",
@@ -598,6 +647,7 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_open_dataset", text_key="menu_file_open", icon_name="open-dataset", shortcut="Ctrl+O", in_toolbar=True),
     ActionSpec("act_new_tree", text_key="menu_file_new_tree", icon_name="new-model", shortcut="Ctrl+N", in_toolbar=True),
     ActionSpec("act_revert_project", text_key="menu_file_revert_project"),
+    ActionSpec("act_close_project", text_key="menu_file_close_project"),
     ActionSpec("act_exit", text_key="menu_file_exit", shortcut="Ctrl+Q", shortcut_context=Qt.ShortcutContext.ApplicationShortcut),
     # 7 Export destinations (6 active + Model XML/JSON via EXT-05)
     ActionSpec("act_export_model", text_key="menu_export_model", icon_name="export"),
@@ -654,14 +704,16 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_ecl", text_key="menu_analysis_ecl", icon_name="gov-banking"),
     ActionSpec("act_view_audit_trail", term_concept="act_audit_trail", icon_name="audit-shield", shortcut="Ctrl+Shift+M"),
     # Window
-    ActionSpec("act_window_split", text_key="menu_window_split_side_by_side", icon_name="split-view", shortcut="Ctrl+\\", checkable=True, in_toolbar=True),
     ActionSpec("act_window_close_tab", text_key="menu_window_close_active", shortcut="Ctrl+W"),
     ActionSpec("act_window_close_others", text_key="menu_window_close_others"),
+    ActionSpec("act_close_univariate_trees", text_key="menu_window_close_univariate"),
+    ActionSpec("act_close_all_trees", text_key="menu_window_close_all"),
     ActionSpec("act_window_next_tab", text_key="menu_window_next_tree", shortcut="Ctrl+Tab"),
     ActionSpec("act_window_prev_tab", text_key="menu_window_prev_tree", shortcut="Ctrl+Shift+Tab"),
     # Help
     ActionSpec("act_shortcuts_help", text_key="menu_help_shortcuts", shortcut="F1"),
     ActionSpec("act_governance_guide", text_key="menu_help_governance_guide"),
+    ActionSpec("act_academic_refs", text_key="menu_help_academic_refs"),
     ActionSpec("act_about", text_key="menu_help_about"),
     # Analytical sub-views Alt+1..5 & F6 region focus cycling
     ActionSpec("act_subtab_1", text_key="tab_tree", shortcut="Alt+1"),
@@ -670,4 +722,16 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_subtab_4", text_key="tab_rules", shortcut="Alt+4"),
     ActionSpec("act_subtab_5", text_key="tab_data_viewer", shortcut="Alt+5"),
     ActionSpec("act_cycle_focus", text_key="menu_cycle_focus", shortcut="F6"),
+)
+
+INTERACTIVE_EDIT_SPECS: tuple[ActionSpec, ...] = (
+    ActionSpec("act_grow_tree_one_level", text_key="menu_tree_grow_one_level"),
+    ActionSpec("act_remove_tree_one_level", text_key="menu_tree_remove_one_level"),
+    ActionSpec("act_grow_branch", text_key="menu_tree_grow_branch"),
+    ActionSpec("act_remove_branch", text_key="menu_tree_remove_branch", icon_name="prune"),
+    ActionSpec("act_select_predictor", text_key="menu_tree_select_predictor"),
+    ActionSpec("act_select_surrogate", text_key="menu_tree_select_surrogate"),
+    ActionSpec("act_define_split", text_key="menu_tree_define_split"),
+    ActionSpec("act_move_node_left", text_key="menu_tree_move_left", icon_name="move-one-left"),
+    ActionSpec("act_move_node_right", text_key="menu_tree_move_right", icon_name="move-one-right"),
 )

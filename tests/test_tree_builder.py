@@ -315,7 +315,7 @@ def test_guards_builder():
     )
     _assert_raises(
         ValueError, TreeBuilder, _crt(), target_type=_BIN, target_class=1,
-        class_labels=("Event", "Non-event"), max_depth=0,
+        class_labels=("Event", "Non-event"), max_depth=-1,
     )
     _assert_raises(
         ValueError, TreeBuilder, _crt(), target_type=_BIN, target_class=1,

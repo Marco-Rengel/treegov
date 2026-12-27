@@ -75,7 +75,8 @@ def test_project_io_roundtrip_utf8_no_bom_and_lf(tmp_path: Path) -> None:
     assert not raw.startswith(b"\xef\xbb\xbf")
     assert b"\r\n" not in raw
     text = raw.decode("utf-8")
-    assert json.loads(text)["schema_version"] == "1.0"
+    assert json.loads(text)["schema_version"] == PROJECT_SCHEMA_VERSION
+    assert PROJECT_SCHEMA_VERSION == "2.0"
 
     loaded = load_project(target)
     assert loaded == manifest
@@ -158,3 +159,13 @@ def test_project_io_atomic_write_preserves_existing_file_on_failure(
     assert target.read_bytes() == before_bytes
     leftovers = [p for p in tmp_path.iterdir() if p.suffix == ".tmp"]
     assert leftovers == []
+
+
+def test_project_io_v1_backward_compatible_load(tmp_path: Path) -> None:
+    v1_manifest = _sample_manifest()
+    v1_manifest["schema_version"] = "1.0"
+    target = tmp_path / "legacy_v1.tgproj"
+    save_project(v1_manifest, target)
+    loaded = load_project(target)
+    assert loaded["schema_version"] == "1.0"
+    assert loaded == v1_manifest

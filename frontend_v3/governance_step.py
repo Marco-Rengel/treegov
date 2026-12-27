@@ -1,16 +1,15 @@
-"""Step 5 of 5 in ModelWizard: Fail-closed Governance, Advanced Options, Summary (Layer L2).
+"""Step 5 of 5 in ModelWizard: Two-Mode Institutional Governance, Advanced Options, Summary (Layer L2).
 
-Architectural contract (docs/8.0.c section 4.5, docs/8.0.e section 2.2, DEC-11, CB-S3-01):
+Architectural contract (docs/9.0 section 6.7.2, DEC-78, DEC-11):
 - Pure Layer L2 QWizardPage: zero backend_v3, numpy, pandas, or scipy imports.
-- Derives effective tri-state governance mode and relaxed invariants strictly
-  via Layer L1 ``GovernanceStamp.from_summary_fields(...)`` (zero backend_v3).
-- BANKING (Regulatory, default): fail-closed policy locks ``apply_jeffreys=True``
-  and enforces ``pd_floor >= BASEL_PD_FLOOR_MIN`` (0.0005).
-- RESEARCH (Exploratory): sets ``apply_jeffreys=False`` and ``pd_floor=None``,
-  hides prudential controls, zero banking jargon.
-- Explicit collapsed section ``Custom (Non-regulatory)``: relaxing invariants
-  requires expanding the section, enabling custom mode, and checking the
-  auditable confirmation box while displaying ``#customGovernanceBanner``.
+- Derives effective governance mode strictly via Layer L1
+  ``GovernanceStamp.from_summary_fields(...)`` (zero backend_v3).
+- Exposes ONLY the two institutional modes in the GUI:
+  - BANKING (Regulatory, default): Jeffreys Bayesian smoothing ON (locked) +
+    configurable prudent ``pd_floor`` in ``[0.0005, 0.2000]`` (default ``0.0005``,
+    BCBS CRE 32.4 minimum — any value >= 0.0005 with Jeffreys ON stays BANKING).
+  - RESEARCH (Exploratory): raw empirical probabilities (``apply_jeffreys=False``,
+    ``pd_floor=None``), hides prudential controls, zero banking jargon.
 - Prominent ``Advanced Options...`` button opens ``AdvancedOptionsDialog`` for
   the active engine and refreshes the summary card immediately.
 - Summary card styled 100% via QSS (``#summaryCard``, ``#wizardAccentLabel``),
@@ -42,7 +41,10 @@ from PySide6.QtWidgets import (
 )
 
 from frontend_v3._advanced_tabs import builtin_engine_descriptor, is_uniform_cost_matrix
-from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
+from frontend_v3.advanced_options_dialog import (
+    AdvancedOptionsDialog,
+    format_engine_display_name,
+)
 from frontend_v3.i18n import tr
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
@@ -134,10 +136,14 @@ class GovernanceStep(QWizardPage):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(8)
 
-        # Primary selector: BANKING (fail-closed default) vs RESEARCH (clean).
+        # Primary selector: two cleanly separated bordered cards (DEC-79).
         self._group_mode = QGroupBox()
         mode_layout = QVBoxLayout(self._group_mode)
+        mode_layout.setContentsMargins(12, 8, 12, 10)
+        mode_layout.setSpacing(8)
 
         header_row = QHBoxLayout()
         self._lbl_gov_pill = QLabel()
@@ -157,111 +163,69 @@ class GovernanceStep(QWizardPage):
         self._mode_group.addButton(self._rb_research)
         self._rb_banking.setChecked(True)
 
+        # Card 1: BANKING (MRM / IFRS 9) containing Jeffreys + PD floor directly inside.
+        self._card_banking = QFrame()
+        self._card_banking.setObjectName("govCardBanking")
+        self._card_banking.setProperty("govCard", True)
+        self._card_banking.setProperty("selected", True)
+        card_bank_lay = QVBoxLayout(self._card_banking)
+        card_bank_lay.setContentsMargins(10, 8, 10, 8)
+        card_bank_lay.setSpacing(4)
+
         self._lbl_banking_desc = QLabel()
         self._lbl_banking_desc.setProperty("role", "secondary")
         self._lbl_banking_desc.setIndent(24)
         self._lbl_banking_desc.setWordWrap(True)
 
-        self._lbl_research_desc = QLabel()
-        self._lbl_research_desc.setProperty("role", "secondary")
-        self._lbl_research_desc.setIndent(24)
-        self._lbl_research_desc.setWordWrap(True)
+        card_bank_lay.addWidget(self._rb_banking)
+        card_bank_lay.addWidget(self._lbl_banking_desc)
 
-        mode_layout.addWidget(self._rb_banking)
-        mode_layout.addWidget(self._lbl_banking_desc)
-        mode_layout.addWidget(self._rb_research)
-        mode_layout.addWidget(self._lbl_research_desc)
-
-        # Fail-closed BANKING controls (hidden in RESEARCH).
-        self._banking_controls = QWidget()
+        self._banking_controls = QWidget(self._card_banking)
         self._banking_controls.setObjectName("bankingControlsBox")
         bank_form = QFormLayout(self._banking_controls)
-        bank_form.setContentsMargins(24, 6, 0, 4)
+        bank_form.setContentsMargins(24, 6, 0, 2)
 
         self._lbl_banking_jeffreys = QLabel()
         self._chk_banking_jeffreys = QCheckBox()
         self._chk_banking_jeffreys.setObjectName("chkBankingJeffreys")
         self._chk_banking_jeffreys.setChecked(True)
-        self._chk_banking_jeffreys.setEnabled(False)  # fail-closed in BANKING
+        self._chk_banking_jeffreys.setEnabled(False)  # locked ON in BANKING
 
         self._lbl_banking_floor = QLabel()
         self._spin_banking_floor = QDoubleSpinBox()
         self._spin_banking_floor.setObjectName("spinBankingPdFloor")
         self._spin_banking_floor.setLocale(QLocale.c())
         self._spin_banking_floor.setDecimals(4)
-        self._spin_banking_floor.setRange(BASEL_PD_FLOOR_MIN, 0.0500)
-        self._spin_banking_floor.setSingleStep(0.0001)
+        self._spin_banking_floor.setRange(BASEL_PD_FLOOR_MIN, 0.2000)
+        self._spin_banking_floor.setSingleStep(0.0005)
         self._spin_banking_floor.setValue(BASEL_PD_FLOOR_MIN)
-        self._spin_banking_floor.setEnabled(False)  # fail-closed in BANKING
+        self._spin_banking_floor.setMinimumWidth(140)
+        self._spin_banking_floor.setEnabled(True)  # configurable prudent floor >= 0.0005
 
         bank_form.addRow(self._lbl_banking_jeffreys, self._chk_banking_jeffreys)
         bank_form.addRow(self._lbl_banking_floor, self._spin_banking_floor)
-        mode_layout.addWidget(self._banking_controls)
+        card_bank_lay.addWidget(self._banking_controls)
+        mode_layout.addWidget(self._card_banking)
+
+        # Card 2: RESEARCH (Exploratory / raw empirical) cleanly separated below.
+        self._card_research = QFrame()
+        self._card_research.setObjectName("govCardResearch")
+        self._card_research.setProperty("govCard", True)
+        self._card_research.setProperty("selected", False)
+        card_res_lay = QVBoxLayout(self._card_research)
+        card_res_lay.setContentsMargins(10, 8, 10, 8)
+        card_res_lay.setSpacing(4)
+
+        self._lbl_research_desc = QLabel()
+        self._lbl_research_desc.setProperty("role", "secondary")
+        self._lbl_research_desc.setIndent(24)
+        self._lbl_research_desc.setWordWrap(True)
+
+        card_res_lay.addWidget(self._rb_research)
+        card_res_lay.addWidget(self._lbl_research_desc)
+        mode_layout.addWidget(self._card_research)
 
         layout.addWidget(self._group_mode)
-
-        # Explicit collapsed section: Custom (Non-regulatory).
-        self._btn_custom_toggle = QPushButton()
-        self._btn_custom_toggle.setObjectName("btnCustomToggle")
-        self._btn_custom_toggle.setCheckable(True)
-        self._btn_custom_toggle.setChecked(False)
-        self._btn_custom_toggle.toggled.connect(self._on_custom_toggle)
-        layout.addWidget(self._btn_custom_toggle)
-
-        self._custom_frame = QFrame()
-        self._custom_frame.setObjectName("customSectionFrame")
-        self._custom_frame.setVisible(False)
-        cust_layout = QVBoxLayout(self._custom_frame)
-
-        self._chk_enable_custom = QCheckBox()
-        self._chk_enable_custom.setObjectName("chkEnableCustom")
-        self._chk_enable_custom.setChecked(False)
-        cust_layout.addWidget(self._chk_enable_custom)
-
-        self._custom_params_box = QWidget()
-        cust_form = QFormLayout(self._custom_params_box)
-        self._lbl_custom_jeffreys = QLabel()
-        self._chk_custom_jeffreys = QCheckBox()
-        self._chk_custom_jeffreys.setObjectName("chkCustomJeffreys")
-        self._chk_custom_jeffreys.setChecked(True)
-
-        self._chk_custom_floor_enabled = QCheckBox()
-        self._chk_custom_floor_enabled.setObjectName("chkCustomFloorEnabled")
-        self._chk_custom_floor_enabled.setChecked(True)
-        self._spin_custom_floor = QDoubleSpinBox()
-        self._spin_custom_floor.setObjectName("spinCustomPdFloor")
-        self._spin_custom_floor.setLocale(QLocale.c())
-        self._spin_custom_floor.setDecimals(4)
-        self._spin_custom_floor.setRange(0.0000, 0.0500)
-        self._spin_custom_floor.setSingleStep(0.0001)
-        self._spin_custom_floor.setValue(0.0003)
-
-        cust_form.addRow(self._lbl_custom_jeffreys, self._chk_custom_jeffreys)
-        cust_form.addRow(self._chk_custom_floor_enabled, self._spin_custom_floor)
-        cust_layout.addWidget(self._custom_params_box)
-
-        # Amber CUSTOM banner (QFrame#customGovernanceBanner).
-        self._custom_banner = QFrame()
-        self._custom_banner.setObjectName("customGovernanceBanner")
-        self._custom_banner.setVisible(False)
-        banner_row = QHBoxLayout(self._custom_banner)
-        banner_row.setContentsMargins(8, 4, 8, 4)
-        self._lbl_custom_icon = QLabel()
-        self._lbl_custom_banner_text = QLabel()
-        self._lbl_custom_banner_text.setObjectName("lblCustomBannerText")
-        self._lbl_custom_banner_text.setWordWrap(True)
-        banner_row.addWidget(self._lbl_custom_icon)
-        banner_row.addWidget(self._lbl_custom_banner_text, 1)
-        cust_layout.addWidget(self._custom_banner)
-
-        # Mandatory auditable confirmation checkbox for CUSTOM mode.
-        self._chk_custom_confirm = QCheckBox()
-        self._chk_custom_confirm.setObjectName("chkCustomConfirm")
-        self._chk_custom_confirm.setChecked(False)
-        self._chk_custom_confirm.setVisible(False)
-        cust_layout.addWidget(self._chk_custom_confirm)
-
-        layout.addWidget(self._custom_frame)
 
         # Prominent Advanced Options... button between Governance and Summary.
         adv_row = QHBoxLayout()
@@ -332,43 +296,22 @@ class GovernanceStep(QWizardPage):
         self._spin_banking_floor.valueChanged.connect(
             lambda _v: self._sync_governance_state()
         )
-        self._chk_enable_custom.toggled.connect(
-            lambda _c: self._sync_governance_state()
-        )
-        self._chk_custom_jeffreys.toggled.connect(
-            lambda _c: self._sync_governance_state()
-        )
-        self._chk_custom_floor_enabled.toggled.connect(
-            lambda _c: self._sync_governance_state()
-        )
-        self._spin_custom_floor.valueChanged.connect(
-            lambda _v: self._sync_governance_state()
-        )
-        self._chk_custom_confirm.toggled.connect(
-            lambda _c: self.completeChanged.emit()
-        )
 
     # --- Public governance state -------------------------------------------
 
     def is_custom_enabled(self) -> bool:
-        return self._chk_enable_custom.isChecked()
+        return False
 
     def apply_jeffreys(self) -> bool:
-        if self.is_custom_enabled():
-            return bool(self._chk_custom_jeffreys.isChecked())
         return bool(self._rb_banking.isChecked())
 
     def pd_floor(self) -> float | None:
-        if self.is_custom_enabled():
-            if not self._chk_custom_floor_enabled.isChecked():
-                return None
-            return float(self._spin_custom_floor.value())
         if self._rb_banking.isChecked():
             return max(BASEL_PD_FLOOR_MIN, float(self._spin_banking_floor.value()))
         return None
 
     def effective_stamp(self) -> GovernanceStamp:
-        """Compute effective tri-state GovernanceStamp deterministically (L1)."""
+        """Compute effective GovernanceStamp deterministically (L1)."""
         return GovernanceStamp.from_summary_fields(
             apply_jeffreys=self.apply_jeffreys(),
             pd_floor=self.pd_floor(),
@@ -381,7 +324,7 @@ class GovernanceStep(QWizardPage):
         return self.effective_stamp().relaxed_invariants
 
     def custom_confirmed(self) -> bool:
-        return bool(self._chk_custom_confirm.isChecked())
+        return False
 
     def max_depth(self) -> int:
         return self._max_depth
@@ -427,7 +370,7 @@ class GovernanceStep(QWizardPage):
             and self._descriptor.engine_id == self._engine
         ):
             return self._descriptor
-        return builtin_engine_descriptor(self._engine)
+        return builtin_engine_descriptor(self._engine or "CRT")
 
     def set_engine_context(
         self,
@@ -518,58 +461,27 @@ class GovernanceStep(QWizardPage):
 
     # --- State synchronization ---------------------------------------------
 
-    def _on_custom_toggle(self, expanded: bool) -> None:
-        self._custom_frame.setVisible(expanded)
-        self._update_custom_toggle_text()
-
-    def _update_custom_toggle_text(self) -> None:
-        arrow = "▾" if self._btn_custom_toggle.isChecked() else "▸"
-        self._btn_custom_toggle.setText(f"{arrow} {tr('wiz2_s4_custom_toggle')}")
-
     def _sync_governance_state(self) -> None:
-        custom_on = self._chk_enable_custom.isChecked()
         banking_on = self._rb_banking.isChecked()
 
-        self._rb_banking.setEnabled(not custom_on)
-        self._rb_research.setEnabled(not custom_on)
-        self._lbl_banking_desc.setEnabled(not custom_on)
-        self._lbl_research_desc.setEnabled(not custom_on)
+        self._card_banking.setProperty("selected", banking_on)
+        self._card_research.setProperty("selected", not banking_on)
+        _repolish(self._card_banking)
+        _repolish(self._card_research)
 
-        self._banking_controls.setVisible(banking_on and not custom_on)
-        self._banking_controls.setEnabled(False)
+        self._banking_controls.setVisible(banking_on)
+        self._banking_controls.setEnabled(banking_on)
         self._chk_banking_jeffreys.setChecked(True)
-        for widget in (
-            self._lbl_banking_jeffreys,
-            self._chk_banking_jeffreys,
-            self._lbl_banking_floor,
-            self._spin_banking_floor,
-        ):
-            widget.setEnabled(False)
-
-        self._custom_params_box.setEnabled(custom_on)
-        self._lbl_custom_jeffreys.setEnabled(custom_on)
-        self._chk_custom_jeffreys.setEnabled(custom_on)
-        self._chk_custom_floor_enabled.setEnabled(custom_on)
-        self._spin_custom_floor.setEnabled(
-            custom_on and self._chk_custom_floor_enabled.isChecked()
-        )
+        self._chk_banking_jeffreys.setEnabled(False)  # locked ON in BANKING
+        self._lbl_banking_jeffreys.setEnabled(banking_on)
+        self._lbl_banking_floor.setEnabled(banking_on)
+        self._spin_banking_floor.setEnabled(banking_on)
 
         stamp = self.effective_stamp()
         mode = stamp.governance_mode
         self._lbl_gov_pill.setProperty("governanceMode", mode)
         self._lbl_gov_pill.setText(tr(_PILL_KEY_BY_MODE[mode]))
         _repolish(self._lbl_gov_pill)
-
-        is_custom_effective = mode == "CUSTOM"
-        self._custom_banner.setVisible(is_custom_effective)
-        self._chk_custom_confirm.setVisible(is_custom_effective)
-        if is_custom_effective:
-            inv_str = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
-            self._lbl_custom_banner_text.setText(
-                tr("wiz2_s4_custom_banner").format(invariants=inv_str)
-            )
-        else:
-            self._chk_custom_confirm.setChecked(False)
 
         self._render_summary()
         self.governance_changed.emit()
@@ -582,7 +494,10 @@ class GovernanceStep(QWizardPage):
 
     def _render_summary(self) -> None:
         spec = self._last_spec
-        self._sum_vals["engine"].setText(str(spec.get("engine") or self._engine))
+        eng_raw = str(spec.get("engine") or self._engine or "").strip()
+        self._sum_vals["engine"].setText(
+            format_engine_display_name(eng_raw) if eng_raw else "—"
+        )
         tgt = spec.get("target")
         tgt_cls = spec.get("target_class")
         cls_labels = spec.get("class_labels")
@@ -657,8 +572,6 @@ class GovernanceStep(QWizardPage):
         self._sum_vals["governance"].setText(tr(_PILL_KEY_BY_MODE[mode]))
 
     def isComplete(self) -> bool:
-        if self.governance_mode() == "CUSTOM":
-            return self._chk_custom_confirm.isChecked()
         return True
 
     def validatePage(self) -> bool:
@@ -669,8 +582,6 @@ class GovernanceStep(QWizardPage):
     def _refresh_icons(self) -> None:
         self._rb_banking.setIcon(load_icon("gov-banking", theme=self._theme))
         self._rb_research.setIcon(load_icon("gov-research", theme=self._theme))
-        custom_icon = load_icon("gov-custom", theme=self._theme)
-        self._lbl_custom_icon.setPixmap(custom_icon.pixmap(18, 18))
 
     def retheme(self, theme: str) -> None:
         """Reload all icons for the active theme."""
@@ -689,13 +600,7 @@ class GovernanceStep(QWizardPage):
         self._lbl_banking_jeffreys.setText(tr("step4_apply_jeffreys"))
         self._chk_banking_jeffreys.setToolTip(tr("wiz2_s4_banking_lock_tip"))
         self._lbl_banking_floor.setText(tr("step4_pd_floor"))
-        self._spin_banking_floor.setToolTip(tr("wiz2_s4_banking_lock_tip"))
-
-        self._update_custom_toggle_text()
-        self._chk_enable_custom.setText(tr("wiz2_s4_custom_enable"))
-        self._lbl_custom_jeffreys.setText(tr("step4_apply_jeffreys"))
-        self._chk_custom_floor_enabled.setText(tr("wiz2_s4_custom_floor_enable"))
-        self._chk_custom_confirm.setText(tr("wiz2_s4_custom_confirm"))
+        self._spin_banking_floor.setToolTip(tr("wiz2_s4_banking_floor_tip"))
         self._btn_advanced.setText(tr("step4_advanced_options"))
 
         self._lbl_summary_title.setText(tr("step4_summary_label"))

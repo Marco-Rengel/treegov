@@ -145,11 +145,13 @@ def test_model_wizard_5_steps_light_dark_retheme_and_spec(qapp: QApplication) ->
     emitted: list[dict[str, object]] = []
     wiz.finished_with_spec.connect(emitted.append)
 
-    # Step 1 of 5: Growing algorithm (default CRT, switch to CHAID).
+    # Step 1 of 5: Growing algorithm (no default engine per DEC-80, then select CHAID).
     wiz.restart()
     assert wiz.currentPage() is wiz.page_algorithm
-    assert wiz.page_algorithm.selected_engine() == "CRT"
+    assert wiz.page_algorithm.selected_engine() == ""
+    assert wiz.page_algorithm.isComplete() is False
     wiz.page_algorithm.select_engine("CHAID")
+    assert wiz.page_algorithm.isComplete() is True
 
     # Step 2 of 5: Select target -> pinned to Row 1 in variables table.
     wiz.next()
@@ -528,15 +530,23 @@ def test_dec11_governance_step_fail_closed_and_explicit_custom(
     wiz = ModelWizard(meta, target_profiles=_sample_target_profiles(), theme="light")
     step4 = wiz.page_governance
 
-    # Default BANKING: fail-closed (Jeffreys locked True, pd_floor >= 0.0005).
+    # Default BANKING: Jeffreys locked ON, configurable prudent pd_floor in [0.0005, 0.2000] (DEC-78).
     assert step4.governance_mode() == "BANKING"
     assert step4.apply_jeffreys() is True
     assert not step4._chk_banking_jeffreys.isEnabled()
+    assert step4._spin_banking_floor.isEnabled()
     assert step4._spin_banking_floor.minimum() == pytest.approx(0.0005)
+    assert step4._spin_banking_floor.maximum() == pytest.approx(0.2000)
     assert step4.pd_floor() == pytest.approx(0.0005)
     assert "." in step4._spin_banking_floor.text()
     assert "," not in step4._spin_banking_floor.text()
     assert step4.isComplete() is True
+
+    # Raising pd_floor >= 0.0005 in BANKING keeps strict BANKING mode.
+    step4._spin_banking_floor.setValue(0.0150)
+    assert step4.governance_mode() == "BANKING"
+    assert step4.pd_floor() == pytest.approx(0.0150)
+    assert step4.relaxed_invariants() == ()
 
     # RESEARCH: clean exploratory mode, prudential controls hidden.
     step4._rb_research.setChecked(True)
@@ -545,18 +555,10 @@ def test_dec11_governance_step_fail_closed_and_explicit_custom(
     assert step4.pd_floor() is None
     assert step4._banking_controls.isHidden()
 
-    # CUSTOM: collapsed by default, requires explicit toggle + enable + confirmation.
-    assert step4._custom_frame.isHidden()
-    step4._btn_custom_toggle.setChecked(True)
-    assert not step4._custom_frame.isHidden()
-    step4._chk_enable_custom.setChecked(True)
-    # Default custom floor is 0.0003 (< 0.0005) -> CUSTOM mode with relaxed invariant.
-    assert step4.governance_mode() == "CUSTOM"
-    assert step4.relaxed_invariants()
-    assert not step4._custom_banner.isHidden()
-    assert step4.isComplete() is False
-
-    step4._chk_custom_confirm.setChecked(True)
+    # DEC-78: Two-Mode GUI alignment removes CUSTOM accordion from Step 5.
+    assert not hasattr(step4, "_btn_custom_toggle")
+    assert not hasattr(step4, "_custom_frame")
+    assert step4.is_custom_enabled() is False
     assert step4.isComplete() is True
     wiz.close()
 
@@ -657,30 +659,22 @@ def test_ola3o_mutually_exclusive_branch_disable_states(qapp: QApplication) -> N
     pred_step._rb_custom.setChecked(True)
     assert all(w.isEnabled() for w in pred_controls)
 
-    # Step 5 (GovernanceStep): calibration controls disabled in BANKING/RESEARCH, enabled in CUSTOM.
+    # Step 5 (GovernanceStep, DEC-78 two-mode alignment): Jeffreys locked ON in BANKING,
+    # prudent pd_floor enabled in BANKING and disabled/hidden in RESEARCH.
     gov_step = wiz.page_governance
     assert gov_step.governance_mode() == "BANKING"
     assert not gov_step._chk_banking_jeffreys.isEnabled()
-    assert not gov_step._spin_banking_floor.isEnabled()
-    assert not gov_step._chk_custom_jeffreys.isEnabled()
-    assert not gov_step._chk_custom_floor_enabled.isEnabled()
-    assert not gov_step._spin_custom_floor.isEnabled()
+    assert gov_step._spin_banking_floor.isEnabled()
 
     gov_step._rb_research.setChecked(True)
     assert gov_step.governance_mode() == "RESEARCH"
     assert not gov_step._chk_banking_jeffreys.isEnabled()
     assert not gov_step._spin_banking_floor.isEnabled()
-    assert not gov_step._chk_custom_jeffreys.isEnabled()
-    assert not gov_step._spin_custom_floor.isEnabled()
+    assert gov_step._banking_controls.isHidden()
 
-    gov_step._btn_custom_toggle.setChecked(True)
-    gov_step._chk_enable_custom.setChecked(True)
-    assert gov_step.governance_mode() == "CUSTOM"
-    assert gov_step._chk_custom_jeffreys.isEnabled()
-    assert gov_step._chk_custom_floor_enabled.isEnabled()
-    assert gov_step._spin_custom_floor.isEnabled()
-    assert not gov_step._rb_banking.isEnabled()
-    assert not gov_step._rb_research.isEnabled()
+    gov_step._rb_banking.setChecked(True)
+    assert gov_step.governance_mode() == "BANKING"
+    assert gov_step._spin_banking_floor.isEnabled()
 
     # QSS contains explicit disabled styling selectors for both themes.
     for theme_name in ("light", "dark"):
@@ -736,3 +730,82 @@ def test_dec65_wizard_step1_brand_rail_and_window_icon(qapp: QApplication) -> No
         assert not mark.pixmap().isNull()
     finally:
         wiz.close()
+
+
+
+def test_dec81_step1_master_detail_catalog_family_headers_and_retranslate(
+    qapp: QApplication,
+) -> None:
+    """DEC-81 Pass 1: Step 1 Master-Detail catalog starts unselected, ignores header
+    clicks, populates live technical card on selection, and retranslates/rethemes cleanly.
+    """
+    from PySide6.QtWidgets import QFrame, QTreeWidget
+
+    from frontend_v3.algorithm_step import AlgorithmStep
+    from frontend_v3.i18n import get_language
+    from frontend_v3.view_models import EngineDescriptorDTO
+
+    prev_lang = get_language()
+    try:
+        set_language("es")
+        step = AlgorithmStep(theme="light")
+        try:
+            tree = step.findChild(QTreeWidget, "algorithmCatalogTree")
+            card = step.findChild(QFrame, "algorithmDetailCard")
+            assert tree is not None and card is not None
+
+            # Strict MRM discipline: starts unselected with empty-state prompt.
+            assert step.selected_engine() == ""
+            assert step.isComplete() is False
+            assert step._detail_stack.currentIndex() == 0
+            assert "catálogo" in step._lbl_empty.text().lower()
+
+            # Clicking a family header toggles expansion without selecting an engine.
+            header_item = tree.topLevelItem(0)
+            assert header_item is not None
+            assert header_item.text(0) == "Partición Recursiva Clásica"
+            step._on_item_clicked(header_item, 0)
+            assert step.selected_engine() == ""
+            assert step.isComplete() is False
+            assert step._detail_stack.currentIndex() == 0
+
+            # Selecting CRT displays C&RT and populates detail metadata.
+            emitted: list[str] = []
+            step.engine_changed.connect(emitted.append)
+            step.select_engine("CRT")
+            assert step.selected_engine() == "CRT"
+            assert step.isComplete() is True
+            assert emitted == ["CRT"]
+            assert step._detail_stack.currentIndex() == 1
+            assert step._lbl_detail_name.text() == "C&RT"
+            assert "Breiman" in step._meta_vals["citation"].text()
+            assert step._meta_vals["arity"].text() == "Binaria"
+            assert "SHA-256" in step._lbl_gov_text.text() or "SplitConfig" in step._lbl_gov_text.text()
+
+            # Retranslate & retheme cleanly.
+            set_language("en")
+            step.retranslate()
+            step.retheme("dark")
+            assert header_item.text(0) == "Classical Recursive Partitioning"
+            assert step._meta_vals["arity"].text() == "Binary"
+            assert not step._lbl_detail_icon.pixmap().isNull()
+
+            # Dynamic EngineDescriptorDTO injection supports extensible families cleanly.
+            custom = EngineDescriptorDTO(
+                engine_id="CUSTOM_DEMO",
+                display_name="Demo Family Engine",
+                family="specialized",
+                supports_costs=True,
+                supported_target_types=("BINARY",),
+                citations=("Reference (2026)",),
+            )
+            step.set_engine_descriptors([custom])
+            assert "CUSTOM_DEMO" in step._items
+            assert step.selected_engine() == ""
+            step.select_engine("CUSTOM_DEMO")
+            assert step.selected_engine() == "CUSTOM_DEMO"
+            assert step._lbl_detail_name.text() == "Demo Family Engine"
+        finally:
+            step.close()
+    finally:
+        set_language(prev_lang)

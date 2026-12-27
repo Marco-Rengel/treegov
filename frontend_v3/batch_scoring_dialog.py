@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -140,13 +141,19 @@ class BatchScoringDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(8)
 
-        # Tri-state governance banner
+        # Tri-state governance banner (DEC-78: compact fixed vertical policy)
         self._gov_banner = QFrame(self)
         self._gov_banner.setObjectName("batchGovBanner")
+        self._gov_banner.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         banner_lay = QHBoxLayout(self._gov_banner)
         banner_lay.setContentsMargins(8, 6, 8, 6)
         self._lbl_gov_pill = QLabel(self._gov_banner)
         self._lbl_gov_pill.setObjectName("batchGovPill")
+        self._lbl_gov_pill.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
         self._lbl_gov_msg = QLabel(self._gov_banner)
         self._lbl_gov_msg.setWordWrap(True)
         banner_lay.addWidget(self._lbl_gov_pill, 0)
@@ -229,6 +236,12 @@ class BatchScoringDialog(QDialog):
         self._copy_shortcut = install_table_copy_shortcut(self._summary_table)
         layout.addWidget(self._summary_table, 1)
 
+        self._results_spacer = QWidget(self)
+        self._results_spacer.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        layout.addWidget(self._results_spacer, 1)
+
         btn_row = QHBoxLayout()
         self._btn_copy = QPushButton(self)
         self._btn_copy.setObjectName("btnCopyBatchTsv")
@@ -239,6 +252,7 @@ class BatchScoringDialog(QDialog):
 
         self._btn_run = QPushButton(self)
         self._btn_run.setObjectName("btnRunBatchScoring")
+        self._btn_run.setProperty("primary", True)
         self._btn_run.setEnabled(False)
         self._btn_run.clicked.connect(self.execute_scoring)
         self._btn_close = QPushButton(self)
@@ -335,6 +349,7 @@ class BatchScoringDialog(QDialog):
                     Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                 )
             self._summary_table.setItem(idx, 1, val_item)
+        self._results_spacer.setVisible(False)
         self._summary_table.setVisible(True)
         self._btn_copy.setEnabled(True)
 

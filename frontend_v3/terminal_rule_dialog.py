@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr, tr_term
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
@@ -127,6 +128,7 @@ class TerminalRuleSelectionDialog(QDialog):
         )
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
+        localize_button_box(self._buttons)
         layout.addWidget(self._buttons)
 
     def matching_node_ids(self) -> tuple[int, ...]:
@@ -166,6 +168,7 @@ class TerminalRuleSelectionDialog(QDialog):
         self._lbl_min_n.setText(tr("term_rule_min_n"))
         self._lbl_min_rate.setText(tr("term_rule_min_rate").format(metric=metric))
         self._lbl_max_rate.setText(tr("term_rule_max_rate").format(metric=metric))
+        localize_button_box(self._buttons)
         self._update_preview()
 
     def _on_language_changed(self, _lang: str) -> None:

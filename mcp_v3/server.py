@@ -699,7 +699,7 @@ def train(
         min_child_weight=min_child_weight,
         engine_params=engine_params,
     )
-    max_depth = _validate_int("max_depth", max_depth, min_val=1, max_val=20)
+    max_depth = _validate_int("max_depth", max_depth, min_val=0, max_val=20)
 
     with _session_lock:
         return _jsonable(
@@ -753,7 +753,7 @@ def grow_and_prune(
     validated_max_depth: int | None = None
     if max_depth is not None:
         validated_max_depth = _validate_int(
-            "max_depth", max_depth, min_val=1, max_val=20
+            "max_depth", max_depth, min_val=0, max_val=20
         )
     validated_se = _validate_float(
         "se_multiplier", se_multiplier, min_val=0.0, max_val=2.5
@@ -1603,3 +1603,184 @@ def get_univariate_rules_bundle(
                 use_labels=use_labels,
             )
         )
+
+
+# --- Phase 9.4 Interactive Tree Growth & Node-Level Editing (DEC-76) ---
+
+
+def _validate_mcp_audit_strings(category: Any, reason: Any) -> tuple[str, str]:
+    """Validate required category and reason audit strings at the MCP boundary."""
+    if not isinstance(category, str) or not (1 <= len(category.strip()) <= 64):
+        raise ValueError(
+            f"[mcp] category must be a non-empty string (1..64 chars, received: {category!r})"
+        )
+    if not isinstance(reason, str) or len(reason) > 1000:
+        raise ValueError(
+            f"[mcp] reason must be a string (<= 1000 chars, received: {type(reason).__name__})"
+        )
+    return category, reason
+
+
+def _validate_finite_json(obj: Any, path: str) -> None:
+    """Reject non-finite floats recursively inside JSON-like split_spec objects."""
+    if isinstance(obj, (float, np.floating)) and not math.isfinite(float(obj)):
+        raise ValueError(f"[mcp] {path} contains a non-finite number: {obj!r}")
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            _validate_finite_json(v, f"{path}.{k}")
+    elif isinstance(obj, Sequence) and not isinstance(obj, (str, bytes)):
+        for idx, item in enumerate(obj):
+            _validate_finite_json(item, f"{path}[{idx}]")
+
+
+def _structural_receipt(session: Session) -> dict:
+    """Build a compact JSON-safe receipt after a committed structural edit."""
+    st = session.state
+    tree = session.active_tree
+    row = st.manual_overrides[-1]
+    n_nodes = len(tree.nodes) if tree is not None else 0
+    n_leaves = sum(1 for nd in tree.nodes if nd.is_leaf) if tree is not None else 0
+    return _jsonable(
+        {
+            "action": row[2],
+            "node_id": int(row[1]),
+            "fp_before": row[4],
+            "fp_after": row[5],
+            "n_nodes": n_nodes,
+            "n_leaves": n_leaves,
+            "manual_overrides_count": len(st.manual_overrides),
+            "override_row": list(row),
+            "invalidated_oos_oot": True,
+            "can_undo": bool(session.can_undo_intervention),
+            "can_redo": bool(session.can_redo_intervention),
+        }
+    )
+
+
+@app.tool()
+def list_node_candidates(node_id: int) -> dict:
+    """Return ranked candidate predictor splits, observed summaries, and surrogates for a node."""
+    nid = _validate_int("node_id", node_id, min_val=0)
+    with _session_lock:
+        return _jsonable(_get_session().list_node_candidates(nid))
+
+
+@app.tool()
+def grow_node(
+    action: str,
+    category: str,
+    reason: str,
+    node_id: int | None = None,
+    max_additional_depth: int | None = None,
+) -> dict:
+    """Grow or remove tree levels or branches with full MRM audit provenance."""
+    valid_actions = ("grow_one_level", "grow_branch", "remove_branch", "remove_one_level")
+    if not isinstance(action, str) or action not in valid_actions:
+        raise ValueError(
+            f"[mcp] invalid grow_node action: {action!r} (valid: {valid_actions!r})"
+        )
+    _validate_mcp_audit_strings(category, reason)
+    nid = None if node_id is None else _validate_int("node_id", node_id, min_val=0)
+    mad = (
+        None
+        if max_additional_depth is None
+        else _validate_int("max_additional_depth", max_additional_depth, min_val=1)
+    )
+    if action in ("grow_branch", "remove_branch") and nid is None:
+        raise ValueError(f"[mcp] grow_node action {action!r} requires node_id")
+    if action == "remove_one_level" and nid is not None:
+        raise ValueError("[mcp] grow_node action 'remove_one_level' forbids node_id")
+    if action != "grow_branch" and mad is not None:
+        raise ValueError(
+            f"[mcp] max_additional_depth is only valid with 'grow_branch' (got {action!r})"
+        )
+    with _session_lock:
+        sess = _get_session()
+        sess.grow_node(
+            action,
+            node_id=nid,
+            max_additional_depth=mad,
+            category=category,
+            reason=reason,
+        )
+        return _structural_receipt(sess)
+
+
+@app.tool()
+def edit_node_split(
+    action: str,
+    node_id: int,
+    category: str,
+    reason: str,
+    predictor: str | None = None,
+    surrogate_index: int | None = None,
+    split_spec: dict | None = None,
+) -> dict:
+    """Edit a node split via select_predictor, select_surrogate, or define_split."""
+    valid_actions = ("select_predictor", "select_surrogate", "define_split")
+    if not isinstance(action, str) or action not in valid_actions:
+        raise ValueError(
+            f"[mcp] invalid edit_node_split action: {action!r} (valid: {valid_actions!r})"
+        )
+    nid = _validate_int("node_id", node_id, min_val=0)
+    _validate_mcp_audit_strings(category, reason)
+    if predictor is not None and (not isinstance(predictor, str) or not predictor):
+        raise ValueError(f"[mcp] predictor must be a non-empty string (received: {predictor!r})")
+    s_idx = (
+        None
+        if surrogate_index is None
+        else _validate_int("surrogate_index", surrogate_index, min_val=0)
+    )
+    if split_spec is not None:
+        if not isinstance(split_spec, dict):
+            raise ValueError("[mcp] split_spec must be a JSON object (dict)")
+        _validate_finite_json(split_spec, "split_spec")
+
+    if action == "select_predictor":
+        if predictor is None or s_idx is not None or split_spec is not None:
+            raise ValueError(
+                "[mcp] select_predictor requires predictor and forbids surrogate_index/split_spec"
+            )
+    elif action == "select_surrogate":
+        if s_idx is None or predictor is not None or split_spec is not None:
+            raise ValueError(
+                "[mcp] select_surrogate requires surrogate_index and forbids predictor/split_spec"
+            )
+    elif action == "define_split":
+        if predictor is None or split_spec is None or s_idx is not None:
+            raise ValueError(
+                "[mcp] define_split requires predictor and split_spec and forbids surrogate_index"
+            )
+
+    with _session_lock:
+        sess = _get_session()
+        sess.edit_node_split(
+            action,
+            nid,
+            predictor=predictor,
+            surrogate_index=s_idx,
+            split_spec=split_spec,
+            category=category,
+            reason=reason,
+        )
+        return _structural_receipt(sess)
+
+
+@app.tool()
+def reorder_node_children(
+    node_id: int,
+    direction: str,
+    category: str,
+    reason: str,
+) -> dict:
+    """Swap a categorical or binned child node with its left or right sibling."""
+    nid = _validate_int("node_id", node_id, min_val=0)
+    if not isinstance(direction, str) or direction not in ("left", "right"):
+        raise ValueError(
+            f"[mcp] direction must be 'left' or 'right' (received: {direction!r})"
+        )
+    _validate_mcp_audit_strings(category, reason)
+    with _session_lock:
+        sess = _get_session()
+        sess.move_node_sibling(nid, direction, category=category, reason=reason)
+        return _structural_receipt(sess)

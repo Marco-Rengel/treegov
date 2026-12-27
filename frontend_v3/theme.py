@@ -19,6 +19,17 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "resources" / "styles.qss"
+_BRAND_DIR = Path(__file__).resolve().parent / "resources" / "brand"
+_CHECK_ICON_PATH = _BRAND_DIR / "check_white.svg"
+_RADIO_DOT_ICON_PATH = _BRAND_DIR / "radio_dot_white.svg"
+_SPIN_UP_ICON_PATHS: dict[str, Path] = {
+    "light": _BRAND_DIR / "spin_up_light.svg",
+    "dark": _BRAND_DIR / "spin_up_dark.svg",
+}
+_SPIN_DOWN_ICON_PATHS: dict[str, Path] = {
+    "light": _BRAND_DIR / "spin_down_light.svg",
+    "dark": _BRAND_DIR / "spin_down_dark.svg",
+}
 _TOKEN_RE = re.compile(r"\$[A-Z_]+")
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -75,106 +86,105 @@ SEMANTIC_TOKENS_V2: frozenset[str] = frozenset(
 # Deprecated v1 tokens retained temporarily during v1->v2 migration.
 DEPRECATED_TOKENS: frozenset[str] = frozenset({"NODE_BG"})
 
-# All 13 v1 tokens are preserved intact alongside the 22 new v2 tokens
-# (35 active semantic tokens + 1 deprecated compatibility token NODE_BG).
-# Minor WCAG 2.1 AA tone adjustments over docs/8.0.b section 2.1:
-#   - light.STATUS_OK_BG: #E6F4EA -> #EAF6ED (STATUS_OK contrast 4.42 -> 4.52:1)
-#   - light.STATUS_CRIT_BG: #FCE8E6 -> #FFF7F6 (STATUS_CRIT contrast 4.05 -> 4.52:1)
-#   - dark.STATUS_CRIT_BG: #3D1D1D -> #2D1414 (STATUS_CRIT contrast 4.10 -> 4.67:1)
+# Institutional Visual System v2.1 (DEC-78):
+# Restrained Forest Emerald / Institutional Navy / Scientific Teal / Warm Amber
+# color harmony across Light and Dark cool-slate surfaces.
+# Preserves all 35 active semantic tokens + 1 deprecated compatibility token (NODE_BG)
+# with every foreground/background pair verified >= 4.5:1 WCAG 2.1 AA.
 PALETTES: dict[str, dict[str, str]] = {
     "light": {
-        # Surfaces
-        "BG": "#FFFFFF",
-        "SURFACE": "#F8F9FA",
+        # Surfaces (refined cool-slate tonal hierarchy)
+        "BG": "#F7F9FC",
+        "SURFACE": "#EFF3F8",
         "SURFACE_ELEVATED": "#FFFFFF",
-        "SURFACE_SUBTLE": "#F1F3F4",
-        "SURFACE_HOVER": "#EEF2F6",
+        "SURFACE_SUBTLE": "#E9EFF6",
+        "SURFACE_HOVER": "#E1E9F2",
         # Deprecated v1 compatibility token (canvas nodes use fixed white sheet)
         "NODE_BG": "#FFFFFF",
         # Borders
-        "BORDER": "#DADCE0",
-        "BORDER_STRONG": "#BDC1C6",
+        "BORDER": "#D0D9E3",
+        "BORDER_STRONG": "#B4C1D0",
         # Text
-        "FG": "#202124",
-        "FG_SECONDARY": "#5F6368",
-        "DISABLED": "#80868B",
-        # Accent and focus
-        "ACCENT": "#1A73E8",
-        "ACCENT_HOVER": "#1557B0",
+        "FG": "#182230",
+        "FG_SECONDARY": "#4B5A6B",
+        "DISABLED": "#7B8794",
+        # Accent and focus (Institutional Navy primary CTA)
+        "ACCENT": "#1D4E89",
+        "ACCENT_HOVER": "#163C6B",
         "ACCENT_FG": "#FFFFFF",
-        "ACCENT_SUBTLE": "#E8F0FE",
-        "FOCUS_RING": "#1A73E8",
-        # MRM status semantics
-        "STATUS_OK": "#188038",
-        "STATUS_OK_BG": "#EAF6ED",
-        "STATUS_WARN": "#F29900",
-        "STATUS_WARN_FG": "#9A5200",
-        "STATUS_WARN_BG": "#FEF7E0",
-        "STATUS_CRIT": "#D93025",
-        "STATUS_CRIT_BG": "#FFF7F6",
-        "STATUS_UNKNOWN": "#5F6368",
-        # Tri-state governance: BANKING
-        "MODE_BANKING_BG": "#E8F0FE",
-        "MODE_BANKING_FG": "#174EA6",
-        "MODE_BANKING_BORDER": "#8AB4F8",
-        # Tri-state governance: RESEARCH
-        "MODE_RESEARCH_BG": "#E4F7FB",
-        "MODE_RESEARCH_FG": "#006978",
-        "MODE_RESEARCH_BORDER": "#78D9EC",
-        # Tri-state governance: CUSTOM (Non-regulatory)
+        "ACCENT_SUBTLE": "#E6EFFA",
+        "FOCUS_RING": "#1D4E89",
+        # MRM status semantics (Forest Emerald ok / Warm Amber warn / Crisp Crimson crit)
+        "STATUS_OK": "#1B6B4A",
+        "STATUS_OK_BG": "#E7F5EE",
+        "STATUS_WARN": "#D97706",
+        "STATUS_WARN_FG": "#8A4500",
+        "STATUS_WARN_BG": "#FEF4E0",
+        "STATUS_CRIT": "#C62828",
+        "STATUS_CRIT_BG": "#FFF5F5",
+        "STATUS_UNKNOWN": "#52606D",
+        # Tri-state governance: BANKING (Institutional Navy authority)
+        "MODE_BANKING_BG": "#E6EFFA",
+        "MODE_BANKING_FG": "#153E75",
+        "MODE_BANKING_BORDER": "#7DA6D9",
+        # Tri-state governance: RESEARCH (Scientific Teal)
+        "MODE_RESEARCH_BG": "#E4F5F7",
+        "MODE_RESEARCH_FG": "#0D636F",
+        "MODE_RESEARCH_BORDER": "#6BC2CE",
+        # Tri-state governance: CUSTOM (Warm Amber non-regulatory)
         "MODE_CUSTOM_BG": "#FEF3C7",
-        "MODE_CUSTOM_FG": "#92400E",
-        "MODE_CUSTOM_BORDER": "#F59E0B",
+        "MODE_CUSTOM_FG": "#8A4500",
+        "MODE_CUSTOM_BORDER": "#D97706",
         # Sample read-only lock (Testing / OOT)
-        "SAMPLE_LOCK_BG": "#F3E8FD",
-        "SAMPLE_LOCK_FG": "#6A1B9A",
-        "SAMPLE_LOCK_BORDER": "#CE93D8",
+        "SAMPLE_LOCK_BG": "#F2E9FB",
+        "SAMPLE_LOCK_FG": "#5E239D",
+        "SAMPLE_LOCK_BORDER": "#C49BE8",
     },
     "dark": {
-        # Surfaces
-        "BG": "#1E1E1E",
-        "SURFACE": "#252526",
-        "SURFACE_ELEVATED": "#2D2D2D",
-        "SURFACE_SUBTLE": "#222326",
-        "SURFACE_HOVER": "#36383D",
+        # Surfaces (deep executive slate)
+        "BG": "#161B22",
+        "SURFACE": "#1D232C",
+        "SURFACE_ELEVATED": "#252C37",
+        "SURFACE_SUBTLE": "#1A2029",
+        "SURFACE_HOVER": "#2F3846",
         # Deprecated v1 compatibility token (canvas nodes use fixed white sheet)
         "NODE_BG": "#000000",
         # Borders
-        "BORDER": "#3C3C3C",
-        "BORDER_STRONG": "#52555A",
+        "BORDER": "#333D4B",
+        "BORDER_STRONG": "#495566",
         # Text
-        "FG": "#E0E0E0",
-        "FG_SECONDARY": "#A8ABB2",
-        "DISABLED": "#6E6E6E",
-        # Accent and focus
-        "ACCENT": "#4C9AFF",
-        "ACCENT_HOVER": "#6BB0FF",
-        "ACCENT_FG": "#1E1E1E",
-        "ACCENT_SUBTLE": "#1F334D",
-        "FOCUS_RING": "#6BB0FF",
-        # MRM status semantics
-        "STATUS_OK": "#4CAF50",
-        "STATUS_OK_BG": "#1B3320",
-        "STATUS_WARN": "#FF9800",
-        "STATUS_WARN_FG": "#FFD54F",
-        "STATUS_WARN_BG": "#3B2E12",
-        "STATUS_CRIT": "#F44336",
-        "STATUS_CRIT_BG": "#2D1414",
-        "STATUS_UNKNOWN": "#9E9E9E",
-        # Tri-state governance: BANKING
-        "MODE_BANKING_BG": "#1B314C",
-        "MODE_BANKING_FG": "#8AB4F8",
-        "MODE_BANKING_BORDER": "#3B6EA5",
-        # Tri-state governance: RESEARCH
-        "MODE_RESEARCH_BG": "#16333B",
-        "MODE_RESEARCH_FG": "#70D6E8",
-        "MODE_RESEARCH_BORDER": "#2E6F7E",
-        # Tri-state governance: CUSTOM (Non-regulatory)
-        "MODE_CUSTOM_BG": "#3D2B0D",
+        "FG": "#E4EAF1",
+        "FG_SECONDARY": "#9AA6B5",
+        "DISABLED": "#667282",
+        # Accent and focus (luminous Institutional Navy-Blue CTA)
+        "ACCENT": "#5B9BF0",
+        "ACCENT_HOVER": "#7CB2F5",
+        "ACCENT_FG": "#0F1722",
+        "ACCENT_SUBTLE": "#1D314A",
+        "FOCUS_RING": "#7CB2F5",
+        # MRM status semantics (Forest Emerald / Warm Amber / Crimson)
+        "STATUS_OK": "#45C486",
+        "STATUS_OK_BG": "#163024",
+        "STATUS_WARN": "#F59E0B",
+        "STATUS_WARN_FG": "#FCD34D",
+        "STATUS_WARN_BG": "#3B290F",
+        "STATUS_CRIT": "#F87171",
+        "STATUS_CRIT_BG": "#33181A",
+        "STATUS_UNKNOWN": "#9AA6B5",
+        # Tri-state governance: BANKING (Institutional Navy)
+        "MODE_BANKING_BG": "#192F4D",
+        "MODE_BANKING_FG": "#8BBBF8",
+        "MODE_BANKING_BORDER": "#3B6FA8",
+        # Tri-state governance: RESEARCH (Scientific Teal)
+        "MODE_RESEARCH_BG": "#133138",
+        "MODE_RESEARCH_FG": "#6AD4E0",
+        "MODE_RESEARCH_BORDER": "#2A6B78",
+        # Tri-state governance: CUSTOM (Warm Amber non-regulatory)
+        "MODE_CUSTOM_BG": "#3B290F",
         "MODE_CUSTOM_FG": "#FCD34D",
         "MODE_CUSTOM_BORDER": "#D97706",
         # Sample read-only lock (Testing / OOT)
-        "SAMPLE_LOCK_BG": "#2F2040",
+        "SAMPLE_LOCK_BG": "#2D1E40",
         "SAMPLE_LOCK_FG": "#D7AEFB",
         "SAMPLE_LOCK_BORDER": "#7B4B9E",
     },
@@ -228,21 +238,32 @@ def render_stylesheet(name: str, *, use_cache: bool = True) -> str:
         ) from None
 
     stat = _TEMPLATE_PATH.stat()
+    subst = {
+        **palette,
+        "CHECK_ICON": _CHECK_ICON_PATH.as_posix(),
+        "RADIO_DOT_ICON": _RADIO_DOT_ICON_PATH.as_posix(),
+        "SPIN_UP_ICON": _SPIN_UP_ICON_PATHS.get(
+            name, _SPIN_UP_ICON_PATHS["light"]
+        ).as_posix(),
+        "SPIN_DOWN_ICON": _SPIN_DOWN_ICON_PATHS.get(
+            name, _SPIN_DOWN_ICON_PATHS["light"]
+        ).as_posix(),
+    }
     cache_key = (
         name,
         str(_TEMPLATE_PATH),
         stat.st_mtime_ns,
         stat.st_size,
-        tuple(sorted(palette.items())),
+        tuple(sorted(subst.items())),
     )
     if use_cache and cache_key in _QSS_CACHE:
         return _QSS_CACHE[cache_key]
 
     template = Template(_TEMPLATE_PATH.read_text(encoding="utf-8"))
-    missing = set(template.get_identifiers()) - palette.keys()
+    missing = set(template.get_identifiers()) - subst.keys()
     if missing:
         raise ValueError(f"Palette {name!r} missing tokens: {sorted(missing)}")
-    qss = template.substitute(palette)
+    qss = template.substitute(subst)
     residual = _TOKEN_RE.findall(qss)
     if residual:
         raise ValueError(f"Unresolved tokens in stylesheet: {residual}")

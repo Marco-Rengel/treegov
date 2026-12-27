@@ -115,6 +115,11 @@ class PruneDialog(QDialog):
         self._theme = theme if theme in available_themes() else _DEFAULT_THEME
         self._selected_alpha: float | None = None
         self._bus_connected = False
+        self._is_pruned: bool = bool(
+            self._coordinator is not None
+            and hasattr(self._coordinator, "is_pruned")
+            and self._coordinator.is_pruned(self._tree_id)
+        )
         self._supports_pruning, self._validation_scheme = self._resolve_auto_prune_caps(
             supports_pruning, validation_scheme
         )
@@ -158,7 +163,7 @@ class PruneDialog(QDialog):
 
         self.setObjectName("pruneDialogV2")
         self.setModal(True)
-        self.resize(520, 380)
+        self.resize(560, 460)
 
         self._build_ui()
         self._populate_table()
@@ -259,12 +264,6 @@ class PruneDialog(QDialog):
         self._copy_shortcut = install_table_copy_shortcut(self._table)
         layout.addWidget(self._table, 1)
 
-        self._lbl_preview = QLabel(self)
-        self._lbl_preview.setObjectName("prunePreviewLabel")
-        self._lbl_preview.setProperty("numeric", True)
-        self._lbl_preview.setWordWrap(True)
-        layout.addWidget(self._lbl_preview)
-
         self._lbl_collapse_note = QLabel(self)
         self._lbl_collapse_note.setObjectName("pruneImbalancedNote")
         self._lbl_collapse_note.setProperty("role", "info")
@@ -279,17 +278,62 @@ class PruneDialog(QDialog):
         self._lbl_error.setVisible(False)
         layout.addWidget(self._lbl_error)
 
-        # Automated Breiman m-SE pruning strip (CRT / QUEST on Holdout or CV, DEC-69).
+        # Zone A — Manual Subtree Pruning (DEC-78)
+        self._manual_card = QFrame(self)
+        self._manual_card.setObjectName("pruneManualCard")
+        manual_lay = QVBoxLayout(self._manual_card)
+        manual_lay.setContentsMargins(10, 8, 10, 8)
+        manual_lay.setSpacing(6)
+        self._lbl_manual_title = QLabel(self._manual_card)
+        self._lbl_manual_title.setObjectName("pruneManualTitle")
+        self._lbl_manual_title.setProperty("sectionHeading", True)
+        manual_lay.addWidget(self._lbl_manual_title)
+
+        self._lbl_preview = QLabel(self._manual_card)
+        self._lbl_preview.setObjectName("prunePreviewLabel")
+        self._lbl_preview.setProperty("numeric", True)
+        self._lbl_preview.setWordWrap(True)
+        manual_lay.addWidget(self._lbl_preview)
+
+        manual_btn_row = QHBoxLayout()
+        manual_btn_row.setContentsMargins(0, 0, 0, 0)
+        self._btn_apply = QPushButton(self._manual_card)
+        self._btn_apply.setObjectName("btnApplyPrune")
+        self._btn_apply.setProperty("primary", True)
+        self._btn_apply.setEnabled(False)
+        self._btn_apply.clicked.connect(self._on_apply)
+        self._btn_restore = QPushButton(self._manual_card)
+        self._btn_restore.setObjectName("btnRestoreUnpruned")
+        self._btn_restore.clicked.connect(self._on_restore_unpruned)
+        self._btn_restore.setVisible(self._is_pruned)
+        manual_btn_row.addWidget(self._btn_apply)
+        manual_btn_row.addWidget(self._btn_restore)
+        manual_btn_row.addStretch(1)
+        manual_lay.addLayout(manual_btn_row)
+        layout.addWidget(self._manual_card)
+
+        # Zone B — Automated Breiman m-SE Pruning (DEC-69 / DEC-78)
+        self._auto_card = QFrame(self)
+        self._auto_card.setObjectName("pruneAutoCard")
+        auto_lay = QVBoxLayout(self._auto_card)
+        auto_lay.setContentsMargins(10, 8, 10, 8)
+        auto_lay.setSpacing(6)
+        self._lbl_auto_title = QLabel(self._auto_card)
+        self._lbl_auto_title.setObjectName("pruneAutoTitle")
+        self._lbl_auto_title.setProperty("sectionHeading", True)
+        auto_lay.addWidget(self._lbl_auto_title)
+
         auto_row = QHBoxLayout()
-        self._lbl_se_mult = QLabel(self)
-        self._spin_se_mult = QDoubleSpinBox(self)
+        auto_row.setContentsMargins(0, 0, 0, 0)
+        self._lbl_se_mult = QLabel(self._auto_card)
+        self._spin_se_mult = QDoubleSpinBox(self._auto_card)
         self._spin_se_mult.setObjectName("spinPruneSeMultiplier")
         self._spin_se_mult.setLocale(QLocale.c())
         self._spin_se_mult.setDecimals(2)
         self._spin_se_mult.setRange(0.0, 2.5)
         self._spin_se_mult.setSingleStep(0.25)
         self._spin_se_mult.setValue(1.0)
-        self._btn_auto_prune = QPushButton(self)
+        self._btn_auto_prune = QPushButton(self._auto_card)
         self._btn_auto_prune.setObjectName("btnAutoPruneSe")
         self._btn_auto_prune.clicked.connect(self._on_auto_prune)
         can_auto = self._supports_pruning and self._validation_scheme != "none"
@@ -299,23 +343,19 @@ class PruneDialog(QDialog):
         auto_row.addWidget(self._spin_se_mult)
         auto_row.addWidget(self._btn_auto_prune)
         auto_row.addStretch(1)
-        layout.addLayout(auto_row)
+        auto_lay.addLayout(auto_row)
+        layout.addWidget(self._auto_card)
 
+        # Footer bar: [Copy Table (TSV)] left, [Close] right.
         btn_row = QHBoxLayout()
         self._btn_copy = QPushButton(self)
         self._btn_copy.setObjectName("btnCopyPruneTsv")
         self._btn_copy.clicked.connect(self._on_copy_tsv)
         btn_row.addWidget(self._btn_copy)
         btn_row.addStretch(1)
-
-        self._btn_apply = QPushButton(self)
-        self._btn_apply.setObjectName("btnApplyPrune")
-        self._btn_apply.setEnabled(False)
-        self._btn_apply.clicked.connect(self._on_apply)
         self._btn_close = QPushButton(self)
         self._btn_close.setObjectName("btnClosePrune")
         self._btn_close.clicked.connect(self.reject)
-        btn_row.addWidget(self._btn_apply)
         btn_row.addWidget(self._btn_close)
         layout.addLayout(btn_row)
 
@@ -350,13 +390,18 @@ class PruneDialog(QDialog):
     def _on_selection_changed(self) -> None:
         row = self._table.currentRow()
         valid = 0 <= row < len(self._sequence)
-        self._btn_apply.setEnabled(valid)
         if valid:
             step = self._sequence[row]
             is_base = bool(step.get("is_base"))
-            self._btn_apply.setText(
-                tr("prune_btn_restore_unpruned") if is_base else tr("prune_btn_apply")
-            )
+            if is_base and not self._is_pruned:
+                self._btn_apply.setText(tr("prune_btn_apply"))
+                self._btn_apply.setEnabled(False)
+            elif is_base:
+                self._btn_apply.setText(tr("prune_btn_restore_unpruned"))
+                self._btn_apply.setEnabled(True)
+            else:
+                self._btn_apply.setText(tr("prune_btn_apply"))
+                self._btn_apply.setEnabled(True)
             self._lbl_preview.setText(
                 tr("mrm2_prune_preview_fmt").format(
                     alpha=self._alpha_cell_text(step),
@@ -366,7 +411,9 @@ class PruneDialog(QDialog):
             )
         else:
             self._btn_apply.setText(tr("prune_btn_apply"))
+            self._btn_apply.setEnabled(False)
             self._lbl_preview.setText(tr("mrm2_prune_select_hint"))
+        _repolish(self._btn_apply)
 
     def _on_copy_tsv(self) -> None:
         copy_table_to_tsv(self._table)
@@ -385,6 +432,19 @@ class PruneDialog(QDialog):
                 self._lbl_error.setVisible(True)
                 return
         self.auto_prune_requested.emit(se_val)
+        self.accept()
+
+    def _on_restore_unpruned(self) -> None:
+        self._lbl_error.setVisible(False)
+        if self._apply_directly and self._coordinator is not None:
+            try:
+                self._coordinator.unprune_tree(tree_id=self._tree_id)
+            except (KeyError, ValueError, RuntimeError) as exc:
+                self._lbl_error.setText(str(exc))
+                self._lbl_error.setVisible(True)
+                return
+        self._selected_alpha = 0.0
+        self.unprune_requested.emit()
         self.accept()
 
     def _on_apply(self) -> None:
@@ -441,8 +501,11 @@ class PruneDialog(QDialog):
                 it.setText(self._alpha_cell_text(step))
         self._lbl_collapse_note.setText(tr("prune_imbalanced_collapse_note"))
         self._lbl_collapse_note.setVisible(self._collapses_to_root_at_zero)
+        self._lbl_manual_title.setText(tr("prune_zone_manual_title"))
+        self._lbl_auto_title.setText(tr("prune_zone_auto_title"))
         self._btn_copy.setText(tr("mrm2_btn_copy_tsv"))
         self._btn_apply.setText(tr("prune_btn_apply"))
+        self._btn_restore.setText(tr("prune_btn_restore_unpruned"))
         self._btn_close.setText(tr("mrm2_btn_close"))
         self._lbl_se_mult.setText(tr("wiz2_adv_prune_se_mult"))
         self._btn_auto_prune.setText(tr("prune_btn_auto_se"))

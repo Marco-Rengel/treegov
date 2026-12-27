@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -31,10 +32,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from frontend_v3.help_dialogs import localize_button_box
 from frontend_v3.i18n import disconnect_language_bus, language_bus, tr, tr_term
 from frontend_v3.icons import load_icon
 from frontend_v3.theme import available_themes
-from frontend_v3.view_models import NodeViewDTO
+from frontend_v3.view_models import NodeEditCapabilitiesDTO, NodeViewDTO
 
 __all__ = [
     "MIN_BANKING_REASON_LEN",
@@ -56,6 +58,19 @@ MRM_PRUNE_CATEGORIES: tuple[str, ...] = (
 )
 
 _DEFAULT_THEME: str = available_themes()[0]
+
+_MRM_CATEGORY_I18N: dict[str, str] = {
+    "Business Policy": "mrm_cat_business_policy",
+    "Monotonicity": "mrm_cat_monotonicity",
+    "Regulatory Alignment": "mrm_cat_regulatory_alignment",
+    "Low Sample Stability": "mrm_cat_low_sample_stability",
+    "Other": "mrm_cat_other",
+}
+
+
+def _category_label(cat: str) -> str:
+    key = _MRM_CATEGORY_I18N.get(cat)
+    return tr(key) if key else cat
 
 
 def _normalize_mode(mode: str) -> str:
@@ -139,7 +154,7 @@ class PruneBranchReasonDialog(QDialog):
         self._combo_category = QComboBox()
         self._combo_category.setObjectName("comboPruneCategory")
         for cat in MRM_PRUNE_CATEGORIES:
-            self._combo_category.addItem(cat, userData=cat)
+            self._combo_category.addItem(_category_label(cat), userData=cat)
         form.addRow(self._lbl_category, self._combo_category)
 
         self._lbl_reason = QLabel()
@@ -159,8 +174,11 @@ class PruneBranchReasonDialog(QDialog):
         self._buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        if (ok_btn := self._buttons.button(QDialogButtonBox.StandardButton.Ok)) is not None:
+            ok_btn.setProperty("primary", True)
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
+        localize_button_box(self._buttons)
         layout.addWidget(self._buttons)
 
     def _update_validation(self) -> None:
@@ -207,9 +225,14 @@ class PruneBranchReasonDialog(QDialog):
         """Update visible labels for the active language."""
         self.setWindowTitle(tr("prune_dlg_title").format(node_id=self._node_id))
         self._lbl_category.setText(tr("prune_dlg_category"))
+        for idx in range(self._combo_category.count()):
+            canonical = str(self._combo_category.itemData(idx) or "")
+            if canonical:
+                self._combo_category.setItemText(idx, _category_label(canonical))
         self._lbl_reason.setText(tr("prune_dlg_reason"))
         self._txt_reason.setPlaceholderText(tr("prune_dlg_reason_hint"))
         self._lbl_custom_text.setText(tr("prune_dlg_custom_banner"))
+        localize_button_box(self._buttons)
         self._update_validation()
 
     def _on_language_changed(self, _lang: str) -> None:
@@ -239,11 +262,20 @@ def build_node_context_menu(
     on_inspect: Callable[[], None] | None = None,
     on_rules: Callable[[], None] | None = None,
     on_copy: Callable[[], None] | None = None,
+    capabilities: NodeEditCapabilitiesDTO | None = None,
+    on_grow_level: Callable[[], None] | None = None,
+    on_grow_branch: Callable[[], None] | None = None,
+    on_select_predictor: Callable[[], None] | None = None,
+    on_select_surrogate: Callable[[], None] | None = None,
+    on_define_split: Callable[[], None] | None = None,
+    on_move_left: Callable[[], None] | None = None,
+    on_move_right: Callable[[], None] | None = None,
     parent: QWidget | None = None,
 ) -> QMenu:
     """Build the 4-action Zero-Simulation node context menu (DEC-21 / BR-09)."""
     menu = QMenu(parent)
     menu.setObjectName("nodeContextMenu")
+    menu.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
     menu.setToolTipsVisible(True)
 
     # 1. Prune Branch... (only enabled on internal nodes when Training sample is active).
@@ -293,6 +325,102 @@ def build_node_context_menu(
 
     act_copy.triggered.connect(_copy_summary)
     menu.addAction(act_copy)
+
+    # 5. Interactive structural editing actions (Phase 9.4, DEC-77).
+    has_interactive = capabilities is not None or any(
+        cb is not None
+        for cb in (
+            on_grow_level,
+            on_grow_branch,
+            on_select_predictor,
+            on_select_surrogate,
+            on_define_split,
+            on_move_left,
+            on_move_right,
+        )
+    )
+    if has_interactive:
+        reasons = dict(capabilities.disabled_reasons) if capabilities is not None else {}
+
+        def _add_struct(
+            obj_name: str,
+            text_key: str,
+            cap_ok: bool,
+            action_id: str,
+            cb: Callable[[], None] | None,
+            icon_name: str | None = None,
+        ) -> None:
+            act = QAction(tr(text_key).replace("&", "&&"), menu)
+            act.setObjectName(obj_name)
+            if sample_locked:
+                act.setEnabled(False)
+                act.setIcon(load_icon("sample-lock", theme=theme))
+                act.setToolTip(tr("ctx_edit_locked_tip"))
+            else:
+                act.setEnabled(bool(cap_ok))
+                if icon_name:
+                    act.setIcon(load_icon(icon_name, theme=theme))
+                if not cap_ok and action_id in reasons:
+                    act.setToolTip(tr(reasons[action_id]))
+            if cb is not None:
+                act.triggered.connect(cb)
+            menu.addAction(act)
+
+        c = capabilities
+        menu.addSeparator()
+        _add_struct(
+            "actCtxGrowLevel",
+            "ctx_grow_one_level",
+            node.is_leaf if c is None else c.can_grow_one_level,
+            "act_grow_tree_one_level",
+            on_grow_level,
+        )
+        _add_struct(
+            "actCtxGrowBranch",
+            "ctx_grow_branch",
+            node.is_leaf if c is None else c.can_grow_branch,
+            "act_grow_branch",
+            on_grow_branch,
+        )
+        menu.addSeparator()
+        _add_struct(
+            "actCtxSelectPredictor",
+            "ctx_select_predictor",
+            True if c is None else c.can_select_predictor,
+            "act_select_predictor",
+            on_select_predictor,
+        )
+        _add_struct(
+            "actCtxSelectSurrogate",
+            "ctx_select_surrogate",
+            False if c is None else c.can_select_surrogate,
+            "act_select_surrogate",
+            on_select_surrogate,
+        )
+        _add_struct(
+            "actCtxDefineSplit",
+            "ctx_define_split",
+            True if c is None else c.can_define_split,
+            "act_define_split",
+            on_define_split,
+        )
+        menu.addSeparator()
+        _add_struct(
+            "actCtxMoveLeft",
+            "ctx_move_left",
+            False if c is None else c.can_move_left,
+            "act_move_node_left",
+            on_move_left,
+            icon_name="move-one-left",
+        )
+        _add_struct(
+            "actCtxMoveRight",
+            "ctx_move_right",
+            False if c is None else c.can_move_right,
+            "act_move_node_right",
+            on_move_right,
+            icon_name="move-one-right",
+        )
     return menu
 
 

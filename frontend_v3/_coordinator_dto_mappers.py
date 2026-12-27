@@ -29,11 +29,16 @@ from .view_models import (
     InferredTypeLiteral,
     MeasurementLevelLiteral,
     MonotonicityFlagLiteral,
+    NodeCandidateDTO,
+    NodeCandidatesSnapshotDTO,
+    NodeEditCapabilitiesDTO,
     NodeViewDTO,
     OOTReportDTO,
     OverrideRowDTO,
     SampleLiteral,
+    SplitPreviewDTO,
     SummaryDTO,
+    SurrogateCandidateDTO,
     TreeViewSnapshot,
     UnivariateBinRowDTO,
     UnivariateRowDTO,
@@ -54,8 +59,13 @@ __all__ = [
     "build_engine_parameter_spec_dto",
     "build_gains_risks_dto",
     "build_governance_stamp",
+    "build_node_candidate_dto",
+    "build_node_candidates_snapshot_dto",
+    "build_node_edit_capabilities_dto",
     "build_oot_report_dto",
+    "build_split_preview_dto",
     "build_summary_dto",
+    "build_surrogate_candidate_dto",
     "build_tree_snapshot_dto",
     "build_univariate_bin_row_dto",
     "build_univariate_bin_rows",
@@ -461,6 +471,7 @@ def build_tree_snapshot_dto(
     stamp: GovernanceStamp,
     sample_stats: Mapping[int, Mapping[str, object]] | None,
     projection_ok: bool,
+    sample_breakdown: Mapping[int, Mapping[str, object]] | None = None,
 ) -> TreeViewSnapshot:
     """Convert a trained tree object and optional sample stats into TreeViewSnapshot."""
     nodes = getattr(tree, "nodes")
@@ -484,7 +495,30 @@ def build_tree_snapshot_dto(
             best_idx = max(range(len(rates)), key=lambda i: rates[i]) if rates else 0
         pred_cls = str(nd.class_labels[best_idx]) if nd.class_labels else ""
         s_n, s_rate = None, None
-        if sample_stats is not None and nd.node_id in sample_stats:
+        s_counts: tuple[int, ...] = ()
+        s_rates: tuple[float, ...] = ()
+        s_pct_pop: float | None = None
+        if sample_breakdown is not None:
+            if nd.node_id in sample_breakdown:
+                bd = sample_breakdown[nd.node_id]
+                s_n = int(bd["n"])  # type: ignore[arg-type]
+                s_rate = float(bd["event_rate"])  # type: ignore[arg-type]
+                raw_cc = bd.get("class_counts")
+                raw_cr = bd.get("class_rates")
+                if isinstance(raw_cc, (list, tuple)):
+                    s_counts = tuple(int(c) for c in raw_cc)
+                if isinstance(raw_cr, (list, tuple)):
+                    s_rates = tuple(float(r) for r in raw_cr)
+                raw_pct = bd.get("pct_pop")
+                if isinstance(raw_pct, (int, float)) and not isinstance(raw_pct, bool):
+                    s_pct_pop = float(raw_pct)
+            else:
+                s_n = 0
+                s_rate = 0.0
+                s_counts = tuple(0 for _ in nd.class_labels)
+                s_rates = tuple(0.0 for _ in nd.class_labels)
+                s_pct_pop = 0.0
+        elif sample_stats is not None and nd.node_id in sample_stats:
             st_nd = sample_stats[nd.node_id]
             s_n = int(st_nd["n"])
             ev_rates = st_nd.get("event_rates")
@@ -517,6 +551,9 @@ def build_tree_snapshot_dto(
                 sample_n=s_n,
                 sample_event_rate=s_rate,
                 is_pruned_override=nd.leaf_reason == "podado",
+                sample_class_counts=s_counts,
+                sample_class_rates=s_rates,
+                sample_pct_pop=s_pct_pop,
             )
         )
     target_type = "binary" if len(class_labels) == 2 else "multiclass"
@@ -1226,4 +1263,169 @@ def build_auto_prune_summary_dto(
         steps=tuple(steps_out),
         tree_id=str(tree_id),
         stamp=stamp,
+    )
+
+
+def _opt_float(raw: object) -> float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    val = _to_native_scalar(raw)
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        return fval if math.isfinite(fval) else None
+    return None
+
+
+def _opt_int(raw: object) -> int | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    val = _to_native_scalar(raw)
+    if isinstance(val, int) and not isinstance(val, bool):
+        return int(val)
+    return None
+
+
+def build_node_candidate_dto(raw: Mapping[str, object]) -> NodeCandidateDTO:
+    """Convert one ``Session.list_node_candidates`` predictor entry into a DTO."""
+    obs = raw.get("observed")
+    obs_map = obs if isinstance(obs, Mapping) else {}
+    obs_kind = str(obs_map.get("kind", "range") or "range")
+    raw_deciles = obs_map.get("deciles", ())
+    deciles = tuple(
+        fv
+        for fv in (_opt_float(x) for x in raw_deciles)  # type: ignore[union-attr]
+        if fv is not None
+    ) if isinstance(raw_deciles, (list, tuple)) else ()
+    raw_cats = obs_map.get("categories", ())
+    cats: list[tuple[str, int]] = []
+    if isinstance(raw_cats, (list, tuple)):
+        for pair in raw_cats:
+            if isinstance(pair, (list, tuple)) and len(pair) >= 2:
+                cats.append((str(pair[0]), int(pair[1])))
+    raw_cns = raw.get("child_ns", ())
+    child_ns = (
+        tuple(int(c) for c in raw_cns) if isinstance(raw_cns, (list, tuple)) else ()
+    )
+    skip_raw = raw.get("skip_reason")
+    stat_name_raw = raw.get("statistic_name")
+    return NodeCandidateDTO(
+        rank=_opt_int(raw.get("rank")),
+        predictor=str(raw.get("predictor", "")),
+        predictor_type=str(raw.get("predictor_type", "CONTINUOUS")).strip().upper(),
+        eligible=bool(raw.get("eligible", False)),
+        skip_reason=None if skip_raw is None else str(skip_raw),
+        is_current=bool(raw.get("is_current", False)),
+        statistic_name=None if stat_name_raw is None else str(stat_name_raw),
+        statistic=_opt_float(raw.get("statistic")),
+        p_value_adjusted=_opt_float(raw.get("p_value_adjusted")),
+        impurity_gain=_opt_float(raw.get("impurity_gain")),
+        n_branches=_opt_int(raw.get("n_branches")),
+        child_ns=child_ns,
+        split_preview=str(raw.get("split_preview", "") or ""),
+        observed_kind=obs_kind,
+        observed_min=_opt_float(obs_map.get("min")),
+        observed_max=_opt_float(obs_map.get("max")),
+        observed_deciles=deciles,
+        observed_categories=tuple(cats),
+    )
+
+
+def build_surrogate_candidate_dto(raw: Mapping[str, object]) -> SurrogateCandidateDTO:
+    """Convert one ``Session.list_node_candidates`` surrogate entry into a DTO."""
+    return SurrogateCandidateDTO(
+        index=int(raw.get("index", 0)),  # type: ignore[arg-type]
+        rank=int(raw.get("rank", 1)),  # type: ignore[arg-type]
+        predictor=str(raw.get("predictor", "")),
+        agreement=_opt_float(raw.get("agreement")) or 0.0,
+        majority_agreement=_opt_float(raw.get("majority_agreement")) or 0.0,
+        lambda_w=_opt_float(raw.get("lambda_w")) or 0.0,
+        n_used=int(raw.get("n_used", 0)),  # type: ignore[arg-type]
+        invert=bool(raw.get("invert", False)),
+        split_preview=str(raw.get("split_preview", "") or ""),
+    )
+
+
+def build_node_candidates_snapshot_dto(
+    raw: Mapping[str, object], *, tree_id: str
+) -> NodeCandidatesSnapshotDTO:
+    """Convert ``Session.list_node_candidates`` dict into NodeCandidatesSnapshotDTO."""
+    node_map = raw.get("node")
+    nd = node_map if isinstance(node_map, Mapping) else {}
+    cur_pred = nd.get("current_predictor")
+    raw_preds = raw.get("predictors", ())
+    candidates = tuple(
+        build_node_candidate_dto(p)
+        for p in raw_preds
+        if isinstance(p, Mapping)
+    ) if isinstance(raw_preds, (list, tuple)) else ()
+    raw_surrs = raw.get("surrogates", ())
+    surrogates = tuple(
+        build_surrogate_candidate_dto(s)
+        for s in raw_surrs
+        if isinstance(s, Mapping)
+    ) if isinstance(raw_surrs, (list, tuple)) else ()
+    return NodeCandidatesSnapshotDTO(
+        tree_id=str(tree_id),
+        node_id=int(raw.get("node_id", 0)),  # type: ignore[arg-type]
+        engine=str(raw.get("engine", "")).strip().upper(),
+        ranking_key=str(raw.get("ranking_key", "p_value_adjusted") or "p_value_adjusted"),
+        adjustment_family=str(raw.get("adjustment_family", "spec") or "spec"),
+        current_predictor=None if cur_pred is None else str(cur_pred),
+        node_n=int(nd.get("n", 0)),  # type: ignore[arg-type]
+        is_leaf=bool(nd.get("is_leaf", False)),
+        supports_surrogates=bool(raw.get("supports_surrogates", False)),
+        candidates=candidates,
+        surrogates=surrogates,
+    )
+
+
+def build_split_preview_dto(raw: Mapping[str, object]) -> SplitPreviewDTO:
+    """Convert ``Session.preview_split`` dict into SplitPreviewDTO."""
+    raw_viol = raw.get("violations", ())
+    violations = (
+        tuple(str(v) for v in raw_viol) if isinstance(raw_viol, (list, tuple)) else ()
+    )
+    raw_ns = raw.get("child_ns", ())
+    child_ns = (
+        tuple(int(c) for c in raw_ns) if isinstance(raw_ns, (list, tuple)) else ()
+    )
+    raw_ws = raw.get("child_weights", ())
+    child_weights = (
+        tuple(_opt_float(w) or 0.0 for w in raw_ws)
+        if isinstance(raw_ws, (list, tuple))
+        else ()
+    )
+    return SplitPreviewDTO(
+        valid=bool(raw.get("valid", False)),
+        violations=violations,
+        child_ns=child_ns,
+        child_weights=child_weights,
+    )
+
+
+def build_node_edit_capabilities_dto(
+    node_id: int,
+    *,
+    can_grow_one_level: bool,
+    can_grow_branch: bool,
+    can_remove_branch: bool,
+    can_select_predictor: bool,
+    can_select_surrogate: bool,
+    can_define_split: bool,
+    can_move_left: bool,
+    can_move_right: bool,
+    disabled_reasons: Sequence[tuple[str, str]] = (),
+) -> NodeEditCapabilitiesDTO:
+    """Build a frozen NodeEditCapabilitiesDTO from validated eligibility flags."""
+    return NodeEditCapabilitiesDTO(
+        node_id=int(node_id),
+        can_grow_one_level=bool(can_grow_one_level),
+        can_grow_branch=bool(can_grow_branch),
+        can_remove_branch=bool(can_remove_branch),
+        can_select_predictor=bool(can_select_predictor),
+        can_select_surrogate=bool(can_select_surrogate),
+        can_define_split=bool(can_define_split),
+        can_move_left=bool(can_move_left),
+        can_move_right=bool(can_move_right),
+        disabled_reasons=tuple((str(a), str(k)) for a, k in disabled_reasons),
     )
