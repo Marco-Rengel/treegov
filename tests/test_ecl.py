@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from backend_v3.ecl import ECLConfig, calculate_ecl  # noqa: E402
+from treegov.core.ecl import ECLConfig, calculate_ecl  # noqa: E402
 
 
 def _mock_ecl_df() -> pd.DataFrame:

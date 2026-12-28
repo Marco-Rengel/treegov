@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend_v3.session_state import FlowState, Session
-from mcp_v3.dto import _jsonable
-from mcp_v3.tools import TOOLS
+from treegov.core.session_state import FlowState, Session
+from treegov.mcp.dto import _jsonable
+from treegov.mcp.tools import TOOLS
 
 
 # --- Invariante I-3: JSON nativo ---

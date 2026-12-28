@@ -1,4 +1,4 @@
-"""Headless offscreen tests for frontend_v3/session_coordinator.py (Layer L4)."""
+"""Headless offscreen tests for treegov/gui/session_coordinator.py (Layer L4)."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from frontend_v3.app import create_app  # noqa: E402
-from frontend_v3.session_coordinator import SessionCoordinator  # noqa: E402
-from frontend_v3.view_models import (  # noqa: E402
+from treegov.gui.app import create_app  # noqa: E402
+from treegov.gui.session_coordinator import SessionCoordinator  # noqa: E402
+from treegov.gui.view_models import (  # noqa: E402
     DataPageDTO,
     ECLSummaryDTO,
     InterventionResultDTO,

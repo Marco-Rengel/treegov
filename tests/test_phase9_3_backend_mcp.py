@@ -2,7 +2,7 @@
 
 Covers:
   - DEC-66: Declarative extensible engine descriptor registry
-            (backend_v3/engine_registry.py + Session helpers).
+            (treegov/core/engine_registry.py + Session helpers).
   - DEC-67: Stopping rule min_parent_size, CHAID Likelihood Ratio G^2,
             Kass (1980 section 3.4) allow_split_merged, configurable
             bonferroni_adjust, and C&RT Twoing / Ordered Twoing criteria.
@@ -24,9 +24,9 @@ import pandas as pd
 import pytest
 from scipy.stats import chi2 as scipy_chi2
 
-from backend_v3.chaid_engine import ChaidEngine
-from backend_v3.crt_engine import CrtEngine
-from backend_v3.engine_registry import (
+from treegov.core.chaid_engine import ChaidEngine
+from treegov.core.crt_engine import CrtEngine
+from treegov.core.engine_registry import (
     EngineDescriptor,
     EngineParameterSpec,
     EngineRegistry,
@@ -38,23 +38,23 @@ from backend_v3.engine_registry import (
     unregister_engine,
     validate_engine_params,
 )
-from backend_v3.pruning import AutoPruneResult, PruneRiskStep, Pruner
-from backend_v3.quest_engine import QuestEngine
-from backend_v3.reporting import (
+from treegov.core.pruning import AutoPruneResult, PruneRiskStep, Pruner
+from treegov.core.quest_engine import QuestEngine
+from treegov.core.reporting import (
     build_classification_matrix,
     build_classification_matrix_multiclass,
 )
-from backend_v3.session_state import FlowState, Session
-from backend_v3.splitting import stratified_kfold, stratified_split
-from backend_v3.statistics import likelihood_ratio_g2, pearson_chi2
-from backend_v3.tree_builder import (
+from treegov.core.session_state import FlowState, Session
+from treegov.core.splitting import stratified_kfold, stratified_split
+from treegov.core.statistics import likelihood_ratio_g2, pearson_chi2
+from treegov.core.tree_builder import (
     TreeBuilder,
     compute_altered_priors,
     predict_node_class,
 )
-from backend_v3.types import PredictorType, SplitConfig, TargetType
-from mcp_v3 import server as mcp_server
-from mcp_v3.tools import TOOLS, validate_registry_sync
+from treegov.core.types import PredictorType, SplitConfig, TargetType
+from treegov.mcp import server as mcp_server
+from treegov.mcp.tools import TOOLS, validate_registry_sync
 
 
 def _quiet_logger(name: str = "test.phase9_3a") -> logging.Logger:
@@ -1713,9 +1713,9 @@ class TestPhase93McpParity:
 
 class TestDec72PruningHardening:
     def test_pruner_clamps_negative_zero_under_large_weights(self) -> None:
-        from backend_v3.pruning import Pruner
-        from backend_v3.tree_builder import TreeModel, TreeNode
-        from backend_v3.types import SplitConfig
+        from treegov.core.pruning import Pruner
+        from treegov.core.tree_builder import TreeModel, TreeNode
+        from treegov.core.types import SplitConfig
 
         # Construct a weighted 3-node tree with EAD-scale weights (1e6+) whose
         # IEEE 754 child sum slightly exceeds parent risk by float rounding ULP.

@@ -12,9 +12,9 @@ import pytest
 
 mcp = pytest.importorskip("mcp")
 
-from backend_v3.session_state import Session  # noqa: E402
-from mcp_v3 import server  # noqa: E402
-from mcp_v3.tools import TOOLS, validate_registry_sync  # noqa: E402
+from treegov.core.session_state import Session  # noqa: E402
+from treegov.mcp import server  # noqa: E402
+from treegov.mcp.tools import TOOLS, validate_registry_sync  # noqa: E402
 
 _UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 

@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 mcp = pytest.importorskip("mcp")
-from mcp_v3 import server  # noqa: E402
+from treegov.mcp import server  # noqa: E402
 
 
 @pytest.fixture()
@@ -110,7 +110,7 @@ def test_all_tools_return_jsonable(csv_path):
         # Esto lanzará ValueError si hay NaN/Inf
         json.dumps(out, allow_nan=False)
 
-# Note: The MCP server layer (mcp_v3/server.py) exposes export_sql,
-# export_python, and export_markdown, whereas backend_v3.session_state.Session
+# Note: The MCP server layer (treegov/mcp/server.py) exposes export_sql,
+# export_python, and export_markdown, whereas treegov.core.session_state.Session
 # defines export_to_python and export_to_markdown. These parity tests invoke
 # the public MCP server tool names directly to mirror an LLM client.

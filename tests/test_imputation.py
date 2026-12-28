@@ -1,4 +1,4 @@
-"""Tests de backend_v3/imputation.py (Fase 0, Paso 8).
+"""Tests de treegov/core/imputation.py (Fase 0, Paso 8).
 
 Nucleo: garantia anti-leakage — los valores imputados provienen SOLO de
 train, aunque test tenga distribuciones radicalmente distintas.
@@ -18,8 +18,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.imputation import ImputationSpec, TrainOnlyImputer  # noqa: E402
-from backend_v3.types import PredictorType  # noqa: E402
+from treegov.core.imputation import ImputationSpec, TrainOnlyImputer  # noqa: E402
+from treegov.core.types import PredictorType  # noqa: E402
 
 _CONT = PredictorType.CONTINUOUS
 _ORD = PredictorType.ORDINAL

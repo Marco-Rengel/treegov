@@ -41,21 +41,21 @@ from PySide6.QtWidgets import (
     QTableWidget,
 )
 
-from frontend_v3._shell_mrm_wiring import open_grow_and_prune_dialog
-from frontend_v3.action_registry import ActionPolicy
-from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
-from frontend_v3.i18n import _STRINGS, get_language, set_language
-from frontend_v3.model_wizard import ModelWizard
-from frontend_v3.prune_dialog_v2 import PruneDialog
-from frontend_v3.session_coordinator import SessionCoordinator
-from frontend_v3.summary_panel_v2 import SummaryPanelV2
-from frontend_v3.view_models import (
+from treegov.gui._shell_mrm_wiring import open_grow_and_prune_dialog
+from treegov.gui.action_registry import ActionPolicy
+from treegov.gui.advanced_options_dialog import AdvancedOptionsDialog
+from treegov.gui.i18n import _STRINGS, get_language, set_language
+from treegov.gui.model_wizard import ModelWizard
+from treegov.gui.prune_dialog import PruneDialog
+from treegov.gui.session_coordinator import SessionCoordinator
+from treegov.gui.summary_panel import SummaryPanelV2
+from treegov.gui.view_models import (
     ActionContext,
     AutoPruneSummaryDTO,
     EngineDescriptorDTO,
     EngineParameterSpecDTO,
 )
-from frontend_v3.workbench_shell import WorkbenchShell
+from treegov.gui.workbench_shell import WorkbenchShell
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -645,7 +645,7 @@ def test_grow_and_prune_action_gating_and_reversible_execution(
 def test_phase9_3_static_guardrails_budgets_and_i18n_parity() -> None:
     hex_re = re.compile(r"#[0-9A-Fa-f]{6}\b")
     theme_light_re = re.compile(r'theme\s*=\s*["\']light["\']')
-    banned = {"backend_v3", "numpy", "pandas", "scipy"}
+    banned = {"treegov.core", "numpy", "pandas", "scipy"}
 
     for fname in (
         "_advanced_tabs.py",
@@ -653,14 +653,14 @@ def test_phase9_3_static_guardrails_budgets_and_i18n_parity() -> None:
         "validation_step.py",
         "governance_step.py",
         "model_wizard.py",
-        "prune_dialog_v2.py",
-        "summary_panel_v2.py",
+        "prune_dialog.py",
+        "summary_panel.py",
         "action_registry.py",
         "_shell_menus.py",
         "_shell_mrm_wiring.py",
         "_shell_wiring.py",
     ):
-        path = REPO_ROOT / "frontend_v3" / fname
+        path = REPO_ROOT / "treegov" / "gui" / fname
         raw = path.read_bytes()
         assert not raw.startswith(b"\xef\xbb\xbf"), f"BOM in {fname}"
         assert b"\r\n" not in raw, f"CRLF in {fname}"
@@ -673,9 +673,13 @@ def test_phase9_3_static_guardrails_budgets_and_i18n_parity() -> None:
             assert not isinstance(node, ast.Assert), f"Production assert in {fname}:{node.lineno}"
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    assert alias.name.split(".")[0] not in banned, f"Banned import {alias.name} in {fname}"
+                    assert alias.name.split(".")[0] not in banned and not (
+                        alias.name == "treegov.core" or alias.name.startswith("treegov.core.")
+                    ), f"Banned import {alias.name} in {fname}"
             elif isinstance(node, ast.ImportFrom) and node.module:
-                assert node.module.split(".")[0] not in banned, f"Banned import {node.module} in {fname}"
+                assert node.module.split(".")[0] not in banned and not (
+                    node.module == "treegov.core" or node.module.startswith("treegov.core.")
+                ), f"Banned import {node.module} in {fname}"
 
     # Line budgets
     for fname, budget in (
@@ -683,11 +687,11 @@ def test_phase9_3_static_guardrails_budgets_and_i18n_parity() -> None:
         ("_shell_workspace.py", 500),
         ("_shell_menus.py", 545),
     ):
-        n_lines = len((REPO_ROOT / "frontend_v3" / fname).read_text(encoding="utf-8").splitlines())
+        n_lines = len((REPO_ROOT / "treegov" / "gui" / fname).read_text(encoding="utf-8").splitlines())
         assert n_lines <= budget, f"{fname} exceeded budget: {n_lines} > {budget}"
 
     # Exact 47 SVGs
-    svgs = list((REPO_ROOT / "frontend_v3" / "resources" / "icons").glob("*.svg"))
+    svgs = list((REPO_ROOT / "treegov" / "gui" / "resources" / "icons").glob("*.svg"))
     assert len(svgs) == 47
 
     # Exact EN == ES i18n parity
@@ -719,8 +723,8 @@ def test_dec72_summary_section4_hydration_unprune_undo_and_status(
 ) -> None:
     from PySide6.QtWidgets import QLabel
 
-    from frontend_v3._shell_mrm_wiring import open_prune_dialog
-    from frontend_v3.i18n import tr
+    from treegov.gui._shell_mrm_wiring import open_prune_dialog
+    from treegov.gui.i18n import tr
 
     prev_lang = get_language()
     set_language("en")
@@ -933,8 +937,8 @@ def test_dec72_node_item_predicted_class_highlight_uniform_and_asymmetric(
 ) -> None:
     from PySide6.QtGui import QImage, QPainter
 
-    from frontend_v3.node_item import NODE_H, NODE_W, NodeItem
-    from frontend_v3.view_models import NodeViewDTO
+    from treegov.gui.node_item import NODE_H, NODE_W, NodeItem
+    from treegov.gui.view_models import NodeViewDTO
 
     def _render_row_colors(predicted: str, mode: str) -> tuple[str, str]:
         nd = NodeViewDTO(
@@ -971,7 +975,7 @@ def test_dec72_advanced_options_escaping_spinboxes_headers_and_step5_summary(
 ) -> None:
     from PySide6.QtWidgets import QLabel
 
-    from frontend_v3.i18n import tr
+    from treegov.gui.i18n import tr
 
     prev_lang = get_language()
     set_language("en")
@@ -1090,8 +1094,8 @@ def test_dec72_polish_four_ux_refinements(
         QSizePolicy,
     )
 
-    from frontend_v3.gains_risks_panel_v2 import GainsRisksPanelV2
-    from frontend_v3.workbench_shell import WorkbenchShell
+    from treegov.gui.gains_risks_panel import GainsRisksPanelV2
+    from treegov.gui.workbench_shell import WorkbenchShell
 
     prev_lang = get_language()
     set_language("en")
@@ -1204,7 +1208,7 @@ def test_hotfix_costs_priors_spinbox_geometry_and_keyboard_typing(
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
 
-    from frontend_v3.theme import apply_palette, apply_theme, clear_stylesheet_cache
+    from treegov.gui.theme import apply_palette, apply_theme, clear_stylesheet_cache
 
     prev_lang = get_language()
     set_language("en")

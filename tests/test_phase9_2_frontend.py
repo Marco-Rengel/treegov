@@ -23,38 +23,38 @@ from PySide6.QtWidgets import (  # noqa: E402
     QTableWidget,
 )
 
-from frontend_v3._shell_mrm_wiring import (  # noqa: E402
+from treegov.gui._shell_mrm_wiring import (  # noqa: E402
     open_univariate_dialog,
     open_univariate_export_dialog,
 )
-from frontend_v3.action_registry import ActionPolicy  # noqa: E402
-from frontend_v3.app import create_app  # noqa: E402
-from frontend_v3.i18n import (  # noqa: E402
+from treegov.gui.action_registry import ActionPolicy  # noqa: E402
+from treegov.gui.app import create_app  # noqa: E402
+from treegov.gui.i18n import (  # noqa: E402
     _STRINGS,
     get_language,
     language_bus,
     set_language,
     tr,
 )
-from frontend_v3.session_coordinator import SessionCoordinator  # noqa: E402
-from frontend_v3.theme import apply_palette, apply_theme  # noqa: E402
-from frontend_v3.univariate_dialog_v2 import (  # noqa: E402
+from treegov.gui.session_coordinator import SessionCoordinator  # noqa: E402
+from treegov.gui.theme import apply_palette, apply_theme  # noqa: E402
+from treegov.gui.univariate_dialog import (  # noqa: E402
     UnivariateDialog,
     UnivariateStudioWindow,
 )
-from frontend_v3.univariate_export_dialog import UnivariateExportDialog  # noqa: E402
-from frontend_v3.view_models import (  # noqa: E402
+from treegov.gui.univariate_export_dialog import UnivariateExportDialog  # noqa: E402
+from treegov.gui.view_models import (  # noqa: E402
     ActionContext,
     GovernanceStamp,
     UnivariateBinRowDTO,
     UnivariateRowDTO,
 )
-from frontend_v3.summary_panel_v2 import (  # noqa: E402
+from treegov.gui.summary_panel import (  # noqa: E402
     format_summary_html,
     format_summary_markdown,
     format_summary_report,
 )
-from frontend_v3.workbench_shell import WorkbenchShell  # noqa: E402
+from treegov.gui.workbench_shell import WorkbenchShell  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -1115,7 +1115,7 @@ def test_dec61_resizable_workbench_docks_and_qss_chrome(
         shell.close()
         shell.deleteLater()
 
-    qss_raw = (REPO_ROOT / "frontend_v3" / "resources" / "styles.qss").read_text(
+    qss_raw = (REPO_ROOT / "treegov" / "gui" / "resources" / "styles.qss").read_text(
         encoding="utf-8"
     )
     assert "width: 2px;" in qss_raw
@@ -1867,7 +1867,7 @@ def test_dec64_two_row_bar_auto_focus_and_tonal_qss_hierarchy(
         dlg.close()
 
         # 4. QSS tonal surface hierarchy assertions
-        qss_raw = (REPO_ROOT / "frontend_v3" / "resources" / "styles.qss").read_text(
+        qss_raw = (REPO_ROOT / "treegov" / "gui" / "resources" / "styles.qss").read_text(
             encoding="utf-8"
         )
         assert "QWidget#emptyStateBackdrop" in qss_raw
@@ -1977,15 +1977,15 @@ def test_phase9_2_frontend_hygiene_and_invariants() -> None:
     l2_l3_files = (
         "view_models.py",
         "_coordinator_dto_mappers.py",
-        "univariate_dialog_v2.py",
+        "univariate_dialog.py",
         "univariate_export_dialog.py",
         "_shell_mrm_wiring.py",
         "_shell_wiring.py",
     )
-    forbidden_roots = {"backend_v3", "numpy", "pandas", "scipy", "sklearn", "optbinning"}
+    forbidden_roots = {"treegov.core", "numpy", "pandas", "scipy", "sklearn", "optbinning"}
 
     for fname in l2_l3_files:
-        path = REPO_ROOT / "frontend_v3" / fname
+        path = REPO_ROOT / "treegov" / "gui" / fname
         raw = path.read_bytes()
         assert not raw.startswith(b"\xef\xbb\xbf"), f"BOM in {fname}"
         assert b"\r\n" not in raw, f"CRLF in {fname}"
@@ -1997,12 +1997,14 @@ def test_phase9_2_frontend_hygiene_and_invariants() -> None:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     assert alias.name.split(".")[0] not in forbidden_roots
+                    assert not (alias.name == "treegov.core" or alias.name.startswith("treegov.core."))
             elif isinstance(node, ast.ImportFrom) and node.module:
                 assert node.module.split(".")[0] not in forbidden_roots
+                assert not (node.module == "treegov.core" or node.module.startswith("treegov.core."))
 
     # Zero WOE/IV identifiers or UI copy in the new univariate export dialog
     exp_src = (
-        REPO_ROOT / "frontend_v3" / "univariate_export_dialog.py"
+        REPO_ROOT / "treegov" / "gui" / "univariate_export_dialog.py"
     ).read_text(encoding="utf-8")
     # Strip docstring mention of zero-WOE/IV policy check? Even better: check string literals in code
     exp_tree = ast.parse(exp_src)
@@ -2012,10 +2014,10 @@ def test_phase9_2_frontend_hygiene_and_invariants() -> None:
 
     # Exact workbench_shell <= 550 lines, 47 SVGs, EN == ES i18n parity
     shell_lines = (
-        REPO_ROOT / "frontend_v3" / "workbench_shell.py"
+        REPO_ROOT / "treegov" / "gui" / "workbench_shell.py"
     ).read_text(encoding="utf-8").splitlines()
     assert len(shell_lines) <= 550
-    assert len(list((REPO_ROOT / "frontend_v3" / "resources" / "icons").glob("*.svg"))) == 47
+    assert len(list((REPO_ROOT / "treegov" / "gui" / "resources" / "icons").glob("*.svg"))) == 47
     assert set(_STRINGS["en"]) == set(_STRINGS["es"])
 
 

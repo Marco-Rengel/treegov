@@ -29,9 +29,9 @@ from PySide6.QtWidgets import (  # noqa: E402
     QTabWidget,
 )
 
-from frontend_v3.algorithm_step import AlgorithmStep  # noqa: E402
-from frontend_v3.app import create_app  # noqa: E402
-from frontend_v3.i18n import (  # noqa: E402
+from treegov.gui.algorithm_step import AlgorithmStep  # noqa: E402
+from treegov.gui.app import create_app  # noqa: E402
+from treegov.gui.i18n import (  # noqa: E402
     SUPPORTED,
     _STRINGS,
     detect_system_language,
@@ -40,14 +40,14 @@ from frontend_v3.i18n import (  # noqa: E402
     tr,
     tr_term,
 )
-from frontend_v3.predictors_step import PredictorsStep  # noqa: E402
-from frontend_v3.session_coordinator import SessionCoordinator  # noqa: E402
-from frontend_v3.theme import (  # noqa: E402
+from treegov.gui.predictors_step import PredictorsStep  # noqa: E402
+from treegov.gui.session_coordinator import SessionCoordinator  # noqa: E402
+from treegov.gui.theme import (  # noqa: E402
     apply_palette,
     apply_theme,
     available_themes,
 )
-from frontend_v3.workbench_shell import WorkbenchShell  # noqa: E402
+from treegov.gui.workbench_shell import WorkbenchShell  # noqa: E402
 
 _BANNED = frozenset(
     {
@@ -68,19 +68,20 @@ _BANNED = frozenset(
     }
 )
 
-# Strict per-file whitelist for backend_v3 imports inside frontend_v3/ (DEC-35).
+# Strict per-file whitelist for treegov.core imports inside treegov/gui/ (DEC-35, DEC-84).
 _ALLOWED_BACKEND_BY_FILE: dict[str, frozenset[str]] = {
-    "__init__.py": frozenset({"backend_v3.import_guard"}),
-    "app.py": frozenset({"backend_v3.log_config"}),
+    "__init__.py": frozenset({"treegov.core.import_guard"}),
+    "__main__.py": frozenset({"treegov.core.import_guard"}),
+    "app.py": frozenset({"treegov.core.import_guard", "treegov.core.log_config"}),
     "session_coordinator.py": frozenset(
-        {"backend_v3.session_state", "backend_v3.tree_builder"}
+        {"treegov.core.session_state", "treegov.core.tree_builder"}
     ),
 }
 
 _TOKEN_RE = re.compile(r"\$[A-Z_]+")
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_FRONTEND_ROOT = _REPO_ROOT / "frontend_v3"
-_BACKEND_ROOT = _REPO_ROOT / "backend_v3"
+_FRONTEND_ROOT = _REPO_ROOT / "treegov" / "gui"
+_BACKEND_ROOT = _REPO_ROOT / "treegov" / "core"
 
 
 def _get_app() -> QApplication:
@@ -236,7 +237,7 @@ def test_apply_palette_roles():
     """apply_palette pins TreeGov QPalette roles for both light and dark themes."""
     from PySide6.QtGui import QColor, QPalette
 
-    from frontend_v3.theme import PALETTES
+    from treegov.gui.theme import PALETTES
 
     app = _get_app()
     roles = QPalette.ColorRole
@@ -261,11 +262,14 @@ def test_apply_palette_roles():
 
 
 def test_frontend_clean_room():
-    """Strict AST guardrail: zero numerical/ML libs in frontend_v3/, zero
-    backend_v3 outside the L4/bootstrap whitelist, and zero production asserts.
+    """Strict AST guardrail: zero numerical/ML libs in treegov/gui/, zero
+    treegov.core outside the L4/bootstrap whitelist, and zero production asserts.
     """
     offenders: list[str] = []
     prod_asserts: list[str] = []
+
+    def _is_core(mod: str) -> bool:
+        return mod == "treegov.core" or mod.startswith("treegov.core.")
 
     for path in sorted(_FRONTEND_ROOT.rglob("*.py")):
         allowed_backend = _ALLOWED_BACKEND_BY_FILE.get(path.name, frozenset())
@@ -278,69 +282,70 @@ def test_frontend_clean_room():
                     root = alias.name.split(".")[0]
                     if root in _BANNED:
                         offenders.append(f"{path.name}: {alias.name}")
-                    elif root == "backend_v3" and alias.name not in allowed_backend:
+                    elif _is_core(alias.name) and alias.name not in allowed_backend:
                         offenders.append(f"{path.name}: {alias.name}")
             elif isinstance(node, ast.ImportFrom) and node.module:
                 root = node.module.split(".")[0]
                 if root in _BANNED:
                     offenders.append(f"{path.name}: {node.module}")
-                elif root == "backend_v3":
-                    if node.module == "backend_v3":
+                elif _is_core(node.module):
+                    if node.module == "treegov.core":
                         for alias in node.names:
-                            full = f"backend_v3.{alias.name}"
+                            full = f"treegov.core.{alias.name}"
                             if full not in allowed_backend:
                                 offenders.append(f"{path.name}: {full}")
                     elif node.module not in allowed_backend:
                         offenders.append(f"{path.name}: {node.module}")
 
-    assert not offenders, f"forbidden imports in frontend_v3: {offenders}"
-    assert not prod_asserts, f"production asserts in frontend_v3: {prod_asserts}"
+    assert not offenders, f"forbidden imports in treegov.gui: {offenders}"
+    assert not prod_asserts, f"production asserts in treegov.gui: {prod_asserts}"
 
 
 def test_backend_clean_room():
-    """Reverse AST guardrail: no Qt/frontend_v3 nor black-box ML libraries
-    inside backend_v3/.
+    """Reverse AST guardrail: no Qt/treegov.gui nor black-box ML libraries
+    inside treegov/core/.
     """
-    from backend_v3.import_guard import _BANNED_ROOTS
+    from treegov.core.import_guard import _BANNED_ROOTS
 
-    forbidden = {"PySide6", "PyQt5", "PyQt6", "frontend_v3"} | set(_BANNED_ROOTS)
+    forbidden_roots = {"PySide6", "PyQt5", "PyQt6"} | set(_BANNED_ROOTS)
     offenders: list[str] = []
     for path in sorted(_BACKEND_ROOT.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                roots = [a.name.split(".")[0] for a in node.names]
+                mods = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module:
-                roots = [node.module.split(".")[0]]
+                mods = [node.module]
             else:
                 continue
-            bad = forbidden.intersection(roots)
-            if bad:
-                offenders.append(f"{path.name}: {sorted(bad)}")
-    assert not offenders, f"forbidden imports in backend_v3: {offenders}"
+            for mod in mods:
+                root = mod.split(".")[0]
+                if root in forbidden_roots or mod == "treegov.gui" or mod.startswith("treegov.gui."):
+                    offenders.append(f"{path.name}: {mod}")
+    assert not offenders, f"forbidden imports in treegov.core: {offenders}"
 
 
 def test_import_guard_installed_via_frontend_init():
-    """The import guard must be active after importing frontend_v3."""
-    import frontend_v3  # noqa: F401
-    from backend_v3.import_guard import is_installed
+    """The import guard must be active after importing treegov.gui."""
+    import treegov.gui  # noqa: F401
+    from treegov.core.import_guard import is_installed
 
     assert is_installed() is True
 
 
 def test_import_guard_installed_via_backend_and_mcp_init():
-    """Both backend_v3 and mcp_v3 auto-install the white-box import guard."""
+    """Both treegov.core and treegov.mcp auto-install the white-box import guard."""
     import importlib
-    import backend_v3
-    import mcp_v3
-    from backend_v3.import_guard import (
+    import treegov.core
+    import treegov.mcp
+    from treegov.core.import_guard import (
         _BlackBoxBlocker,
         install_import_guard,
         is_installed,
     )
 
     try:
-        for pkg in (backend_v3, mcp_v3):
+        for pkg in (treegov.core, treegov.mcp):
             sys.meta_path[:] = [
                 f for f in sys.meta_path if not isinstance(f, _BlackBoxBlocker)
             ]
@@ -354,7 +359,7 @@ def test_import_guard_installed_via_backend_and_mcp_init():
 def test_sklearn_blocked_in_gui_process():
     """Black-box ML/scorecard libraries must raise ImportError."""
     import importlib
-    import frontend_v3  # noqa: F401
+    import treegov.gui  # noqa: F401
 
     for pkg in (
         "sklearn",

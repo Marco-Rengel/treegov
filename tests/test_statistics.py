@@ -1,4 +1,4 @@
-"""Tests de backend_v3/statistics.py (Fase 0, Paso 5).
+"""Tests de treegov/core/statistics.py (Fase 0, Paso 5).
 
 Referencias bibliograficas de los calculos manuales de verificacion:
   - Pearson, K. (1900), Philosophical Magazine Ser. 5, 50(302), 157-175.
@@ -31,7 +31,7 @@ from scipy.stats import f as f_dist
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.statistics import (  # noqa: E402
+from treegov.core.statistics import (  # noqa: E402
     bonferroni_adjust,
     brown_forsythe,
     f_oneway,
@@ -259,7 +259,7 @@ def test_kass_guards():
 # 3.2.a - Ponderacion por muestra (weights en f_oneway y brown_forsythe)
 # ---------------------------------------------------------------------------
 
-from backend_v3.statistics import _weighted_median  # noqa: E402
+from treegov.core.statistics import _weighted_median  # noqa: E402
 
 
 def test_weighted_f_oneway_parity_without_weights():

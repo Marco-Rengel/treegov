@@ -1,4 +1,4 @@
-"""Unit and AST architecture tests for frontend_v3/view_models.py (Layer L1)."""
+"""Unit and AST architecture tests for treegov/gui/view_models.py (Layer L1)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from frontend_v3 import view_models as vm
+from treegov.gui import view_models as vm
 
 _ALL_DTO_CLASSES = (
     # 12 Core DTOs
@@ -35,14 +35,14 @@ _ALL_DTO_CLASSES = (
 
 
 def test_view_models_clean_room_ast_zero_qt_backend_scientific_imports() -> None:
-    """Layer L1 must have zero Qt, backend_v3, numpy, pandas, or scipy imports."""
+    """Layer L1 must have zero Qt, treegov.core, numpy, pandas, or scipy imports."""
     vm_path = Path(vm.__file__).resolve()
     tree = ast.parse(vm_path.read_text(encoding="utf-8"), filename=str(vm_path))
     forbidden_roots = {
         "PySide6",
         "PyQt5",
         "PyQt6",
-        "backend_v3",
+        "treegov.core",
         "numpy",
         "pandas",
         "scipy",
@@ -58,11 +58,11 @@ def test_view_models_clean_room_ast_zero_qt_backend_scientific_imports() -> None
         if isinstance(node, ast.Import):
             for alias in node.names:
                 root = alias.name.split(".")[0]
-                if root in forbidden_roots:
+                if root in forbidden_roots or alias.name == "treegov.core" or alias.name.startswith("treegov.core."):
                     offenders.append(alias.name)
         elif isinstance(node, ast.ImportFrom) and node.module:
             root = node.module.split(".")[0]
-            if root in forbidden_roots:
+            if root in forbidden_roots or node.module == "treegov.core" or node.module.startswith("treegov.core."):
                 offenders.append(node.module)
     assert offenders == []
 

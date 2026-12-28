@@ -28,15 +28,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pandas as pd
 
-from backend_v3.import_guard import install_import_guard
+from treegov.core.import_guard import install_import_guard
 
 install_import_guard()
 
-from backend_v3.chaid_engine import ChaidEngine
-from backend_v3.crt_engine import CrtEngine
-from backend_v3.imputation import TrainOnlyImputer
-from backend_v3.quest_engine import QuestEngine
-from backend_v3.types import PredictorType, TargetType
+from treegov.core.chaid_engine import ChaidEngine
+from treegov.core.crt_engine import CrtEngine
+from treegov.core.imputation import TrainOnlyImputer
+from treegov.core.quest_engine import QuestEngine
+from treegov.core.types import PredictorType, TargetType
 
 _OBJETIVO_S_POR_EVAL = 1.5
 

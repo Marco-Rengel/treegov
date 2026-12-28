@@ -1,4 +1,4 @@
-"""Tests de backend_v3/quest_engine.py (Fase 0, Paso 8).
+"""Tests de treegov/core/quest_engine.py (Fase 0, Paso 8).
 
 Referencias bibliograficas de los calculos manuales de verificacion:
   - Loh, W.-Y. & Shih, Y.-S. (1997). Statistica Sinica 7(4), 815-840 (QUEST).
@@ -41,9 +41,9 @@ from scipy.stats import levene as sp_levene
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.quest_engine import QuestEngine  # noqa: E402
-from backend_v3.statistics import pearson_chi2  # noqa: E402
-from backend_v3.types import PredictorType, SplitConfig  # noqa: E402
+from treegov.core.quest_engine import QuestEngine  # noqa: E402
+from treegov.core.statistics import pearson_chi2  # noqa: E402
+from treegov.core.types import PredictorType, SplitConfig  # noqa: E402
 
 _NOMINAL = PredictorType.NOMINAL
 _ORDINAL = PredictorType.ORDINAL
@@ -751,8 +751,8 @@ def test_quest_multiclass_stage2_gini_k3():
 
 
 def test_quest_multiclass_k3_builds():
-    from backend_v3.tree_builder import TreeBuilder
-    from backend_v3.types import TargetType
+    from treegov.core.tree_builder import TreeBuilder
+    from treegov.core.types import TargetType
     x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
     y = pd.Series([0] * 5 + [1] * 2 + [2] * 3)
     X = pd.DataFrame({"v": pd.Series(x)})

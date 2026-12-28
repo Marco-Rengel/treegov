@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import fetch_datasets  # noqa: E402
 import update_readme_date  # noqa: E402
 import validate_uci  # noqa: E402
-from backend_v3.types import TargetType  # noqa: E402
+from treegov.core.types import TargetType  # noqa: E402
 
 MARKER = "\U0001F4C5"  # calendar emoji of the README date contract
 
@@ -306,7 +306,7 @@ def test_validate_n_groups_adaptive() -> None:
     session = _FakeSession.instances[-1]
     assert len(session.state.test_idx) == 20
     # Session.evaluate_oos forwards n_groups to compute_oos_metrics
-    # (backend_v3/session_state.py); here we assert the value _run_one
+    # (treegov/core/session_state.py); here we assert the value _run_one
     # computes from the real test size.
     assert session.n_groups == 4
     assert session.n_groups * 5 <= len(session.state.test_idx)

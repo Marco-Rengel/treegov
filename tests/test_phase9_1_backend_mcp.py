@@ -1,4 +1,4 @@
-"""Phase 9.1A backend_v3 & mcp_v3 unit tests (DEC-52, DEC-53, DEC-54, DEC-55)."""
+"""Phase 9.1A treegov.core & treegov.mcp unit tests (DEC-52, DEC-53, DEC-54, DEC-55)."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend_v3.chaid_engine import ChaidEngine
-from backend_v3.crt_engine import CrtEngine
-from backend_v3.exporters import (
+from treegov.core.chaid_engine import ChaidEngine
+from treegov.core.crt_engine import CrtEngine
+from treegov.core.exporters import (
     export_to_decision,
     export_to_markdown,
     export_to_python,
@@ -21,19 +21,19 @@ from backend_v3.exporters import (
     export_to_sql_assign,
     export_to_sql_select,
 )
-from backend_v3.imputation import ImputationSpec
-from backend_v3.project_io import load_project, save_project
-from backend_v3.pruning import Pruner
-from backend_v3.quest_engine import QuestEngine
-from backend_v3.reporting import build_gains_table
-from backend_v3.session_state import FlowState, Session
-from backend_v3.tree_builder import TreeBuilder, TreeModel, TreeNode
-from backend_v3.types import PredictorType, SplitConfig, SurrogateRule, TargetType
-from backend_v3.validation import predict_leaf_assignment, predict_pd
+from treegov.core.imputation import ImputationSpec
+from treegov.core.project_io import load_project, save_project
+from treegov.core.pruning import Pruner
+from treegov.core.quest_engine import QuestEngine
+from treegov.core.reporting import build_gains_table
+from treegov.core.session_state import FlowState, Session
+from treegov.core.tree_builder import TreeBuilder, TreeModel, TreeNode
+from treegov.core.types import PredictorType, SplitConfig, SurrogateRule, TargetType
+from treegov.core.validation import predict_leaf_assignment, predict_pd
 
 mcp = pytest.importorskip("mcp")
-from mcp_v3 import server  # noqa: E402
-from mcp_v3.tools import TOOLS, validate_registry_sync  # noqa: E402
+from treegov.mcp import server  # noqa: E402
+from treegov.mcp.tools import TOOLS, validate_registry_sync  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

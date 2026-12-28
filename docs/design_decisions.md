@@ -3432,3 +3432,34 @@ node shading, single-click cost/prior editors, executive `AboutTreeGovDialog`), 
 **References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.13, `DEC-83`); `docs/design_decisions.md` (§42, `DEC-82`).
 
 *(Updated on 28/12/2026 to add §43 — Amendment `DEC-83` (`fix/large-scale-audit-dec83`, large-scale 30k–595k production hardening: OP-1..OP-5, `45` MCP tools preserved, `1.0.0rc10` preserved).)*
+
+---
+
+## §44. Amendment `DEC-84` — Canonical `treegov` Package Namespace & PyPI Console Entry Points
+
+**Date:** 28/12/2026 (`refactor/treegov-package-dec84`, version **`1.0.0rc10`** preserved pending the `1.0.0rc11` cutover).
+
+**Context.** Historically, TreeGov lived in three unnamespaced top-level folders (`backend_v3/`, `frontend_v3/`, `mcp_v3/`) plus three root `py-modules` (`treegov.py`, `treegov_gui.py`, `treegov_mcp.py`) and ten transitional `_v2.py` GUI files left over from the Phase 8.0 v1→v2 migration. Shipping `backend_v3` / `frontend_v3` / `mcp_v3` and loose root scripts into `site-packages` pollutes user environments, prevents clean `import treegov` ergonomics (because root `treegov.py` shadowed a `treegov/` package), and only exposed `treegov-mcp` as a PyPI console script.
+
+**Decisions (`DEC-84`).**
+
+1. **Single Canonical Top-Level Package (`treegov/`):**
+   - `treegov/__init__.py` installs the white-box `import_guard`, owns the single code `__version__ = "1.0.0rc10"`, and re-exports the high-level public API (`Session`, `FlowState`, `PredictorType`, `TargetType`, `__version__`).
+   - `treegov/__main__.py` delegates to `treegov.cli:main` (`python -m treegov`).
+   - `treegov.py` moves to `treegov/cli.py` and is removed from the repository root so it never shadows the `treegov` package.
+   - `backend_v3/` → `treegov/core/` (`30` analytical modules, zero Qt/GUI imports, zero black-box ML).
+   - `frontend_v3/` → `treegov/gui/` (`53` GUI modules + `resources/` + `__main__.py`), re-exporting `__version__` from `treegov` and exposing `treegov.gui.app:main` (installing `install_import_guard()` prior to PySide6/GUI imports).
+   - `mcp_v3/` → `treegov/mcp/` (`4` MCP modules + `entrypoint.py` + `__main__.py`, `45` tools synced `45 == 45`, zero Qt imports); nesting under `treegov.mcp` guarantees zero shadowing of the external `mcp` SDK (`from mcp.server.fastmcp import FastMCP`).
+
+2. **Removal of Transitional `_v2.py` File Suffixes:**
+   - Renamed the 10 remaining `_v2.py` modules in `treegov/gui/` (`data_viewer`, `ecl_dialog`, `export_utils`, `gains_risks_panel`, `manual_override_dialog`, `prune_dialog`, `rules_panel`, `summary_panel`, `tree_map`, `univariate_dialog`) and the 6 `_v2.py` test files in `tests/` (`test_model_wizard`, `test_mrm_dialogs`, `test_panels_and_workbench`, `test_tree_canvas`, `test_visual_system`, `test_workbench_shell`).
+
+3. **Official PyPI Console Scripts & Thin Local Launchers:**
+   - `pyproject.toml` declares all three console entry points under `[project.scripts]` (`treegov = "treegov.cli:main"`, `treegov-gui = "treegov.gui.app:main"`, `treegov-mcp = "treegov.mcp.entrypoint:main"`), removes `py-modules`, and packages solely `treegov`, `treegov.core`, `treegov.gui`, `treegov.gui.resources`, `treegov.gui.resources.icons`, `treegov.gui.resources.brand`, and `treegov.mcp` with explicit `package-data` for `treegov.gui`.
+   - Thin root scripts `treegov_gui.py` and `treegov_mcp.py` remain in the repository root delegating to `treegov.gui.app:main` and `treegov.mcp.entrypoint:main` (installing `install_import_guard()` first) so local clones and existing MCP client configs work with zero disruption.
+
+**Consequences.** Consumers gain clean `from treegov import Session` imports and three first-class console commands (`treegov`, `treegov-gui`, `treegov-mcp`) with zero `site-packages` pollution, zero shadowing of external `mcp`, and 100% mathematical, functional, i18n, SVG, and AST clean-room parity (`952/952` passing tests, `45 == 45` MCP tools, `47` exact SVGs, `EN=1,610 == ES=1,610`, version `1.0.0rc10`). Historical design specifications (`docs/3.*` through `docs/8.*`) remain untouched as immutable MRM audit records.
+
+**References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.14, `DEC-84`); `pyproject.toml`; `tests/test_packaging.py`; `AGENTS.md`.
+
+*(Updated on 28/12/2026 to add §44 — Amendment `DEC-84` (`refactor/treegov-package-dec84`, canonical `treegov` package namespace `treegov.core`/`treegov.gui`/`treegov.mcp`, `_v2.py` suffix removal, `treegov`/`treegov-gui`/`treegov-mcp` console scripts, `1.0.0rc10` preserved).)*

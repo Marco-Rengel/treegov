@@ -1,7 +1,7 @@
 """Comprehensive unit tests for Phase 9.2A (DEC-56, DEC-57, DEC-58) — Backend & MCP.
 
 Covers:
-  - DEC-56: backend_v3._session_univariate multi-scheme univariate engine
+  - DEC-56: treegov.core._session_univariate multi-scheme univariate engine
     (holdout / cv leak-free / none in-sample), continuous + ordinal + nominal
     split_summary (zero bin_N), monotonicity_flag oracles, governance/weights/
     population/CHAID intervals propagation, and atomic catalog invalidation.
@@ -26,16 +26,16 @@ import pandas as pd
 import pyarrow.parquet as pq
 import pytest
 
-from backend_v3 import _session_modeling, _session_univariate
-from backend_v3.chaid_engine import ChaidEngine
-from backend_v3.crt_engine import CrtEngine
-from backend_v3.quest_engine import QuestEngine
-from backend_v3.session_state import FlowState, Session
-from backend_v3.tree_builder import TreeModel, TreeNode
-from backend_v3.types import PredictorType, SplitConfig, TargetType
-from mcp_v3 import server
-from mcp_v3.dto import _jsonable
-from mcp_v3.tools import TOOLS, validate_registry_sync
+from treegov.core import _session_modeling, _session_univariate
+from treegov.core.chaid_engine import ChaidEngine
+from treegov.core.crt_engine import CrtEngine
+from treegov.core.quest_engine import QuestEngine
+from treegov.core.session_state import FlowState, Session
+from treegov.core.tree_builder import TreeModel, TreeNode
+from treegov.core.types import PredictorType, SplitConfig, TargetType
+from treegov.mcp import server
+from treegov.mcp.dto import _jsonable
+from treegov.mcp.tools import TOOLS, validate_registry_sync
 
 
 def _quiet_logger() -> logging.Logger:
@@ -1591,7 +1591,7 @@ def test_dec63_univariate_study_progress_callback_cancel_and_min_child_size(
     tmp_path: Path,
 ) -> None:
     """Verify progress_callback, clean cancel_check without cache corruption, and min_child_size."""
-    from backend_v3.session_state import UnivariateCancelledError
+    from treegov.core.session_state import UnivariateCancelledError
 
     df = _make_credit_dataset(n=260, seed=211)
     csv_path = _write_csv(df, tmp_path / "dec63_backend.csv")
@@ -1703,7 +1703,7 @@ def test_dec64_multiclass_k3_ovr_metrics_and_promotion(
     tmp_path: Path, gov_mode: str
 ) -> None:
     """Verify K=3 multiclass One-vs-Rest Gini/KS/AUC and clean promotion in BANKING & RESEARCH."""
-    from backend_v3.validation import compute_oos_metrics, predict_pd
+    from treegov.core.validation import compute_oos_metrics, predict_pd
 
     rng = np.random.default_rng(264)
     n = 300

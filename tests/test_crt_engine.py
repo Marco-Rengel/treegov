@@ -1,4 +1,4 @@
-"""Tests de backend_v3/crt_engine.py (Fase 0, Paso 7).
+"""Tests de treegov/core/crt_engine.py (Fase 0, Paso 7).
 
 Referencias bibliograficas de los calculos manuales de verificacion:
   - Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984).
@@ -33,8 +33,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.crt_engine import CrtEngine  # noqa: E402
-from backend_v3.types import PredictorType, SplitConfig, TargetType  # noqa: E402
+from treegov.core.crt_engine import CrtEngine  # noqa: E402
+from treegov.core.types import PredictorType, SplitConfig, TargetType  # noqa: E402
 
 _NOMINAL = PredictorType.NOMINAL
 _ORDINAL = PredictorType.ORDINAL

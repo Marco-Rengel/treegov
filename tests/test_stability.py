@@ -1,4 +1,4 @@
-"""Tests de backend_v3/stability.py (Fase 1.3). Dual: pytest o python directo.
+"""Tests de treegov/core/stability.py (Fase 1.3). Dual: pytest o python directo.
 
 Referencias bibliograficas y politicas de monitoreo:
   - Siddiqi, N. (2006). Credit Risk Scorecards: Developing and Implementing
@@ -28,7 +28,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.stability import (  # noqa: E402
+from treegov.core.stability import (  # noqa: E402
     CSIReport,
     PSIReport,
     StabilityMonitor,
@@ -36,10 +36,10 @@ from backend_v3.stability import (  # noqa: E402
     psi_index,
     traffic_light,
 )
-from backend_v3.crt_engine import CrtEngine  # noqa: E402
-from backend_v3.tree_builder import TreeBuilder  # noqa: E402
-from backend_v3.types import PredictorType, TargetType  # noqa: E402
-from backend_v3.validation import predict_leaf_assignment  # noqa: E402
+from treegov.core.crt_engine import CrtEngine  # noqa: E402
+from treegov.core.tree_builder import TreeBuilder  # noqa: E402
+from treegov.core.types import PredictorType, TargetType  # noqa: E402
+from treegov.core.validation import predict_leaf_assignment  # noqa: E402
 
 _BIN = TargetType.BINARY
 _CONT = PredictorType.CONTINUOUS
@@ -242,7 +242,7 @@ def test_stability_monitor_agnostic_to_k():
     seg = np.tile(["a", "b", "c"], 30)
     y = np.tile([0, 1, 2], 30)
     X = pd.DataFrame({"seg": seg})
-    from backend_v3.chaid_engine import ChaidEngine
+    from treegov.core.chaid_engine import ChaidEngine
     m = TreeBuilder(ChaidEngine(), target_type=TargetType.CATEGORICAL,
                     target_class=2, class_labels=("Bajo", "Alto", "Medio"),
                     max_depth=3, min_child_size=5).build(

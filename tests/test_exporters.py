@@ -18,15 +18,15 @@ from typing import NamedTuple
 import pandas as pd
 import pytest
 
-from backend_v3.exporters import (
+from treegov.core.exporters import (
     export_to_markdown,
     export_to_python,
     export_to_sql,
 )
-from backend_v3.imputation import ImputationSpec
-from backend_v3.tree_builder import TreeModel, TreeNode
-from backend_v3.types import PredictorType, SplitConfig, TargetType  # noqa: F401
-from backend_v3.validation import (
+from treegov.core.imputation import ImputationSpec
+from treegov.core.tree_builder import TreeModel, TreeNode
+from treegov.core.types import PredictorType, SplitConfig, TargetType  # noqa: F401
+from treegov.core.validation import (
     predict_leaf_assignment,
     predict_pd,
     select_majority_leaf,
