@@ -32,12 +32,12 @@ def load_dataset(session: Session, csv_path: str) -> SessionState:
     session._require(FlowState.EMPTY, "load_dataset")
     if not os.path.isfile(csv_path):
         raise FileNotFoundError(f"[session] dataset not found: {csv_path}")
-    df = pd.read_csv(csv_path)
+    df = pd.read_csv(csv_path, low_memory=False)
     if df.shape[0] == 0 or df.shape[1] == 0:
         raise ValueError(f"[session] empty dataset: shape={df.shape}")
     evento = (
         f"load_dataset:{os.path.basename(csv_path)}"
-        f"|filas={df.shape[0]}|cols={df.shape[1]}"
+        f"|rows={df.shape[0]}|cols={df.shape[1]}"
     )
     session._df = df
     return session._commit(
@@ -287,21 +287,37 @@ def get_data_preview(session: Session, n_rows: int = 50) -> dict:
     }
 
 
+def _is_non_01_binary(st: SessionState) -> bool:
+    """Return True for 2-class binary targets whose raw values are not {0, 1}."""
+    return len(st.target_classes) == 2 and set(st.target_classes) != {0, 1}
+
+
 def _coerce_target_series(session: Session, series: pd.Series) -> pd.Series:
-    """Preserve integer dtype for binary {0, 1} targets and original dtype for K > 2."""
-    if len(session._state.target_classes) == 2:
+    """Encode binary targets cleanly as int 0/1 while preserving K > 2 raw labels.
+
+    - Binary ``{0, 1}`` targets: preserves exact integer values (bit-for-bit parity).
+    - Non-0/1 binary targets (e.g. ``'No'/'Yes'``, ``1/2``): deterministically
+      encodes ``target_class -> 1`` and the non-event class ``-> 0`` (DEC-83).
+    - Multiclass (``K > 2``): preserves original dtype and labels.
+    """
+    st = session._state
+    if len(st.target_classes) == 2:
+        if _is_non_01_binary(st):
+            return (series == st.target_class).astype(int)
         return series.astype(int)
     return series
 
 
 def _translate_y_to_internal(session: Session, y: np.ndarray) -> np.ndarray:
-    """Map raw CSV target labels to canonical internal indices (0..K-1) for K > 2."""
+    """Map coerced target labels to canonical internal indices (0 = target_class)."""
     st = session._state
     if st.target_class is None or not st.target_classes:
         raise RuntimeError(
             "[session] _translate_y_to_internal called without target_class/"
             "target_classes in SessionState (fix_spec not executed)"
         )
+    if _is_non_01_binary(st):
+        return (1 - np.asarray(y, dtype=int)).astype(int)
     order = (st.target_class,) + tuple(
         sorted(c for c in st.target_classes if c != st.target_class)
     )
@@ -428,15 +444,26 @@ def fix_spec(
         raise ValueError(f"[session] missing target column: {target!r}")
     if not df[target].notna().all():
         raise ValueError(f"[session] target {target!r} contains NaN")
-    values = sorted(pd.unique(df[target].dropna()))
+    if pd.api.types.is_bool_dtype(df[target]):
+        raise ValueError(
+            f"[session] target {target!r} cannot be boolean; "
+            "encode as strings or 0/1"
+        )
+    raw_uniques = [_cell_native(v) for v in pd.unique(df[target].dropna())]
+    try:
+        values = sorted(raw_uniques)
+    except TypeError:
+        raise ValueError(
+            f"[session] target {target!r} contains mutually incomparable "
+            f"mixed types: {raw_uniques!r}"
+        ) from None
     if len(values) < 2:
         raise ValueError(
             f"[session] constant target {target!r}: {len(values)} class(es)"
         )
-    if len(values) == 2 and set(values) != {0, 1}:
+    if isinstance(target_class, (bool, np.bool_)):
         raise ValueError(
-            f"[session] binary target {target!r} must be encoded 0/1 (event=1); "
-            f"recode before loading. Observed values: {values!r}"
+            f"[session] target_class cannot be boolean: {target_class!r}"
         )
     if target_class not in values:
         raise ValueError(
@@ -713,7 +740,7 @@ def fix_spec(
     spec_tuple = tuple(resolved_spec.items())
     class_labels_tuple = tuple(sorted(class_labels.items()))
     target_classes_tuple = tuple(values)
-    evento = f"fix_spec:{target}|predictores={len(resolved_spec)}"
+    evento = f"fix_spec:{target}|predictors={len(resolved_spec)}"
     if new_w_col is not None:
         evento += f"|weight_col={new_w_col}"
     if new_pop_col is not None:

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from ._session_data import _is_non_01_binary
 from .chaid_engine import ChaidEngine
 from .engine_registry import get_engine_descriptor, instantiate_engine
 from .imputation import TrainOnlyImputer
@@ -504,6 +505,7 @@ def _builder_from_cache(
         priors_mode=st.priors_mode,
         priors_vector=st.priors_vector,
         adjust_priors_by_costs=st.adjust_priors_by_costs,
+        binary_target_encoded=_is_non_01_binary(st),
     )
 
 
@@ -593,7 +595,7 @@ def train(
     model = builder.build(session._X_train, session._y_train, dict(st.spec))
 
     evento = (
-        f"train:{model.method}|nodos={len(model.nodes)}"
+        f"train:{model.method}|nodes={len(model.nodes)}"
         f"|fp={model.params_fingerprint}"
     )
     if session._w_col is not None:

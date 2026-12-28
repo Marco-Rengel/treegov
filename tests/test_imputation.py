@@ -79,12 +79,14 @@ def test_moda_empates_determinista():
         pd.DataFrame({"c": pd.Series(["b", "a", "b", "a"])}), {"c": _NOM}
     )
     assert sp.modes["c"] == "a"
-    # etiquetas no comparables entre si -> primera por orden de aparicion
+    # DEC-83 OP-2: mixed int/str nominal columns normalize non-null values to str
     imp2 = TrainOnlyImputer(logger=logging.getLogger("treegov.imputation.t3b"))
     sp2 = imp2.fit(
         pd.DataFrame({"c": pd.Series([1, "z", 1, "z"])}), {"c": _NOM}
     )
-    assert sp2.modes["c"] == 1
+    assert sp2.modes["c"] == "1"
+    # Direct _mode tie-breaking for mutually incomparable objects preserves first-seen order
+    assert TrainOnlyImputer._mode(pd.Series([1, "z", 1, "z"])) == 1
 
 
 def test_guards():

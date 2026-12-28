@@ -3395,3 +3395,40 @@ node shading, single-click cost/prior editors, executive `AboutTreeGovDialog`), 
 **References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.12, `DEC-82`); `docs/api.md`; `docs/security_audit.md`; `docs/audit_log.md`; `CHANGELOG.md`.
 
 *(Updated on 27/12/2026 to add §42 — Amendment `DEC-82` (`fix/mcp-audit-hardening-dec82`, `45` MCP tools, desktop XML/JSON model export fix, `reset_session`, `StrictInt`, trained-model guards, 100% English `mcp_v3/`).)*
+
+---
+
+## §43. Amendment `DEC-83` — Large-Scale Production Hardening (Live 30k–595k Portfolio Audit)
+
+**Date:** 28/12/2026 (`fix/large-scale-audit-dec83`, version **`1.0.0rc10`** preserved pending `v1.0.0` Stable cutover).
+
+**Context.** A live production stress audit on `v1.0.0rc10` across real-world 30,000-row to 595,212-row (`119.6 MB`) credit and insurance portfolios surfaced five operational defects: (`OP-1`) MCP tools returning `SessionState` dumped raw integer index arrays (`train_idx`, `test_idx`, `cv_folds` — ~5 MB of JSON on 595k rows), overflowing LLM context windows; (`OP-2`) `pd.read_csv` with default `low_memory=True` inferred mixed Python `int`/`str` types across chunks on > 100 MB CSVs, splitting identical numeric-coded categories (`6` vs `'6'`) into separate leaves; (`OP-3`) `evaluate_oos` and K-Fold CV failed hard on rare unseen categories in test folds instead of defaulting to `unseen_policy="exclude"` like `evaluate_oot`/`score_batch`/`exporters`; (`OP-4`) `fix_spec` rejected valid 2-class text or non-0/1 binary targets (`'No'/'Yes'`, `'no'/'yes'`, `1/2`); and (`OP-5`) `list_engines` omitted session-level v1.0 target-type scoping (`BINARY`/`CATEGORICAL`), while residual Spanish routing/event-log tokens remained.
+
+**Decisions (`DEC-83`).**
+
+1. **`OP-1` — Canonical MCP `SessionState` Sanitization (`mcp_v3/server.py`):**
+   - Added `_sanitize_session_state(state: SessionState) -> dict` converting `state` via `_jsonable(state)`, injecting compact counts `n_train`, `n_test`, and `n_cv_folds`, and unconditionally stripping `train_idx`, `test_idx`, and `cv_folds`.
+   - Routed every `SessionState`-returning MCP endpoint (`get_session_state`, `reset_session`, `load_dataset`, `fix_spec`, `partition`, `reset_to_data_loaded`, `train`, `grow_and_prune`, `evaluate_oos` when returning `SessionState`, `prune`, `intervene_node`, `load_oot`, `evaluate_oot`) through `_sanitize_session_state(...)`.
+
+2. **`OP-2` — Deterministic Large-CSV Loading & Categorical Type Normalization (`backend_v3/`):**
+   - Passed `low_memory=False` to all full-file `pd.read_csv(...)` calls in `backend_v3/` (`_session_data.py`, `_session_validation.py`, `_session_scoring.py`).
+   - Hardened `TrainOnlyImputer.fit` and `TrainOnlyImputer.transform` (`backend_v3/imputation.py`) to coerce non-null values of `NOMINAL` and non-numeric `ORDINAL` columns with `object`/string or mixed scalar types consistently to `str` (keeping pure numeric `ORDINAL` and `NOMINAL` columns untouched for exact numeric ordering and bit-identical fingerprints).
+   - Updated `backend_v3/scoring.py` (`score_batch_to_csv`, `compare_champion_challenger`) to read string-mode columns with `dtype=str` in chunked `pd.read_csv` and execute frozen transforms via `TrainOnlyImputer.from_spec(spec).transform(...)`.
+
+3. **`OP-3` — Configurable `unseen_policy` on Holdout OOS, K-Fold CV & OOT (`backend_v3/_session_validation.py`, `session_state.py`, `mcp_v3/server.py`):**
+   - Added validated `unseen_policy: str = "exclude"` (`"exclude" | "majority" | "error"`) to `Session.evaluate_oos`, `_evaluate_oos_cv`, `Session.evaluate_oot`, and MCP tools `evaluate_oos` / `evaluate_oot`.
+   - Under `"exclude"`, unroutable rows are excluded with a warning, `n_valid >= 15` is enforced, `g_eff` adapts safely when exclusions reduce sample size, and `unseen_excluded=<n>` is logged in the audit trail when `n_unseen > 0`.
+
+4. **`OP-4` — Arbitrary 2-Class Non-Null Binary Targets (`backend_v3/_session_data.py`, `tree_builder.py`, `_session_modeling.py`, `_session_validation.py`, `_session_interventions.py`, `_session_univariate.py`, `_session_scoring.py`, `session_state.py`):**
+   - Enabled non-boolean, non-null 2-class binary targets (e.g., `'No'/'Yes'`, `'no'/'yes'`, `1/2`) in `fix_spec` while preserving **bit-for-bit parity** for `{0, 1}` targets.
+   - Stored original observed `target_classes` and `target_class` in `SessionState` and `TreeModel` (preserving `class_labels[0]` as event label, `pd_final[0]` as event PD, and raw-label validation in `load_oot`, `compare_champion_challenger`, and `.tgproj` rehydration), while deterministically encoding `target_class -> 1` and non-event `-> 0` internally via `_coerce_target_series` and `TreeBuilder(..., binary_target_encoded=True)`.
+
+5. **`OP-5` — Engine Descriptor Session Target Scoping & English Hygiene (`backend_v3/engine_registry.py`, `backend_v3/validation.py`, `_session_data.py`, `_session_modeling.py`, `mcp_v3/server.py`):**
+   - Added `"session_supported_target_types": ["BINARY", "CATEGORICAL"]` (filtered to session-supported v1.0 target types) alongside mathematical `supported_target_types` in `descriptor_to_dict(...)` and clarified `mcp_v3/server.py::list_engines`.
+   - Converted `[validation]` unrouted-rows error and residual Spanish event-log labels (`filas=`, `predictores=`, `nodos=`) to crisp English (`rows=`, `predictors=`, `nodes=`).
+
+**Consequences.** TreeGov handles 30k–595k real-world portfolios cleanly over both Python API and the `45`-tool MCP server without LLM context overflow, mixed `int`/`str` category corruption, unseen-category OOS crashes, or non-0/1 binary target rejections, while maintaining bit-for-bit parity on all existing `{0, 1}` and numeric-ordinal models and preserving version `1.0.0rc10`.
+
+**References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.13, `DEC-83`); `docs/design_decisions.md` (§42, `DEC-82`).
+
+*(Updated on 28/12/2026 to add §43 — Amendment `DEC-83` (`fix/large-scale-audit-dec83`, large-scale 30k–595k production hardening: OP-1..OP-5, `45` MCP tools preserved, `1.0.0rc10` preserved).)*

@@ -275,8 +275,8 @@ def predict_leaf_assignment(
             )
         elif unseen_policy == "error":
             raise ValueError(
-                f"[validation] {sin_ruta.size} filas sin hoja asignada "
-                "(routing incompleto; use unseen_policy='majority'/'exclude')"
+                f"[validation] {sin_ruta.size} row(s) with no assigned leaf "
+                "(incomplete routing; use unseen_policy='majority' or 'exclude')"
             )
         # "exclude": quedan en -1
     return asign

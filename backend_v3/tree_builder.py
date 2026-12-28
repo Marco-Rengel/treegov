@@ -562,6 +562,7 @@ class TreeBuilder:
         priors_mode: str = "training",
         priors_vector: Sequence[float] = (),
         adjust_priors_by_costs: bool = False,
+        binary_target_encoded: bool = False,
     ) -> None:
         """max_depth=None -> modo grow_full (crece hasta min_child_size).
 
@@ -794,6 +795,7 @@ class TreeBuilder:
         self._priors_mode: str = priors_mode
         self._priors_vector: tuple[float, ...] = norm_priors_vec
         self._adjust_priors_by_costs: bool = adjust_priors_by_costs
+        self._binary_target_encoded: bool = bool(binary_target_encoded)
         self._log = logger if logger is not None else get_logger("builder")
 
     # ------------------------------------------------------------------
@@ -817,13 +819,26 @@ class TreeBuilder:
                 "las filas antes de construir el arbol"
             )
         observed = tuple(sorted(pd.unique(yv)))
-        if self._target_class not in observed:
-            raise ValueError(
-                f"[tree_builder] target_class={self._target_class!r} no esta "
-                f"entre las clases observadas: {observed!r}"
-            )
-        other_classes = tuple(c for c in observed if c != self._target_class)
-        ordered_classes = (self._target_class,) + other_classes
+        if self._binary_target_encoded:
+            if len(observed) < 2:
+                raise ValueError(
+                    "[tree_builder] constant target (K=1 observed class); a "
+                    "tree requires at least 2 classes"
+                )
+            if set(observed) != {0, 1}:
+                raise ValueError(
+                    f"[tree_builder] binary_target_encoded=True requires "
+                    f"observed classes {{0, 1}}, got {observed!r}"
+                )
+            ordered_classes: tuple[object, ...] = (1, 0)
+        else:
+            if self._target_class not in observed:
+                raise ValueError(
+                    f"[tree_builder] target_class={self._target_class!r} no esta "
+                    f"entre las clases observadas: {observed!r}"
+                )
+            other_classes = tuple(c for c in observed if c != self._target_class)
+            ordered_classes = (self._target_class,) + other_classes
         K = len(ordered_classes)
         if self._target_type == TargetType.BINARY and K > 2:
             raise ValueError("target_type BINARY no puede tener K > 2 clases")

@@ -1125,6 +1125,11 @@ def descriptor_to_dict(descriptor: EngineDescriptor) -> dict[str, Any]:
         "supports_multiclass": bool(descriptor.supports_multiclass),
         "supports_sample_weights": bool(descriptor.supports_sample_weights),
         "supported_target_types": list(descriptor.supported_target_types),
+        "session_supported_target_types": [
+            t
+            for t in descriptor.supported_target_types
+            if t in ("BINARY", "CATEGORICAL")
+        ],
         "supported_predictor_types": list(descriptor.supported_predictor_types),
         "advanced_tabs": list(descriptor.advanced_tabs),
         "parameters": params_list,

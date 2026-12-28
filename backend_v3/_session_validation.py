@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
+from ._session_data import _cell_native, _is_non_01_binary
 from .imputation import TrainOnlyImputer
 from .log_config import get_logger
 from .reporting import build_oos_oot_report
@@ -26,24 +27,46 @@ if TYPE_CHECKING:
     from .session_state import Session, SessionState
 
 
+_VALID_UNSEEN_POLICIES: tuple[str, ...] = ("exclude", "majority", "error")
+
+
+def _validate_unseen_policy(unseen_policy: object) -> str:
+    """Validate unseen_policy strictly against ('exclude', 'majority', 'error')."""
+    if (
+        not isinstance(unseen_policy, str)
+        or unseen_policy not in _VALID_UNSEEN_POLICIES
+    ):
+        raise ValueError(
+            f"[session] invalid unseen_policy: {unseen_policy!r} "
+            f"(valid: {_VALID_UNSEEN_POLICIES!r})"
+        )
+    return unseen_policy
+
+
 def get_oos_oot_report(session: Session) -> dict | None:
     """Return the plain-Python OOS/OOT report DTO (None if no model is trained)."""
     return build_oos_oot_report(session._state)
 
 
 def evaluate_oos(
-    session: Session, *, n_groups: int = 10
+    session: Session,
+    *,
+    n_groups: int = 10,
+    unseen_policy: str = "exclude",
 ) -> SessionState | dict:
     """Evaluate out-of-sample metrics on holdout test split or K-fold CV."""
     from .session_state import FlowState
 
     session._require(FlowState.TRAINED, "evaluate_oos")
+    policy = _validate_unseen_policy(unseen_policy)
     st = session._state
     tree = session.active_tree
     if tree is None:
         raise RuntimeError("[session] evaluate_oos called without active_tree")
     if st.validation_scheme == "cv":
-        return session._evaluate_oos_cv(n_groups=n_groups)
+        return session._evaluate_oos_cv(
+            n_groups=n_groups, unseen_policy=policy
+        )
     if st.validation_scheme == "none":
         raise ValueError(
             "[session] evaluate_oos is disabled for validation_scheme='none' "
@@ -53,30 +76,82 @@ def evaluate_oos(
         raise RuntimeError("[session] evaluate_oos called without test cache")
 
     n_classes = len(tree.class_labels)
-    p_2d = predict_pd(tree, session._X_test)
-    if n_classes == 2:
-        p = p_2d[:, 0]
-        y_eval = session._y_test
+    n_unseen = 0
+    if policy == "exclude":
+        asign = predict_leaf_assignment(
+            tree, session._X_test, unseen_policy="exclude"
+        )
+        valid = asign >= 0
+        n_valid = int(valid.sum())
+        n_unseen = int((~valid).sum())
+        if n_unseen > 0:
+            session._log.warning(
+                "[session] evaluate_oos: excluded %d unroutable test row(s) "
+                "with unseen categories (routable=%d)",
+                n_unseen,
+                n_valid,
+            )
+        if n_valid < 15:
+            raise ValueError(
+                f"[session] evaluate_oos: insufficient routable test rows "
+                f"({n_valid} < 15 after excluding {n_unseen} unseen row(s))"
+            )
+        if n_classes == 2:
+            p = np.array(
+                [tree.nodes[int(a)].pd_final[0] for a in asign[valid]],
+                dtype=float,
+            )
+            y_eval = session._y_test[valid]
+        else:
+            p = np.array(
+                [tree.nodes[int(a)].pd_final for a in asign[valid]],
+                dtype=float,
+            )
+            y_eval = session._translate_y_to_internal(session._y_test[valid])
+        w_eval = None if session._w_test is None else session._w_test[valid]
+        g_eff = (
+            n_groups
+            if (n_unseen == 0 or n_groups < 3 or n_valid >= 5 * n_groups)
+            else max(3, n_valid // 5)
+        )
+        metrics = compute_oos_metrics(
+            p, y_eval, n_groups=g_eff, weights=w_eval
+        )
     else:
-        p = p_2d
-        y_eval = session._translate_y_to_internal(session._y_test)
-    metrics = compute_oos_metrics(
-        p, y_eval, n_groups=n_groups, weights=session._w_test
+        p_2d = predict_pd(tree, session._X_test, unseen_policy=policy)
+        if n_classes == 2:
+            p = p_2d[:, 0]
+            y_eval = session._y_test
+        else:
+            p = p_2d
+            y_eval = session._translate_y_to_internal(session._y_test)
+        metrics = compute_oos_metrics(
+            p, y_eval, n_groups=n_groups, weights=session._w_test
+        )
+
+    evento = (
+        f"evaluate_oos:gini="
+        f"{'nan' if metrics.gini is None else format(metrics.gini, '.4g')}"
+        f"|ks={'nan' if metrics.ks is None else format(metrics.ks, '.4g')}"
+        f"|brier={metrics.brier:.6g}"
     )
+    if n_unseen > 0:
+        evento += f"|unseen_excluded={n_unseen}"
     return session._commit(
         st.state,
-        evento=(
-            f"evaluate_oos:gini="
-            f"{'nan' if metrics.gini is None else format(metrics.gini, '.4g')}"
-            f"|ks={'nan' if metrics.ks is None else format(metrics.ks, '.4g')}"
-            f"|brier={metrics.brier:.6g}"
-        ),
+        evento=evento,
         oos_metrics=metrics,
     )
 
 
-def _evaluate_oos_cv(session: Session, *, n_groups: int) -> dict:
+def _evaluate_oos_cv(
+    session: Session,
+    *,
+    n_groups: int,
+    unseen_policy: str = "exclude",
+) -> dict:
     """Train a temporary model per CV fold and aggregate out-of-fold metrics."""
+    policy = _validate_unseen_policy(unseen_policy)
     st = session._state
     tree = session.active_tree
     if tree is None or st.spec is None:
@@ -95,6 +170,7 @@ def _evaluate_oos_cv(session: Session, *, n_groups: int) -> dict:
         else session._df[session._w_col].to_numpy(dtype=float)
     )
     metrics_per_fold: list[dict] = []
+    total_unseen_excluded = 0
     for train_idx, val_idx in st.cv_folds:
         idx_tr = np.asarray(train_idx, dtype=int)
         idx_val = np.asarray(val_idx, dtype=int)
@@ -137,19 +213,59 @@ def _evaluate_oos_cv(session: Session, *, n_groups: int) -> dict:
             priors_mode=st.priors_mode,
             priors_vector=st.priors_vector,
             adjust_priors_by_costs=st.adjust_priors_by_costs,
+            binary_target_encoded=_is_non_01_binary(st),
         )
         model = builder.build(X_tr, y_tr, spec_d)
-        p_2d = predict_pd(model, X_val)
-        if len(model.class_labels) == 2:
-            p = p_2d[:, 0]
-            y_eval = y_val
+        if policy == "exclude":
+            asign_val = predict_leaf_assignment(
+                model, X_val, unseen_policy="exclude"
+            )
+            valid = asign_val >= 0
+            n_valid = int(valid.sum())
+            n_unseen_fold = int((~valid).sum())
+            if n_unseen_fold > 0:
+                total_unseen_excluded += n_unseen_fold
+                session._log.warning(
+                    "[session] evaluate_oos (cv): excluded %d unroutable fold "
+                    "row(s) with unseen categories (routable=%d)",
+                    n_unseen_fold,
+                    n_valid,
+                )
+            if n_valid < 15:
+                raise ValueError(
+                    f"[session] evaluate_oos (cv): insufficient routable fold "
+                    f"rows ({n_valid} < 15 after excluding {n_unseen_fold} "
+                    f"unseen row(s))"
+                )
+            if len(model.class_labels) == 2:
+                p = np.array(
+                    [model.nodes[int(a)].pd_final[0] for a in asign_val[valid]],
+                    dtype=float,
+                )
+                y_eval = y_val[valid]
+            else:
+                p = np.array(
+                    [model.nodes[int(a)].pd_final for a in asign_val[valid]],
+                    dtype=float,
+                )
+                y_eval = session._translate_y_to_internal(y_val[valid])
+            w_fold = None if w_val is None else w_val[valid]
+            n_groups_fold = min(n_groups, max(3, n_valid // 5))
+            metrics = compute_oos_metrics(
+                p, y_eval, n_groups=n_groups_fold, weights=w_fold
+            )
         else:
-            p = p_2d
-            y_eval = session._translate_y_to_internal(y_val)
-        n_groups_fold = min(n_groups, max(3, len(idx_val) // 5))
-        metrics = compute_oos_metrics(
-            p, y_eval, n_groups=n_groups_fold, weights=w_val
-        )
+            p_2d = predict_pd(model, X_val, unseen_policy=policy)
+            if len(model.class_labels) == 2:
+                p = p_2d[:, 0]
+                y_eval = y_val
+            else:
+                p = p_2d
+                y_eval = session._translate_y_to_internal(y_val)
+            n_groups_fold = min(n_groups, max(3, len(idx_val) // 5))
+            metrics = compute_oos_metrics(
+                p, y_eval, n_groups=n_groups_fold, weights=w_val
+            )
         metrics_per_fold.append(asdict(metrics))
 
     metrics_mean: dict[str, float] = {}
@@ -174,13 +290,16 @@ def _evaluate_oos_cv(session: Session, *, n_groups: int) -> dict:
         "metrics_per_fold": metrics_per_fold,
     }
     gini = metrics_mean.get("gini")
+    evento_cv = (
+        f"evaluate_oos:scheme=cv|k={len(st.cv_folds)}"
+        f"|gini_mean={'nan' if gini is None else format(gini, '.4g')}"
+    )
+    if total_unseen_excluded > 0:
+        evento_cv += f"|unseen_excluded={total_unseen_excluded}"
     session._cv_report = report
     session._commit(
         st.state,
-        evento=(
-            f"evaluate_oos:scheme=cv|k={len(st.cv_folds)}"
-            f"|gini_mean={'nan' if gini is None else format(gini, '.4g')}"
-        ),
+        evento=evento_cv,
         oos_metrics=None,
     )
     return copy.deepcopy(report)
@@ -205,7 +324,7 @@ def load_oot(
         raise RuntimeError("[session] load_oot called without spec or target")
     if not os.path.isfile(csv_path):
         raise FileNotFoundError(f"[session] OOT file not found: {csv_path}")
-    df_oot = pd.read_csv(csv_path)
+    df_oot = pd.read_csv(csv_path, low_memory=False)
     if df_oot.shape[0] == 0:
         raise ValueError(f"[session] empty OOT dataset: {csv_path}")
 
@@ -231,7 +350,7 @@ def load_oot(
         raise ValueError(
             f"[session] binary OOT target cannot be boolean: {st.target!r}"
         )
-    raw_values = pd.unique(df_oot[st.target])
+    raw_values = [_cell_native(v) for v in pd.unique(df_oot[st.target])]
     expected_classes = set(st.target_classes)
     unseen = [v for v in raw_values if v not in expected_classes]
     if unseen:
@@ -354,12 +473,17 @@ def load_oot(
 
 
 def evaluate_oot(
-    session: Session, *, n_groups: int = 10, weight_oot: bool = True
+    session: Session,
+    *,
+    n_groups: int = 10,
+    weight_oot: bool = True,
+    unseen_policy: str = "exclude",
 ) -> SessionState:
     """Transition OOT_LOADED -> OOT_EVALUATED with OOT metrics, Gini drop, PSI/CSI."""
     from .session_state import FlowState
 
     session._require(FlowState.OOT_LOADED, "evaluate_oot")
+    policy = _validate_unseen_policy(unseen_policy)
     st = session._state
     model = session.active_tree
     if model is None or st.spec is None:
@@ -371,7 +495,7 @@ def evaluate_oot(
     spec_d = dict(st.spec)
 
     asign_oot = predict_leaf_assignment(
-        model, session._X_oot, unseen_policy="exclude"
+        model, session._X_oot, unseen_policy=policy
     )
     valid = asign_oot >= 0
     n_val = int(valid.sum())

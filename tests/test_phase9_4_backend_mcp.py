@@ -1930,4 +1930,539 @@ def test_dec82_mcp_fastmcp_guards_strict_int_and_docstrings(
     assert "redo_override" in iv_doc
 
 
+# ===========================================================================
+# Amendment DEC-83 — Large-Scale Production Hardening (OP-1 .. OP-5)
+# ===========================================================================
+
+
+def test_dec83_op1_mcp_sanitizes_all_session_state_endpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEC-83 OP-1: Every SessionState-returning MCP tool strips raw index arrays and reports counts."""
+    allowed = tmp_path / "op1"
+    allowed.mkdir()
+    monkeypatch.setenv("TREEGOV_MCP_ROOT", str(allowed))
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+    df_dev = _make_dataset(240, seed=101)
+    df_oot = _make_dataset(80, seed=102)[["x_num", "x_ord", "x_cat", "target"]]
+    dev_csv = allowed / "dev.csv"
+    oot_csv = allowed / "oot.csv"
+    df_dev.to_csv(dev_csv, index=False)
+    df_oot.to_csv(oot_csv, index=False)
+
+    def _assert_sanitized(st: dict, *, exp_train: int | None, exp_test: int | None, exp_cv: int) -> None:
+        assert "train_idx" not in st
+        assert "test_idx" not in st
+        assert "cv_folds" not in st
+        assert st["n_train"] == exp_train
+        assert st["n_test"] == exp_test
+        assert st["n_cv_folds"] == exp_cv
+        blob = json.dumps(st, allow_nan=False)
+        assert len(blob) < 200_000
+
+    _assert_sanitized(mcp_server.get_session_state(), exp_train=None, exp_test=None, exp_cv=0)
+    _assert_sanitized(mcp_server.load_dataset(str(dev_csv)), exp_train=None, exp_test=None, exp_cv=0)
+    _assert_sanitized(
+        mcp_server.fix_spec(
+            target="target",
+            target_class=1,
+            class_labels={"1": "Bad", "0": "Good"},
+            predictors=["x_num", "x_ord", "x_cat"],
+        ),
+        exp_train=None,
+        exp_test=None,
+        exp_cv=0,
+    )
+
+    st_part = mcp_server.partition(train_frac=0.7, seed=42, scheme="holdout")
+    n_tr_expected = st_part["n_train"]
+    n_te_expected = st_part["n_test"]
+    assert isinstance(n_tr_expected, int) and isinstance(n_te_expected, int)
+    assert n_tr_expected + n_te_expected == 240
+    _assert_sanitized(st_part, exp_train=n_tr_expected, exp_test=n_te_expected, exp_cv=0)
+
+    _assert_sanitized(
+        mcp_server.train(engine="CRT", max_depth=3, min_child_size=12),
+        exp_train=n_tr_expected,
+        exp_test=n_te_expected,
+        exp_cv=0,
+    )
+    _assert_sanitized(
+        mcp_server.evaluate_oos(n_groups=5),
+        exp_train=n_tr_expected,
+        exp_test=n_te_expected,
+        exp_cv=0,
+    )
+    _assert_sanitized(
+        mcp_server.prune(0.0),
+        exp_train=n_tr_expected,
+        exp_test=n_te_expected,
+        exp_cv=0,
+    )
+    _assert_sanitized(
+        mcp_server.intervene_node(
+            0,
+            "prune_branch",
+            {"category": "Business Rule", "reason": "DEC-83 OP-1 test pruning root"},
+            strict_audit=True,
+        ),
+        exp_train=n_tr_expected,
+        exp_test=n_te_expected,
+        exp_cv=0,
+    )
+    _assert_sanitized(
+        mcp_server.load_oot(str(oot_csv)),
+        exp_train=n_tr_expected,
+        exp_test=n_te_expected,
+        exp_cv=0,
+    )
+    _assert_sanitized(
+        mcp_server.evaluate_oot(n_groups=5),
+        exp_train=n_tr_expected,
+        exp_test=n_te_expected,
+        exp_cv=0,
+    )
+
+    # reset_to_data_loaded + grow_and_prune + CV scheme sanitization
+    _assert_sanitized(mcp_server.reset_to_data_loaded(), exp_train=None, exp_test=None, exp_cv=0)
+    mcp_server.fix_spec(
+        target="target",
+        target_class=1,
+        class_labels={"1": "Bad", "0": "Good"},
+        predictors=["x_num", "x_ord", "x_cat"],
+    )
+    mcp_server.partition(train_frac=0.7, seed=42, scheme="holdout")
+    st_gp = mcp_server.grow_and_prune(engine="CRT", max_depth=3, min_child_size=12, se_multiplier=1.0)
+    _assert_sanitized(st_gp, exp_train=n_tr_expected, exp_test=n_te_expected, exp_cv=0)
+    assert "auto_prune" in st_gp
+
+    _assert_sanitized(mcp_server.reset_to_data_loaded(), exp_train=None, exp_test=None, exp_cv=0)
+    mcp_server.fix_spec(
+        target="target",
+        target_class=1,
+        class_labels={"1": "Bad", "0": "Good"},
+        predictors=["x_num", "x_ord", "x_cat"],
+    )
+    st_cv_part = mcp_server.partition(scheme="cv", k=4, seed=42)
+    _assert_sanitized(st_cv_part, exp_train=None, exp_test=None, exp_cv=4)
+    st_cv_train = mcp_server.train(engine="CRT", max_depth=2, min_child_size=12)
+    _assert_sanitized(st_cv_train, exp_train=None, exp_test=None, exp_cv=4)
+    cv_rep = mcp_server.evaluate_oos(n_groups=5)
+    assert cv_rep["scheme"] == "cv" and cv_rep["k"] == 4
+    assert "cv_folds" not in cv_rep
+
+    _assert_sanitized(mcp_server.reset_session(), exp_train=None, exp_test=None, exp_cv=0)
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+
+def test_dec83_op2_mixed_int_str_normalization_and_chunked_scoring(
+    tmp_path: Path,
+) -> None:
+    """DEC-83 OP-2: Mixed int/str nominal/ordinal columns normalize consistently across train & batch scoring."""
+    from backend_v3.imputation import TrainOnlyImputer
+
+    # 1. Direct TrainOnlyImputer mixed int/str normalization vs pure numeric ORDINAL preservation
+    X_mixed = pd.DataFrame(
+        {
+            "nom_mix": pd.Series([6, "6", 7, "7", 2, None], dtype=object),
+            "ord_mix": pd.Series([1, "1", 2, "2", None, "2"], dtype=object),
+            "ord_num": pd.Series([1, 1, 2, 3, 2, 1], dtype=np.int64),
+        }
+    )
+    imp = TrainOnlyImputer()
+    spec_fit = imp.fit(
+        X_mixed,
+        {
+            "nom_mix": PredictorType.NOMINAL,
+            "ord_mix": PredictorType.ORDINAL,
+            "ord_num": PredictorType.ORDINAL,
+        },
+    )
+    assert spec_fit.modes["nom_mix"] == "6"
+    assert isinstance(spec_fit.modes["nom_mix"], str)
+    assert spec_fit.modes["ord_mix"] == "2"
+    assert isinstance(spec_fit.modes["ord_mix"], str)
+    # Pure numeric ORDINAL remains numeric untouched
+    assert spec_fit.modes["ord_num"] == 1
+    assert isinstance(spec_fit.modes["ord_num"], int)
+
+    X_tr_norm = imp.transform(X_mixed)
+    assert set(X_tr_norm["nom_mix"].tolist()) == {"2", "6", "7"}
+    assert all(isinstance(v, str) for v in X_tr_norm["nom_mix"].tolist())
+    assert set(X_tr_norm["ord_mix"].tolist()) == {"1", "2"}
+    assert pd.api.types.is_integer_dtype(X_tr_norm["ord_num"])
+
+    # Incoming pure int64 chunk for a string-mode predictor coerces cleanly to str
+    X_int_chunk = pd.DataFrame(
+        {
+            "nom_mix": pd.Series([6, 7, 2], dtype=np.int64),
+            "ord_mix": pd.Series([1, 2, 1], dtype=np.int64),
+            "ord_num": pd.Series([1, 2, 3], dtype=np.int64),
+        }
+    )
+    X_chunk_norm = imp.transform(X_int_chunk)
+    assert X_chunk_norm["nom_mix"].tolist() == ["6", "7", "2"]
+    assert X_chunk_norm["ord_mix"].tolist() == ["1", "2", "1"]
+    assert X_chunk_norm["ord_num"].tolist() == [1, 2, 3]
+
+    # 2. End-to-end Session + chunked score_batch with numeric-coded string categories
+    rng = np.random.default_rng(83)
+    n = 240
+    # Mix of numeric-like codes ('6', '7', '2', '3') plus one symbolic token ('unk') so CSV is string/object
+    cat_vals = rng.choice(["2", "3", "6", "7", "unk"], size=n, p=[0.2, 0.25, 0.25, 0.25, 0.05])
+    prob = np.where(np.isin(cat_vals, ["6", "7"]), 0.72, 0.14)
+    y = (rng.random(n) < prob).astype(int)
+    df = pd.DataFrame({"cat_code": cat_vals, "target": y})
+    train_csv = tmp_path / "train_cat.csv"
+    df.to_csv(train_csv, index=False)
+
+    s = Session()
+    s.load_dataset(str(train_csv))
+    s.fix_spec(
+        "target",
+        {"cat_code": PredictorType.NOMINAL},
+        target_class=1,
+        class_labels={0: "Good", 1: "Bad"},
+    )
+    s.partition(train_frac=0.7, seed=42)
+    s.train("CRT", max_depth=2, min_child_size=10)
+    tree = s.active_tree
+    assert tree is not None
+    # Verify no mixed int/str branches exist in the tree
+    for nd in tree.nodes:
+        if nd.split is not None and nd.split.branches is not None:
+            for grp in nd.split.branches:
+                assert all(isinstance(v, str) for v in grp)
+
+    # Create scoring CSV where chunk 1 has ONLY numeric tokens (2, 3, 6, 7) and chunk 2 has 'unk' + missing
+    score_df = pd.DataFrame(
+        {"cat_code": ["2", "3", "6", "7", "6", "2", "3", "7", "6", "7", "unk", np.nan, "6", "3"]}
+    )
+    score_csv = tmp_path / "score_chunks.csv"
+    out_csv = tmp_path / "scored_out.csv"
+    score_df.to_csv(score_csv, index=False)
+
+    summary = s.score_batch(str(score_csv), str(out_csv), unseen_policy="exclude", chunksize=5)
+    assert summary["total_rows"] == len(score_df)
+    assert summary["scored_rows"] == len(score_df)
+    assert summary["excluded_rows"] == 0
+
+
+def test_dec83_op3_unseen_policy_holdout_cv_oot_and_mcp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEC-83 OP-3: Holdout OOS, K-Fold CV, OOT, and MCP support unseen_policy ('exclude' default)."""
+    allowed = tmp_path / "op3"
+    allowed.mkdir()
+    monkeypatch.setenv("TREEGOV_MCP_ROOT", str(allowed))
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+    rng = np.random.default_rng(183)
+    n = 260
+    seg = rng.choice(["A", "B", "C"], size=n, p=[0.4, 0.35, 0.25]).astype(object)
+    prob = np.where(seg == "A", 0.75, np.where(seg == "B", 0.35, 0.10))
+    y = (rng.random(n) < prob).astype(int)
+    df = pd.DataFrame({"seg": seg, "target": y})
+    dev_csv = allowed / "dev.csv"
+    df.to_csv(dev_csv, index=False)
+
+    # 1. Holdout OOS with injected unseen categories in _X_test
+    s = Session()
+    s.load_dataset(str(dev_csv))
+    s.fix_spec("target", {"seg": PredictorType.NOMINAL}, target_class=1, class_labels={0: "Good", 1: "Bad"})
+    s.partition(train_frac=0.7, seed=42)
+    s.train("CRT", max_depth=2, min_child_size=10)
+    assert s._X_test is not None
+    n_test_orig = len(s._X_test)
+    s._X_test.iloc[:3, s._X_test.columns.get_loc("seg")] = "RARE_UNSEEN"
+
+    # Default unseen_policy="exclude" succeeds and logs unseen_excluded=3
+    st_excl = s.evaluate_oos(n_groups=5)
+    assert st_excl.oos_metrics is not None
+    assert st_excl.oos_metrics.n_test == n_test_orig - 3
+    assert "|unseen_excluded=3" in st_excl.event_log[-1]
+
+    # unseen_policy="majority" scores every row
+    st_maj = s.evaluate_oos(n_groups=5, unseen_policy="majority")
+    assert st_maj.oos_metrics is not None
+    assert st_maj.oos_metrics.n_test == n_test_orig
+
+    # unseen_policy="error" fails with crisp English message
+    with pytest.raises(ValueError, match=r"row\(s\) with no assigned leaf"):
+        s.evaluate_oos(n_groups=5, unseen_policy="error")
+
+    # Invalid unseen_policy fails fast
+    with pytest.raises(ValueError, match="invalid unseen_policy"):
+        s.evaluate_oos(n_groups=5, unseen_policy="drop")
+
+    # 2. OOT unseen_policy ("exclude", "majority", "error")
+    df_oot = df.iloc[:60].copy()
+    df_oot.iloc[:4, df_oot.columns.get_loc("seg")] = "OOT_UNSEEN"
+    oot_csv = allowed / "oot.csv"
+    df_oot.to_csv(oot_csv, index=False)
+
+    s.load_oot(str(oot_csv))
+    st_oot_ex = s.evaluate_oot(n_groups=5)
+    assert st_oot_ex.oot_report is not None
+    assert st_oot_ex.oot_report.n_excluded == 4
+
+    s2 = Session()
+    s2.load_dataset(str(dev_csv))
+    s2.fix_spec("target", {"seg": PredictorType.NOMINAL}, target_class=1, class_labels={0: "Good", 1: "Bad"})
+    s2.partition(train_frac=0.7, seed=42)
+    s2.train("CRT", max_depth=2, min_child_size=10)
+    s2.load_oot(str(oot_csv))
+    st_oot_maj = s2.evaluate_oot(n_groups=5, unseen_policy="majority")
+    assert st_oot_maj.oot_report is not None
+    assert st_oot_maj.oot_report.n_excluded == 0
+
+    s3 = Session()
+    s3.load_dataset(str(dev_csv))
+    s3.fix_spec("target", {"seg": PredictorType.NOMINAL}, target_class=1, class_labels={0: "Good", 1: "Bad"})
+    s3.partition(train_frac=0.7, seed=42)
+    s3.train("CRT", max_depth=2, min_child_size=10)
+    s3.load_oot(str(oot_csv))
+    with pytest.raises(ValueError, match=r"row\(s\) with no assigned leaf"):
+        s3.evaluate_oot(n_groups=5, unseen_policy="error")
+
+    # 3. K-Fold CV with a singleton rare category appearing in exactly 1 validation fold
+    df_cv = df.copy()
+    df_cv.iloc[0, df_cv.columns.get_loc("seg")] = "SINGLETON_RARE"
+    cv_csv = allowed / "cv.csv"
+    df_cv.to_csv(cv_csv, index=False)
+
+    s_cv = Session()
+    s_cv.load_dataset(str(cv_csv))
+    s_cv.fix_spec("target", {"seg": PredictorType.NOMINAL}, target_class=1, class_labels={0: "Good", 1: "Bad"})
+    s_cv.partition(scheme="cv", k=4, seed=42)
+    s_cv.train("CRT", max_depth=2, min_child_size=10)
+    cv_ex = s_cv.evaluate_oos(n_groups=5)
+    assert cv_ex["scheme"] == "cv" and cv_ex["k"] == 4
+    assert "|unseen_excluded=1" in s_cv.state.event_log[-1]
+    cv_maj = s_cv.evaluate_oos(n_groups=5, unseen_policy="majority")
+    assert cv_maj["scheme"] == "cv"
+    with pytest.raises(ValueError, match=r"row\(s\) with no assigned leaf"):
+        s_cv.evaluate_oos(n_groups=5, unseen_policy="error")
+
+    # 4. MCP evaluate_oos & evaluate_oot unseen_policy validation & execution
+    mcp_server.load_dataset(str(cv_csv))
+    mcp_server.fix_spec(
+        target="target",
+        target_class=1,
+        class_labels={"0": "Good", "1": "Bad"},
+        predictors=["seg"],
+    )
+    mcp_server.partition(scheme="cv", k=4, seed=42)
+    mcp_server.train(engine="CRT", max_depth=2, min_child_size=10)
+    mcp_cv = mcp_server.evaluate_oos(n_groups=5, unseen_policy="exclude")
+    assert mcp_cv["scheme"] == "cv"
+    with pytest.raises(ValueError, match="invalid unseen_policy"):
+        mcp_server.evaluate_oos(n_groups=5, unseen_policy="invalid")
+    mcp_server.load_oot(str(oot_csv))
+    st_mcp_oot = mcp_server.evaluate_oot(n_groups=5, unseen_policy="majority")
+    assert st_mcp_oot["state"] == "OOT_EVALUATED"
+    with pytest.raises(ValueError, match="invalid unseen_policy"):
+        mcp_server.evaluate_oot(n_groups=5, unseen_policy="invalid")
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+
+def test_dec83_op4_non_01_binary_targets_end_to_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEC-83 OP-4: Text ('No'/'Yes') & numeric (1/2) binary targets work E2E with exact 0/1 parity."""
+    allowed = tmp_path / "op4"
+    allowed.mkdir()
+    monkeypatch.setenv("TREEGOV_MCP_ROOT", str(allowed))
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+    df_01 = _make_dataset(260, seed=204)
+    df_yn = df_01.copy()
+    df_yn["target"] = np.where(df_01["target"] == 1, "Yes", "No")
+    df_12 = df_01.copy()
+    df_12["target"] = np.where(df_01["target"] == 1, 2, 1)
+    df_bool = df_01.copy()
+    df_bool["target"] = df_01["target"].astype(bool)
+
+    csv_01 = allowed / "d01.csv"
+    csv_yn = allowed / "dyn.csv"
+    csv_12 = allowed / "d12.csv"
+    csv_bool = allowed / "dbool.csv"
+    df_01.to_csv(csv_01, index=False)
+    df_yn.to_csv(csv_yn, index=False)
+    df_12.to_csv(csv_12, index=False)
+    df_bool.to_csv(csv_bool, index=False)
+
+    # 1. Native boolean target is still rejected cleanly
+    s_bool = Session()
+    s_bool.load_dataset(str(csv_bool))
+    with pytest.raises(ValueError, match="cannot be boolean"):
+        s_bool.fix_spec("target", target_class=True, class_labels={False: "No", True: "Yes"})
+
+    # 2. Exact parity between {0, 1} and {'No', 'Yes'} across CHAID, CRT, QUEST
+    for eng_name in ("CHAID", "CRT", "QUEST"):
+        s0 = Session()
+        s0.load_dataset(str(csv_01))
+        s0.fix_spec(
+            "target",
+            {"x_num": PredictorType.CONTINUOUS, "x_ord": PredictorType.ORDINAL, "x_cat": PredictorType.NOMINAL},
+            target_class=1,
+            class_labels={0: "No Default", 1: "Default"},
+        )
+        s0.partition(train_frac=0.7, seed=42)
+        s0.train(eng_name, max_depth=3, min_child_size=15)
+        st0_oos = s0.evaluate_oos(n_groups=5)
+
+        sy = Session()
+        sy.load_dataset(str(csv_yn))
+        sy.fix_spec(
+            "target",
+            {"x_num": PredictorType.CONTINUOUS, "x_ord": PredictorType.ORDINAL, "x_cat": PredictorType.NOMINAL},
+            target_class="Yes",
+            class_labels={"No": "No Default", "Yes": "Default"},
+        )
+        assert sy.state.target_classes == ("No", "Yes")
+        assert sy.state.target_class == "Yes"
+        sy.partition(train_frac=0.7, seed=42)
+        sy.train(eng_name, max_depth=3, min_child_size=15)
+        sty_oos = sy.evaluate_oos(n_groups=5)
+
+        assert sy.active_tree is not None and s0.active_tree is not None
+        assert sy.active_tree.target_class == "Yes"
+        assert sy.active_tree.target_class_index == 0
+        assert sy.active_tree.class_labels == ("Default", "No Default")
+        assert len(sy.active_tree.nodes) == len(s0.active_tree.nodes)
+        assert sy.active_tree.nodes[0].pd_final == pytest.approx(s0.active_tree.nodes[0].pd_final, abs=1e-12)
+        assert sty_oos.oos_metrics is not None and st0_oos.oos_metrics is not None
+        assert sty_oos.oos_metrics.auc == pytest.approx(st0_oos.oos_metrics.auc, abs=1e-12)
+        assert sty_oos.oos_metrics.gini == pytest.approx(st0_oos.oos_metrics.gini, abs=1e-12)
+        assert sty_oos.oos_metrics.ks == pytest.approx(st0_oos.oos_metrics.ks, abs=1e-12)
+        assert sty_oos.oos_metrics.brier == pytest.approx(st0_oos.oos_metrics.brier, abs=1e-12)
+
+    # 3. Full downstream pipeline on 'No'/'Yes' (OOT, CV, gains, matrix, univariate, exporters, C-C)
+    sy = Session()
+    sy.load_dataset(str(csv_yn))
+    sy.fix_spec(
+        "target",
+        {"x_num": PredictorType.CONTINUOUS, "x_ord": PredictorType.ORDINAL, "x_cat": PredictorType.NOMINAL},
+        target_class="Yes",
+        class_labels={"No": "No Default", "Yes": "Default"},
+    )
+    sy.partition(train_frac=0.7, seed=42)
+    sy.train("CRT", max_depth=3, min_child_size=15)
+    sy.evaluate_oos(n_groups=5)
+
+    gains = sy.get_gains_table(partition="oos")
+    assert gains is not None and gains["n_total"] > 0 and gains["gini"] is not None
+    cm = sy.get_classification_matrix(partition="oos")
+    assert cm is not None and cm["tp"] + cm["tn"] + cm["fp"] + cm["fn"] > 0
+    breakdown = sy.get_node_sample_breakdown("Testing")
+    assert breakdown[0]["n"] == len(sy._X_test)  # type: ignore[arg-type]
+    assert sum(breakdown[0]["class_counts"]) == breakdown[0]["n"]
+
+    # OOT validates raw 'No'/'Yes' and rejects wrong labels atomically
+    oot_cols = ["x_num", "x_ord", "x_cat", "target"]
+    df_oot_bad = df_01.iloc[:50][oot_cols].copy()
+    oot_bad_csv = allowed / "oot_bad.csv"
+    df_oot_bad.to_csv(oot_bad_csv, index=False)
+    with pytest.raises(ValueError, match="unseen in spec"):
+        sy.load_oot(str(oot_bad_csv))
+
+    df_oot_yn = df_yn.iloc[:70][oot_cols].copy()
+    oot_yn_csv = allowed / "oot_yn.csv"
+    df_oot_yn.to_csv(oot_yn_csv, index=False)
+    sy.load_oot(str(oot_yn_csv))
+    st_oot = sy.evaluate_oot(n_groups=5)
+    assert st_oot.oot_report is not None and st_oot.oot_report.metrics is not None
+
+    # Univariate study on 'No'/'Yes' produces real non-zero discrimination
+    uni_rows = sy.run_univariate_study(
+        target_col="target",
+        target_class="Yes",
+        class_labels={"No": "No Default", "Yes": "Default"},
+        method="CRT",
+        max_depth=2,
+        min_child_size=15,
+        validation_scheme="holdout",
+        seed=42,
+    )
+    assert len(uni_rows) == 3
+    assert any((r.get("gini") or 0.0) > 0.1 for r in uni_rows)
+
+    # Exporters (SQL, Python, JSON, XML)
+    sql_txt = sy.export_to_sql()
+    py_txt = sy.export_to_python()
+    assert sql_txt is not None and "CASE" in sql_txt
+    assert py_txt is not None and "def predict" in py_txt
+
+    # Champion-Challenger on raw 'No'/'Yes' evaluation CSV
+    cc = sy.compare_champion_challenger(str(oot_yn_csv), challenger_engine="CHAID", n_groups=5)
+    assert cc["n_common_routed"] > 0
+
+    # 4. Numeric 1/2 binary target works cleanly
+    s12 = Session()
+    s12.load_dataset(str(csv_12))
+    s12.fix_spec(
+        "target",
+        {"x_num": PredictorType.CONTINUOUS, "x_cat": PredictorType.NOMINAL},
+        target_class=2,
+        class_labels={1: "Good", 2: "Bad"},
+    )
+    s12.partition(train_frac=0.7, seed=42)
+    s12.train("CRT", max_depth=2, min_child_size=15)
+    st12 = s12.evaluate_oos(n_groups=5)
+    assert st12.oos_metrics is not None and st12.oos_metrics.auc is not None
+    assert s12.active_tree is not None and s12.active_tree.target_class == 2
+
+    # 5. MCP end-to-end with 'No'/'Yes' binary target
+    mcp_server.load_dataset(str(csv_yn))
+    st_fix = mcp_server.fix_spec(
+        target="target",
+        target_class="Yes",
+        class_labels={"No": "No Default", "Yes": "Default"},
+        predictors=["x_num", "x_ord", "x_cat"],
+    )
+    assert st_fix["target_class"] == "Yes"
+    mcp_server.partition(train_frac=0.7, seed=42)
+    st_tr = mcp_server.train(engine="CRT", max_depth=2, min_child_size=15)
+    assert st_tr["state"] == "TRAINED"
+    st_ev = mcp_server.evaluate_oos(n_groups=5)
+    assert st_ev["oos_metrics"]["auc"] is not None
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+
+def test_dec83_op5_engine_session_targets_and_english_hygiene(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEC-83 OP-5: list_engines exposes session_supported_target_types and logs/errors use English."""
+    monkeypatch.setattr(mcp_server, "_session", None)
+    engines = mcp_server.list_engines()
+    by_id = {e["engine_id"]: e for e in engines}
+    assert set(by_id) == {"CHAID", "CHAID_EXHAUSTIVE", "CRT", "QUEST"}
+    for eid in ("CHAID", "CHAID_EXHAUSTIVE", "CRT"):
+        assert by_id[eid]["supported_target_types"] == ["BINARY", "CATEGORICAL", "CONTINUOUS"]
+        assert by_id[eid]["session_supported_target_types"] == ["BINARY", "CATEGORICAL"]
+    assert by_id["QUEST"]["supported_target_types"] == ["BINARY", "CATEGORICAL"]
+    assert by_id["QUEST"]["session_supported_target_types"] == ["BINARY", "CATEGORICAL"]
+    assert "session_supported_target_types" in (mcp_server.list_engines.__doc__ or "")
+
+    # Verify English event_log tokens (rows=, predictors=, nodes=) with zero residual Spanish tokens
+    df = _make_dataset(150, seed=305)
+    csv_path = tmp_path / "op5.csv"
+    df.to_csv(csv_path, index=False)
+    s = Session()
+    s.load_dataset(str(csv_path))
+    s.fix_spec("target", target_class=1, class_labels={0: "Good", 1: "Bad"})
+    s.partition(train_frac=0.7, seed=42)
+    s.train("CRT", max_depth=2, min_child_size=12)
+    s.prune(0.0)
+    joined = "\n".join(s.state.event_log)
+    assert "|rows=150|" in joined
+    assert "|predictors=5" in joined
+    assert "|nodes=" in joined
+    for legacy_es in ("|filas=", "|predictores=", "|nodos="):
+        assert legacy_es not in joined
+
+
+
 
