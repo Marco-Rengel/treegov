@@ -54,8 +54,17 @@ archive/
 
 # Aider (herramienta local, no parte del proyecto)
 .aider*
-!.aider.conf.example.yml
-!.aiderignore
+
+# Archivos locales de asistentes IA y sesión multi-agente (no publicados en GitHub/PyPI)
+opencode.json
+.aider.conf.example.yml
+.aiderignore
+.treegovrules
+CONVENTIONS.md
+docs/contexto_para_nueva_sesion.md
+docs/prompt_para_asistente.md
+docs/estado_proyecto.md
+docs/playbook.md
 
 # Archivos temporales de sesión (borradores de diff, estado parcial)
 tmp_*

@@ -351,7 +351,6 @@ For the full chronological history by phase and release, see [CHANGELOG.md](CHAN
 | [docs/design_decisions.md](docs/design_decisions.md) | Complete architectural and numerical decision log |
 | [docs/roadmap.md](docs/roadmap.md) | Active roadmap (`v1.0.0` Stable & PyPI), deferred technical debt, and post-v1.0 backlog |
 | [docs/security_audit.md](docs/security_audit.md) | Threat model, sensitive-data handling policy, and MCP/export security controls |
-| [docs/estado_proyecto.md](docs/estado_proyecto.md) | Executive project dossier and audited test inventory (Spanish) |
 
 ---
 

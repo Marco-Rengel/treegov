@@ -351,7 +351,6 @@ Para el historial cronológico completo por fase y versión, consulte [CHANGELOG
 | [docs/design_decisions.md](docs/design_decisions.md) | Registro completo de decisiones arquitectónicas y numéricas |
 | [docs/roadmap.md](docs/roadmap.md) | Hoja de ruta activa (`v1.0.0` estable y PyPI), deuda técnica diferida y plan posterior a v1.0 |
 | [docs/security_audit.md](docs/security_audit.md) | Modelo de amenazas, política de datos sensibles y controles de seguridad MCP/exportación |
-| [docs/estado_proyecto.md](docs/estado_proyecto.md) | Dossier ejecutivo del proyecto e inventario auditado de pruebas |
 
 ---
 
