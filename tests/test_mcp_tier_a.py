@@ -232,8 +232,11 @@ def test_ext10_mcp_cv_partition_and_four_read_tools(
 
 def test_ext10_registry_sync_between_tools_and_server() -> None:
     registered = set(server.app._tool_manager._tools.keys())
-    assert len(TOOLS) == 42
-    assert len(registered) == 42
+    assert len(TOOLS) == 45
+    assert len(registered) == 45
+    assert "reset_session" in registered
+    assert "export_model_json" in registered
+    assert "export_model_xml" in registered
     assert "list_engines" in registered
     assert "grow_and_prune" in registered
     assert "describe_all_variables" in registered

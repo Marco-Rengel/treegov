@@ -9,7 +9,6 @@ Architectural contract (docs/8.0.d §6, DEC-28, DEC-35, MAY-04):
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -465,17 +464,10 @@ def export_destination(
     ws = shell._workspace
     try:
         if action_id == "act_export_model":
-            manifest = coord.build_project_manifest()
-            payload = json.dumps(
-                {
-                    "schema_version": manifest.schema_version,
-                    "dataset_ref": Path(manifest.dataset_ref).name,
-                    "utc_timestamp": manifest.utc_timestamp,
-                    "trees": {k: dict(v) for k, v in manifest.trees},
-                },
-                indent=2,
-                allow_nan=False,
-            )
+            if target.suffix.lower() == ".xml":
+                payload = coord.export_model_xml(tid)
+            else:
+                payload = coord.export_model_json(tid)
             out = export_model_artifact(payload, target)
         elif action_id == "act_export_tree_html":
             out = export_tree_html5(coord.get_tree_snapshot(tid), target)

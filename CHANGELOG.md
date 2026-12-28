@@ -6,9 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
-## [1.0.0rc10] — 2026-12-26 (Phase 9.4: Interactive Tree Growth, `.tgproj` v2 & Institutional Polish)
+## [1.0.0rc10] — 2026-12-26 (Phase 9.4: Interactive Tree Growth, `.tgproj` v2 & Institutional Polish; Post-Audit Hardening `DEC-82`)
 
-> Release candidate **`1.0.0rc10`** in `pyproject.toml` and `frontend_v3/__init__.py` (stable `v1.0.0` + PyPI cutover follows the live `42`-tool MCP audit).
+> Release candidate **`1.0.0rc10`** in `pyproject.toml` and `frontend_v3/__init__.py` (stable `v1.0.0` + PyPI cutover follows post-audit `DEC-82` verification).
+
+### Post-Audit MCP Hardening & Desktop XML/JSON Model Export Fix (`DEC-82`, 2026-12-27)
+
+- **Fixed** desktop `File > Export > Model` (`frontend_v3/session_coordinator.py`, `frontend_v3/_shell_wiring.py`): added read-only `SessionCoordinator.export_model_json()` and `SessionCoordinator.export_model_xml()` and wired `act_export_model` to export real `<TreeGovModel>` XML for `.xml` targets and complete structured JSON model payloads (nodes, fingerprint, method, governance metadata) for `.json` targets instead of raw `ProjectManifestDTO` JSON.
+- **Added** `Session.reset_session()` (`backend_v3/session_state.py`) clearing the dataset and every modeling/evaluation/override/univariate cache idempotently back to `FlowState.EMPTY` (audit event `"reset_session"`), enabling multi-dataset workflows in long-lived sessions.
+- **Expanded** local MCP server (`mcp_v3/tools.py`, `mcp_v3/server.py`) from `42` to **`45` synchronized tools** (`45 == 45` via `validate_registry_sync`), adding `reset_session`, `export_model_json(output_path=None)`, and `export_model_xml(output_path=None)` with strict `TREEGOV_MCP_ROOT` confinement, suffix allowlists (`.json`/`.xml`), anti-overwrite protection, atomic UTF-8 without BOM writes, and JSON receipts.
+- **Hardened** MCP protocol boundary (`mcp_v3/server.py`): added explicit trained-model pre-guards across all non-optional exporters and reporting queries (`export_sql`, `export_python`, `export_markdown`, `export_model_json`, `export_model_xml`, `get_oos_oot_report`, `get_gains_table`, `get_classification_matrix`) preventing raw Pydantic `input_value=None` errors; adopted `pydantic.StrictInt` across all integer tool parameters to reject boolean-to-integer coercion at the FastMCP boundary; clarified LLM-facing docstrings for `train`, `grow_and_prune`, and `intervene_node`; and unified all `mcp_v3/` comments and `[mcp]` error strings to 100% English.
+- **Verified** full suite at **`947 passed, 0 failed`** across **`49` test files** (`test_packaging.py` `8/8` exit `0`, **`45` MCP tools** synced `45 == 45`, `47` exact icon SVGs, `EN=1,610 == ES=1,610`, version `1.0.0rc10` preserved).
 
 ### Phase 9.4 — Interactive Tree Growth, `.tgproj` v2 Persistence & Institutional Polish (`DEC-73..81`, 2026-12-26)
 

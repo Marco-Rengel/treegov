@@ -28,8 +28,11 @@ def _make_csv(path: Path) -> Path:
 def test_server_tools_registered():
     assert hasattr(server.app, "_tool_manager")
     tools = server.app._tool_manager._tools
-    assert len(tools) == 42
+    assert len(tools) == 45
     assert {
+        "reset_session",
+        "export_model_json",
+        "export_model_xml",
         "list_engines",
         "grow_and_prune",
         "describe_all_variables",
@@ -103,10 +106,10 @@ def test_mcp_path_confinement_and_extension_checks(tmp_path, monkeypatch):
         with pytest.raises(ValueError, match=r"\.csv"):
             server.load_dataset(str(bad_file))
 
-    with pytest.raises(ValueError, match="fuera del directorio autorizado"):
+    with pytest.raises(ValueError, match="outside authorized root"):
         server.load_dataset("../outside/outside.csv")
 
-    with pytest.raises(ValueError, match="fuera del directorio autorizado"):
+    with pytest.raises(ValueError, match="outside authorized root"):
         server.load_dataset(str(outside_csv))
 
 

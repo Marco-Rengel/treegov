@@ -2899,6 +2899,22 @@ class SessionCoordinator(QObject):
         self.rules_ready.emit(dto)
         return dto
 
+    def export_model_json(self, tree_id: str | None = None) -> str:
+        """Export the active trained model structure and governance metadata as JSON."""
+        tid = self._resolve_tree_id(tree_id)
+        payload = self._sessions[tid].export_model_json()
+        if payload is None:
+            raise ValueError("[coordinator] no trained model available to export")
+        return payload
+
+    def export_model_xml(self, tree_id: str | None = None) -> str:
+        """Export the active trained model structure and governance metadata as XML."""
+        tid = self._resolve_tree_id(tree_id)
+        payload = self._sessions[tid].export_model_xml()
+        if payload is None:
+            raise ValueError("[coordinator] no trained model available to export")
+        return payload
+
     def get_override_rows(self, tree_id: str | None = None) -> tuple[OverrideRowDTO, ...]:
         tid = self._resolve_tree_id(tree_id)
         rows = tuple(

@@ -383,6 +383,7 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   DTO of a classification matrix (Phase 2.4.c.1). Supports K > 2 since
   Phase 3.5.c and propagates `tree.class_labels` in canonical order since
   Block 2D (20/11/2026; see the extended entry below).
+- `Session.reset_session() -> SessionState` — resets the session completely to `FlowState.EMPTY`, clearing `_df` and all modeling/evaluation/override/univariate caches idempotently from any `FlowState` (audit event `"reset_session"`, `DEC-82`), allowing `load_dataset(new_csv)` to succeed immediately.
 - `Session.reset_to_data_loaded()` — back to DATA_LOADED keeping the
   cached DataFrame (no CSV re-read; Phase 2.1).
 - `Session.partition(train_frac=0.7, seed=42, *, scheme="holdout", k=5, stratify_by="count")`
@@ -651,9 +652,9 @@ Headless `.tgproj` reproducible project manifest and full tree persistence (`0` 
     `frontend_v3/__init__.py`, `treegov_mcp.py` and
     `scripts/validate_uci.py`.
 
-## mcp_v3 (Phase 5.0 — headless MCP layer, extended in Phase 8.0 — Wave 1 & Phases 9.1–9.4)
+## mcp_v3 (Phase 5.0 — headless MCP layer, extended in Phase 8.0 — Wave 1, Phases 9.1–9.4 & `DEC-82`)
 
-- `mcp_v3.tools.TOOLS` — registry of **42** frozen `ToolDescriptor`
+- `mcp_v3.tools.TOOLS` — registry of **45** frozen `ToolDescriptor`
   entries (`name`, `description`, `method_name`, `min_state`), each
   mapping 1:1 to a public `Session` method/property (Invariant I-4).
   Phases 6.0 and 7.0 added `score_batch`, `compare_champion_challenger`,
@@ -663,15 +664,14 @@ Headless `.tgproj` reproducible project manifest and full tree persistence (`0` 
   `DEC-58`, `DEC-59`) added tools #33–#36 (`export_univariate_features`,
   `run_univariate_study`, `get_univariate_bins_table`,
   `get_univariate_rules_bundle`); Phase 9.3 (16/12/2026, `DEC-66`, `DEC-69`,
-  `DEC-71`) added tools #37–#38 (`list_engines` and `grow_and_prune`); Phase 9.4 (26/12/2026, `DEC-76`) adds tools #39–#42:
-  - **`list_node_candidates`** (`method_name="list_node_candidates"`, `min_state=FlowState.TRAINED`): read-only ranked candidate predictor splits, observed summaries, and surrogates for `node_id`.
-  - **`grow_node`** (`method_name="grow_node"`, `min_state=FlowState.TRAINED`): audited node/tree growth or removal (`grow_one_level`, `grow_branch`, `remove_branch`, `remove_one_level`).
-  - **`edit_node_split`** (`method_name="edit_node_split"`, `min_state=FlowState.TRAINED`): audited split replacement (`select_predictor`, `select_surrogate`, or manual `define_split`).
-  - **`reorder_node_children`** (`method_name="move_node_sibling"`, `min_state=FlowState.TRAINED`): routing-invariant left/right sibling swap on categorical or CHAID-binned parents.
+  `DEC-71`) added tools #37–#38 (`list_engines` and `grow_and_prune`); Phase 9.4 (26/12/2026, `DEC-76`) added tools #39–#42 (`list_node_candidates`, `grow_node`, `edit_node_split`, `reorder_node_children`); Amendment `DEC-82` (27/12/2026) adds tools #43–#45:
+  - **`reset_session`** (`method_name="reset_session"`, `min_state=FlowState.EMPTY`): full session reset back to `FlowState.EMPTY` (clearing cached CSV and all modeling/evaluation/override/univariate caches so a second CSV can be loaded in the same MCP process).
+  - **`export_model_json`** (`method_name="export_model_json"`, `min_state=FlowState.TRAINED`): exports the active trained model structure and governance metadata as strict JSON (in-memory string when `output_path=None`, or atomic UTF-8 without BOM write confined to `TREEGOV_MCP_ROOT` with `.json` suffix & anti-overwrite returning a JSON receipt string).
+  - **`export_model_xml`** (`method_name="export_model_xml"`, `min_state=FlowState.TRAINED`): exports the active trained model structure and governance metadata as well-formed `<TreeGovModel>` XML (in-memory string when `output_path=None`, or atomic UTF-8 without BOM write confined to `TREEGOV_MCP_ROOT` with `.xml` suffix & anti-overwrite returning a JSON receipt string).
 - `mcp_v3.tools.validate_registry_sync(registered_names: Iterable[str]) -> None`
-  — verifies exact **`42 == 42`** 1:1 parity between `TOOLS` and registered
+  — verifies exact **`45 == 45`** 1:1 parity between `TOOLS` and registered
   FastMCP server tool names, raising `ValueError` on any missing or extra
-  tool (`EXT-10` / `MAY-05` / `DEC-52` / `DEC-58` / `DEC-59` / `DEC-66` / `DEC-69` / `DEC-76`).
+  tool (`EXT-10` / `MAY-05` / `DEC-52` / `DEC-58` / `DEC-59` / `DEC-66` / `DEC-69` / `DEC-76` / `DEC-82`).
 - `mcp_v3.dto._jsonable` — underscore prefix = internal under the
   stability rule above. Invariant I-3: `json.dumps(_jsonable(x),
   allow_nan=False)` never raises (NaN/Inf → None). Enums serialize
@@ -679,19 +679,21 @@ Headless `.tgproj` reproducible project manifest and full tree persistence (`0` 
   etc.). Since Block 2C (20/11/2026), dictionary keys are also normalized
   (`np.bool_` → `bool`, `np.integer` → `int`, finite `np.floating` → `float`,
   `enum.Enum` → `.name`).
-- `mcp_v3.server` (Phase 5.0.b; hardened in Block 2C; expanded in Phase 8.0 — Wave 1 & Phases 9.1–9.4, 26/12/2026) — FastMCP server exposing the exact **42**
+- `mcp_v3.server` (Phase 5.0.b; hardened in Block 2C; expanded in Phase 8.0 — Wave 1, Phases 9.1–9.4 & `DEC-82`, 27/12/2026) — FastMCP server exposing the exact **45**
   registered tools against `backend_v3.Session` over stdio (`4` modules in `mcp_v3/`, `0` Qt); SDK pinned
   `mcp>=1.0.0,<2.0.0` (v2 renames FastMCP → MCPServer). `evaluate_oos`
   adapts `n_groups` to the OOS partition size by default (D20 rule); all
   dict/list outputs go through `_jsonable` (Invariant I-3) and session
   access is guarded by a module-level `threading.RLock`. Security and
-  validation contract (Block 2C + Wave 1 + Phases 9.1–9.4):
+  validation contract (Block 2C + Wave 1 + Phases 9.1–9.4 + `DEC-82`):
   - **Path confinement (`TREEGOV_MCP_ROOT`):** file-accepting tools
     (`load_dataset`, `load_oot`, `compare_champion_challenger`,
-    `calculate_ecl`, `score_batch`, `export_univariate_features`) confine all paths strictly within the
+    `calculate_ecl`, `score_batch`, `export_univariate_features`,
+    `export_model_json`, `export_model_xml`) confine all paths strictly within the
     existing directory configured by `TREEGOV_MCP_ROOT` (or `Path.cwd()` if
-    unset), reject null bytes, symlinks/`..` escaping the root, and enforce strict suffix allowlists (`.csv` for dataset/scoring inputs; `.csv`/`.parquet` for `export_univariate_features` `output_path` and `.sql` for optional `sql_output_path` via `_resolve_output_path`). Output-writing tools block overwriting existing files (`forbid_existing=True`) and `score_batch` blocks `output_path == csv_path`.
-  - **Fail-fast parameter validation, Wave 1 & Phases 9.1–9.4 parity (`EXT-06..10`, `DEC-52..79`):**
+    unset), reject null bytes, symlinks/`..` escaping the root, and enforce strict suffix allowlists (`.csv` for dataset/scoring inputs; `.csv`/`.parquet` for `export_univariate_features` `output_path`, `.sql` for optional `sql_output_path`, `.json` for `export_model_json`, and `.xml` for `export_model_xml` via `_resolve_output_path`). Output-writing tools block overwriting existing files (`forbid_existing=True`), write atomically UTF-8 without BOM, and `score_batch` blocks `output_path == csv_path`.
+  - **Fail-fast parameter validation, `StrictInt`, trained-model guards & parity (`EXT-06..10`, `DEC-52..82`):**
+    All integer parameters across `mcp_v3/server.py` use `pydantic.StrictInt` (rejecting JSON boolean-to-integer coercion at the FastMCP boundary alongside `_validate_int` defense-in-depth); all non-optional trained-model exporters and reporting endpoints (`export_sql`, `export_python`, `export_markdown`, `export_model_json`, `export_model_xml`, `get_oos_oot_report`, `get_gains_table`, `get_classification_matrix`) raise clean `ValueError("[mcp] <tool> requires a trained model")` before invoking backend helpers (eliminating raw Pydantic `input_value=None` output-validation errors); `mcp_v3/` comments and error strings are 100% English (`DEC-82`).
     `list_node_candidates(node_id)`, `grow_node(action, node_id, max_additional_depth, category, reason)`, `edit_node_split(action, node_id, predictor, surrogate_index, split_spec, category, reason)`, and `reorder_node_children(node_id, direction, category, reason)` expose full Phase 9.4 interactive editing with compact structural receipts and mandatory server-side `BANKING` audit enforcement (`DEC-76`);
     `list_engines()` returns all registered white-box engine descriptors (`DEC-66`);
     `grow_and_prune(...)` executes atomic growth + automated `m-SE` pruning (`max_depth >= 0`, `se_multiplier ∈ [0.0, 2.5]`, `min_parent_size >= 2`, `engine_params` validated against `EngineDescriptor`, `DEC-69`, `DEC-79`);
@@ -718,7 +720,7 @@ Headless `.tgproj` reproducible project manifest and full tree persistence (`0` 
   (white-box guardrail) before importing `mcp_v3.server`; requires the `[mcp]`
   extra.
 
-> **Stability (Phase 5.0.b, 01/11/2026; updated Phase 8.0 — Wave 1 & Phases 9.1–9.4, 26/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `mcp_v3.tools.TOOLS` (registry of **42** frozen `ToolDescriptor` entries), `mcp_v3.tools.validate_registry_sync`, `mcp_v3.dto._jsonable` (JSON-native converter, Invariant I-3), `mcp_v3.server.app` (FastMCP stdio server) and `treegov_mcp.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install treegov[mcp]`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
+> **Stability (Phase 5.0.b, 01/11/2026; updated Phase 8.0 — Wave 1, Phases 9.1–9.4 & `DEC-82`, 27/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `mcp_v3.tools.TOOLS` (registry of **45** frozen `ToolDescriptor` entries), `mcp_v3.tools.validate_registry_sync`, `mcp_v3.dto._jsonable` (JSON-native converter, Invariant I-3), `mcp_v3.server.app` (FastMCP stdio server) and `treegov_mcp.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install treegov[mcp]`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
 
 ## frontend_v3.view_models & frontend_v3.session_coordinator (Phase 8.0 — Waves 1–4 & Phases 9.1–9.4, Decoupled UI Boundary)
 
@@ -727,7 +729,7 @@ Internal presentation-layer boundary introduced in Phase 8.0 — Wave 1 (29/11/2
 - `frontend_v3.view_models` (**`0` Qt imports**, **`0` `backend_v3` imports**) — **29** frozen, slotted DTO dataclasses: `GovernanceStamp` (carrying `model_scope` & `univariate_predictor` `DEC-60`), `ActionContext`, `ProjectTreeSummaryDTO` (with synchronized engine identity `DEC-72`), `VariableProfileDTO` (`DEC-52`), `UnivariateRowDTO` (`DEC-56`), `UnivariateBinRowDTO` (`DEC-59`), `NodeViewDTO` (with `predicted_class` `DEC-68`/`DEC-72` and sample breakdowns `DEC-79`), `TreeViewSnapshot`, `DataPageDTO`, `GainsRisksSnapshotDTO`, `SummaryDTO` (with hydrated `validation_info` `DEC-72`), `RulesViewDTO`, `OverrideRowDTO`, `TaskProgressDTO`, `DialogBannerDTO`, `ECLSummaryDTO`, `BatchScoreSummaryDTO`, `ChampionChallengerDTO`, `OOTReportDTO`, `InterventionResultDTO`, `ProjectManifestDTO`, `EngineParameterSpecDTO` (`DEC-71`), `EngineDescriptorDTO` (`DEC-71`), `AutoPruneSummaryDTO` (`DEC-69`/`DEC-71`), plus Phase 9.4 interactive DTOs **`NodeCandidateDTO`**, **`SurrogateCandidateDTO`**, **`NodeCandidatesSnapshotDTO`**, **`SplitPreviewDTO`**, and **`NodeEditCapabilitiesDTO`** (`DEC-77`), alongside literal aliases `ModelScopeLiteral`, `RulesFormatLiteral` (6 formats), `UnseenPolicyLiteral = Literal["exclude", "majority", "error"]`, `ValidationSchemeLiteral = Literal["holdout", "cv", "none"]`, `MonotonicityFlagLiteral`, `EvalBasisLiteral`, and `UnivariateStatusLiteral`.
 - `frontend_v3._coordinator_dto_mappers` (internal, **`0` Qt imports**, **`0` `backend_v3` imports**) — pure-Python translation helpers mapping plain session payloads into immutable view-model DTOs (including `build_variable_profiles`, `build_engine_descriptor_dto`, `build_auto_prune_summary_dto`, `build_summary_dto` with live `validation` hydration, interactive node candidate/preview mappers, univariate row/bin mappers, and `model_scope` propagation).
 - `frontend_v3.session_coordinator` — sole Qt-to-backend bridge for the v2 GUI:
-  - `SessionCoordinator(QObject)` — manages multi-tree sessions via `_sessions: dict[str, Session]`, exposes **12** Qt `Signal`s, engine descriptor discovery (`list_engine_descriptors`, `get_engine_descriptor`), `.tgproj` v2 project persistence & non-destructive live cache rehydration (`build_project_manifest`, `save_project`, `open_project`, `set_project_display_name`, `suggested_project_filename`), multi-tree lifecycle (`create_tree_session`, `select_active_tree`, `rename_tree`, `duplicate_tree`, `delete_tree`), inspection helpers (`dataset_path`, `get_governance_stamp`, `is_stale_eval`, `is_pruned`, `get_prune_alpha`, `get_variable_profiles`), interactive node-level editing & undo/redo (`get_node_candidates`, `preview_split`, `get_node_edit_capabilities`, `edit_node_structure`, `undo_intervention`, `redo_intervention`), project-level univariate screening & promotion (`describe_project_target`, `get_default_univariate_study_config`, `run_project_univariate_study`, `has_project_univariate_study`, `get_cached_project_univariate_study`, `set_project_univariate_selection`, `get_project_univariate_stamp`, `get_project_univariate_bins`, `export_project_univariate_bins_csv`, `get_project_univariate_rules_bundle`, `promote_project_univariate_trees`, `export_project_univariate_features`, `export_project_univariate_sql`, `get_univariate_trees`, `get_univariate_rows`, `promote_univariate_trees`, `export_univariate_features`, `export_univariate_sql`), and DTO-typed analytical methods (`run_wizard_pipeline`, `get_tree_snapshot`, `evaluate_oos`, `load_oot`, `load_and_evaluate_oot`, `get_data_page`, `get_gains_risks`, `get_summary`, `get_rules`, `get_override_rows`, `intervene_prune_branch`, `get_prune_sequence`, `prune_tree`, `unprune_tree`, `auto_prune`, `grow_and_prune`, `calculate_ecl`, `score_batch`, `compare_champion_challenger`, `compare_project_trees`).
+  - `SessionCoordinator(QObject)` — manages multi-tree sessions via `_sessions: dict[str, Session]`, exposes **12** Qt `Signal`s, engine descriptor discovery (`list_engine_descriptors`, `get_engine_descriptor`), `.tgproj` v2 project persistence & non-destructive live cache rehydration (`build_project_manifest`, `save_project`, `open_project`, `set_project_display_name`, `suggested_project_filename`), multi-tree lifecycle (`create_tree_session`, `select_active_tree`, `rename_tree`, `duplicate_tree`, `delete_tree`), inspection helpers (`dataset_path`, `get_governance_stamp`, `is_stale_eval`, `is_pruned`, `get_prune_alpha`, `get_variable_profiles`), interactive node-level editing & undo/redo (`get_node_candidates`, `preview_split`, `get_node_edit_capabilities`, `edit_node_structure`, `undo_intervention`, `redo_intervention`), project-level univariate screening & promotion (`describe_project_target`, `get_default_univariate_study_config`, `run_project_univariate_study`, `has_project_univariate_study`, `get_cached_project_univariate_study`, `set_project_univariate_selection`, `get_project_univariate_stamp`, `get_project_univariate_bins`, `export_project_univariate_bins_csv`, `get_project_univariate_rules_bundle`, `promote_project_univariate_trees`, `export_project_univariate_features`, `export_project_univariate_sql`, `get_univariate_trees`, `get_univariate_rows`, `promote_univariate_trees`, `export_univariate_features`, `export_univariate_sql`), and DTO-typed analytical methods (`run_wizard_pipeline`, `get_tree_snapshot`, `evaluate_oos`, `load_oot`, `load_and_evaluate_oot`, `get_data_page`, `get_gains_risks`, `get_summary`, `get_rules`, `export_model_json`, `export_model_xml`, `get_override_rows`, `intervene_prune_branch`, `get_prune_sequence`, `prune_tree`, `unprune_tree`, `auto_prune`, `grow_and_prune`, `calculate_ecl`, `score_batch`, `compare_champion_challenger`, `compare_project_trees`).
   - `CoordinatorTaskWorker(QObject)` — background worker synchronized via `threading.RLock` with cooperative cancellation (`threading.Event`) and signals (`started`, `progress`, `finished`, `cancelled`, `failed`).
 
 ## frontend_v3 Live Module Architecture — 53 Modules Across Layers L0–L4 (Phase 8.0 & Phases 9.1–9.4 Completed)
@@ -802,20 +804,23 @@ In particular:
 > Phase 3.12, Phase 2 MRM Audit Remediation (Blocks 2A–2I, `v1.0.0rc9`,
 > 16/16 `CRIT` + `MEN-05` closed), **Phase 8.0 Completed (Waves 1–4)**,
 > **Phase 9.1 Completed (`DEC-52..55`)**, **Phase 9.2 Completed (`DEC-56..65`)**,
-> **Phase 9.3 Completed (`DEC-66..72`)**, and **Phase 9.4 Completed
-> (`feat/phase9-4-interactive-tree`, 26/12/2026, `DEC-73..81`, `v1.0.0rc10`)**:
+> **Phase 9.3 Completed (`DEC-66..72`)**, **Phase 9.4 Completed
+> (`feat/phase9-4-interactive-tree`, 26/12/2026, `DEC-73..81`, `v1.0.0rc10`)**,
+> and **Amendment `DEC-82` (`fix/mcp-audit-hardening-dec82`, 27/12/2026)**:
 > `backend_v3/_session_structure.py` (`30` `backend_v3/` modules, `0` Qt),
-> `TreeBuilder` `prepare`/`grow_from` seam and `max_depth=0`, `ORDINAL` mode
-> imputation, `.tgproj` v2 full tree persistence and non-destructive live
-> cache rehydration, canonical `<base_fp>-iN` overrides, reversible snapshot
-> undo/redo, exact per-node `Testing`/`OOT` breakdowns, **`42` MCP tools**
-> (`4` `mcp_v3/` modules, `42 == 42`), **`29` frozen DTOs** in
-> `frontend_v3.view_models`, **`53` live `frontend_v3/` modules** (including
-> `help_dialogs.py` and `_shell_interactive_wiring.py`; `workbench_shell.py = 540 L`,
-> `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`), **`47` exact duotone SVGs** +
-> official transparent Light/Dark brand lockups & GitHub banners,
-> **`EN=1,610 == ES=1,610`** parity (`0` duplicates), and
-> **`943 passed, 0 failed`** (`49` test files, `test_packaging.py` `8/8`,
+> `Session.reset_session()`, `TreeBuilder` `prepare`/`grow_from` seam and
+> `max_depth=0`, `ORDINAL` mode imputation, `.tgproj` v2 full tree persistence
+> and non-destructive live cache rehydration, canonical `<base_fp>-iN` overrides,
+> reversible snapshot undo/redo, exact per-node `Testing`/`OOT` breakdowns,
+> real desktop XML/JSON model export wiring, **`45` MCP tools**
+> (`4` `mcp_v3/` modules, `45 == 45`, `StrictInt`, trained-model guards, 100%
+> English), **`29` frozen DTOs** in `frontend_v3.view_models`, **`53` live
+> `frontend_v3/` modules** (including `help_dialogs.py` and
+> `_shell_interactive_wiring.py`; `workbench_shell.py = 540 L`,
+> `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`), **`47` exact
+> duotone SVGs** + official transparent Light/Dark brand lockups & GitHub
+> banners, **`EN=1,610 == ES=1,610`** parity (`0` duplicates), and
+> **`947 passed, 0 failed`** (`49` test files, `test_packaging.py` `8/8`,
 > release candidate **`1.0.0rc10`**) without breaking 1.x backend compatibility.
 
 *Generated against the actual `__all__` of each module (verified at Phase

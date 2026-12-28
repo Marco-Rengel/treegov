@@ -10,8 +10,8 @@
   <img src="https://img.shields.io/badge/Version-v1.0.0rc10-0D47A1?style=flat-square" alt="Version v1.0.0rc10">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2E7D32?style=flat-square" alt="License Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Tests-943%2F943%20passing-2E7D32?style=flat-square" alt="Tests 943/943 passing">
-  <img src="https://img.shields.io/badge/MCP-42%20tools-1565C0?style=flat-square" alt="MCP 42 tools">
+  <img src="https://img.shields.io/badge/Tests-947%2F947%20passing-2E7D32?style=flat-square" alt="Tests 947/947 passing">
+  <img src="https://img.shields.io/badge/MCP-45%20tools-1565C0?style=flat-square" alt="MCP 45 tools">
   <img src="https://img.shields.io/badge/Architecture-Clean--Room%20White--Box-37474F?style=flat-square" alt="Architecture Clean-Room White-Box">
 </p>
 
@@ -20,7 +20,7 @@
   <a href="#executive-summary">Overview</a> ·
   <a href="#analytical--workbench-capabilities">Capabilities</a> ·
   <a href="#known-methodological-boundaries">Methodological Boundaries</a> ·
-  <a href="#local-mcp-layer-42-tools">Architecture &amp; MCP</a> ·
+  <a href="#local-mcp-layer-45-tools">Architecture &amp; MCP</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#architectural-milestones">Milestones</a> ·
   <a href="#academic-references">References</a>
@@ -74,7 +74,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc10 (release candidate)<br/>🧪 943/943 PASSED · 47 SVGs + brand · 42 MCP tools · EN=1,610 == ES=1,610<br/>📅 26 Dec 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc10 (release candidate)<br/>🧪 947/947 PASSED · 47 SVGs + brand · 45 MCP tools · EN=1,610 == ES=1,610<br/>📅 27 Dec 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -97,7 +97,7 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 - **The code:** every split criterion, variance estimator, p-value adjustment, and calibration metric is written explicitly in Python and cited to its primary academic publication.
 - **The decisions:** architectural invariants, numerical defaults, and methodological trade-offs are documented transparently in [docs/design_decisions.md](docs/design_decisions.md).
 - **The model:** every trained or manually edited tree carries an immutable SHA-256 configuration fingerprint (updated deterministically on every manual override) and an immutable governance stamp.
-- **The evidence:** transactional audit logging records each modeling step, backed by **`943` automated verification tests** (`49` suites) anchored to hand-verified mathematical oracles and `6` public UCI datasets.
+- **The evidence:** transactional audit logging records each modeling step, backed by **`947` automated verification tests** (`49` suites) anchored to hand-verified mathematical oracles and `6` public UCI datasets.
 
 ### Why TreeGov?
 
@@ -155,12 +155,12 @@ In accordance with SR 11-7 conceptual soundness and transparent MRM disclosure, 
 
 ---
 
-## Local MCP Layer (42 Tools)
+## Local MCP Layer (45 Tools)
 
 TreeGov exposes its analytical engine to LLM agents through the **Model Context Protocol (MCP)** over local `stdio` transport — completely headless (zero GUI dependencies), with zero telemetry and zero external data transmission.
 
-- **Complete Analytical Parity (`42` Synchronized Tools):** All **`42` tools** operate over the exact same analytical session used by the Desktop Workbench, covering engine discovery, dataset variable profiling, stratified Holdout/$K$-Fold/exploratory partitioning (including weight-stratified balancing), all four decision-tree engines (with active misclassification costs and class priors), automated cost-complexity pruning using Breiman's one-standard-error rule (1-SE) and interactive cost-complexity pruning, interactive node-level editing (candidate inspection, targeted branch growth, manual split definition, child reordering, and undo/redo), OOS/OOT validation and PSI/CSI stability monitoring, all 6 governed rule formats, training-locked gains tables, Massive Univariate Screening and logistic-regression feature exports, batch scoring, Champion-Challenger comparison, and `BANKING`-only simplified IFRS 9 ECL.
-- **Local Security & Integrity Controls:** Strict filesystem confinement inside `TREEGOV_MCP_ROOT` (defaults to the current working directory) for CSV, Parquet, SQL, JSON, and XML artifacts; overwrite and in-place protection during batch scoring; thread-safe request serialization across all `42` tools; strict finite-number JSON validation; fail-fast parameter and governance checks; and interpreter-level black-box ML blocking active at startup.
+- **Complete Analytical Parity (`45` Synchronized Tools):** All **`45` tools** operate over the exact same analytical session used by the Desktop Workbench, covering engine discovery, full session reset for multi-dataset workflows, dataset variable profiling, stratified Holdout/$K$-Fold/exploratory partitioning (including weight-stratified balancing), all four decision-tree engines (with active misclassification costs and class priors), automated cost-complexity pruning using Breiman's one-standard-error rule (1-SE) and interactive cost-complexity pruning, interactive node-level editing (candidate inspection, targeted branch growth, manual split definition, child reordering, and undo/redo), OOS/OOT validation and PSI/CSI stability monitoring, all 6 governed rule formats, structured JSON and XML model exports, training-locked gains tables, Massive Univariate Screening and logistic-regression feature exports, batch scoring, Champion-Challenger comparison, and `BANKING`-only simplified IFRS 9 ECL.
+- **Local Security & Integrity Controls:** Strict filesystem confinement inside `TREEGOV_MCP_ROOT` (defaults to the current working directory) for CSV, Parquet, SQL, JSON, and XML artifacts; atomic write and overwrite/in-place protection across batch scoring and file exports; thread-safe request serialization across all `45` tools; strict integer schema typing (rejecting boolean-to-integer coercion) and strict finite-number JSON validation; clean pre-training guards and immediate parameter/governance checks; and interpreter-level black-box ML blocking active at startup.
 - **Installation & Invocation:** `pip install ".[mcp]"` and launch via `treegov-mcp`.
 
 ### Technology stack
@@ -198,9 +198,9 @@ TreeGov/
 │   └── import_guard.py          # Interpreter-level blocker for 12 black-box ML libraries
 ├── frontend_v3/                 # Cross-platform PySide6 Desktop Workbench (zero analytical math logic)
 │   └── resources/               # 47 semantic SVG icons & Light/Dark brand identity assets
-├── mcp_v3/                      # Headless local stdio MCP adapter (42 analytical tools)
+├── mcp_v3/                      # Headless local stdio MCP adapter (45 analytical tools)
 ├── docs/                        # Methodology, API reference, governance decisions, security audit & banners
-├── tests/                       # 49 test suites (943/943 passing, hand-verified oracles, 1M benchmark)
+├── tests/                       # 49 test suites (947/947 passing, hand-verified oracles, 1M benchmark)
 ├── scripts/                     # Public UCI dataset download & reproducible validation utilities
 ├── CHANGELOG.md                 # Full chronological release and phase history
 ├── treegov.py                   # Headless CLI entry point
@@ -252,7 +252,7 @@ print(s.active_tree.params_fingerprint)
 print(s.get_rules(format="sql", unseen_policy="majority", include_surrogates=True))
 ```
 
-### 5. Local MCP Server (`stdio`, 42 Tools)
+### 5. Local MCP Server (`stdio`, 45 Tools)
 
 ```bash
 # Linux / macOS:
@@ -276,7 +276,7 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Expected: 943 passed, 0 failed
+# Expected: 947 passed, 0 failed
 ```
 
 ---
@@ -289,12 +289,12 @@ python -m pytest tests -q
 | **Validation, Pruning & Stability** | Exact Hamilton-Hare stratified holdout, stratified $K$-Fold CV, OOS/OOT validation (tie-preserving Hosmer-Lemeshow, Gini, KS, Brier, ROC/PR), weighted cost-complexity pruning, PSI/CSI/Gini-drop stability monitoring, and Gains/Summary/Rules inspection | Completed |
 | **Production Exporters & Batch Scoring** | Governed SQL, Python, and Markdown rule exporters (`COALESCE` defaults, unseen-category policies, verified SQLite parity), structured JSON and XML model exports, chunked atomic batch scoring, and isolated Champion-Challenger comparison | Completed |
 | **IFRS 9 ECL & MRM Audit Remediation** | Single-period `BANKING`-only IFRS 9 ECL ($\text{PD} \times \text{LGD} \times \text{EAD}$, deterministic Staging 1/2/3, EIR discounting), repository hygiene, full remediation of all critical MRM audit findings, and verified bibliographic parity | Completed |
-| **Local MCP Server** | Headless local `stdio` adapter expanded to **`42` synchronized analytical tools**, workspace directory confinement, overwrite protection, finite-number JSON validation, and thread-safe execution | Completed |
+| **Local MCP Server** | Headless local `stdio` adapter expanded to **`45` synchronized analytical tools** (including full session reset and structured JSON/XML model exports), strict integer schema typing, clean trained-model guards, workspace directory confinement, overwrite protection, finite-number JSON validation, and thread-safe execution | Completed |
 | **Desktop Workbench Architecture** | Unified analytical session facade, multi-tree `.tgproj` project persistence, WCAG 2.1 AA visual system (`47` semantic SVG icons), guided 5-step modeling wizard, interactive top-down and horizontal tree canvas, and full MRM diagnostic dialogs | Completed |
 | **Extended Rules, Surrogates & Exploratory Mode** | Multi-variable role definition, persistent surrogate splits across `6` governed rule formats, training-locked gains ordering, and exploratory unpartitioned mode (100% training) with permanent MRM alerts | Completed |
 | **Massive Univariate Screening Studio & Brand Identity** | Standalone 1,000+ predictor master-detail screening studio, leak-free per-fold imputed $K$-Fold CV, calibrated logistic-regression feature exports (CSV, Parquet, ANSI SQL; zero `WOE`/`IV`), refined visual hierarchy, `RESEARCH` parity, and official brand identity | Completed |
 | **Extensible Engine Registry & Algorithmic Completeness** | Declarative white-box engine registry, CHAID $G^2$ / merged-group re-splitting / log-space Bonferroni, C&RT Twoing and Ordered Twoing, minimum parent size controls, active misclassification costs and class priors sealed in SHA-256 fingerprints, automated cost-complexity pruning under Breiman's one-standard-error rule (1-SE) and reversible unpruning, scale-invariant weighted surrogates $\lambda_w$, weight-stratified partitioning, dynamic engine parameter panels, and live summary metrics | Completed |
-| **Interactive Tree Growth, Reproducible Projects & Institutional Polish** | Step-by-step interactive tree construction from the root node, node-level growth, predictor/surrogate selection, manual split definition (continuous, ordinal, nominal), child reordering, training-set mode imputation for ordinal predictors, reversible undo/redo snapshots with canonical override fingerprinting, full `.tgproj` project persistence (reopen and edit without retraining), two-mode governance (`BANKING` / `RESEARCH`), 5 executive MRM diagnostic charts (Cumulative Gains, KS, ROC/AUC, Response Rate, Lift) with PNG copy and Gains ↔ TreeMap sync, 2-column algorithm catalog, institutional Help suite (`26+4` clickable references), 2-tab Univariate Studio, Light/Dark brand assets, **`v1.0.0rc10`**, **`943/943` passing** | Completed |
+| **Interactive Tree Growth, Reproducible Projects & Institutional Polish** | Step-by-step interactive tree construction from the root node, node-level growth, predictor/surrogate selection, manual split definition (continuous, ordinal, nominal), child reordering, training-set mode imputation for ordinal predictors, reversible undo/redo snapshots with canonical override fingerprinting, full `.tgproj` project persistence (reopen and edit without retraining), two-mode governance (`BANKING` / `RESEARCH`), 5 executive MRM diagnostic charts (Cumulative Gains, KS, ROC/AUC, Response Rate, Lift) with PNG copy and Gains ↔ TreeMap sync, 2-column algorithm catalog, institutional Help suite (`26+4` clickable references), 2-tab Univariate Studio, Light/Dark brand assets, **`v1.0.0rc10`**, **`947/947` passing** | Completed |
 
 For the full chronological history by phase and release, see [CHANGELOG.md](CHANGELOG.md). For active roadmap items and deferred technical debt, see [docs/roadmap.md](docs/roadmap.md).
 
@@ -347,7 +347,7 @@ For the full chronological history by phase and release, see [CHANGELOG.md](CHAN
 | [CHANGELOG.md](CHANGELOG.md) | Full chronological release and phase history (`v1.0.0rc10`) |
 | [docs/philosophy.md](docs/philosophy.md) · [Español](docs/philosophy.es.md) | Governance-first principles, bimodal design, data privacy regimes, and MRM engineering discipline |
 | [docs/methodology.md](docs/methodology.md) | Explicit white-box statistical formulas and full academic/regulatory bibliography (`26` + `4`) |
-| [docs/api.md](docs/api.md) | Stable 1.x Python API, engine registry, unified session interface, `.tgproj` project persistence, and local MCP (`42` tools) |
+| [docs/api.md](docs/api.md) | Stable 1.x Python API, engine registry, unified session interface, `.tgproj` project persistence, and local MCP (`45` tools) |
 | [docs/design_decisions.md](docs/design_decisions.md) | Complete architectural and numerical decision log |
 | [docs/roadmap.md](docs/roadmap.md) | Active roadmap (`v1.0.0` Stable & PyPI), deferred technical debt, and post-v1.0 backlog |
 | [docs/security_audit.md](docs/security_audit.md) | Threat model, sensitive-data handling policy, and MCP/export security controls |

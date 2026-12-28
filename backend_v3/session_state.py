@@ -209,10 +209,8 @@ class Session:
         self._univariate_meta = None
         self._univariate_study_session = None
 
-    def reset_to_data_loaded(self) -> SessionState:
-        """Reset session to DATA_LOADED while keeping the cached DataFrame."""
-        if self._df is None:
-            raise ValueError("[session] reset_to_data_loaded in EMPTY state")
+    def _clear_modeling_caches(self) -> None:
+        """Clear all post-load modeling, evaluation, override, and univariate caches."""
         self._X_train = self._X_test = None
         self._y_train = self._y_test = None
         self._imputer = None
@@ -231,6 +229,23 @@ class Session:
         self._override_redo_history = []
         self._auto_prune_report = None
         self._clear_univariate_catalog()
+
+    def reset_session(self) -> SessionState:
+        """Reset session completely to EMPTY, clearing the dataset and all caches."""
+        self._df = None
+        self._clear_modeling_caches()
+        self._state = SessionState(
+            state=FlowState.EMPTY,
+            event_log=(*self._state.event_log, "reset_session"),
+        )
+        self._log.info("[session] reset_session | state=EMPTY")
+        return self._state
+
+    def reset_to_data_loaded(self) -> SessionState:
+        """Reset session to DATA_LOADED while keeping the cached DataFrame."""
+        if self._df is None:
+            raise ValueError("[session] reset_to_data_loaded in EMPTY state")
+        self._clear_modeling_caches()
         self._state = SessionState(
             state=FlowState.DATA_LOADED,
             csv_path=self._state.csv_path,
@@ -238,7 +253,7 @@ class Session:
             n_cols=self._state.n_cols,
             event_log=(*self._state.event_log, "reset_to_data_loaded"),
         )
-        self._log.info("[session] reset_to_data_loaded | estado=DATA_LOADED")
+        self._log.info("[session] reset_to_data_loaded | state=DATA_LOADED")
         return self._state
 
     # -- Declarative engine registry queries (DEC-66) ----------------------

@@ -646,8 +646,8 @@ def test_edit_undo_redo_round_trip_and_invalidation(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_mcp_registry_42_parity_and_min_state() -> None:
-    assert len(TOOLS) == 42
+def test_mcp_registry_45_parity_and_min_state() -> None:
+    assert len(TOOLS) == 45
     registered = [t.name for t in asyncio.run(mcp_server.app.list_tools())]
     validate_registry_sync(registered)
     by_name = {t.name: t for t in TOOLS}
@@ -655,6 +655,9 @@ def test_mcp_registry_42_parity_and_min_state() -> None:
         assert by_name[name].min_state is FlowState.TRAINED
         assert hasattr(Session, by_name[name].method_name)
     assert by_name["reorder_node_children"].method_name == "move_node_sibling"
+    assert by_name["reset_session"].min_state is FlowState.EMPTY
+    assert by_name["export_model_json"].min_state is FlowState.TRAINED
+    assert by_name["export_model_xml"].min_state is FlowState.TRAINED
 
 
 def test_mcp_tools_validation_matrix_and_receipts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1371,10 +1374,10 @@ def test_dec79_node_sample_breakdown_testing_and_oot_conservation(tmp_path: Path
         s.get_node_sample_breakdown("Training")
 
 
-def test_dec79_mcp_train_max_depth_zero_and_42_parity(
+def test_dec79_mcp_train_max_depth_zero_and_45_parity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert len(TOOLS) == 42
+    assert len(TOOLS) == 45
     registered = [t.name for t in asyncio.run(mcp_server.app.list_tools())]
     validate_registry_sync(registered)
 
@@ -1725,5 +1728,206 @@ def test_dec80_tgproj_v2_rehydration_fallback_to_inspection_mode(tmp_path: Path)
     assert s_short._last_train_engine is None
     with pytest.raises(ValueError, match="retrain the model"):
         s_short.grow_one_level(category=CAT, reason=REASON)
+
+
+# ---------------------------------------------------------------------------
+# 11. DEC-82: Post-Audit MCP Hardening, reset_session, export_model_json/xml
+# ---------------------------------------------------------------------------
+
+
+def test_dec82_session_reset_session_all_states_and_reload(tmp_path: Path) -> None:
+    """DEC-82: Session.reset_session() is idempotent from EMPTY, DATA_LOADED, and TRAINED."""
+    s = Session()
+
+    # 1. From EMPTY (idempotent)
+    st0 = s.reset_session()
+    assert st0.state is FlowState.EMPTY
+    assert st0.event_log[-1] == "reset_session"
+    assert s._df is None
+
+    # 2. From DATA_LOADED
+    csv1 = tmp_path / "ds1.csv"
+    _make_dataset(120, seed=11).to_csv(csv1, index=False)
+    s.load_dataset(str(csv1))
+    assert s.state.state is FlowState.DATA_LOADED
+    st1 = s.reset_session()
+    assert st1.state is FlowState.EMPTY
+    assert st1.csv_path is None
+    assert st1.n_rows is None
+    assert s._df is None
+
+    # 3. From TRAINED -> reload distinct CSV immediately
+    s.load_dataset(str(csv1))
+    s.fix_spec(
+        "target",
+        {"x_num": PredictorType.CONTINUOUS, "x_cat": PredictorType.NOMINAL},
+        target_class=1,
+        class_labels={1: "Bad", 0: "Good"},
+    )
+    s.partition(scheme="holdout", seed=42)
+    s.train("CRT", max_depth=2, min_child_size=10)
+    assert s.state.state is FlowState.TRAINED
+    assert s.active_tree is not None
+
+    st2 = s.reset_session()
+    assert st2.state is FlowState.EMPTY
+    assert s.active_tree is None
+    assert s._df is None
+    assert s._X_train is None and s._X_test is None
+    assert s._imputer is None
+    assert s._last_train_params is None and s._last_train_engine is None
+    assert not s.can_undo_intervention and not s.can_redo_intervention
+    assert len(s.univariate_models) == 0
+
+    csv2 = tmp_path / "ds2.csv"
+    _make_dataset(90, seed=29).to_csv(csv2, index=False)
+    st_reloaded = s.load_dataset(str(csv2))
+    assert st_reloaded.state is FlowState.DATA_LOADED
+    assert st_reloaded.n_rows == 90
+
+
+def test_dec82_mcp_reset_session_and_model_json_xml_exports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEC-82: MCP reset_session, export_model_json, and export_model_xml (memory & disk)."""
+    import xml.etree.ElementTree as ET
+
+    allowed = tmp_path / "allowed"
+    outside = tmp_path / "outside"
+    allowed.mkdir()
+    outside.mkdir()
+    monkeypatch.setenv("TREEGOV_MCP_ROOT", str(allowed))
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+    csv1 = allowed / "m1.csv"
+    csv2 = allowed / "m2.csv"
+    _make_dataset(180, seed=71).to_csv(csv1, index=False)
+    _make_dataset(140, seed=72).to_csv(csv2, index=False)
+
+    mcp_server.load_dataset(str(csv1))
+    mcp_server.fix_spec(
+        target="target",
+        target_class=1,
+        class_labels={"1": "Bad", "0": "Good"},
+        predictors=["x_num", "x_ord", "x_cat"],
+    )
+    mcp_server.partition(scheme="holdout", seed=42)
+    mcp_server.train(engine="CRT", max_depth=2, min_child_size=12)
+
+    # In-memory JSON export
+    raw_json = mcp_server.export_model_json()
+    parsed_json = json.loads(raw_json)
+    assert parsed_json["method"] == "CRT"
+    assert len(parsed_json["nodes"]) >= 1
+    assert parsed_json["params_fingerprint"]
+    assert "governance" in parsed_json
+
+    # In-memory XML export
+    raw_xml = mcp_server.export_model_xml()
+    root = ET.fromstring(raw_xml)
+    assert root.tag == "TreeGovModel"
+    assert root.attrib["method"] == "CRT"
+    assert root.find("Governance") is not None
+    nodes_el = root.find("Nodes")
+    assert nodes_el is not None and len(nodes_el.findall("Node")) == len(parsed_json["nodes"])
+
+    # Disk write JSON + anti-overwrite + path traversal + extension guard
+    json_out = allowed / "model.json"
+    receipt_json = json.loads(mcp_server.export_model_json(output_path=str(json_out)))
+    assert receipt_json["format"] == "json"
+    assert receipt_json["fingerprint"] == parsed_json["params_fingerprint"]
+    assert receipt_json["bytes"] > 0
+    assert json_out.read_bytes()[:3] != b"\xef\xbb\xbf"
+    assert json.loads(json_out.read_text(encoding="utf-8"))["params_fingerprint"] == parsed_json["params_fingerprint"]
+
+    with pytest.raises(ValueError, match="already exists"):
+        mcp_server.export_model_json(output_path=str(json_out))
+    with pytest.raises(ValueError, match="outside authorized root"):
+        mcp_server.export_model_json(output_path=str(outside / "escape.json"))
+    with pytest.raises(ValueError, match="unsupported output file extension"):
+        mcp_server.export_model_json(output_path=str(allowed / "wrong.txt"))
+
+    # Disk write XML + anti-overwrite + path traversal + extension guard
+    xml_out = allowed / "model.xml"
+    receipt_xml = json.loads(mcp_server.export_model_xml(output_path=str(xml_out)))
+    assert receipt_xml["format"] == "xml"
+    assert receipt_xml["fingerprint"] == parsed_json["params_fingerprint"]
+    assert receipt_xml["bytes"] > 0
+    assert xml_out.read_bytes()[:3] != b"\xef\xbb\xbf"
+    parsed_disk_xml = ET.fromstring(xml_out.read_text(encoding="utf-8"))
+    assert parsed_disk_xml.tag == "TreeGovModel"
+    assert parsed_disk_xml.attrib["params_fingerprint"] == parsed_json["params_fingerprint"]
+
+    with pytest.raises(ValueError, match="already exists"):
+        mcp_server.export_model_xml(output_path=str(xml_out))
+    with pytest.raises(ValueError, match="outside authorized root"):
+        mcp_server.export_model_xml(output_path=str(outside / "escape.xml"))
+    with pytest.raises(ValueError, match="unsupported output file extension"):
+        mcp_server.export_model_xml(output_path=str(allowed / "wrong.json"))
+
+    # reset_session clears state, strips train_idx/test_idx, and allows loading csv2
+    reset_st = mcp_server.reset_session()
+    assert reset_st["state"] == "EMPTY"
+    assert "train_idx" not in reset_st and "test_idx" not in reset_st
+    json.dumps(reset_st, allow_nan=False)
+
+    reloaded = mcp_server.load_dataset(str(csv2))
+    assert reloaded["state"] == "DATA_LOADED"
+    assert reloaded["n_rows"] == 140
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+
+def test_dec82_mcp_fastmcp_guards_strict_int_and_docstrings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DEC-82: FastMCP call_tool returns clean trained-model errors, rejects bool-to-int, and updates docstrings."""
+    monkeypatch.setattr(mcp_server, "_session", None)
+
+    async def _run() -> None:
+        # 1. Clean [mcp] requires a trained model errors in EMPTY state (zero Pydantic None crashes)
+        for tool_name in (
+            "export_sql",
+            "export_python",
+            "export_markdown",
+            "export_model_json",
+            "export_model_xml",
+            "get_oos_oot_report",
+            "get_gains_table",
+            "get_classification_matrix",
+        ):
+            with pytest.raises(Exception) as exc_info:
+                await mcp_server.app.call_tool(tool_name, {})
+            msg = str(exc_info.value)
+            assert f"[mcp] {tool_name} requires a trained model" in msg
+            assert "input_value=None" not in msg
+
+        # 2. StrictInt rejects boolean coercion at the FastMCP boundary
+        with pytest.raises(Exception) as bool_exc:
+            await mcp_server.app.call_tool("train", {"engine": "CRT", "max_depth": True})
+        assert "int_type" in str(bool_exc.value) or "valid integer" in str(bool_exc.value)
+
+        with pytest.raises(Exception) as bool_exc2:
+            await mcp_server.app.call_tool("get_data_preview", {"n_rows": True})
+        assert "int_type" in str(bool_exc2.value) or "valid integer" in str(bool_exc2.value)
+
+    asyncio.run(_run())
+
+    # 3. LLM-facing docstrings
+    train_doc = mcp_server.train.__doc__ or ""
+    assert "list_engines()" in train_doc
+    assert "CHAID" in train_doc and "CRT" in train_doc and "QUEST" in train_doc
+    assert "'binary'" in train_doc and "'categorical'" in train_doc
+    assert "'banking'" in train_doc and "'research'" in train_doc
+    assert "custom" not in train_doc.lower()
+
+    gp_doc = mcp_server.grow_and_prune.__doc__ or ""
+    assert "list_engines()" in gp_doc
+    assert "'banking'" in gp_doc and "'research'" in gp_doc
+
+    iv_doc = mcp_server.intervene_node.__doc__ or ""
+    assert "prune_branch" in iv_doc
+    assert "revert_override" in iv_doc
+    assert "redo_override" in iv_doc
+
 
 

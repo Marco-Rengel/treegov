@@ -9075,6 +9075,35 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Cross-References**: `CHANGELOG.md`; `README.md`; `README.es.md`; `docs/9.0_design_phase9_mrm_and_interactive_workbench.md`; `docs/design_decisions.md` (§41); `docs/api.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `AGENTS.md`.
 
+---
+
+### 27/12/2026 — Amendment `DEC-82` Mini-Closure (`fix/mcp-audit-hardening-dec82`): Post-Audit MCP Hardening & Desktop XML/JSON Model Export Fix (`42 → 45` MCP Tools)
+
+**Status**: ✅ Completed on branch **`fix/mcp-audit-hardening-dec82`** — Design-First MRM remediation of all 5 findings from the live `42`-tool MCP & desktop export audit, preserving version **`1.0.0rc10`** (`pyproject.toml`, `frontend_v3/__init__.py`) pending `v1.0.0` Stable & PyPI cutover (`tests/test_exporters.py` 100% untouched; zero automatic `git add`/`commit`/`push`/`tag`).
+
+**Deliverables and Touched Artifacts (Exact Paths)**:
+
+- *Design-First Specification:* `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.12, `DEC-82`), `docs/design_decisions.md` (§42, `DEC-82`).
+- *Finding #1 (CRITICAL — GUI Desktop XML/JSON Model Export Fix):*
+  - `frontend_v3/session_coordinator.py`: added read-only `export_model_json(tree_id=None) -> str` and `export_model_xml(tree_id=None) -> str` raising `ValueError("[coordinator] no trained model available to export")` when no trained model exists.
+  - `frontend_v3/_shell_wiring.py`: updated `export_destination(..., "act_export_model")` to dispatch `.xml` to `coord.export_model_xml(tid)` (well-formed `<TreeGovModel>` XML with `<Nodes>`, splits, PD vectors, and `<Governance>`) and `.json` to `coord.export_model_json(tid)` (full structured JSON model artifact), removing unused `import json`.
+- *Finding #2 (HIGH — Backend + MCP `42 → 45` Tools):*
+  - `backend_v3/session_state.py`: added `_clear_modeling_caches()` and idempotent `Session.reset_session() -> SessionState` clearing `_df` and every modeling/evaluation/override/univariate cache cleanly to `FlowState.EMPTY` (audit event `"reset_session"`), enabling immediate `load_dataset(new_csv)` reload.
+  - `mcp_v3/tools.py`, `mcp_v3/server.py`: registered and implemented `reset_session`, `export_model_json(output_path=None)`, and `export_model_xml(output_path=None)` (**`45 == 45`** via `validate_registry_sync`, Invariant I-4 1:1 `Session` parity), with `TREEGOV_MCP_ROOT` confinement, `.json`/`.xml` suffix allowlists, anti-overwrite (`forbid_existing=True`), atomic UTF-8 without BOM writes, and JSON receipts.
+- *Findings #3, #4 & #5 (MEDIUM & LOW — MCP Protocol Hardening, `StrictInt`, Docstrings & 100% English):*
+  - `mcp_v3/server.py`: guarded all non-optional trained-model exporters and reporting getters (`export_sql`, `export_python`, `export_markdown`, `export_model_json`, `export_model_xml`, `get_oos_oot_report`, `get_gains_table`, `get_classification_matrix`) with explicit `ValueError("[mcp] <tool> requires a trained model")` before backend invocation; annotated all integer tool parameters with `pydantic.StrictInt` (rejecting JSON boolean-to-integer coercion at FastMCP boundary while retaining `_validate_int`); clarified LLM-facing docstrings on `train`, `grow_and_prune`, and `intervene_node`; unified all remaining Spanish comments and `[mcp]` error strings in `mcp_v3/server.py` and `mcp_v3/tools.py` to 100% English.
+- *Tests:* updated tool count assertions (`42 → 45`) and English error matches across `tests/test_mcp_server.py`, `tests/test_mcp_scoring.py`, `tests/test_mcp_tools.py`, `tests/test_mcp_tier_a.py`, `tests/test_phase9_1_backend_mcp.py`, `tests/test_phase9_2_backend_mcp.py`, `tests/test_phase9_3_backend_mcp.py`; added `+3` backend/MCP tests in `tests/test_phase9_4_backend_mcp.py` and `+1` offscreen GUI test in `tests/test_phase9_4_frontend.py`.
+- *Documentation Sync:* `README.md`, `README.es.md`, `docs/philosophy.md`, `docs/philosophy.es.md`, `docs/api.md`, `docs/security_audit.md`, `docs/audit_log.md`, `docs/roadmap.md`, `docs/estado_proyecto.md`, `docs/contexto_para_nueva_sesion.md`, `docs/prompt_para_asistente.md`, `AGENTS.md`, `CHANGELOG.md`.
+
+**Verified Invariants and Metrics**:
+
+1. **Test Suite Reconciliation:** `943` (Phase 9.4) `+ 3` (`test_phase9_4_backend_mcp.py`) `+ 1` (`test_phase9_4_frontend.py`) **`= 947 passed, 0 failed`** across **`49` test files** (`test_packaging.py` `8/8` exit `0`; `tests/test_exporters.py` 100% untouched).
+2. **MCP, Module, Shell & Hygiene Invariants:** **`45` MCP tools** (`45 == 45` via `validate_registry_sync`), `0` Qt in `backend_v3/` & `mcp_v3/`, `47` exact icon SVGs, `EN=1,610 == ES=1,610` (`0` duplicates), `0` production `assert`, `0` Clean Room (`DEC-29`) hits, `0` BOM / `0` CRLF, shell line budgets respected, and `13 == 13` H2 parity across `README.md`/`README.es.md` and `docs/philosophy.md`/`docs/philosophy.es.md`.
+
+**Tests**: **`947 passed, 0 failed`** (`49` test files, `test_packaging.py` `8/8`, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+
+**Cross-References**: `CHANGELOG.md`; `README.md`; `README.es.md`; `docs/philosophy.md`; `docs/philosophy.es.md`; `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.12); `docs/design_decisions.md` (§42); `docs/api.md`; `docs/security_audit.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `AGENTS.md`.
+
 
 
 

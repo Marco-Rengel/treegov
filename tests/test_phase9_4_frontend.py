@@ -3569,3 +3569,64 @@ def test_dec81_pass6_retire_split_polish_univariate_export_and_purge_brand_files
             assert (docs_assets / asset).is_file(), f"Missing official asset: {asset}"
     finally:
         set_language(prev_lang)
+
+
+def test_dec82_gui_act_export_model_json_and_xml_wiring(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """DEC-82 Finding #1: File > Export > Model writes real TreeGovModel XML and full JSON."""
+    import json
+    import xml.etree.ElementTree as ET
+
+    from frontend_v3._shell_wiring import export_destination
+
+    # 1. Untrained SessionCoordinator raises clean ValueError
+    empty_coord = SessionCoordinator()
+    csv_path = _write_sample_csv(tmp_path)
+    empty_tid = empty_coord.open_dataset(str(csv_path))
+    with pytest.raises(ValueError, match="no trained model available to export"):
+        empty_coord.export_model_json(empty_tid)
+    with pytest.raises(ValueError, match="no trained model available to export"):
+        empty_coord.export_model_xml(empty_tid)
+
+    # 2. Trained shell exports real XML (<TreeGovModel>) and full JSON via act_export_model
+    coord, tid = _trained_coordinator(tmp_path, engine="CRT", max_depth=2)
+    shell = WorkbenchShell(coordinator=coord)
+    try:
+        xml_path = tmp_path / "exported_model.xml"
+        json_path = tmp_path / "exported_model.json"
+
+        out_xml = export_destination(shell, "act_export_model", xml_path)
+        assert out_xml == xml_path
+        assert xml_path.is_file()
+        assert xml_path.read_bytes()[:3] != b"\xef\xbb\xbf"
+        root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+        assert root.tag == "TreeGovModel"
+        assert root.attrib["method"] == "CRT"
+        assert root.attrib["params_fingerprint"]
+        gov_el = root.find("Governance")
+        assert gov_el is not None and len(gov_el.findall("Entry")) >= 1
+        nodes_el = root.find("Nodes")
+        assert nodes_el is not None
+        xml_nodes = nodes_el.findall("Node")
+        assert len(xml_nodes) >= 1
+        assert all(
+            (cs := nd.find("ClassStats")) is not None
+            and any("pd_final" in cls.attrib for cls in cs.findall("Class"))
+            for nd in xml_nodes
+        )
+        assert any(nd.find("Split") is not None for nd in xml_nodes)
+
+        out_json = export_destination(shell, "act_export_model", json_path)
+        assert out_json == json_path
+        assert json_path.is_file()
+        assert json_path.read_bytes()[:3] != b"\xef\xbb\xbf"
+        parsed = json.loads(json_path.read_text(encoding="utf-8"))
+        assert parsed["method"] == "CRT"
+        assert parsed["params_fingerprint"] == root.attrib["params_fingerprint"]
+        assert len(parsed["nodes"]) == len(xml_nodes)
+        assert "governance" in parsed
+        assert parsed["governance"]["governance_mode"] in ("BANKING", "RESEARCH", "CUSTOM")
+    finally:
+        shell.close()
+

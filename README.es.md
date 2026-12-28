@@ -10,8 +10,8 @@
   <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc10-0D47A1?style=flat-square" alt="Versión v1.0.0rc10">
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licencia-Apache--2.0-2E7D32?style=flat-square" alt="Licencia Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Pruebas-943%2F943%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 943/943 aprobadas">
-  <img src="https://img.shields.io/badge/MCP-42%20herramientas-1565C0?style=flat-square" alt="MCP 42 herramientas">
+  <img src="https://img.shields.io/badge/Pruebas-947%2F947%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 947/947 aprobadas">
+  <img src="https://img.shields.io/badge/MCP-45%20herramientas-1565C0?style=flat-square" alt="MCP 45 herramientas">
   <img src="https://img.shields.io/badge/Arquitectura-Clean--Room%20White--Box-37474F?style=flat-square" alt="Arquitectura Clean-Room White-Box">
 </p>
 
@@ -20,7 +20,7 @@
   <a href="#resumen-ejecutivo">Resumen</a> ·
   <a href="#capacidades-analíticas-y-de-la-estación-de-trabajo">Capacidades</a> ·
   <a href="#fronteras-metodológicas-conocidas">Fronteras Metodológicas</a> ·
-  <a href="#capa-mcp-local-42-herramientas">Arquitectura y MCP</a> ·
+  <a href="#capa-mcp-local-45-herramientas">Arquitectura y MCP</a> ·
   <a href="#inicio-rápido">Inicio Rápido</a> ·
   <a href="#hitos-arquitectónicos">Hitos</a> ·
   <a href="#referencias-académicas">Referencias</a>
@@ -74,7 +74,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc10 (release candidate)<br/>🧪 943/943 aprobadas · 47 iconos SVG + marca · 42 herramientas MCP · EN=1,610 == ES=1,610<br/>📅 26 dic 2026"]
+    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc10 (release candidate)<br/>🧪 947/947 aprobadas · 47 iconos SVG + marca · 45 herramientas MCP · EN=1,610 == ES=1,610<br/>📅 27 dic 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -97,7 +97,7 @@ TreeGov es una estación de trabajo gráfica y programática diseñada para la *
 - **El código:** cada criterio de partición, estimador de varianza, ajuste de p-valor y métrica de calibración está escrito explícitamente en Python con su cita bibliográfica primaria.
 - **Las decisiones:** los invariantes arquitectónicos, valores por defecto numéricos y compromisos metodológicos constan de forma transparente en [docs/design_decisions.md](docs/design_decisions.md).
 - **El modelo:** cada árbol entrenado o intervenido manualmente porta una huella criptográfica SHA-256 inmutable (actualizada de forma determinista ante cada intervención manual) y un sello inmutable de gobernanza.
-- **La evidencia:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`943` pruebas automatizadas de verificación** (`49` suites) ancladas a oráculos matemáticos verificados a mano y `6` conjuntos de datos públicos de UCI.
+- **La evidencia:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`947` pruebas automatizadas de verificación** (`49` suites) ancladas a oráculos matemáticos verificados a mano y `6` conjuntos de datos públicos de UCI.
 
 ### ¿Por qué TreeGov?
 
@@ -155,12 +155,12 @@ En cumplimiento de la solidez conceptual exigida por SR 11-7 y la transparencia 
 
 ---
 
-## Capa MCP local (42 herramientas)
+## Capa MCP local (45 herramientas)
 
 TreeGov expone su motor analítico a agentes LLM mediante el estándar **Model Context Protocol (MCP)** sobre transporte local `stdio` — completamente *headless* (cero dependencias gráficas), sin telemetría y sin transmisión externa de datos.
 
-- **Paridad Analítica Completa (`42` herramientas sincronizadas):** Las **`42` herramientas** operan sobre la misma sesión analítica utilizada por la Estación de trabajo de escritorio, cubriendo descubrimiento de motores, perfilado de variables, particionado estratificado (*holdout*, validación cruzada $K$-Fold y modo exploratorio, incluida estratificación ponderada), los cuatro motores de árboles (con costes de clasificación errónea y probabilidades a priori activos), poda coste-complejidad automatizada bajo la regla de un error estándar de Breiman (1-SE) y poda interactiva, edición interactiva por nodo (inspección de candidatos, crecimiento dirigido, definición manual de cortes, reordenamiento de hijos y deshacer/rehacer), validación OOS/OOT y monitoreo de estabilidad PSI/CSI, los 6 formatos gobernados de reglas, tablas de ganancias con orden bloqueado al entrenamiento, Estudio de Cribado Univariado Masivo y exportaciones para regresión logística, puntuación por lotes, comparación Champion-Challenger y cálculo ECL IFRS 9 exclusivo de `BANKING`.
-- **Seguridad Local y Controles de Integridad:** Confinamiento estricto del sistema de archivos bajo `TREEGOV_MCP_ROOT` (por defecto el directorio de trabajo actual) para artefactos CSV, Parquet, SQL, JSON y XML; protección contra sobrescritura y contra escritura sobre el archivo de entrada en puntuación por lotes; serialización segura ante concurrencia en las `42` herramientas; validación estricta de números finitos en JSON; validación inmediata de parámetros y gobernanza; y activación desde el arranque del bloqueador de librerías ML de caja negra.
+- **Paridad Analítica Completa (`45` herramientas sincronizadas):** Las **`45` herramientas** operan sobre la misma sesión analítica utilizada por la Estación de trabajo de escritorio, cubriendo descubrimiento de motores, reinicio completo de sesión para flujos con múltiples conjuntos de datos, perfilado de variables, particionado estratificado (*holdout*, validación cruzada $K$-Fold y modo exploratorio, incluida estratificación ponderada), los cuatro motores de árboles (con costes de clasificación errónea y probabilidades a priori activos), poda coste-complejidad automatizada bajo la regla de un error estándar de Breiman (1-SE) y poda interactiva, edición interactiva por nodo (inspección de candidatos, crecimiento dirigido, definición manual de cortes, reordenamiento de hijos y deshacer/rehacer), validación OOS/OOT y monitoreo de estabilidad PSI/CSI, los 6 formatos gobernados de reglas, exportaciones estructuradas de modelos en JSON y XML, tablas de ganancias con orden bloqueado al entrenamiento, Estudio de Cribado Univariado Masivo y exportaciones para regresión logística, puntuación por lotes, comparación Champion-Challenger y cálculo ECL IFRS 9 exclusivo de `BANKING`.
+- **Seguridad Local y Controles de Integridad:** Confinamiento estricto del sistema de archivos bajo `TREEGOV_MCP_ROOT` (por defecto el directorio de trabajo actual) para artefactos CSV, Parquet, SQL, JSON y XML; escritura atómica y protección contra sobrescritura y contra escritura sobre el archivo de entrada en puntuación por lotes y exportaciones; serialización segura ante concurrencia en las `45` herramientas; tipado estricto de enteros en el esquema (rechazando conversión silenciosa de booleanos a enteros) y validación estricta de números finitos en JSON; guardas limpias previas al entrenamiento y validación inmediata de parámetros y gobernanza; y activación desde el arranque del bloqueador de librerías ML de caja negra.
 - **Instalación e Invocación:** `pip install ".[mcp]"` y ejecución mediante `treegov-mcp`.
 
 ### Stack tecnológico
@@ -198,9 +198,9 @@ TreeGov/
 │   └── import_guard.py          # Bloqueador en intérprete de 12 librerías ML de caja negra
 ├── frontend_v3/                 # Estación de trabajo de escritorio PySide6 (cero lógica matemática analítica)
 │   └── resources/               # 47 iconos SVG semánticos y activos oficiales de identidad Claro/Oscuro
-├── mcp_v3/                      # Adaptador MCP local stdio headless (42 herramientas analíticas)
+├── mcp_v3/                      # Adaptador MCP local stdio headless (45 herramientas analíticas)
 ├── docs/                        # Metodología, referencia API, decisiones de gobernanza, auditoría y banners
-├── tests/                       # 49 suites de pruebas (943/943 aprobadas, oráculos matemáticos, benchmark 1M)
+├── tests/                       # 49 suites de pruebas (947/947 aprobadas, oráculos matemáticos, benchmark 1M)
 ├── scripts/                     # Utilidades de descarga UCI y validación reproducible
 ├── CHANGELOG.md                 # Historial cronológico completo de versiones y fases
 ├── treegov.py                   # Punto de entrada CLI headless
@@ -252,7 +252,7 @@ print(s.active_tree.params_fingerprint)
 print(s.get_rules(format="sql", unseen_policy="majority", include_surrogates=True))
 ```
 
-### 5. Servidor MCP Local (`stdio`, 42 Herramientas)
+### 5. Servidor MCP Local (`stdio`, 45 Herramientas)
 
 ```bash
 # Linux / macOS:
@@ -276,7 +276,7 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Resultado esperado: 943 passed, 0 failed
+# Resultado esperado: 947 passed, 0 failed
 ```
 
 ---
@@ -289,12 +289,12 @@ python -m pytest tests -q
 | **Validación, Poda y Estabilidad** | *Holdout* estratificado exacto de Hamilton-Hare, validación cruzada $K$-Fold estratificada, validación OOS/OOT (Hosmer-Lemeshow que preserva empates, Gini, KS, Brier, ROC/PR), poda coste-complejidad ponderada, monitoreo PSI/CSI/caída de Gini e inspección de Ganancias, Resumen y Reglas | Completado |
 | **Exportadores Productivos y Puntuación por Lotes** | Exportadores gobernados en SQL, Python y Markdown (valores `COALESCE`, políticas de categorías no vistas, paridad verificada con SQLite), exportaciones estructuradas de modelos en JSON y XML, puntuación atómica por lotes y comparación aislada Champion-Challenger | Completado |
 | **ECL IFRS 9 y Remediación de Auditoría MRM** | Motor ECL IFRS 9 simplificado a un periodo exclusivo `BANKING` ($\text{PD} \times \text{LGD} \times \text{EAD}$, Etapas 1/2/3 deterministas, descuento EIR), higiene de repositorio, cierre integral de hallazgos críticos de auditoría MRM y paridad bibliográfica verificada | Completado |
-| **Servidor MCP Local** | Adaptador local `stdio` *headless* ampliado hasta **`42` herramientas analíticas sincronizadas**, confinamiento por directorio de trabajo, protección anti-sobrescritura, validación estricta de números finitos en JSON y ejecución segura ante concurrencia | Completado |
+| **Servidor MCP Local** | Adaptador local `stdio` *headless* ampliado hasta **`45` herramientas analíticas sincronizadas** (incluyendo reinicio completo de sesión y exportaciones estructuradas de modelos en JSON y XML), tipado estricto de enteros, guardas limpias previas al entrenamiento, confinamiento por directorio de trabajo, protección anti-sobrescritura, validación estricta de números finitos en JSON y ejecución segura ante concurrencia | Completado |
 | **Arquitectura de la Estación de Trabajo de Escritorio** | Fachada unificada de sesión analítica, persistencia multi-árbol en archivos `.tgproj`, sistema visual accesible WCAG 2.1 AA (`47` iconos SVG semánticos), asistente guiado de modelado en 5 pasos, lienzo interactivo vertical y horizontal y diálogos diagnósticos MRM completos | Completado |
 | **Reglas Extendidas, Subrogados y Modo Exploratorio** | Definición multivariable de roles, particiones sustitutas persistentes en `6` formatos gobernados de reglas, orden de ganancias bloqueado al entrenamiento y modo exploratorio sin partición (100% entrenamiento) con advertencias MRM permanentes | Completado |
 | **Estudio de Cribado Univariado Masivo e Identidad de Marca** | Estudio maestro-detalle autónomo para 1,000+ predictores, validación cruzada $K$-Fold libre de fugas con imputación por pliegue, exportaciones calibradas para regresión logística (CSV, Parquet y ANSI SQL; cero `WOE`/`IV`), jerarquía visual refinada, paridad en modo `RESEARCH` e identidad oficial de marca | Completado |
 | **Registro Extensible de Motores y Completitud Algorítmica** | Registro declarativo de motores de caja blanca, CHAID con $G^2$, re-partición de grupos fusionados y Bonferroni en espacio logarítmico, C&RT Twoing y Ordered Twoing, tamaño mínimo de nodo padre, costes de clasificación errónea y probabilidades a priori activos sellados en huella SHA-256, poda coste-complejidad automatizada bajo la regla de un error estándar de Breiman (1-SE) y reversión de poda, subrogados ponderados $\lambda_w$, estratificación por masa ponderada, paneles dinámicos de parámetros y métricas en vivo en Resumen | Completado |
-| **Crecimiento Interactivo, Proyectos Reproducibles y Pulido Institucional** | Construcción interactiva paso a paso desde el nodo raíz, crecimiento por nodo, selección de predictores y subrogados, definición manual de cortes (continuos, ordinales y nominales), reordenamiento de hijos, imputación por moda de entrenamiento para predictores ordinales, deshacer/rehacer reversible por instantáneas con huella determinista de intervenciones, persistencia completa en archivos `.tgproj` (reabrir y continuar editando sin reentrenar), gobernanza en dos modos (`BANKING` / `RESEARCH`), 5 gráficos diagnósticos ejecutivos MRM (Ganancias acumuladas, KS, ROC/AUC, Tasa de respuesta y Lift) con copia en PNG y sincronización Ganancias ↔ Mapa del Árbol, catálogo de algoritmos en 2 columnas, suite institucional de Ayuda (`26+4` referencias clicables), Estudio Univariado de 2 pestañas, activos oficiales Claro/Oscuro, **`v1.0.0rc10`**, **`943/943` aprobadas** | Completado |
+| **Crecimiento Interactivo, Proyectos Reproducibles y Pulido Institucional** | Construcción interactiva paso a paso desde el nodo raíz, crecimiento por nodo, selección de predictores y subrogados, definición manual de cortes (continuos, ordinales y nominales), reordenamiento de hijos, imputación por moda de entrenamiento para predictores ordinales, deshacer/rehacer reversible por instantáneas con huella determinista de intervenciones, persistencia completa en archivos `.tgproj` (reabrir y continuar editando sin reentrenar), gobernanza en dos modos (`BANKING` / `RESEARCH`), 5 gráficos diagnósticos ejecutivos MRM (Ganancias acumuladas, KS, ROC/AUC, Tasa de respuesta y Lift) con copia en PNG y sincronización Ganancias ↔ Mapa del Árbol, catálogo de algoritmos en 2 columnas, suite institucional de Ayuda (`26+4` referencias clicables), Estudio Univariado de 2 pestañas, activos oficiales Claro/Oscuro, **`v1.0.0rc10`**, **`947/947` aprobadas** | Completado |
 
 Para el historial cronológico completo por fase y versión, consulte [CHANGELOG.md](CHANGELOG.md). Para el plan activo y la deuda técnica diferida, consulte [docs/roadmap.md](docs/roadmap.md).
 
@@ -347,7 +347,7 @@ Para el historial cronológico completo por fase y versión, consulte [CHANGELOG
 | [CHANGELOG.md](CHANGELOG.md) | Historial cronológico completo por fases y versiones (`v1.0.0rc10`, en inglés) |
 | [docs/philosophy.es.md](docs/philosophy.es.md) · [English](docs/philosophy.md) | Principios de gobernanza nativa, diseño bimodal, privacidad y disciplina MRM |
 | [docs/methodology.md](docs/methodology.md) | Fórmulas estadísticas explícitas de caja blanca y bibliografía completa (`26` + `4`) |
-| [docs/api.md](docs/api.md) | API pública estable 1.x en Python, registro de motores, sesión unificada, archivos de proyecto `.tgproj` y MCP local (`42` herramientas) |
+| [docs/api.md](docs/api.md) | API pública estable 1.x en Python, registro de motores, sesión unificada, archivos de proyecto `.tgproj` y MCP local (`45` herramientas) |
 | [docs/design_decisions.md](docs/design_decisions.md) | Registro completo de decisiones arquitectónicas y numéricas |
 | [docs/roadmap.md](docs/roadmap.md) | Hoja de ruta activa (`v1.0.0` estable y PyPI), deuda técnica diferida y plan posterior a v1.0 |
 | [docs/security_audit.md](docs/security_audit.md) | Modelo de amenazas, política de datos sensibles y controles de seguridad MCP/exportación |
