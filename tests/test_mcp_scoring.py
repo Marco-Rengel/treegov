@@ -58,13 +58,13 @@ def test_score_batch_rejects_same_path_and_overwrite(csv_path, tmp_path):
     """score_batch blocks input==output and overwriting an existing CSV."""
     _train_model(csv_path)
 
-    with pytest.raises(ValueError, match="output_path no puede ser igual a csv_path"):
+    with pytest.raises(ValueError, match="output_path cannot be identical to csv_path"):
         server.score_batch(str(csv_path), str(csv_path))
 
     existing_out = tmp_path / "existing.csv"
     existing_out.write_text("sentinel\n1\n", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="sobrescritura bloqueada"):
+    with pytest.raises(ValueError, match="overwrite is blocked"):
         server.score_batch(str(csv_path), str(existing_out))
     assert existing_out.read_text(encoding="utf-8") == "sentinel\n1\n"
 

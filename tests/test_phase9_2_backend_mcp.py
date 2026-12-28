@@ -849,8 +849,8 @@ def test_dec58_logit_boundary_safety_formula_injection_and_scopes(
 def test_dec58_mcp_tool33_and_enriched_get_univariate_trees(mcp_dir: Path) -> None:
     registered = set(server.app._tool_manager._tools.keys())
     validate_registry_sync(registered)
-    assert len(TOOLS) == 42
-    assert len(registered) == 42
+    assert len(TOOLS) == 45
+    assert len(registered) == 45
     assert "list_engines" in registered
     assert "grow_and_prune" in registered
     assert "export_univariate_features" in registered

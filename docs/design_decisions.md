@@ -3360,3 +3360,38 @@ node shading, single-click cost/prior editors, executive `AboutTreeGovDialog`), 
 **References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6, `DEC-73..81`); `docs/api.md`; `docs/roadmap.md`; `docs/audit_log.md` (Phase 9.4 & `v1.0.0rc10` closure, 26/12/2026); `CHANGELOG.md`.
 
 *(Updated on 26/12/2026 to add §41 — Phase 9.4 (`feat/phase9-4-interactive-tree`, `DEC-73..81`, `v1.0.0rc10`, `943/943 PASSED`, `42` MCP tools, `30` backend / `53` frontend / `4` MCP modules, `EN=1,610 == ES=1,610`, `47` icon SVGs).)*
+
+---
+
+## §42. Amendment `DEC-82` — Post-Audit MCP Hardening & Desktop XML/JSON Model Export Fix
+
+**Date:** 27/12/2026 (`fix/mcp-audit-hardening-dec82`, version **`1.0.0rc10`** preserved pending `v1.0.0` Stable cutover).
+
+**Context.** A live guided audit of the `42`-tool MCP server and desktop export workflows on `v1.0.0rc10` uncovered five concrete issues: (1) desktop `File > Export > Model` serialized `ProjectManifestDTO` as JSON even when `.xml` was chosen instead of calling `Session.export_model_json()` / `Session.export_model_xml()`; (2) long-lived MCP sessions lacked a full reset to `FlowState.EMPTY` (`reset_session`) as well as `export_model_json` / `export_model_xml` tools; (3) calling trained-model exporters or non-optional reporting getters before training leaked `None` into FastMCP's Pydantic output validator; (4) standard `int` annotations allowed FastMCP/Pydantic to coerce JSON booleans (`true`/`false`) to `1`/`0` before `_validate_int` ran, and several LLM docstrings omitted valid enum values or actions; and (5) legacy Spanish comments and `[mcp]` error messages remained in `mcp_v3/server.py`.
+
+**Decisions (`DEC-82`).**
+
+1. **Desktop XML/JSON Model Export Fix (`frontend_v3/session_coordinator.py`, `frontend_v3/_shell_wiring.py`):**
+   - Added read-only `SessionCoordinator.export_model_json(tree_id=None) -> str` and `SessionCoordinator.export_model_xml(tree_id=None) -> str`, raising `ValueError("[coordinator] no trained model available to export")` when no active trained tree is available.
+   - Updated `_shell_wiring.export_destination(..., "act_export_model")` to dispatch `.xml` to `coord.export_model_xml(tid)` (producing valid `<TreeGovModel>` XML with `<Nodes>`, splits, PDs, and `<Governance>`) and `.json` to `coord.export_model_json(tid)` (producing full structured model JSON with nodes, method, fingerprint, and governance metadata), written atomically via `export_model_artifact`.
+
+2. **Full Session Reset & Structured Model Export Parity (`backend_v3/session_state.py`, `mcp_v3/tools.py`, `mcp_v3/server.py`, `42 → 45` MCP Tools):**
+   - Added `Session.reset_session() -> SessionState` clearing `_df` and every modeling/evaluation/override/univariate cache idempotently from any `FlowState` (including `EMPTY`), committing to `FlowState.EMPTY` with audit event `"reset_session"`, so a subsequent `load_dataset(new_csv)` succeeds immediately.
+   - Registered and implemented `reset_session`, `export_model_json`, and `export_model_xml` in `mcp_v3/tools.py` and `mcp_v3/server.py` (exact total: **`45` tools**, verified `45 == 45` via `validate_registry_sync` with Invariant I-4 1:1 `Session` method parity).
+   - `export_model_json(output_path=None)` and `export_model_xml(output_path=None)` return the serialized model payload directly when `output_path is None`, or validate strict `TREEGOV_MCP_ROOT` confinement (`allowed_suffixes=(".json",)` / `(".xml",)`, `forbid_existing=True`), write atomically UTF-8 without BOM via temp file + `os.replace`, and return a strict JSON receipt string containing `written_path`, `bytes`, `format`, and `fingerprint`.
+
+3. **Trained-Model Pre-Guards Across Non-Optional MCP Endpoints (`mcp_v3/server.py`):**
+   - Guarded `export_sql`, `export_python`, `export_markdown`, `export_model_json`, `export_model_xml`, `get_oos_oot_report`, `get_gains_table`, and `get_classification_matrix` with explicit `if session.active_tree is None: raise ValueError("[mcp] <tool_name> requires a trained model")` checks prior to invoking backend methods, preventing raw Pydantic `input_value=None` output-validation crashes while keeping backend `Session` semantics unchanged.
+
+4. **Strict Boolean-Safe Integer Schemas & Clarified LLM Docstrings (`mcp_v3/server.py`):**
+   - Annotated integer tool parameters across `mcp_v3/server.py` with `pydantic.StrictInt` (and `list[StrictInt]` where applicable) so FastMCP strictly rejects JSON `true`/`false` at the schema boundary while keeping `_validate_int` intact as defense-in-depth.
+   - Clarified `train` and `grow_and_prune` docstrings (`list_engines()` for engine IDs `CHAID`/`CHAID_EXHAUSTIVE`/`CRT`/`QUEST` and `engine_params`; `target_type` `'binary'`/`'categorical'`; `governance_mode` `'banking'`/`'research'`, removing stale `'custom'` wording from `train`'s public docstring) and updated `intervene_node` docstring to list all actions (`prune_branch`, `revert_override`, `redo_override`).
+
+5. **100% English Consistency in `mcp_v3/` (`mcp_v3/server.py`, `mcp_v3/tools.py`):**
+   - Translated all remaining Spanish comments and `[mcp]` error messages in `mcp_v3/server.py` and `mcp_v3/tools.py` to consistent English and synchronized matching test assertions.
+
+**Consequences.** Desktop `File > Export > Model` now produces valid `<TreeGovModel>` XML and complete JSON model artifacts; MCP expands cleanly from **`42 → 45`** synchronized tools (`45 == 45`) with clean session recycling, structured model export, strict `StrictInt` input typing, zero Pydantic `None`-return crashes, and 100% English code/errors; version remains `1.0.0rc10` ready for final `v1.0.0` Stable & PyPI cutover.
+
+**References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.12, `DEC-82`); `docs/api.md`; `docs/security_audit.md`; `docs/audit_log.md`; `CHANGELOG.md`.
+
+*(Updated on 27/12/2026 to add §42 — Amendment `DEC-82` (`fix/mcp-audit-hardening-dec82`, `45` MCP tools, desktop XML/JSON model export fix, `reset_session`, `StrictInt`, trained-model guards, 100% English `mcp_v3/`).)*

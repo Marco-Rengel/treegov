@@ -91,7 +91,7 @@ Estas son las reglas que **NO debes violar** en tus recomendaciones:
 
 ## 5. Estado actual del proyecto
 
-**Estado vigente (al 26/12/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)**, **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)**, **Fase `8.0` completa (Olas 1–4, `DEC-01..51`, `§34`–`§37`)**, **Fase `9.1` (`DEC-52..55`, `§38`)**, **Fase `9.2` (`DEC-56..65`, `§39`, cierre de `MAY-02`)**, **Fase `9.3` (`DEC-66..72`, `§40`)** y **Fase `9.4` (`DEC-73..81`, `§41`)** están cerradas en **`feat/phase9-4-interactive-tree`** con corte a release candidate **`v1.0.0rc10`** (contacto `marcrengel@gmail.com` en `pyproject.toml`) y suite **`943/943 PASSED`** (`49` archivos de prueba, `test_packaging.py` `8/8`, ejecutado en `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). En **Fase 9.4** se entregaron la costura `TreeBuilder` (`prepare`/`grow_from`), `backend_v3/_session_structure.py` (`30` módulos en `backend_v3/`, `0` Qt), `score_split` en los motores, crecimiento y edición interactiva por nodo (`grow_one_level`, `grow_branch`, `remove_branch`, `remove_one_level`, `move_node_sibling`, `list_node_candidates`, `select_predictor`, `select_surrogate`, `preview_split`, `define_split`), deshacer/rehacer reversible por instantáneas `Ctrl+Z`/`Ctrl+Y` con huella canónica `<base_fp>-iN`, modo solo raíz `max_depth=0`, imputación por moda de entrenamiento para todos los predictores `ORDINAL`, persistencia completa `.tgproj` v2 con rehidratación viva no destructiva, desglose real por nodo en `Testing`/`OOT`, GUI de escritorio en 2 modos oficiales (`BANKING`/`RESEARCH`) + salvaguarda automática *fail-closed* `CUSTOM` en backend/MCP, **`42` herramientas MCP** (`4` módulos en `mcp_v3/`, `42 == 42`), **`53` módulos vivos en `frontend_v3/`** (`29` objetos DTO, `help_dialogs.py`, `_shell_interactive_wiring.py`, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`), 5 gráficos diagnósticos MRM (`Ganancias`, `KS`, `ROC/AUC`, `Tasa de respuesta`, `Lift`), Catálogo Maestro-Detalle de Algoritmos en 2 columnas, Estudio Univariado de 2 pestañas, **`47` iconos SVG exactos** + marca oficial transparente Claro/Oscuro y banners GitHub, **`EN=1,610 == ES=1,610`**, `26` referencias académicas + `4` regulatorias y `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` promovido a **`AS-BUILT — PHASE 9.1–9.4 COMPLETED (DEC-52..81, v1.0.0rc10)`**. **Próximo paso:** recorrido guiado y auditoría en vivo de las **`42` herramientas MCP** sobre `treegov-mcp` → integración en `main` y corte **`v1.0.0` estable y publicación en PyPI**. **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
+**Estado vigente (al 27/12/2026).** Fases 0 a 7, Fase 3.12, **Fase 1 (Limpieza e Higiene del Repositorio)**, **Fase 2 (Remediación Integral MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`)**, **Fase `8.0` completa (Olas 1–4, `DEC-01..51`, `§34`–`§37`)**, **Fase `9.1` (`DEC-52..55`, `§38`)**, **Fase `9.2` (`DEC-56..65`, `§39`, cierre de `MAY-02`)**, **Fase `9.3` (`DEC-66..72`, `§40`)**, **Fase `9.4` (`DEC-73..81`, `§41`)** y **Enmienda post-auditoría `DEC-82` (`§42`)** están cerradas en **`fix/mcp-audit-hardening-dec82`** manteniendo release candidate **`v1.0.0rc10`** (contacto `marcrengel@gmail.com` en `pyproject.toml`) y suite **`947/947 PASSED`** (`49` archivos de prueba, `test_packaging.py` `8/8`, ejecutado en `$env:LOCALAPPDATA\venvs\treegov-311`, Python 3.11.9). En **Enmienda `DEC-82`** se corrigió el cableado GUI `File > Export > Model` hacia `export_model_json`/`export_model_xml` reales (`<TreeGovModel>` XML y JSON estructurado), se añadió `Session.reset_session()`, se amplió `mcp_v3/` a **`45` herramientas MCP** (`45 == 45`, añadiendo `reset_session`, `export_model_json`, `export_model_xml`), se blindaron los exportadores y consultas no opcionales frente a retornos `None`, se aplicó `pydantic.StrictInt` contra coerción `bool -> int`, se clarificaron los docstrings LLM y se unificó `mcp_v3/` al 100% en inglés, completando la entrega de Fase 9.4 (`30` módulos en `backend_v3/`, `53` módulos vivos en `frontend_v3/`, `4` módulos en `mcp_v3/`, `29` DTOs, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `47` iconos SVG exactos + marca oficial transparente Claro/Oscuro y banners GitHub, `EN=1,610 == ES=1,610`, `26` referencias académicas + `4` regulatorias). **Próximo paso:** integración en `main` → corte **`v1.0.0` estable y publicación en PyPI**. **Herramienta activa vigente (desde 28/11/2026):** **Antigravity + Antigravity IDE** (Orquestador + chats limpios por sesión/ola); registro histórico conservado de OpenCode v2.2.5 y Aider 0.86.2 en `pipx`.
 
 **Narrativa histórica de fases cerradas.** El detalle sub-fase por
 sub-fase, con sus conteos de suite y fechas de cierre, vive en
@@ -426,26 +426,28 @@ En el repo `<RUTA_LOCAL_DEL_REPO>`:
 
 ## 9. Primer mensaje sugerido al iniciar chat nuevo
 
-> "Retomamos TreeGov. Soy Marco. Estado al 26/12/2026: Fases 0 a 7.0, Fase
+> "Retomamos TreeGov. Soy Marco. Estado al 27/12/2026: Fases 0 a 7.0, Fase
 > 3.12, Fase 1 (Higiene, 3.49 GB → 6.12 MB), Fase 2 (Remediación MRM
 > `2A`–`2I`, **16/16 `CRIT` + `MEN-05`** cerrados), **Fase `8.0` completa
 > (Olas 1–4, `§34`–`§37`, `DEC-01..51`)**, **Fase `9.1` (`§38`, `DEC-52..55`)**,
-> **Fase `9.2` (`§39`, `DEC-56..65`)**, **Fase `9.3` (`§40`, `DEC-66..72`)** y
-> **Fase `9.4` (`§41`, `DEC-73..81`, `v1.0.0rc10`)** cerradas en
-> **`feat/phase9-4-interactive-tree`**: `30` módulos en `backend_v3/` (incl.
-> `_session_structure.py` y `.tgproj` v2), `53` módulos vivos en `frontend_v3/`
+> **Fase `9.2` (`§39`, `DEC-56..65`)**, **Fase `9.3` (`§40`, `DEC-66..72`)**,
+> **Fase `9.4` (`§41`, `DEC-73..81`, `v1.0.0rc10`)** y **Enmienda `DEC-82`
+> (`§42`)** cerradas en **`fix/mcp-audit-hardening-dec82`**: `30` módulos en
+> `backend_v3/` (incl. `_session_structure.py`, `Session.reset_session()` y
+> `.tgproj` v2), `53` módulos vivos en `frontend_v3/`
 > (`workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`,
 > `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`,
-> `help_dialogs.py`), `4` módulos en `mcp_v3/` con **`42` herramientas MCP**
-> (`42 == 42`), **`47` iconos SVG exactos** + marca oficial transparente
-> Claro/Oscuro y banners GitHub, **`EN=1,610 == ES=1,610`**, `26` referencias
-> académicas + `4` regulatorias, `docs/8.0` vigente y `docs/9.0` actualizado a
-> **`AS-BUILT — PHASE 9.1–9.4 COMPLETED (DEC-52..81, v1.0.0rc10)`**. Suite
-> **`943/943 PASSED`** (`49` archivos en `$env:LOCALAPPDATA\venvs\treegov-311`,
-> `test_packaging.py` `8/8`, versión **`1.0.0rc10`**). Herramienta activa:
-> **Antigravity + Antigravity IDE**. Próximo paso: recorrido guiado y auditoría
-> MCP en vivo (`42` herramientas) → corte **`v1.0.0` estable y publicación en
-> PyPI**."
+> `help_dialogs.py`, exportación real XML/JSON en `File > Export > Model`),
+> `4` módulos en `mcp_v3/` con **`45` herramientas MCP** (`45 == 45`,
+> `reset_session`, `export_model_json`, `export_model_xml`, `StrictInt`,
+> guardas limpias y 100% inglés), **`47` iconos SVG exactos** + marca oficial
+> transparente Claro/Oscuro y banners GitHub, **`EN=1,610 == ES=1,610`**,
+> `26` referencias académicas + `4` regulatorias, `docs/8.0` vigente y
+> `docs/9.0` actualizado con `§6.12` (`DEC-82`). Suite **`947/947 PASSED`**
+> (`49` archivos en `$env:LOCALAPPDATA\venvs\treegov-311`, `test_packaging.py`
+> `8/8`, versión **`1.0.0rc10`**). Herramienta activa: **Antigravity +
+> Antigravity IDE**. Próximo paso: integración en `main` → corte **`v1.0.0`
+> estable y publicación en PyPI**."
 
 ---
 

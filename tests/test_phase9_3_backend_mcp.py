@@ -1575,8 +1575,8 @@ class TestPhase93McpParity:
     ) -> None:
         monkeypatch.setattr(mcp_server, "_session", None)
         registered = set(mcp_server.app._tool_manager._tools.keys())
-        assert len(TOOLS) == 42
-        assert len(registered) == 42
+        assert len(TOOLS) == 45
+        assert len(registered) == 45
         assert {"list_engines", "grow_and_prune"} <= registered
         validate_registry_sync(registered)
 

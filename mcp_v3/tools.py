@@ -27,11 +27,17 @@ class ToolDescriptor:
 
 
 TOOLS: tuple[ToolDescriptor, ...] = (
-    # --- Grupo A: Estado y lectura del dataset ---
+    # --- Group A: State and dataset reading ---
     ToolDescriptor(
         name="get_session_state",
         description="Current FlowState and a summary of the session.",
         method_name="state",
+        min_state=FlowState.EMPTY,
+    ),
+    ToolDescriptor(
+        name="reset_session",
+        description="Reset session completely to EMPTY, clearing the dataset and all caches.",
+        method_name="reset_session",
         min_state=FlowState.EMPTY,
     ),
     ToolDescriptor(
@@ -77,7 +83,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         min_state=FlowState.DATA_LOADED,
     ),
 
-    # --- Grupo B: Configuración y partición ---
+    # --- Group B: Specification and partitioning ---
     ToolDescriptor(
         name="fix_spec",
         description="Fix target, class labels, predictors, weight_col, population_col.",
@@ -97,7 +103,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         min_state=FlowState.DATA_LOADED,
     ),
 
-    # --- Grupo C: Entrenamiento y evaluación ---
+    # --- Group C: Training and evaluation ---
     ToolDescriptor(
         name="train",
         description="Train the tree using a named engine.",
@@ -135,7 +141,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         min_state=FlowState.TRAINED,
     ),
 
-    # --- Grupo D: Interacción ---
+    # --- Group D: Interaction and pruning ---
     ToolDescriptor(
         name="get_prune_sequence",
         description="Cost-complexity pruning sequence.",
@@ -150,12 +156,12 @@ TOOLS: tuple[ToolDescriptor, ...] = (
     ),
     ToolDescriptor(
         name="intervene_node",
-        description="Manual intervention on a node (prune_branch).",
+        description="Manual intervention on a node (prune_branch, revert_override, redo_override).",
         method_name="intervene_node",
         min_state=FlowState.TRAINED,
     ),
 
-    # --- Grupo E: OOT ---
+    # --- Group E: Out-of-Time (OOT) validation ---
     ToolDescriptor(
         name="load_oot",
         description="Load out-of-time cohort.",
@@ -169,7 +175,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         min_state=FlowState.OOT_LOADED,
     ),
 
-    # --- Grupo F: Exportadores ---
+    # --- Group F: Exporters ---
     ToolDescriptor(
         name="export_sql",
         description="Export as ANSI SQL.",
@@ -188,8 +194,20 @@ TOOLS: tuple[ToolDescriptor, ...] = (
         method_name="export_to_markdown",
         min_state=FlowState.TRAINED,
     ),
+    ToolDescriptor(
+        name="export_model_json",
+        description="Export the active trained model structure and governance metadata as JSON.",
+        method_name="export_model_json",
+        min_state=FlowState.TRAINED,
+    ),
+    ToolDescriptor(
+        name="export_model_xml",
+        description="Export the active trained model structure and governance metadata as XML.",
+        method_name="export_model_xml",
+        min_state=FlowState.TRAINED,
+    ),
 
-    # --- Grupo G: Scoring y Champion-Challenger (Fase 6) ---
+    # --- Group G: Batch scoring and Champion-Challenger (Phase 6) ---
     ToolDescriptor(
         name="score_batch",
         description="Score a CSV file in chunks using the trained model.",

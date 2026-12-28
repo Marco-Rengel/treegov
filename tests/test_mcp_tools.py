@@ -70,10 +70,13 @@ def test_json_dumps_allow_nan_false_never_raises():
 
 # --- Registro de herramientas ---
 
-def test_tools_registry_has_38_tools():
-    assert len(TOOLS) == 42
+def test_tools_registry_has_45_tools():
+    assert len(TOOLS) == 45
     names = {t.name for t in TOOLS}
     assert {
+        "reset_session",
+        "export_model_json",
+        "export_model_xml",
         "list_engines",
         "grow_and_prune",
         "describe_all_variables",

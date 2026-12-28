@@ -312,22 +312,21 @@ entorno. Verificar que el modelo es Kimi K3 y el nivel es `high`.
 
 ## Estado de release
 
-**Versión vigente del repositorio:** release candidate **`treegov 1.0.0rc10`** (26/12/2026, rama `feat/phase9-4-interactive-tree`, cerrando **Fase 9.4 `DEC-73..81`**; el corte estable `v1.0.0` y publicación en PyPI siguen a la auditoría guiada en vivo de las `42` herramientas MCP).
+**Versión vigente del repositorio:** release candidate **`treegov 1.0.0rc10`** (27/12/2026, rama `fix/mcp-audit-hardening-dec82`, cerrando **Fase 9.4 `DEC-73..81`** y la enmienda de endurecimiento post-auditoría **`DEC-82`**; el corte estable `v1.0.0` y publicación en PyPI siguen a la integración en `main` y verificación de wheel).
 URL: https://pypi.org/project/treegov/
 
 **Histórico de tags de git verificados (`git show-ref --tags`):** `v1.0.0a1` a `v1.0.0a6`, `v1.0.0rc1`, `v1.0.0rc2`, `v1.0.0rc4`, `v1.0.0rc5`, `v1.0.0rc6` (08/11/2026), `v1.0.0rc7` (14/11/2026), `v1.0.0rc8` (20/11/2026, tag histórico en GitHub sin subida a PyPI) y `v1.0.0rc9` (20/11/2026).
 
-**Protocolo PyPI (Actualizado 26/12/2026).** PyPI congela el README en el momento del upload. Los cambios puramente cosméticos no disparan publicación inmediata. La Fase 9.4 (`v1.0.0rc10`, **`943/943 PASSED`**, `42` herramientas MCP) prepara el corte final hacia **`v1.0.0` estable** en PyPI tras concluir la auditoría MCP en vivo y la verificación del wheel.
+**Protocolo PyPI (Actualizado 27/12/2026).** PyPI congela el README en el momento del upload. Los cambios puramente cosméticos no disparan publicación inmediata. La Fase 9.4 + Enmienda `DEC-82` (`v1.0.0rc10`, **`947/947 PASSED`**, **`45` herramientas MCP**) prepara el corte final hacia **`v1.0.0` estable** en PyPI tras concluir la integración en `main` y la verificación del wheel.
 
-Contenido del paquete: `backend_v3` (`30` módulos: capa analítica incl. `_session_structure.py`, `engine_registry.py`, `_session_univariate.py` y `project_io.py` v2) + `frontend_v3` (GUI v2 PySide6 por defecto, `53` módulos vivos + `47` iconos SVG duotono + `resources/brand/`, `EN=1,610 == ES=1,610`) + `mcp_v3` (capa MCP, `4` módulos, `42` herramientas) + `treegov.py`/`treegov_gui.py`/`treegov_mcp.py`.
+Contenido del paquete: `backend_v3` (`30` módulos: capa analítica incl. `_session_structure.py`, `Session.reset_session()`, `engine_registry.py`, `_session_univariate.py` y `project_io.py` v2) + `frontend_v3` (GUI v2 PySide6 por defecto, `53` módulos vivos + exportación real XML/JSON en `File > Export > Model` + `47` iconos SVG duotono + `resources/brand/`, `EN=1,610 == ES=1,610`) + `mcp_v3` (capa MCP, `4` módulos, **`45` herramientas** con `reset_session`, `export_model_json`, `export_model_xml`, `StrictInt`, guardas limpias y 100% inglés) + `treegov.py`/`treegov_gui.py`/`treegov_mcp.py`.
 
 ## Próximos pasos
 
-**Fase 1 (Higiene), Fase 2 (Remediación MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`), Fase 8.0 completa — Olas 1–4 (`DEC-01..51`, `§34`–`§37`), Fase 9.1 (`DEC-52..55`, `§38`), Fase 9.2 (`DEC-56..65`, `§39`), Fase 9.3 (`DEC-66..72`, `§40`) y Fase 9.4 (`feat/phase9-4-interactive-tree`, `v1.0.0rc10`, `943/943 PASSED`, `42` herramientas MCP, `30` módulos `backend_v3/`, `53` módulos vivos `frontend_v3/`, `4` módulos `mcp_v3/`, `47` iconos SVG exactos + marca oficial transparente Claro/Oscuro y banners GitHub, `EN=1,610 == ES=1,610`, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `DEC-73..81`, `§41`, `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` promovido a `AS-BUILT — PHASE 9.1–9.4 COMPLETED`) completadas (26/12/2026).**
+**Fase 1 (Higiene), Fase 2 (Remediación MRM `2A`–`2I`, `16/16 CRIT` + `MEN-05`), Fase 8.0 completa — Olas 1–4 (`DEC-01..51`, `§34`–`§37`), Fase 9.1 (`DEC-52..55`, `§38`), Fase 9.2 (`DEC-56..65`, `§39`), Fase 9.3 (`DEC-66..72`, `§40`), Fase 9.4 (`DEC-73..81`, `§41`) y Enmienda `DEC-82` (`fix/mcp-audit-hardening-dec82`, `v1.0.0rc10`, `947/947 PASSED`, `45` herramientas MCP, `30` módulos `backend_v3/`, `53` módulos vivos `frontend_v3/`, `4` módulos `mcp_v3/`, `47` iconos SVG exactos + marca oficial transparente Claro/Oscuro y banners GitHub, `EN=1,610 == ES=1,610`, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `§42`) completadas (27/12/2026).**
 
-1. **Integración humana de Fase 9.4 (`v1.0.0rc10`):** revisar e integrar `feat/phase9-4-interactive-tree` en `main`.
-2. **Recorrido guiado y auditoría MCP en vivo (`42` herramientas):** validar extremo a extremo el servidor *headless* `treegov-mcp` sobre todas las `42` herramientas (incluyendo las 4 herramientas interactivas de Fase 9.4 y deshacer/rehacer vía `intervene_node`).
-3. **Corte `v1.0.0` estable y publicación en PyPI:** ejecutar la verificación de wheel (`47` iconos SVG + `resources/brand/*` + 3 módulos raíz), crear el tag `v1.0.0` y publicar en PyPI, seguido del backlog post-v1.0 (`docs/roadmap.md`) y la decisión de distribución (C1).
+1. **Integración humana de `DEC-82` (`v1.0.0rc10`):** revisar e integrar `fix/mcp-audit-hardening-dec82` en `main`.
+2. **Corte `v1.0.0` estable y publicación en PyPI:** ejecutar la verificación de wheel (`47` iconos SVG + `resources/brand/*` + 3 módulos raíz), crear el tag `v1.0.0` y publicar en PyPI, seguido del backlog post-v1.0 (`docs/roadmap.md`) y la decisión de distribución (C1).
 
 **Deudas diferidas históricas (registradas en `docs/roadmap.md` §Deferred):**
 - Inventario `F1` Fase 3: `MAY-01`–`MAY-10` y `MEN-01`–`MEN-08` (ver tabla detallada en `docs/roadmap.md`).

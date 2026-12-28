@@ -7,9 +7,11 @@ all data on the local machine.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
+import tempfile
 import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -17,6 +19,7 @@ from typing import Any
 
 import numpy as np
 from mcp.server.fastmcp import FastMCP
+from pydantic import StrictInt
 
 from backend_v3.session_state import Session
 from backend_v3.tree_builder import BASEL_PD_FLOOR_MIN, classify_governance_mode
@@ -25,7 +28,7 @@ from mcp_v3.dto import _jsonable
 
 logger = logging.getLogger(__name__)
 
-# El proceso MCP tiene una única sesión en memoria protegida por un RLock.
+# The MCP process maintains a single in-memory session guarded by an RLock.
 _session: Session | None = None
 _session_lock = threading.RLock()
 
@@ -45,7 +48,7 @@ def _get_allowed_root() -> Path:
         root = Path(env_val).expanduser().resolve()
         if not root.exists() or not root.is_dir():
             raise ValueError(
-                "[mcp] TREEGOV_MCP_ROOT no es un directorio válido"
+                "[mcp] TREEGOV_MCP_ROOT is not a valid directory"
             )
         return root
     return Path.cwd().resolve()
@@ -63,7 +66,7 @@ def _resolve_csv_path(
         or not raw_path.strip()
         or "\x00" in raw_path
     ):
-        raise ValueError("[mcp] ruta de archivo inválida")
+        raise ValueError("[mcp] invalid file path")
 
     allowed_root = _get_allowed_root()
     candidate = Path(raw_path).expanduser()
@@ -76,29 +79,44 @@ def _resolve_csv_path(
         resolved.relative_to(allowed_root)
     except ValueError as exc:
         raise ValueError(
-            f"[mcp] ruta fuera del directorio autorizado: {raw_path!r}"
+            f"[mcp] path outside authorized root: {raw_path!r}"
         ) from exc
 
     if resolved.suffix.lower() != ".csv":
         raise ValueError(
-            f"[mcp] solo se permiten archivos .csv: {raw_path!r}"
+            f"[mcp] only .csv files are allowed: {raw_path!r}"
         )
 
     if must_exist and not (resolved.exists() and resolved.is_file()):
-        raise ValueError(f"[mcp] archivo CSV inexistente: {raw_path!r}")
+        raise ValueError(f"[mcp] CSV file does not exist: {raw_path!r}")
 
     if forbid_existing:
         if not (resolved.parent.exists() and resolved.parent.is_dir()):
             raise ValueError(
-                f"[mcp] directorio de salida inexistente: {raw_path!r}"
+                f"[mcp] output directory does not exist: {raw_path!r}"
             )
         if resolved.exists():
             raise ValueError(
-                "[mcp] el archivo de salida ya existe; sobrescritura "
-                "bloqueada por política de seguridad"
+                "[mcp] output file already exists; overwrite is blocked by security policy"
             )
 
     return resolved
+
+
+def _atomic_write_utf8(target: Path, content: str) -> int:
+    """Write UTF-8 text (no BOM, LF) atomically via temp file + os.replace."""
+    normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+    encoded = normalized.encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(encoded)
+        os.replace(tmp_name, target)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+    return len(encoded)
 
 
 def _resolve_output_path(
@@ -162,16 +180,16 @@ def _validate_int(
         value, (int, np.integer)
     ):
         raise ValueError(
-            f"[mcp] {name} debe ser un entero (recibido: {value!r})"
+            f"[mcp] {name} must be an integer (received: {value!r})"
         )
     ival = int(value)
     if min_val is not None and ival < min_val:
         raise ValueError(
-            f"[mcp] {name} debe ser >= {min_val} (recibido: {ival})"
+            f"[mcp] {name} must be >= {min_val} (received: {ival})"
         )
     if max_val is not None and ival > max_val:
         raise ValueError(
-            f"[mcp] {name} debe ser <= {max_val} (recibido: {ival})"
+            f"[mcp] {name} must be <= {max_val} (received: {ival})"
         )
     return ival
 
@@ -190,30 +208,30 @@ def _validate_float(
         value, (int, float, np.integer, np.floating)
     ):
         raise ValueError(
-            f"[mcp] {name} debe ser un número finito (recibido: {value!r})"
+            f"[mcp] {name} must be a finite number (received: {value!r})"
         )
     fval = float(value)
     if not math.isfinite(fval):
         raise ValueError(
-            f"[mcp] {name} debe ser un número finito (recibido: {value!r})"
+            f"[mcp] {name} must be a finite number (received: {value!r})"
         )
     if min_val is not None:
         if strict_min and not (fval > min_val):
             raise ValueError(
-                f"[mcp] {name} debe ser > {min_val} (recibido: {fval})"
+                f"[mcp] {name} must be > {min_val} (received: {fval})"
             )
         if not strict_min and not (fval >= min_val):
             raise ValueError(
-                f"[mcp] {name} debe ser >= {min_val} (recibido: {fval})"
+                f"[mcp] {name} must be >= {min_val} (received: {fval})"
             )
     if max_val is not None:
         if strict_max and not (fval < max_val):
             raise ValueError(
-                f"[mcp] {name} debe ser < {max_val} (recibido: {fval})"
+                f"[mcp] {name} must be < {max_val} (received: {fval})"
             )
         if not strict_max and not (fval <= max_val):
             raise ValueError(
-                f"[mcp] {name} debe ser <= {max_val} (recibido: {fval})"
+                f"[mcp] {name} must be <= {max_val} (received: {fval})"
             )
     return fval
 
@@ -242,7 +260,7 @@ def _coerce_target_value(raw_val: Any, observed: list[Any]) -> Any:
     has_bool_obs = any(isinstance(val, bool) for val in norm_obs)
     if isinstance(raw_val, (bool, np.bool_)) and not has_bool_obs:
         raise ValueError(
-            f"[mcp] valor booleano no admitido como clase del target: {raw_val!r}"
+            f"[mcp] boolean value is not allowed as a target class: {raw_val!r}"
         )
 
     raw_is_bool = isinstance(raw_val, (bool, np.bool_))
@@ -271,7 +289,7 @@ def _coerce_target_value(raw_val: Any, observed: list[Any]) -> Any:
 
 app = FastMCP("TreeGov")
 
-# --- Grupo A: Estado y lectura ---
+# --- Group A: State and dataset inspection ---
 
 
 @app.tool()
@@ -286,6 +304,16 @@ def get_session_state() -> dict:
     """Current FlowState and a summary of the session."""
     with _session_lock:
         st = _jsonable(_get_session().state)
+        st.pop("train_idx", None)
+        st.pop("test_idx", None)
+        return st
+
+
+@app.tool()
+def reset_session() -> dict:
+    """Reset the session completely to EMPTY, clearing the dataset and all caches."""
+    with _session_lock:
+        st = _jsonable(_get_session().reset_session())
         st.pop("train_idx", None)
         st.pop("test_idx", None)
         return st
@@ -309,7 +337,7 @@ def describe_dataset() -> dict:
 
 @app.tool()
 def describe_all_variables(
-    max_categories: int = 200,
+    max_categories: StrictInt = 200,
     promote_target: bool = False,
 ) -> list[dict]:
     """Return read-only profiling metadata for every column in the loaded dataset."""
@@ -330,7 +358,7 @@ def describe_all_variables(
 
 
 @app.tool()
-def get_data_preview(n_rows: int = 50) -> dict:
+def get_data_preview(n_rows: StrictInt = 50) -> dict:
     """Raw JSON-native preview of the CSV."""
     n_rows = _validate_int("n_rows", n_rows, min_val=1, max_val=5000)
     with _session_lock:
@@ -358,13 +386,13 @@ def describe_population_column(col: str) -> dict:
         return _jsonable(_get_session().describe_population_column(col))
 
 
-# --- Grupo B: Configuración y partición ---
+# --- Group B: Specification and partitioning ---
 
 
 @app.tool()
 def fix_spec(
     target: str,
-    target_class: int | str,
+    target_class: StrictInt | str,
     class_labels: dict[str, str],
     predictors: list[str] | None = None,
     weight_col: str | None = None,
@@ -454,9 +482,9 @@ def fix_spec(
 @app.tool()
 def partition(
     train_frac: float = 0.7,
-    seed: int = 42,
+    seed: StrictInt = 42,
     scheme: str = "holdout",
-    k: int = 5,
+    k: StrictInt = 5,
     stratify_by: str = "count",
 ) -> dict:
     """Stratified holdout, K-fold CV, or full-dataset (none) partition."""
@@ -527,7 +555,7 @@ def reset_to_data_loaded() -> dict:
         return _jsonable(_get_session().reset_to_data_loaded())
 
 
-# --- Grupo C: Entrenamiento y evaluación ---
+# --- Group C: Training and evaluation ---
 
 
 def _resolve_mcp_train_args(
@@ -671,16 +699,21 @@ def _resolve_mcp_train_args(
 def train(
     engine: str,
     target_type: str = "binary",
-    max_depth: int = 4,
-    min_child_size: int = 50,
+    max_depth: StrictInt = 4,
+    min_child_size: StrictInt = 50,
     min_child_weight: float | None = None,
     governance_mode: str = "banking",
     pd_floor: float | None = None,
     apply_jeffreys: bool | None = None,
-    min_parent_size: int | None = None,
+    min_parent_size: StrictInt | None = None,
     engine_params: dict[str, Any] | None = None,
 ) -> dict:
-    """Train the tree using a named engine under banking, research, or custom mode."""
+    """Train a white-box decision tree on the active partition.
+
+    Call list_engines() for valid engine IDs ('CHAID', 'CHAID_EXHAUSTIVE',
+    'CRT', 'QUEST') and engine_params. Valid target_type values: 'binary',
+    'categorical'. Valid governance_mode values: 'banking', 'research'.
+    """
     (
         tt,
         resolved_pd_floor,
@@ -721,9 +754,9 @@ def train(
 def grow_and_prune(
     engine: str,
     target_type: str = "binary",
-    max_depth: int | None = None,
-    min_parent_size: int | None = None,
-    min_child_size: int = 50,
+    max_depth: StrictInt | None = None,
+    min_parent_size: StrictInt | None = None,
+    min_child_size: StrictInt = 50,
     min_child_weight: float | None = None,
     governance_mode: str = "banking",
     pd_floor: float | None = None,
@@ -731,7 +764,12 @@ def grow_and_prune(
     engine_params: dict[str, Any] | None = None,
     se_multiplier: float = 1.0,
 ) -> dict:
-    """Grow a maximal tree and automatically apply Breiman m-SE cost-complexity pruning."""
+    """Grow a maximal tree and automatically apply Breiman m-SE cost-complexity pruning.
+
+    Call list_engines() for valid engine IDs ('CHAID', 'CHAID_EXHAUSTIVE',
+    'CRT', 'QUEST') and engine_params. Valid target_type values: 'binary',
+    'categorical'. Valid governance_mode values: 'banking', 'research'.
+    """
     (
         tt,
         resolved_pd_floor,
@@ -779,7 +817,7 @@ def grow_and_prune(
 
 
 @app.tool()
-def evaluate_oos(n_groups: int | None = None) -> dict:
+def evaluate_oos(n_groups: StrictInt | None = None) -> dict:
     """Compute OOS metrics."""
     if n_groups is not None:
         n_groups = _validate_int("n_groups", n_groups, min_val=3, max_val=100)
@@ -795,16 +833,19 @@ def evaluate_oos(n_groups: int | None = None) -> dict:
 def get_oos_oot_report() -> dict:
     """Flat DTO of the OOS/OOT report."""
     with _session_lock:
-        return _jsonable(_get_session().get_oos_oot_report())
+        session = _get_session()
+        if session.active_tree is None:
+            raise ValueError("[mcp] get_oos_oot_report requires a trained model")
+        return _jsonable(session.get_oos_oot_report())
 
 
 @app.tool()
 def get_gains_table(
     partition: str = "oos",
     by: str = "leaf",
-    n_buckets: int = 10,
+    n_buckets: StrictInt = 10,
     tie: str = "preserve",
-    seed: int | None = None,
+    seed: StrictInt | None = None,
     hold_training_order: bool = False,
 ) -> dict:
     """Gains table by leaf or bucket, optionally locked to Training order."""
@@ -817,8 +858,11 @@ def get_gains_table(
             f"(received: {hold_training_order!r})"
         )
     with _session_lock:
+        session = _get_session()
+        if session.active_tree is None:
+            raise ValueError("[mcp] get_gains_table requires a trained model")
         return _jsonable(
-            _get_session().get_gains_table(
+            session.get_gains_table(
                 partition=partition,
                 by=by,
                 n_buckets=n_buckets,
@@ -838,8 +882,13 @@ def get_classification_matrix(
         "threshold", threshold, min_val=0.0, max_val=1.0
     )
     with _session_lock:
+        session = _get_session()
+        if session.active_tree is None:
+            raise ValueError(
+                "[mcp] get_classification_matrix requires a trained model"
+            )
         return _jsonable(
-            _get_session().get_classification_matrix(
+            session.get_classification_matrix(
                 partition=partition, threshold=threshold
             )
         )
@@ -847,7 +896,7 @@ def get_classification_matrix(
 
 @app.tool()
 def get_univariate_trees(
-    max_depth: int = 3,
+    max_depth: StrictInt = 3,
     predictors: list[str] | None = None,
 ) -> list:
     """Fit governed univariate trees across holdout, CV, or in-sample schemes."""
@@ -879,7 +928,7 @@ def get_univariate_trees(
         )
 
 
-# --- Grupo D: Interacción ---
+# --- Group D: Interaction and pruning ---
 
 
 @app.tool()
@@ -899,12 +948,12 @@ def prune(alpha: float) -> dict:
 
 @app.tool()
 def intervene_node(
-    node_id: int,
+    node_id: StrictInt,
     action: str,
     payload: dict | None = None,
     strict_audit: bool = False,
 ) -> dict:
-    """Manual intervention on a node (prune_branch or revert_override)."""
+    """Manual intervention on a node (supported actions: 'prune_branch', 'revert_override', 'redo_override')."""
     node_id = _validate_int("node_id", node_id, min_val=0)
     if not isinstance(strict_audit, bool):
         raise ValueError(
@@ -918,7 +967,7 @@ def intervene_node(
         )
 
 
-# --- Grupo E: OOT ---
+# --- Group E: Out-of-Time (OOT) validation ---
 
 
 @app.tool()
@@ -930,7 +979,7 @@ def load_oot(csv_path: str, time_col: str | None = None) -> dict:
 
 
 @app.tool()
-def evaluate_oot(n_groups: int = 10, weight_oot: bool = True) -> dict:
+def evaluate_oot(n_groups: StrictInt = 10, weight_oot: bool = True) -> dict:
     """Evaluate OOT metrics and stability."""
     n_groups = _validate_int("n_groups", n_groups, min_val=3, max_val=100)
     with _session_lock:
@@ -941,7 +990,7 @@ def evaluate_oot(n_groups: int = 10, weight_oot: bool = True) -> dict:
         )
 
 
-# --- Grupo F: Exportadores ---
+# --- Group F: Exporters ---
 
 
 @app.tool()
@@ -955,10 +1004,16 @@ def export_sql(
             f"[mcp] include_surrogates must be a boolean (received: {include_surrogates!r})"
         )
     with _session_lock:
-        return _get_session().export_to_sql(
+        session = _get_session()
+        if session.active_tree is None:
+            raise ValueError("[mcp] export_sql requires a trained model")
+        result = session.export_to_sql(
             unseen_policy=unseen_policy,
             include_surrogates=include_surrogates,
         )
+        if result is None:
+            raise ValueError("[mcp] export_sql requires a trained model")
+        return result
 
 
 @app.tool()
@@ -972,10 +1027,16 @@ def export_python(
             f"[mcp] include_surrogates must be a boolean (received: {include_surrogates!r})"
         )
     with _session_lock:
-        return _get_session().export_to_python(
+        session = _get_session()
+        if session.active_tree is None:
+            raise ValueError("[mcp] export_python requires a trained model")
+        result = session.export_to_python(
             unseen_policy=unseen_policy,
             include_surrogates=include_surrogates,
         )
+        if result is None:
+            raise ValueError("[mcp] export_python requires a trained model")
+        return result
 
 
 @app.tool()
@@ -989,13 +1050,91 @@ def export_markdown(
             f"[mcp] include_surrogates must be a boolean (received: {include_surrogates!r})"
         )
     with _session_lock:
-        return _get_session().export_to_markdown(
+        session = _get_session()
+        if session.active_tree is None:
+            raise ValueError("[mcp] export_markdown requires a trained model")
+        result = session.export_to_markdown(
             unseen_policy=unseen_policy,
             include_surrogates=include_surrogates,
         )
+        if result is None:
+            raise ValueError("[mcp] export_markdown requires a trained model")
+        return result
 
 
-# --- Grupo G: Scoring y Champion-Challenger (Fase 6) ---
+@app.tool()
+def export_model_json(output_path: str | None = None) -> str:
+    """Export the active trained model structure and governance metadata as JSON.
+
+    When output_path is omitted, returns the JSON payload directly. When
+    output_path is provided (confined under TREEGOV_MCP_ROOT with a .json
+    suffix and anti-overwrite protection), writes UTF-8 atomically and returns
+    a JSON receipt string.
+    """
+    with _session_lock:
+        session = _get_session()
+        tree = session.active_tree
+        if tree is None:
+            raise ValueError("[mcp] export_model_json requires a trained model")
+        payload = session.export_model_json()
+        if payload is None:
+            raise ValueError("[mcp] export_model_json requires a trained model")
+        if output_path is None:
+            return payload
+        resolved = _resolve_output_path(
+            output_path,
+            allowed_suffixes=(".json",),
+            forbid_existing=True,
+        )
+        n_bytes = _atomic_write_utf8(resolved, payload)
+        return json.dumps(
+            {
+                "written_path": str(resolved),
+                "bytes": n_bytes,
+                "format": "json",
+                "fingerprint": str(tree.params_fingerprint),
+            },
+            allow_nan=False,
+        )
+
+
+@app.tool()
+def export_model_xml(output_path: str | None = None) -> str:
+    """Export the active trained model structure and governance metadata as XML.
+
+    When output_path is omitted, returns the XML payload directly. When
+    output_path is provided (confined under TREEGOV_MCP_ROOT with a .xml
+    suffix and anti-overwrite protection), writes UTF-8 atomically and returns
+    a JSON receipt string.
+    """
+    with _session_lock:
+        session = _get_session()
+        tree = session.active_tree
+        if tree is None:
+            raise ValueError("[mcp] export_model_xml requires a trained model")
+        payload = session.export_model_xml()
+        if payload is None:
+            raise ValueError("[mcp] export_model_xml requires a trained model")
+        if output_path is None:
+            return payload
+        resolved = _resolve_output_path(
+            output_path,
+            allowed_suffixes=(".xml",),
+            forbid_existing=True,
+        )
+        n_bytes = _atomic_write_utf8(resolved, payload)
+        return json.dumps(
+            {
+                "written_path": str(resolved),
+                "bytes": n_bytes,
+                "format": "xml",
+                "fingerprint": str(tree.params_fingerprint),
+            },
+            allow_nan=False,
+        )
+
+
+# --- Group G: Batch scoring and Champion-Challenger (Phase 6) ---
 
 
 @app.tool()
@@ -1003,7 +1142,7 @@ def score_batch(
     csv_path: str,
     output_path: str,
     unseen_policy: str = "exclude",
-    chunksize: int = 50000,
+    chunksize: StrictInt = 50000,
     include_rules: bool = True,
 ) -> dict:
     """Score a CSV file in chunks using the trained model."""
@@ -1015,7 +1154,7 @@ def score_batch(
         output_path, must_exist=False, forbid_existing=False
     )
     if out_path == in_path:
-        raise ValueError("[mcp] output_path no puede ser igual a csv_path")
+        raise ValueError("[mcp] output_path cannot be identical to csv_path")
     out_path = _resolve_csv_path(
         output_path, must_exist=False, forbid_existing=True
     )
@@ -1039,7 +1178,7 @@ def compare_champion_challenger(
     target: str | None = None,
     weight_col: str | None = None,
     unseen_policy: str = "exclude",
-    n_groups: int = 10,
+    n_groups: StrictInt = 10,
 ) -> dict:
     """Compare champion and challenger models on an evaluation CSV."""
     n_groups = _validate_int("n_groups", n_groups, min_val=3, max_val=100)
@@ -1058,7 +1197,7 @@ def compare_champion_challenger(
         )
 
 
-# --- Grupo H: Fase 7 ---
+# --- Group H: IFRS 9 ECL (Phase 7) ---
 
 
 @app.tool()
@@ -1105,12 +1244,12 @@ def calculate_ecl(
 @app.tool()
 def get_rules(
     format: str = "markdown",
-    node_id: int | None = None,
+    node_id: StrictInt | None = None,
     unseen_policy: str = "exclude",
     include_surrogates: bool = False,
     table_name: str = "scoring_table",
     use_labels: bool = True,
-    node_ids: list[int] | None = None,
+    node_ids: list[StrictInt] | None = None,
 ) -> str | None:
     """Return formatted decision rules for the active model or selected node(s)."""
     if not isinstance(format, str):
@@ -1187,11 +1326,11 @@ def get_summary() -> dict | None:
 
 @app.tool()
 def get_node_cases(
-    node_id: int | None = None,
+    node_id: StrictInt | None = None,
     partition: str = "train",
-    n_rows: int = 50,
-    offset: int = 0,
-    node_ids: list[int] | None = None,
+    n_rows: StrictInt = 50,
+    offset: StrictInt = 0,
+    node_ids: list[StrictInt] | None = None,
 ) -> dict:
     """Return paginated raw CSV rows routed to one node or disjoint nodes."""
     n_rows = _validate_int("n_rows", n_rows, min_val=0, max_val=5000)
@@ -1233,9 +1372,9 @@ def get_cv_report() -> dict | None:
 def export_univariate_features(
     output_path: str,
     predictors: list[str] | None = None,
-    top_n: int | None = None,
+    top_n: StrictInt | None = None,
     rank_by: str = "gini",
-    max_depth: int | None = None,
+    max_depth: StrictInt | None = None,
     include_pd: bool = True,
     include_node: bool = False,
     include_bin: bool = True,
@@ -1428,14 +1567,14 @@ def _validate_mcp_predictors(predictors: list[str] | None) -> list[str] | None:
 def run_univariate_study(
     target_col: str | None = None,
     method: str | None = None,
-    max_depth: int = 3,
+    max_depth: StrictInt = 3,
     validation_scheme: str | None = None,
     train_frac: float | None = None,
-    cv_k: int | None = None,
-    seed: int | None = None,
+    cv_k: StrictInt | None = None,
+    seed: StrictInt | None = None,
     governance_mode: str | None = None,
     predictors: list[str] | None = None,
-    min_child_size: int | None = None,
+    min_child_size: StrictInt | None = None,
     pd_floor: float | None = None,
     apply_jeffreys: bool | None = None,
     weight_col: str | None = None,
@@ -1658,7 +1797,7 @@ def _structural_receipt(session: Session) -> dict:
 
 
 @app.tool()
-def list_node_candidates(node_id: int) -> dict:
+def list_node_candidates(node_id: StrictInt) -> dict:
     """Return ranked candidate predictor splits, observed summaries, and surrogates for a node."""
     nid = _validate_int("node_id", node_id, min_val=0)
     with _session_lock:
@@ -1670,8 +1809,8 @@ def grow_node(
     action: str,
     category: str,
     reason: str,
-    node_id: int | None = None,
-    max_additional_depth: int | None = None,
+    node_id: StrictInt | None = None,
+    max_additional_depth: StrictInt | None = None,
 ) -> dict:
     """Grow or remove tree levels or branches with full MRM audit provenance."""
     valid_actions = ("grow_one_level", "grow_branch", "remove_branch", "remove_one_level")
@@ -1709,11 +1848,11 @@ def grow_node(
 @app.tool()
 def edit_node_split(
     action: str,
-    node_id: int,
+    node_id: StrictInt,
     category: str,
     reason: str,
     predictor: str | None = None,
-    surrogate_index: int | None = None,
+    surrogate_index: StrictInt | None = None,
     split_spec: dict | None = None,
 ) -> dict:
     """Edit a node split via select_predictor, select_surrogate, or define_split."""
@@ -1768,7 +1907,7 @@ def edit_node_split(
 
 @app.tool()
 def reorder_node_children(
-    node_id: int,
+    node_id: StrictInt,
     direction: str,
     category: str,
     reason: str,
