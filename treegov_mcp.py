@@ -1,11 +1,11 @@
-"""Entry point for the TreeGov MCP server.
+"""Thin local launcher for the TreeGov MCP server (delegates to ``treegov.mcp.entrypoint:main``).
 
 Runs the server over stdio, keeping all data local.
 """
 
 from __future__ import annotations
 
-from backend_v3.import_guard import install_import_guard
+from treegov.core.import_guard import install_import_guard
 
 install_import_guard()
 
@@ -13,17 +13,9 @@ install_import_guard()
 def main() -> None:
     """Install the white-box import guard and run the FastMCP server."""
     install_import_guard()
-    try:
-        from mcp_v3.server import app
-    except ImportError:
-        import sys
-        print(
-            "Error: El SDK de MCP no está instalado. "
-            "Ejecuta: pip install treegov[mcp]",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    app.run()
+    from treegov.mcp.entrypoint import main as mcp_main
+
+    mcp_main()
 
 
 if __name__ == "__main__":

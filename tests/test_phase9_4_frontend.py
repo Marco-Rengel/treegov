@@ -17,30 +17,30 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QUndoStack  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialogButtonBox  # noqa: E402
 
-from frontend_v3 import view_models  # noqa: E402
-from frontend_v3._shell_interactive_wiring import (  # noqa: E402
+from treegov.gui import view_models  # noqa: E402
+from treegov.gui._shell_interactive_wiring import (  # noqa: E402
     _StructuralEditCommand,
     push_structural_edit,
     run_quick_structural_edit,
 )
-from frontend_v3._shell_mrm_wiring import open_manual_override_dialog  # noqa: E402
-from frontend_v3.action_registry import (  # noqa: E402
+from treegov.gui._shell_mrm_wiring import open_manual_override_dialog  # noqa: E402
+from treegov.gui.action_registry import (  # noqa: E402
     INTERACTIVE_EDIT_ACTION_IDS,
     ActionPolicy,
     _SAMPLE_LOCKED_ACTIONS,
 )
-from frontend_v3.define_split_dialog import DefineSplitDialog  # noqa: E402
-from frontend_v3.i18n import get_language, set_language, tr  # noqa: E402
-from frontend_v3.mrm_justification_strip import (  # noqa: E402
+from treegov.gui.define_split_dialog import DefineSplitDialog  # noqa: E402
+from treegov.gui.i18n import get_language, set_language, tr  # noqa: E402
+from treegov.gui.mrm_justification_strip import (  # noqa: E402
     MrmJustificationStrip,
     QuickJustificationDialog,
 )
-from frontend_v3.node_context_menu import build_node_context_menu  # noqa: E402
-from frontend_v3.select_predictor_dialog import SelectPredictorDialog  # noqa: E402
-from frontend_v3.select_surrogate_dialog import SelectSurrogateDialog  # noqa: E402
-from frontend_v3.session_coordinator import SessionCoordinator  # noqa: E402
-from frontend_v3.theme import render_stylesheet  # noqa: E402
-from frontend_v3.view_models import (  # noqa: E402
+from treegov.gui.node_context_menu import build_node_context_menu  # noqa: E402
+from treegov.gui.select_predictor_dialog import SelectPredictorDialog  # noqa: E402
+from treegov.gui.select_surrogate_dialog import SelectSurrogateDialog  # noqa: E402
+from treegov.gui.session_coordinator import SessionCoordinator  # noqa: E402
+from treegov.gui.theme import render_stylesheet  # noqa: E402
+from treegov.gui.view_models import (  # noqa: E402
     ActionContext,
     NodeCandidateDTO,
     NodeCandidatesSnapshotDTO,
@@ -49,10 +49,10 @@ from frontend_v3.view_models import (  # noqa: E402
     SplitPreviewDTO,
     SurrogateCandidateDTO,
 )
-from frontend_v3.workbench_shell import WorkbenchShell  # noqa: E402
+from treegov.gui.workbench_shell import WorkbenchShell  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-FRONTEND_DIR = REPO_ROOT / "frontend_v3"
+FRONTEND_DIR = REPO_ROOT / "treegov" / "gui"
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?\b")
 
 
@@ -190,8 +190,12 @@ def _imported_roots(path: Path) -> set[str]:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 roots.add(alias.name.split(".")[0])
+                if alias.name == "treegov.core" or alias.name.startswith("treegov.core."):
+                    roots.add("treegov.core")
         elif isinstance(node, ast.ImportFrom) and node.module:
             roots.add(node.module.split(".")[0])
+            if node.module == "treegov.core" or node.module.startswith("treegov.core."):
+                roots.add("treegov.core")
     return roots
 
 
@@ -212,7 +216,7 @@ def test_l1_dtos_frozen_and_in_all() -> None:
 
 def test_ast_layer_isolation_l1_l2_l3() -> None:
     vm_roots = _imported_roots(FRONTEND_DIR / "view_models.py")
-    assert not (vm_roots & {"PySide6", "PyQt5", "PyQt6", "backend_v3", "numpy", "pandas"})
+    assert not (vm_roots & {"PySide6", "PyQt5", "PyQt6", "treegov.core", "numpy", "pandas"})
 
     l2_files = [
         "mrm_justification_strip.py",
@@ -224,10 +228,10 @@ def test_ast_layer_isolation_l1_l2_l3() -> None:
     ]
     for name in l2_files:
         roots = _imported_roots(FRONTEND_DIR / name)
-        assert not (roots & {"backend_v3", "numpy", "pandas", "scipy"}), f"Bad import in {name}: {roots}"
+        assert not (roots & {"treegov.core", "numpy", "pandas", "scipy"}), f"Bad import in {name}: {roots}"
 
     l3_roots = _imported_roots(FRONTEND_DIR / "_shell_interactive_wiring.py")
-    assert not (l3_roots & {"backend_v3", "numpy", "pandas", "scipy"})
+    assert not (l3_roots & {"treegov.core", "numpy", "pandas", "scipy"})
 
 
 def test_coordinator_sample_lock_blocks_mutations_allows_reads(tmp_path: Path) -> None:
@@ -555,7 +559,7 @@ def test_structural_edit_command_qundostack_isomorphism(qapp: QApplication, tmp_
 def test_run_quick_structural_edit_research_zero_popup(qapp: QApplication, tmp_path: Path) -> None:
     coord, tid = _trained_coordinator(tmp_path, engine="CRT", mode="RESEARCH", max_depth=1)
     shell = WorkbenchShell(coord)
-    with patch("frontend_v3._shell_interactive_wiring.QuickJustificationDialog") as mock_dlg:
+    with patch("treegov.gui._shell_interactive_wiring.QuickJustificationDialog") as mock_dlg:
         ok = run_quick_structural_edit(shell, "grow_tree_one_level", None)
         assert ok is True
         mock_dlg.assert_not_called()
@@ -677,9 +681,9 @@ def test_dec78_pass2a_two_mode_step5_and_governance_guide_dialog(
     """DEC-78/81: Step 5 exposes BANKING + RESEARCH; show_governance_guide opens GovernanceGuideDialog."""
     from PySide6.QtWidgets import QDialog
 
-    from frontend_v3 import _shell_wiring
-    from frontend_v3.governance_step import GovernanceStep
-    from frontend_v3.help_dialogs import GovernanceGuideDialog
+    from treegov.gui import _shell_wiring
+    from treegov.gui.governance_step import GovernanceStep
+    from treegov.gui.help_dialogs import GovernanceGuideDialog
 
     assert not any("CustomGovernance" in sym for sym in dir(_shell_wiring))
     assert not any("custom_governance" in sym for sym in _shell_wiring.__all__)
@@ -723,9 +727,9 @@ def test_dec78_pass2a_max_depth_1_and_hud_override_suffix(qapp: QApplication) ->
     """DEC-78: StoppingTab accepts max_depth=1; HUD keeps canonical -iN override suffix visible."""
     from PySide6.QtWidgets import QLabel
 
-    from frontend_v3._advanced_tabs import StoppingTab
-    from frontend_v3.properties_hud import PropertiesHudWidget
-    from frontend_v3.view_models import GovernanceStamp
+    from treegov.gui._advanced_tabs import StoppingTab
+    from treegov.gui.properties_hud import PropertiesHudWidget
+    from treegov.gui.view_models import GovernanceStamp
 
     tab = StoppingTab(max_depth=1)
     assert tab.spin_max_depth.minimum() == 0
@@ -756,7 +760,7 @@ def test_dec78_pass2a_menus_tooltips_scrollable_tabs_and_dark_about(qapp: QAppli
     """DEC-78: QMenu.toolTipsVisible(), scrollable _tree_tabs, and transparent vector Dark About."""
     from PySide6.QtWidgets import QFrame, QLabel
 
-    from frontend_v3._shell_wiring import AboutTreeGovDialog
+    from treegov.gui._shell_wiring import AboutTreeGovDialog
 
     shell = WorkbenchShell(theme="dark")
     try:
@@ -861,9 +865,9 @@ def test_dec78_pass2b_prune_dialog_two_zones_and_define_var_hint(qapp: QApplicat
     """DEC-78 Pass 2B: PruneDialog two-zone layout & DefineVariableDialog Intervals hint."""
     from PySide6.QtWidgets import QFrame, QLabel, QPushButton
 
-    from frontend_v3.define_variable_dialog import DefineVariableDialog
-    from frontend_v3.prune_dialog_v2 import PruneDialog
-    from frontend_v3.view_models import VariableProfileDTO
+    from treegov.gui.define_variable_dialog import DefineVariableDialog
+    from treegov.gui.prune_dialog import PruneDialog
+    from treegov.gui.view_models import VariableProfileDTO
 
     seq = (
         {"alpha": 0.0, "n_leaves": 4, "r_subtree": 0.12},
@@ -926,9 +930,9 @@ def test_dec78_pass2b_batch_and_ecl_compact_banners_and_zero_overrides_msg(qapp:
     """DEC-78 Pass 2B: Fixed compact banners (<= 80px) and clean ECL zero-override warning."""
     from PySide6.QtWidgets import QFrame, QLabel, QPushButton
 
-    from frontend_v3.batch_scoring_dialog import BatchScoringDialog
-    from frontend_v3.ecl_dialog_v2 import ECLDialog
-    from frontend_v3.view_models import GovernanceStamp
+    from treegov.gui.batch_scoring_dialog import BatchScoringDialog
+    from treegov.gui.ecl_dialog import ECLDialog
+    from treegov.gui.view_models import GovernanceStamp
 
     stamp_zero = GovernanceStamp(
         governance_mode="BANKING",
@@ -976,9 +980,9 @@ def test_dec78_pass2b_non_modal_cc_and_override_windows_and_node_item_sample(qap
     from PySide6.QtGui import QImage, QPainter
     from PySide6.QtWidgets import QHeaderView, QLabel, QPushButton, QStyleOptionGraphicsItem
 
-    from frontend_v3.champion_challenger_dialog import ChampionChallengerDialog
-    from frontend_v3.manual_override_dialog_v2 import ManualOverrideDialog
-    from frontend_v3.node_item import NODE_H, NODE_W, NodeItem
+    from treegov.gui.champion_challenger_dialog import ChampionChallengerDialog
+    from treegov.gui.manual_override_dialog import ManualOverrideDialog
+    from treegov.gui.node_item import NODE_H, NODE_W, NodeItem
 
     cc = ChampionChallengerDialog(None, tree_summaries=(), theme="light")
     assert cc.isModal() is False
@@ -1143,10 +1147,10 @@ def test_dec79_pass2a_brand_lockups_transparent_and_theme_aware(
     from PySide6.QtGui import QImage
     from PySide6.QtWidgets import QLabel
 
-    from frontend_v3._shell_wiring import AboutTreeGovDialog
-    from frontend_v3.icons import BRAND_DIR, load_brand_lockup_pixmap
+    from treegov.gui._shell_wiring import AboutTreeGovDialog
+    from treegov.gui.icons import BRAND_DIR, load_brand_lockup_pixmap
 
-    repo_root = FRONTEND_DIR.parent
+    repo_root = REPO_ROOT
     mark_svg = BRAND_DIR / "treegov_mark.svg"
     brand_light_png = BRAND_DIR / "treegov_logo.png"
     brand_dark_png = BRAND_DIR / "treegov_logo_dark.png"
@@ -1202,12 +1206,12 @@ def test_dec79_pass2a_mrm_lifecycle_hud_clear_aux_windows_bulk_close_and_menus(
     """DEC-79 Pass 2A: Full HUD clear, auxiliary window auto-close, bulk close actions,
     and Validation & MRM menu placement of Evaluate OOS and View CV.
     """
-    from frontend_v3._shell_mrm_wiring import (
+    from treegov.gui._shell_mrm_wiring import (
         open_champion_challenger_dialog,
         open_manual_override_dialog,
         open_univariate_dialog,
     )
-    from frontend_v3._shell_wiring import (
+    from treegov.gui._shell_wiring import (
         close_all_trees,
         close_project,
         close_univariate_trees,
@@ -1309,7 +1313,7 @@ def test_dec79_pass2a_node_item_option_a_counts_and_canvas_text_click_safety(
     """
     from PySide6.QtWidgets import QGraphicsTextItem
 
-    from frontend_v3.node_item import NodeItem
+    from treegov.gui.node_item import NodeItem
 
     coord, tid = _trained_coordinator(tmp_path, engine="CRT", mode="BANKING", max_depth=2)
     coord.evaluate_oos(tid)
@@ -1354,7 +1358,7 @@ def test_dec79_pass2b_step2_population_modal_localized_levels_and_zero_hover_foc
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QAbstractItemView, QLineEdit, QPushButton
 
-    from frontend_v3.data_variables_step import DataVariablesStep, PopulationValuesDialog
+    from treegov.gui.data_variables_step import DataVariablesStep, PopulationValuesDialog
 
     prev_lang = get_language()
     set_language("es")
@@ -1435,9 +1439,9 @@ def test_dec79_pass2b_wizard_cards_max_depth_0_and_primary_ctas(
     """DEC-79 Pass 2B: GovernanceStep two cards, StoppingTab max_depth=0..20, primary CTAs."""
     from PySide6.QtWidgets import QDialogButtonBox, QFrame, QWizard
 
-    from frontend_v3._advanced_tabs import StoppingTab
-    from frontend_v3.governance_step import GovernanceStep
-    from frontend_v3.model_wizard import ModelWizard
+    from treegov.gui._advanced_tabs import StoppingTab
+    from treegov.gui.governance_step import GovernanceStep
+    from treegov.gui.model_wizard import ModelWizard
 
     prev_lang = get_language()
     set_language("es")
@@ -1545,12 +1549,12 @@ def test_dec79_pass2b_prune_override_defvar_cc_export_and_univariate_fresh_start
     """
     from PySide6.QtWidgets import QLabel, QPushButton
 
-    from frontend_v3.champion_challenger_dialog import ChampionChallengerDialog
-    from frontend_v3.define_variable_dialog import DefineVariableDialog
-    from frontend_v3.manual_override_dialog_v2 import ManualOverrideDialog
-    from frontend_v3.prune_dialog_v2 import PruneDialog
-    from frontend_v3.univariate_dialog_v2 import UnivariateDialog
-    from frontend_v3.view_models import (
+    from treegov.gui.champion_challenger_dialog import ChampionChallengerDialog
+    from treegov.gui.define_variable_dialog import DefineVariableDialog
+    from treegov.gui.manual_override_dialog import ManualOverrideDialog
+    from treegov.gui.prune_dialog import PruneDialog
+    from treegov.gui.univariate_dialog import UnivariateDialog
+    from treegov.gui.view_models import (
         ChampionChallengerDTO,
         OverrideRowDTO,
         VariableProfileDTO,
@@ -1606,7 +1610,7 @@ def test_dec79_pass2b_prune_override_defvar_cc_export_and_univariate_fresh_start
         dlg_dv.close()
 
         # 4. ChampionChallengerDialog exports valid CSV and Markdown reports
-        from frontend_v3.view_models import GovernanceStamp
+        from treegov.gui.view_models import GovernanceStamp
 
         cc_stamp = GovernanceStamp.from_summary_fields(
             governance_mode="BANKING",
@@ -1723,7 +1727,7 @@ def test_dec80_pass2a_atomic_canvas_label_item_no_stacked_rects(
     from PySide6.QtGui import QImage, QPainter
     from PySide6.QtWidgets import QGraphicsRectItem
 
-    from frontend_v3.tree_canvas import TreeCanvas, _CanvasLabelItem
+    from treegov.gui.tree_canvas import TreeCanvas, _CanvasLabelItem
 
     coord, tid = _trained_coordinator(tmp_path, engine="CRT", mode="BANKING", max_depth=2)
     snap = coord.get_tree_snapshot(tid)
@@ -1755,7 +1759,7 @@ def test_dec80_pass2a_hud_testing_sample_events_sync(qapp: QApplication) -> None
     """DEC-80 Pass 2A: PropertiesHudWidget displays active Testing sample Events (357)
     and Bad rate matching NodeItem (never Training's 832).
     """
-    from frontend_v3.properties_hud import PropertiesHudWidget
+    from treegov.gui.properties_hud import PropertiesHudWidget
 
     hud = PropertiesHudWidget(theme="light")
     try:
@@ -1866,8 +1870,8 @@ def test_dec80_pass2a_gains_2plus1_grid_subtabs_and_treemap_highlight(
     """
     from PySide6.QtWidgets import QGridLayout, QSizePolicy
 
-    from frontend_v3.gains_risks_panel_v2 import GainsRisksPanelV2
-    from frontend_v3.view_models import GainsRisksSnapshotDTO, GovernanceStamp
+    from treegov.gui.gains_risks_panel import GainsRisksPanelV2
+    from treegov.gui.view_models import GainsRisksSnapshotDTO, GovernanceStamp
 
     prev_lang = get_language()
     try:
@@ -1946,7 +1950,7 @@ def test_dec80_pass2a_gains_2plus1_grid_subtabs_and_treemap_highlight(
 
 def test_dec80_pass2a_localized_grow_failure_mapping() -> None:
     """DEC-80 Pass 2A: _localize_grow_failure maps backend codes cleanly with zero [session]."""
-    from frontend_v3._shell_interactive_wiring import _localize_grow_failure
+    from treegov.gui._shell_interactive_wiring import _localize_grow_failure
 
     prev_lang = get_language()
     try:
@@ -1982,7 +1986,7 @@ def test_dec80_pass2b_step1_2x2_grid_no_default_and_initial_engine(
     """
     from PySide6.QtWidgets import QFrame, QGridLayout, QWizard
 
-    from frontend_v3.model_wizard import ModelWizard
+    from treegov.gui.model_wizard import ModelWizard
 
     meta = {
         "filename": "credit.csv",
@@ -2042,10 +2046,10 @@ def test_dec80_pass2b_step2_pop_btn_step4_centered_bar_and_compact_options(
     """
     from PySide6.QtWidgets import QLabel, QPushButton, QSizePolicy
 
-    from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
-    from frontend_v3.algorithm_step import AlgorithmStep
-    from frontend_v3.data_variables_step import DataVariablesStep
-    from frontend_v3.validation_step import ValidationStep
+    from treegov.gui.advanced_options_dialog import AdvancedOptionsDialog
+    from treegov.gui.algorithm_step import AlgorithmStep
+    from treegov.gui.data_variables_step import DataVariablesStep
+    from treegov.gui.validation_step import ValidationStep
 
     prev_lang = get_language()
     try:
@@ -2182,8 +2186,8 @@ def test_dec80_pass2b_univariate_metric_selector_and_disabled_candidates_until_t
     """
     from PySide6.QtWidgets import QComboBox
 
-    from frontend_v3.univariate_dialog_v2 import UnivariateDialog
-    from frontend_v3.view_models import UnivariateRowDTO
+    from treegov.gui.univariate_dialog import UnivariateDialog
+    from treegov.gui.view_models import UnivariateRowDTO
 
     prev_lang = get_language()
     try:
@@ -2299,14 +2303,14 @@ def test_dec80_pass2b_unified_crt_display_and_clearer_tab_close_labels(
     """DEC-80 Pass 2B: Consistent C&RT display everywhere (internal ID 'CRT' untouched),
     clearer EN/ES tab-close labels, and zero English 'Training' leak in ES lock tooltips.
     """
-    from frontend_v3.advanced_options_dialog import format_engine_display_name
-    from frontend_v3.champion_challenger_dialog import ChampionChallengerDialog
-    from frontend_v3.governance_step import GovernanceStep
-    from frontend_v3.summary_panel_v2 import (
+    from treegov.gui.advanced_options_dialog import format_engine_display_name
+    from treegov.gui.champion_challenger_dialog import ChampionChallengerDialog
+    from treegov.gui.governance_step import GovernanceStep
+    from treegov.gui.summary_panel import (
         SummaryPanelV2,
         format_summary_markdown,
     )
-    from frontend_v3.view_models import (
+    from treegov.gui.view_models import (
         GovernanceStamp,
         ProjectTreeSummaryDTO,
         SummaryDTO,
@@ -2411,7 +2415,7 @@ def test_dec80_polish_proposal2_brand_mark_and_es_cc_hint(qapp: QApplication) ->
     """
     import xml.etree.ElementTree as ET
 
-    from frontend_v3.icons import (
+    from treegov.gui.icons import (
         BRAND_DIR,
         clear_icon_cache,
         load_brand_icon,
@@ -2469,7 +2473,7 @@ def test_dec80_polish_node_tooltip_localization_and_sample_sync(
     """DEC-80 polish: NodeItem hover tooltip localizes cleanly in EN/ES and displays
     active Testing/OOT n and rate without conflicting with Training Total.
     """
-    from frontend_v3.node_item import NodeItem, node_tooltip_text
+    from treegov.gui.node_item import NodeItem, node_tooltip_text
 
     node_test = NodeViewDTO(
         node_id=0,
@@ -2545,7 +2549,7 @@ def test_dec81_pass1_help_dialogs_en_es_and_references(qapp: QApplication) -> No
     """
     from PySide6.QtWidgets import QLineEdit, QTableWidget, QTextBrowser
 
-    from frontend_v3.help_dialogs import (
+    from treegov.gui.help_dialogs import (
         ACADEMIC_REFERENCES,
         REGULATORY_REFERENCES,
         AcademicReferencesDialog,
@@ -2621,7 +2625,7 @@ def test_dec81_pass1_population_filter_naming_and_localized_accept_button(
     """
     from PySide6.QtWidgets import QMessageBox
 
-    from frontend_v3.help_dialogs import localize_message_box
+    from treegov.gui.help_dialogs import localize_message_box
 
     prev_lang = get_language()
     try:
@@ -2716,7 +2720,7 @@ def test_dec81_pass2_define_split_live_mrm_hint_and_shell_gains_bidirectional_sy
         coord, tid = _trained_coordinator(tmp_path, engine="CRT", mode="BANKING", max_depth=2)
         shell = WorkbenchShell(coord, theme="light")
         try:
-            from frontend_v3._shell_wiring import refresh_all_panels
+            from treegov.gui._shell_wiring import refresh_all_panels
 
             refresh_all_panels(shell, tid)
             snap = coord.get_tree_snapshot(tid)
@@ -2763,33 +2767,33 @@ def test_dec81_pass3_brand_assets_and_round5_ux_closure(
         QSpinBox,
     )
 
-    from frontend_v3._define_split_editors import OrdinalSplitEditor
-    from frontend_v3._shell_wiring import open_rename_project_dialog, refresh_all_panels
-    from frontend_v3.advanced_options_dialog import AdvancedOptionsDialog
-    from frontend_v3.data_variables_step import PopulationValuesDialog
-    from frontend_v3.define_split_dialog import DefineSplitDialog
-    from frontend_v3.define_variable_dialog import DefineVariableDialog
-    from frontend_v3.gains_risks_panel_v2 import GainsRisksPanelV2
-    from frontend_v3.help_dialogs import localize_button_box
-    from frontend_v3.icons import (
+    from treegov.gui._define_split_editors import OrdinalSplitEditor
+    from treegov.gui._shell_wiring import open_rename_project_dialog, refresh_all_panels
+    from treegov.gui.advanced_options_dialog import AdvancedOptionsDialog
+    from treegov.gui.data_variables_step import PopulationValuesDialog
+    from treegov.gui.define_split_dialog import DefineSplitDialog
+    from treegov.gui.define_variable_dialog import DefineVariableDialog
+    from treegov.gui.gains_risks_panel import GainsRisksPanelV2
+    from treegov.gui.help_dialogs import localize_button_box
+    from treegov.gui.icons import (
         BRAND_DIR,
         clear_icon_cache,
         load_brand_lockup_pixmap,
         load_brand_pixmap,
     )
-    from frontend_v3.intervals_dialog import IntervalsDialog
-    from frontend_v3.node_context_menu import PruneBranchReasonDialog
-    from frontend_v3.terminal_rule_dialog import TerminalRuleSelectionDialog
-    from frontend_v3.theme import apply_theme, render_stylesheet
-    from frontend_v3.univariate_dialog_v2 import UnivariateDialog
-    from frontend_v3.view_models import (
+    from treegov.gui.intervals_dialog import IntervalsDialog
+    from treegov.gui.node_context_menu import PruneBranchReasonDialog
+    from treegov.gui.terminal_rule_dialog import TerminalRuleSelectionDialog
+    from treegov.gui.theme import apply_theme, render_stylesheet
+    from treegov.gui.univariate_dialog import UnivariateDialog
+    from treegov.gui.view_models import (
         NodeCandidateDTO,
         NodeViewDTO,
         SplitPreviewDTO,
         VariableProfileDTO,
     )
 
-    repo_root = FRONTEND_DIR.parent
+    repo_root = REPO_ROOT
     docs_assets = repo_root / "docs" / "assets"
 
     # 0. Official transparent lockup PNGs (corners alpha == 0) + banners intact + tmp deleted.
@@ -3054,12 +3058,12 @@ def test_dec81_pass4_final_gui_polish_all_6_items(
         QToolButton,
     )
 
-    from frontend_v3.gains_charts import GainsCharts
-    from frontend_v3.predictors_step import PredictorsStep
-    from frontend_v3.theme import apply_palette, apply_theme
-    from frontend_v3.univariate_dialog_v2 import UnivariateDialog
-    from frontend_v3.validation_step import ValidationStep
-    from frontend_v3.workbench_shell import ConfirmDestructiveDialog
+    from treegov.gui.gains_charts import GainsCharts
+    from treegov.gui.predictors_step import PredictorsStep
+    from treegov.gui.theme import apply_palette, apply_theme
+    from treegov.gui.univariate_dialog import UnivariateDialog
+    from treegov.gui.validation_step import ValidationStep
+    from treegov.gui.workbench_shell import ConfirmDestructiveDialog
 
     prev_lang = get_language()
     try:
@@ -3140,7 +3144,7 @@ def test_dec81_pass4_final_gui_polish_all_6_items(
                 def cutpoints(self):
                     return [250.0, 500.0]
 
-            with patch("frontend_v3.predictors_step.IntervalsDialog", _FakeIntervalsDlg):
+            with patch("treegov.gui.predictors_step.IntervalsDialog", _FakeIntervalsDlg):
                 step3._btn_intervals.click()
 
             assert step3._lst_selected.item(0).text() == "MORTDUE · [Intervalos]"
@@ -3159,7 +3163,7 @@ def test_dec81_pass4_final_gui_polish_all_6_items(
                 def cutpoints(self):
                     return None
 
-            with patch("frontend_v3.predictors_step.IntervalsDialog", _ResetIntervalsDlg):
+            with patch("treegov.gui.predictors_step.IntervalsDialog", _ResetIntervalsDlg):
                 step3._btn_intervals.click()
             assert step3._lst_selected.item(0).text() == "MORTDUE"
             assert step3.custom_intervals() is None
@@ -3270,9 +3274,9 @@ def test_dec81_pass5_chart_shading_dark_grid_and_univariate_inspector_tabs(
     from PySide6.QtCore import QPointF
     from PySide6.QtWidgets import QTabWidget
 
-    from frontend_v3.gains_charts import GainsCharts
-    from frontend_v3.theme import apply_palette, apply_theme
-    from frontend_v3.univariate_dialog_v2 import UnivariateDialog
+    from treegov.gui.gains_charts import GainsCharts
+    from treegov.gui.theme import apply_palette, apply_theme
+    from treegov.gui.univariate_dialog import UnivariateDialog
 
     sample_dto = {
         "n_total": 100,
@@ -3441,11 +3445,11 @@ def test_dec81_pass6_retire_split_polish_univariate_export_and_purge_brand_files
     from PySide6.QtCore import QSize
     from PySide6.QtWidgets import QFrame, QSplitter
 
-    from frontend_v3.champion_challenger_dialog import ChampionChallengerDialog
-    from frontend_v3.help_dialogs import KeyboardShortcutsDialog
-    from frontend_v3.icons import ICONS_DIR
-    from frontend_v3.univariate_export_dialog import UnivariateExportDialog
-    from frontend_v3.view_models import GovernanceStamp
+    from treegov.gui.champion_challenger_dialog import ChampionChallengerDialog
+    from treegov.gui.help_dialogs import KeyboardShortcutsDialog
+    from treegov.gui.icons import ICONS_DIR
+    from treegov.gui.univariate_export_dialog import UnivariateExportDialog
+    from treegov.gui.view_models import GovernanceStamp
 
     prev_lang = get_language()
     try:
@@ -3578,7 +3582,7 @@ def test_dec82_gui_act_export_model_json_and_xml_wiring(
     import json
     import xml.etree.ElementTree as ET
 
-    from frontend_v3._shell_wiring import export_destination
+    from treegov.gui._shell_wiring import export_destination
 
     # 1. Untrained SessionCoordinator raises clean ValueError
     empty_coord = SessionCoordinator()

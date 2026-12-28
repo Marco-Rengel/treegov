@@ -10,11 +10,11 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from backend_v3.crt_engine import CrtEngine  # noqa: F401,E402
-from backend_v3.session_state import Session  # noqa: E402
-from backend_v3.tree_builder import TreeBuilder  # noqa: F401,E402
-from backend_v3.types import PredictorType, TargetType  # noqa: E402
-from backend_v3.validation import predict_leaf_assignment  # noqa: E402
+from treegov.core.crt_engine import CrtEngine  # noqa: F401,E402
+from treegov.core.session_state import Session  # noqa: E402
+from treegov.core.tree_builder import TreeBuilder  # noqa: F401,E402
+from treegov.core.types import PredictorType, TargetType  # noqa: E402
+from treegov.core.validation import predict_leaf_assignment  # noqa: E402
 
 
 TREEGOV_COLUMNS = [

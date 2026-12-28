@@ -30,8 +30,8 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from backend_v3.session_state import Session  # noqa: E402
-from backend_v3.types import PredictorType  # noqa: E402
+from treegov.core.session_state import Session  # noqa: E402
+from treegov.core.types import PredictorType  # noqa: E402
 
 
 def _quiet_logger() -> logging.Logger:

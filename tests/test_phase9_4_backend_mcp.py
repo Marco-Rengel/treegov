@@ -12,15 +12,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend_v3.chaid_engine import ChaidEngine
-from backend_v3.crt_engine import CrtEngine
-from backend_v3.quest_engine import QuestEngine
-from backend_v3.session_state import FlowState, Session
-from backend_v3.tree_builder import BuildContext, GrowSeed, TreeBuilder, route_rows
-from backend_v3.types import PredictorType, SplitConfig, TargetType
-from backend_v3.validation import predict_leaf_assignment
-from mcp_v3 import server as mcp_server
-from mcp_v3.tools import TOOLS, validate_registry_sync
+from treegov.core.chaid_engine import ChaidEngine
+from treegov.core.crt_engine import CrtEngine
+from treegov.core.quest_engine import QuestEngine
+from treegov.core.session_state import FlowState, Session
+from treegov.core.tree_builder import BuildContext, GrowSeed, TreeBuilder, route_rows
+from treegov.core.types import PredictorType, SplitConfig, TargetType
+from treegov.core.validation import predict_leaf_assignment
+from treegov.mcp import server as mcp_server
+from treegov.mcp.tools import TOOLS, validate_registry_sync
 
 REASON = "Validated analytical risk adjustment for committee review"
 CAT = "RiskPolicy"
@@ -851,7 +851,7 @@ def test_mcp_untrained_gating_and_reorder_success(tmp_path: Path, monkeypatch: p
 
 
 def test_dec78_numeric_ordinal_mode_imputation_and_tiebreak() -> None:
-    from backend_v3.imputation import TrainOnlyImputer
+    from treegov.core.imputation import TrainOnlyImputer
 
     df = pd.DataFrame(
         {
@@ -879,7 +879,7 @@ def test_dec78_numeric_ordinal_mode_imputation_and_tiebreak() -> None:
 
 
 def test_dec78_canonical_override_fingerprint_no_chaining(tmp_path: Path) -> None:
-    from backend_v3._session_interventions import _base_override_fingerprint
+    from treegov.core._session_interventions import _base_override_fingerprint
 
     assert _base_override_fingerprint("abc123") == "abc123"
     assert _base_override_fingerprint("abc123-i1-i2-i9") == "abc123"
@@ -911,8 +911,8 @@ def test_dec78_canonical_override_fingerprint_no_chaining(tmp_path: Path) -> Non
 
 
 def test_dec78_chaid_continuous_preview_merges_contiguous_bins(tmp_path: Path) -> None:
-    from backend_v3._session_structure import _preview_str
-    from backend_v3.types import SplitConfig
+    from treegov.core._session_structure import _preview_str
+    from treegov.core.types import SplitConfig
 
     # Unit oracle: contiguous runs merge cleanly; non-contiguous uses " U ".
     cfg_contig = SplitConfig(
@@ -965,7 +965,7 @@ def test_dec78_chaid_continuous_preview_merges_contiguous_bins(tmp_path: Path) -
 
 
 def test_dec78_tgproj_v2_roundtrip_and_session_restore(tmp_path: Path) -> None:
-    from backend_v3.project_io import (
+    from treegov.core.project_io import (
         PROJECT_SCHEMA_VERSION,
         deserialize_imputation_spec,
         deserialize_tree_model,
@@ -1226,7 +1226,7 @@ def test_dec79_max_depth_validation_and_fingerprint_stability(tmp_path: Path) ->
 
 
 def test_dec79_tgproj_v2_dataset_n_rows_roundtrip_and_fallback(tmp_path: Path) -> None:
-    from backend_v3.project_io import (
+    from treegov.core.project_io import (
         PROJECT_SCHEMA_VERSION,
         load_project,
         save_project,
@@ -1507,7 +1507,7 @@ def test_dec80_cross_engine_univariate_engine_params_isolation(tmp_path: Path) -
 
 
 def test_dec80_tgproj_v2_non_destructive_live_cache_rehydration(tmp_path: Path) -> None:
-    from backend_v3.project_io import (
+    from treegov.core.project_io import (
         PROJECT_SCHEMA_VERSION,
         load_project,
         save_project,
@@ -1658,7 +1658,7 @@ def test_dec80_tgproj_v2_non_destructive_live_cache_rehydration(tmp_path: Path) 
 
 
 def test_dec80_tgproj_v2_rehydration_fallback_to_inspection_mode(tmp_path: Path) -> None:
-    from backend_v3.project_io import serialize_imputation_spec, serialize_tree_model
+    from treegov.core.project_io import serialize_imputation_spec, serialize_tree_model
 
     df = _make_dataset(220, seed=184)
     s = _trained_session(tmp_path, "CRT", max_depth=2, min_child_size=12, df=df, scheme="holdout")
@@ -2060,7 +2060,7 @@ def test_dec83_op2_mixed_int_str_normalization_and_chunked_scoring(
     tmp_path: Path,
 ) -> None:
     """DEC-83 OP-2: Mixed int/str nominal/ordinal columns normalize consistently across train & batch scoring."""
-    from backend_v3.imputation import TrainOnlyImputer
+    from treegov.core.imputation import TrainOnlyImputer
 
     # 1. Direct TrainOnlyImputer mixed int/str normalization vs pure numeric ORDINAL preservation
     X_mixed = pd.DataFrame(

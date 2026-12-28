@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pytest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from frontend_v3.i18n import (  # noqa: E402
+from treegov.gui.i18n import (  # noqa: E402
     _STRINGS,
     VALID_GOVERNANCE_MODES,
     disconnect_language_bus,
@@ -25,7 +25,7 @@ from frontend_v3.i18n import (  # noqa: E402
     tr_term,
 )
 
-_I18N_PATH = Path(__file__).resolve().parents[1] / "frontend_v3" / "i18n.py"
+_I18N_PATH = Path(__file__).resolve().parents[1] / "treegov" / "gui" / "i18n.py"
 
 _CANONICAL_CONCEPTS: tuple[str, ...] = (
     "pd",

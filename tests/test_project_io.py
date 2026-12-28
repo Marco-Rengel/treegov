@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from backend_v3.project_io import (
+from treegov.core.project_io import (
     PROJECT_SCHEMA_VERSION,
     load_project,
     save_project,
@@ -151,7 +151,7 @@ def test_project_io_atomic_write_preserves_existing_file_on_failure(
     def _boom(src: str | os.PathLike, dst: str | os.PathLike) -> None:
         raise OSError("simulated atomic replace failure")
 
-    monkeypatch.setattr("backend_v3.project_io.os.replace", _boom)
+    monkeypatch.setattr("treegov.core.project_io.os.replace", _boom)
     with pytest.raises(OSError, match="simulated atomic replace failure"):
         save_project(updated, target)
 

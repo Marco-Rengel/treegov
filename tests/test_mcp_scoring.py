@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 mcp = pytest.importorskip("mcp")
-from mcp_v3 import server  # noqa: E402
+from treegov.mcp import server  # noqa: E402
 
 
 @pytest.fixture

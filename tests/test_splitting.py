@@ -1,4 +1,4 @@
-"""Tests de backend_v3/splitting.py (Fase 1). Dual: pytest o python directo."""
+"""Tests de treegov/core/splitting.py (Fase 1). Dual: pytest o python directo."""
 
 import math
 import sys
@@ -9,7 +9,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.splitting import stratified_kfold, stratified_split  # noqa: E402
+from treegov.core.splitting import stratified_kfold, stratified_split  # noqa: E402
 
 
 def _assert_raises(exc_type, fn, *args, **kwargs):

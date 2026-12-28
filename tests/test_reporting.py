@@ -1,4 +1,4 @@
-"""Tests para backend_v3.reporting.build_oos_oot_report (Fase 2.3.d).
+"""Tests para treegov.core.reporting.build_oos_oot_report (Fase 2.3.d).
 
 Verifican el contrato del DTO plano OOS/OOT sin invocar Session ni ejecutar
 ninguna corrida real. Todas las estructuras se construyen a mano (valores
@@ -19,23 +19,23 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.reporting import (  # noqa: E402
+from treegov.core.reporting import (  # noqa: E402
     _validated_routed,
     build_classification_matrix,
     build_classification_matrix_multiclass,
     build_gains_table,
     build_oos_oot_report,
 )
-from backend_v3.types import SplitConfig  # noqa: E402
-from backend_v3.session_state import SessionState
-from backend_v3.stability import (
+from treegov.core.types import SplitConfig  # noqa: E402
+from treegov.core.session_state import SessionState
+from treegov.core.stability import (
     CSIReport,
     GiniDropReport,
     OOTReport,
     PSIReport,
 )
-from backend_v3.tree_builder import TreeModel, TreeNode
-from backend_v3.validation import OOSMetrics
+from treegov.core.tree_builder import TreeModel, TreeNode
+from treegov.core.validation import OOSMetrics
 
 
 def _tree_stub() -> TreeModel:

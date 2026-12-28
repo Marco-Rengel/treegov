@@ -10,15 +10,16 @@ Self-contained contributor and AI-agent operating guide for this repository.
 
 ## Essential Commands (Windows PowerShell — External `treegov-311` Environment)
 
-> **HARD RULE (since Phase 1 Repo Hygiene, 20/11/2026):** **FORBIDDEN** to recreate `.venv/` inside the repository or install packages with `pip` into global system Python. The repository stays lightweight (~6 MB) and uses exclusively the external clean virtual environment `$env:LOCALAPPDATA\venvs\treegov-311` (Python 3.11.9, verified **`952/952` tests PASSED** across `49` test files, `test_packaging.py` `8/8` exit `0`, **`45` MCP tools**, **`30` `backend_v3/` modules**, **`53` live `frontend_v3/` modules**, **`4` `mcp_v3/` modules**, **`47` exact icon SVGs** + official transparent Light/Dark brand lockups & GitHub hero banners, **`EN=1,610 == ES=1,610`**, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `treegov_gui.py` launches the GUI v2 `WorkbenchShell` by default, release candidate **`1.0.0rc10`**, contact `marcrengel@gmail.com` in `pyproject.toml`).
+> **HARD RULE (since Phase 1 Repo Hygiene, 20/11/2026):** **FORBIDDEN** to recreate `.venv/` inside the repository or install packages with `pip` into global system Python. The repository stays lightweight (~6 MB) and uses exclusively the external clean virtual environment `$env:LOCALAPPDATA\venvs\treegov-311` (Python 3.11.9, verified **`952/952` tests PASSED** across `49` test files, `test_packaging.py` `8/8` exit `0`, **`45` MCP tools**, **`30` `treegov/core/` modules**, **`53` live `treegov/gui/` modules** + `__main__.py`, **`4` `treegov/mcp/` modules** + `entrypoint.py` + `__main__.py`, **`47` exact icon SVGs** + official transparent Light/Dark brand lockups & GitHub hero banners, **`EN=1,610 == ES=1,610`**, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `treegov-gui` / `treegov_gui.py` launches the GUI `WorkbenchShell` by default, release candidate **`1.0.0rc10`**, contact `marcrengel@gmail.com` in `pyproject.toml`).
 
 - **Activated form (short commands in a human terminal):**
 
     & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\Activate.ps1"
     python -m pytest tests -q
-    python -m pytest tests/test_tree_canvas_v2.py -v
-    python treegov.py
+    python -m pytest tests/test_tree_canvas.py -v
+    python -m treegov
     python treegov_gui.py
+    python treegov_mcp.py
 
 - **Direct form (without activating):**
 
@@ -28,6 +29,12 @@ Self-contained contributor and AI-agent operating guide for this repository.
     # Headless/CI GUI run with auto-quit
     $env:QT_QPA_PLATFORM="offscreen"; $env:TREEGOV_GUI_AUTOQUIT_MS="2000"; & "$env:LOCALAPPDATA\venvs\treegov-311\Scripts\python.exe" treegov_gui.py
 
+- **Installed console entry points (PyPI / editable install):**
+
+    treegov          # -> treegov.cli:main
+    treegov-gui      # -> treegov.gui.app:main
+    treegov-mcp      # -> treegov.mcp.entrypoint:main
+
 - **Antigravity IDE Sandbox Rule:** Inside the standard sandbox, `$env:LOCALAPPDATA\venvs\treegov-311` may raise `UnauthorizedAccessException` because it lives outside the workspace; use in-memory Python (`@' ... '@ | python -`) for `ast`/stdlib inspections, and run `pytest` or `treegov_gui.py` via `treegov-311` outside the sandbox with human approval or delegate execution to the user's PowerShell terminal.
 
 ## Essential Commands (WSL bash — Fallback)
@@ -35,28 +42,29 @@ Self-contained contributor and AI-agent operating guide for this repository.
     cd "<REPO_WSL_PATH>"
     # Use the equivalent external WSL environment (never recreate .venv_linux inside the repo)
     python -m pytest tests -q
-    python treegov.py
+    python -m treegov
 
 ## Architecture: Clean Room
 
-- `backend_v3/` — Pure white-box analytical layer (`30` modules: Facade `session_state.py` + `8` internal `_session_*.py` delegates including `_session_structure.py` and `_session_univariate.py` + `engine_registry.py` + `project_io.py` v2). Zero Qt/PySide6 or `frontend_v3/` imports.
-- `frontend_v3/` — Presentation layer (`53` live modules across Layers L0–L4 including `help_dialogs.py`, `_shell_interactive_wiring.py`, `mrm_justification_strip.py`, `select_predictor_dialog.py`, `select_surrogate_dialog.py`, `define_split_dialog.py`, `_define_split_editors.py`, and `_advanced_tabs.py`; v2 GUI `WorkbenchShell` launched by default from `treegov_gui.py`; `47` exact icon SVGs in `resources/icons/` + official transparent Light/Dark brand lockups & tokenized 7-hollow-node `treegov_mark.svg` in `resources/brand/`). Zero analytical logic and zero `numpy`/`pandas`/`scipy` imports outside coordinator/mapper boundaries.
-- `mcp_v3/` — Headless local `stdio` MCP adapter (`4` modules, `45` tools verified `45 == 45` via `validate_registry_sync`, `pydantic.StrictInt`, trained-model pre-guards, 100% English, zero Qt imports, strictly confined under `TREEGOV_MCP_ROOT`).
-- UI-to-backend communication happens exclusively via `frontend_v3.session_coordinator.SessionCoordinator` (Layer L4) over `backend_v3.session_state.Session`, enforced by `tests/test_packaging.py::test_frontend_v3_strict_l0_l4_isolation`.
-- `SplitConfig` (`backend_v3/types.py`) is the common contract between engines; its immutability (`frozen=True` dataclass) is sacred and feeds the deterministic SHA-256 `params_fingerprint`.
+- `treegov/` — Canonical top-level package (`DEC-84`): `treegov/__init__.py` installs `import_guard`, owns `__version__ = "1.0.0rc10"`, and exports `Session`, `FlowState`, `PredictorType`, `TargetType`; `treegov/cli.py` + `treegov/__main__.py` expose the headless CLI (`treegov` / `python -m treegov`). Thin local repository launchers `treegov_gui.py` and `treegov_mcp.py` delegate directly to `treegov.gui.app:main` and `treegov.mcp.entrypoint:main`.
+- `treegov/core/` — Pure white-box analytical layer (`30` modules: Facade `session_state.py` + `8` internal `_session_*.py` delegates including `_session_structure.py` and `_session_univariate.py` + `engine_registry.py` + `project_io.py` v2). Zero Qt/PySide6 or `treegov.gui` imports.
+- `treegov/gui/` — Presentation layer (`53` live modules + `__main__.py` across Layers L0–L4 including `help_dialogs.py`, `_shell_interactive_wiring.py`, `mrm_justification_strip.py`, `select_predictor_dialog.py`, `select_surrogate_dialog.py`, `define_split_dialog.py`, `_define_split_editors.py`, and `_advanced_tabs.py`; `WorkbenchShell` launched by default via `treegov-gui` / `python -m treegov.gui` / `treegov_gui.py`; `47` exact icon SVGs in `resources/icons/` + official transparent Light/Dark brand lockups & tokenized 7-hollow-node `treegov_mark.svg` in `resources/brand/`). Zero analytical logic and zero `numpy`/`pandas`/`scipy` imports outside coordinator/mapper boundaries.
+- `treegov/mcp/` — Headless local `stdio` MCP adapter (`4` core modules + `entrypoint.py` + `__main__.py`, `45` tools verified `45 == 45` via `validate_registry_sync`, `pydantic.StrictInt`, trained-model pre-guards, 100% English, zero Qt imports, zero shadowing of external `mcp` SDK, strictly confined under `TREEGOV_MCP_ROOT`; launched via `treegov-mcp` / `python -m treegov.mcp` / `treegov_mcp.py`).
+- UI-to-backend communication happens exclusively via `treegov.gui.session_coordinator.SessionCoordinator` (Layer L4) over `treegov.core.session_state.Session`, enforced by `tests/test_packaging.py::test_treegov_gui_strict_l0_l4_isolation`.
+- `SplitConfig` (`treegov/core/types.py`) is the common contract between engines; its immutability (`frozen=True` dataclass) is sacred and feeds the deterministic SHA-256 `params_fingerprint`.
 
 ## White-Box & MRM / IFRS 9 Governance Rules (Hard Restrictions)
 
-- **Blocked black-box ML libraries:** Importing any of the **12 blocked roots** enforced at runtime by `backend_v3/import_guard.py` and statically via AST is strictly forbidden: `sklearn`, `scikit-learn`, `scikit_learn`, `statsmodels`, `xgboost`, `lightgbm`, `catboost`, `torch`, `optbinning`, `scorecardpy`, `tensorflow`, `keras`.
-- **Allowed analytical stack:** Only `numpy`, `pandas`, and `scipy.stats` (plus `pyarrow`/`openpyxl` for I/O and `PySide6` strictly inside `frontend_v3/`). Every statistical formula must be written explicitly in auditable Python and traced to its primary bibliographic citation in the docstring.
+- **Blocked black-box ML libraries:** Importing any of the **12 blocked roots** enforced at runtime by `treegov/core/import_guard.py` and statically via AST is strictly forbidden: `sklearn`, `scikit-learn`, `scikit_learn`, `statsmodels`, `xgboost`, `lightgbm`, `catboost`, `torch`, `optbinning`, `scorecardpy`, `tensorflow`, `keras`.
+- **Allowed analytical stack:** Only `numpy`, `pandas`, and `scipy.stats` (plus `pyarrow`/`openpyxl` for I/O and `PySide6` strictly inside `treegov/gui/`). Every statistical formula must be written explicitly in auditable Python and traced to its primary bibliographic citation in the docstring.
 - **Clean-Room provenance (`DEC-29`):** All code and public documentation derive exclusively from peer-reviewed academic papers (Kass, Biggs et al., Breiman et al., Loh & Shih, Cochran, Kish, Chan et al., Hosmer & Lemeshow) and public regulatory standards (SR 11-7 / OCC 2011-12, BCBS CRE 32.4, EBA/GL/2017/16, IFRS 9) — see `docs/design_decisions.md` §0.5. Never mention third-party proprietary software trademarks or predecessor project names in public documentation.
 - **Bimodal governance (`BANKING` vs. `RESEARCH`):**
   - `BANKING` (default): enforces Jeffreys Bayesian smoothing and the BCBS CRE 32.4 non-sovereign PD floor (`>= 0.05%` / 5 bps; sovereign exceptions such as `0.03%` must be configured explicitly via `pd_floor=0.0003`), requires regulatory category + written justification (`>= 10` chars) on manual overrides, and gates simplified single-period IFRS 9 ECL.
   - `RESEARCH`: emits raw empirical probabilities (`k/n`) with zero Bayesian smoothing and zero prudential floor, using domain-neutral statistical terminology.
   - Governance mode is explicit and cryptographically stamped into `params_fingerprint`; a model trained under one governance mode must never be silently reused under another.
 - **Anti-leakage imputation:** All imputation statistics (mean/median for continuous predictors; deterministic training-set mode for ordinal and nominal predictors) are fitted exclusively on the training fold via `TrainOnlyImputer`.
-- **Auditability & test oracles:** Every run emits a transactional `DEBUG` log via `backend_v3/log_config.py`. Tests must include hand-verified mathematical reference values (never self-referential assertions), and test modules should remain runnable both with `pytest` and directly (`python tests/test_X.py`, with `QT_QPA_PLATFORM=offscreen` for GUI tests).
-- **Protected zones (never touch without explicit user authorization):** `.venv/`, `data/`, `archive/`, and `logs/` (write access only via `backend_v3/log_config.py`).
+- **Auditability & test oracles:** Every run emits a transactional `DEBUG` log via `treegov/core/log_config.py`. Tests must include hand-verified mathematical reference values (never self-referential assertions), and test modules should remain runnable both with `pytest` and directly (`python tests/test_X.py`, with `QT_QPA_PLATFORM=offscreen` for GUI tests).
+- **Protected zones (never touch without explicit user authorization):** `.venv/`, `data/`, `archive/`, and `logs/` (write access only via `treegov/core/log_config.py`).
 
 ## Mandatory Documentation & Governance Workflow
 
@@ -115,16 +123,16 @@ Any post-closure fix, deferred debt resolution, or pure documentation update (ev
 
 ## Pre-Release Wheel Verification (Mandatory Before `twine upload`)
 
-Before any `twine upload`, verify that the built wheel contains the three root entry modules (`treegov.py`, `treegov_gui.py`, `treegov_mcp.py`), all **`47` SVGs** in `frontend_v3/resources/icons/` (`test_svg_icons_inventory_47`), and the official brand assets in `frontend_v3/resources/brand/` (`treegov_mark.svg`, `treegov_logo.png`, `treegov_logo_dark.png`; `test_brand_assets_packaged_and_tokenized`):
+Before any `twine upload`, verify that the built wheel contains the canonical `treegov` package entry modules (`treegov/__init__.py`, `treegov/cli.py`, `treegov/gui/app.py`, `treegov/mcp/entrypoint.py`), all **`47` SVGs** in `treegov/gui/resources/icons/` (`test_svg_icons_inventory_47`), and the official brand assets in `treegov/gui/resources/brand/` (`treegov_mark.svg`, `treegov_logo.png`, `treegov_logo_dark.png`; `test_brand_assets_packaged_and_tokenized`):
 
-    python -c "import zipfile, glob; z = zipfile.ZipFile(glob.glob('dist/*.whl')[0]); names = z.namelist(); [print(('OK   ' if r in names else 'MISS ') + r) for r in ('treegov.py', 'treegov_gui.py', 'treegov_mcp.py', 'frontend_v3/resources/brand/treegov_mark.svg', 'frontend_v3/resources/brand/treegov_logo.png', 'frontend_v3/resources/brand/treegov_logo_dark.png')]"
+    python -c "import zipfile, glob; z = zipfile.ZipFile(glob.glob('dist/*.whl')[0]); names = z.namelist(); [print(('OK   ' if r in names else 'MISS ') + r) for r in ('treegov/__init__.py', 'treegov/cli.py', 'treegov/gui/app.py', 'treegov/mcp/entrypoint.py', 'treegov/gui/resources/styles.qss', 'treegov/gui/resources/brand/treegov_mark.svg', 'treegov/gui/resources/brand/treegov_logo.png', 'treegov/gui/resources/brand/treegov_logo_dark.png')]"
 
 Every entry must print `OK`. Any `MISS` blocks the upload.
 
 ## Environment
 
 - **Primary platform:** Native Windows.
-- **Development & test Python:** 3.11.9 (verified `28/12/2026`, `treegov 1.0.0rc10`, **Phase 9.4 (`DEC-73..81`) + Amendments `DEC-82` & `DEC-83` Completed**: **`952/952` tests PASSED** across `49` test files, `test_packaging.py` `8/8` exit `0`, **`45` MCP tools** synced `45 == 45`, **`30` `backend_v3/` modules**, **`53` live `frontend_v3/` modules**, **`4` `mcp_v3/` modules**, **`47` exact icon SVGs** + official transparent Light/Dark brand lockups & GitHub banners, **`EN=1,610 == ES=1,610`**, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `treegov_gui.py` launching v2 GUI `WorkbenchShell` by default).
+- **Development & test Python:** 3.11.9 (verified `28/12/2026`, `treegov 1.0.0rc10`, **Phase 9.4 (`DEC-73..81`) + Amendments `DEC-82`, `DEC-83` & `DEC-84` Completed**: **`952/952` tests PASSED** across `49` test files, `test_packaging.py` `8/8` exit `0`, **`45` MCP tools** synced `45 == 45`, **`30` `treegov/core/` modules**, **`53` live `treegov/gui/` modules** + `__main__.py`, **`4` `treegov/mcp/` modules** + `entrypoint.py` + `__main__.py`, **`47` exact icon SVGs** + official transparent Light/Dark brand lockups & GitHub banners, **`EN=1,610 == ES=1,610`**, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `treegov-gui` / `treegov_gui.py` launching `WorkbenchShell` by default).
 - **Declared compatibility:** Python 3.11+ (see `pyproject.toml`).
 - **External clean virtual environment:** `$env:LOCALAPPDATA\venvs\treegov-311` (created outside the repository in Phase 1 Repo Hygiene). **FORBIDDEN** to recreate `.venv/` inside the repo or run `pip install` in global system Python.
 - **Fallback:** WSL2 (Ubuntu) with Python 3.14.4 outside the repository tree.
@@ -133,7 +141,7 @@ Every entry must print `OK`. Any `MISS` blocks the upload.
 
 ## Active Tooling & Repository Hygiene
 
-- **Active workflow:** Human-supervised AI-assisted sessions in **Antigravity + Antigravity IDE** (release candidate **`treegov 1.0.0rc10`**, **Phase 9.4 (`DEC-73..81`, `§41`) + Amendments `DEC-82` (`§42`) & `DEC-83` (`§43`) Completed**, **`952/952` tests**, **`45` MCP tools**, **`30` `backend_v3/` modules**, **`53` live `frontend_v3/` modules**, **`4` `mcp_v3/` modules**, **`47` exact icon SVGs** + official transparent Light/Dark brand lockups & GitHub banners, **`EN=1,610 == ES=1,610`**, `marcrengel@gmail.com` in `pyproject.toml`; next immediate milestone: **`v1.0.0` Stable & PyPI Release**).
+- **Active workflow:** Human-supervised AI-assisted sessions in **Antigravity + Antigravity IDE** (release candidate **`treegov 1.0.0rc10`**, **Phase 9.4 (`DEC-73..81`, `§41`) + Amendments `DEC-82` (`§42`), `DEC-83` (`§43`) & `DEC-84` (`§44`) Completed**, **`952/952` tests**, **`45` MCP tools**, **`30` `treegov/core/` modules**, **`53` live `treegov/gui/` modules** + `__main__.py`, **`4` `treegov/mcp/` modules** + `entrypoint.py` + `__main__.py`, **`47` exact icon SVGs** + official transparent Light/Dark brand lockups & GitHub banners, **`EN=1,610 == ES=1,610`**, `marcrengel@gmail.com` in `pyproject.toml`; next immediate milestone: **`1.0.0rc11` Docs Sync & `v1.0.0` Stable PyPI Release**).
 - **Sandbox & test execution:** Run `ast`, UTF-8/LF, and Clean Room checks in memory via `@' ... '@ | python -` inside the sandbox; execute `pytest` or `treegov_gui.py` via `$env:LOCALAPPDATA\venvs\treegov-311` outside the sandbox with human approval or in the user's terminal.
 - **Human Git control:** Agents must never run `git add`, `git commit`, `git push`, `git tag`, or `twine upload` without explicit user authorization.
 - **Clean Room Documentation (`DEC-29`):** Active documentation (`README*.md`, `CHANGELOG.md`, `docs/8.0*.md`, `docs/9.0_*.md`, `docs/philosophy*.md`, `AGENTS.md`, etc.) must remain 100% self-contained, portable (relative repo paths only), UTF-8 without BOM, LF line endings, and free of third-party proprietary software references or personal local paths.
@@ -141,8 +149,8 @@ Every entry must print `OK`. Any `MISS` blocks the upload.
 
 ## Active Normative Specifications
 
-**Active Normative Specifications (Updated 28/12/2026 — Phase 9.4 + Amendments `DEC-82` & `DEC-83` Completed, `v1.0.0rc10`):**
+**Active Normative Specifications (Updated 28/12/2026 — Phase 9.4 + Amendments `DEC-82`, `DEC-83` & `DEC-84` Completed, `v1.0.0rc10`):**
 - **`docs/8.0_gui_design_system_v2.md`** (plus flat modules `docs/8.0.a`–`8.0.f` and `docs/8.0_design_session_ledger.md`): **`AS-BUILT VIGENTE — PHASE 8.0 COMPLETED (WAVES 1–4)`** (`DEC-01..51`, `WorkbenchShell` default GUI; includes CRITICAL RULE 4.1.1: `Ctrl+C` → TSV copy in every data table).
-- **`docs/9.0_design_phase9_mrm_and_interactive_workbench.md`**: **`AS-BUILT — PHASE 9.1 COMPLETED (DEC-52..55) · PHASE 9.2 COMPLETED (DEC-56..65) · PHASE 9.3 COMPLETED (DEC-66..72) · PHASE 9.4 COMPLETED (DEC-73..81) · AMENDMENTS DEC-82 & DEC-83 COMPLETED (v1.0.0rc10)`** (`952/952` passing tests across `49` test files, `45` MCP tools, `30` `backend_v3/` / `53` live `frontend_v3/` / `4` `mcp_v3/` modules, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `47` exact icon SVGs + official transparent Light/Dark brand lockups & GitHub banners, `EN=1,610 == ES=1,610`, release candidate **`1.0.0rc10`**; next step: **`v1.0.0` Stable & PyPI Release**).
+- **`docs/9.0_design_phase9_mrm_and_interactive_workbench.md`**: **`AS-BUILT — PHASE 9.1 COMPLETED (DEC-52..55) · PHASE 9.2 COMPLETED (DEC-56..65) · PHASE 9.3 COMPLETED (DEC-66..72) · PHASE 9.4 COMPLETED (DEC-73..81) · AMENDMENTS DEC-82, DEC-83 & DEC-84 COMPLETED (v1.0.0rc10)`** (`952/952` passing tests across `49` test files, `45` MCP tools, `30` `treegov/core/` / `53` live `treegov/gui/` / `4` `treegov/mcp/` modules, `workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`, `_shell_menus.py = 543 L`, `_shell_interactive_wiring.py = 439 L`, `47` exact icon SVGs + official transparent Light/Dark brand lockups & GitHub banners, `EN=1,610 == ES=1,610`, release candidate **`1.0.0rc10`**; next step: **`1.0.0rc11` Docs Sync & `v1.0.0` Stable PyPI Release**).
 - **`CHANGELOG.md`**: chronological Keep-a-Changelog record from Phase 0 through Phase 9.4 (`v1.0.0rc10`).
 - **`archive/legacy_docs/3.11_gui_design_system.md`**: retired legacy v1 GUI contract preserved locally as a historical audit record.

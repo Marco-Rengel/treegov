@@ -12,18 +12,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend_v3.chaid_engine import MAX_INTERVALS, ChaidEngine
-from backend_v3.crt_engine import CrtEngine
-from backend_v3.exporters import (
+from treegov.core.chaid_engine import MAX_INTERVALS, ChaidEngine
+from treegov.core.crt_engine import CrtEngine
+from treegov.core.exporters import (
     export_model_json,
     export_model_xml,
     export_to_markdown,
     export_to_python,
     export_to_sql,
 )
-from backend_v3.scoring import ChampionChallengerResult
-from backend_v3.session_state import Session
-from backend_v3.types import PredictorType, TargetType
+from treegov.core.scoring import ChampionChallengerResult
+from treegov.core.session_state import Session
+from treegov.core.types import PredictorType, TargetType
 
 _UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 

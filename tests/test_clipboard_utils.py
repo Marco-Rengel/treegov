@@ -1,4 +1,4 @@
-"""Tests for frontend_v3.clipboard_utils (DEC-08, REM-02, REM-05, MAY-01)."""
+"""Tests for treegov.gui.clipboard_utils (DEC-08, REM-02, REM-05, MAY-01)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QTableWidgetItem,
 )
 
-from frontend_v3.clipboard_utils import (  # noqa: E402
+from treegov.gui.clipboard_utils import (  # noqa: E402
     copy_table_to_tsv,
     format_table_to_tsv,
     install_table_copy_shortcut,

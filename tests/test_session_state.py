@@ -1,4 +1,4 @@
-"""Tests de backend_v3/session_state.py (Fase 1). Dual: pytest o python directo.
+"""Tests de treegov/core/session_state.py (Fase 1). Dual: pytest o python directo.
 
 Fixture: CSV sintetico en tempfile (fuera del repo; ninguna escritura en
 data/). y = 1_{edad >= 40} con 120 filas: la particion por defecto es
@@ -16,9 +16,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.crt_engine import CrtEngine  # noqa: E402
-from backend_v3.session_state import FlowState, Session, SessionState  # noqa: E402
-from backend_v3.types import PredictorType, TargetType  # noqa: E402
+from treegov.core.crt_engine import CrtEngine  # noqa: E402
+from treegov.core.session_state import FlowState, Session, SessionState  # noqa: E402
+from treegov.core.types import PredictorType, TargetType  # noqa: E402
 
 
 def _quiet_logger(name="treegov.session.tests"):

@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 
 mcp = pytest.importorskip("mcp")
-from backend_v3.import_guard import is_installed  # noqa: E402
-from mcp_v3 import server  # noqa: E402
+from treegov.core.import_guard import is_installed  # noqa: E402
+from treegov.mcp import server  # noqa: E402
 
 
 def _make_csv(path: Path) -> Path:

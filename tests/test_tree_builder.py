@@ -1,4 +1,4 @@
-"""Tests de backend_v3/tree_builder.py (Fase 1).
+"""Tests de treegov/core/tree_builder.py (Fase 1).
 
 Valores verificados a mano:
 
@@ -24,16 +24,16 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.chaid_engine import ChaidEngine  # noqa: E402
-from backend_v3.crt_engine import CrtEngine  # noqa: E402
-from backend_v3.quest_engine import QuestEngine  # noqa: E402
-from backend_v3.tree_builder import (  # noqa: E402
+from treegov.core.chaid_engine import ChaidEngine  # noqa: E402
+from treegov.core.crt_engine import CrtEngine  # noqa: E402
+from treegov.core.quest_engine import QuestEngine  # noqa: E402
+from treegov.core.tree_builder import (  # noqa: E402
     BASEL_PD_FLOOR_MIN,
     TreeBuilder,
     TreeModel,
     classify_governance_mode,
 )
-from backend_v3.types import PredictorType, TargetType  # noqa: E402
+from treegov.core.types import PredictorType, TargetType  # noqa: E402
 
 _BIN = TargetType.BINARY
 _CONT = PredictorType.CONTINUOUS
@@ -251,7 +251,7 @@ def test_guards_treemodel():
     # y TreeNode/TreeModel llevan el campo class_labels. Los fixtures usan K=2
     # con labels neutros para probar los invariantes.
     _labels = ("Event", "Non-event")
-    from backend_v3.tree_builder import TreeNode
+    from treegov.core.tree_builder import TreeNode
     hoja_ok = dict(depth=1, parent_id=0, n=5, n_events=(2, 3),
                    pd_jeffreys=(0.4, 0.6), pd_final=(0.4, 0.6),
                    class_labels=_labels, is_leaf=True, split=None, child_ids=(),
@@ -285,7 +285,7 @@ def test_guards_treemodel():
 
 
 def _dummy_split():
-    from backend_v3.types import SplitConfig
+    from treegov.core.types import SplitConfig
     return SplitConfig(
         predictor="x", method="CRT", statistic=0.1, statistic_name="gini_gain",
         df=(), parent_n=10, child_ns=(5, 5), threshold=5.5, impurity_gain=0.1,
@@ -685,7 +685,7 @@ def test_weighted_builder_fingerprint_includes_min_child_weight():
 
 def test_weighted_builder_w_events_empty_in_hand_built_tree():
     # nodo a mano SIN w_events (default ()): construccion valida
-    from backend_v3.tree_builder import TreeNode
+    from treegov.core.tree_builder import TreeNode
     labels = ("Event", "Non-event")
     raiz = TreeNode(node_id=0, depth=0, parent_id=None, n=10, n_events=(5, 5),
                     pd_jeffreys=(0.5, 0.5), pd_final=(0.5, 0.5),
@@ -697,7 +697,7 @@ def test_weighted_builder_w_events_empty_in_hand_built_tree():
 
 
 def test_weighted_builder_w_events_negative_rejected():
-    from backend_v3.tree_builder import TreeNode
+    from treegov.core.tree_builder import TreeNode
     labels = ("Event", "Non-event")
     malo = TreeNode(node_id=0, depth=0, parent_id=None, n=10, n_events=(5, 5),
                     pd_jeffreys=(0.5, 0.5), pd_final=(0.5, 0.5),
@@ -708,7 +708,7 @@ def test_weighted_builder_w_events_negative_rejected():
 
 
 def test_weighted_builder_w_events_wrong_length_rejected():
-    from backend_v3.tree_builder import TreeNode
+    from treegov.core.tree_builder import TreeNode
     labels = ("Event", "Non-event")  # K=2, pero w_events tiene longitud 1
     malo = TreeNode(node_id=0, depth=0, parent_id=None, n=10, n_events=(5, 5),
                     pd_jeffreys=(0.5, 0.5), pd_final=(0.5, 0.5),
@@ -848,7 +848,7 @@ def test_routing_bin_edges_chaid_continuous():
     binned. Verifica que cfg.bin_edges no esta vacio, que _partition
     reparte por RAMA (suma child_ns == parent_n) y que
     predict_leaf_assignment coincide con _partition."""
-    from backend_v3.validation import predict_leaf_assignment
+    from treegov.core.validation import predict_leaf_assignment
     x = pd.Series(np.linspace(0.0, 1.0, 600))
     y = pd.Series((x > 0.5).astype(int))
     X = pd.DataFrame({"ingreso": x})
@@ -929,7 +929,7 @@ def test_pd_floor_rejects_impossible_and_nonfinite_values():
 
 def test_partition_rejects_nan_and_inf_in_threshold_and_bin_edges():
     """CRIT-11: _partition rechaza NaN y +/-inf en splits threshold y bin_edges."""
-    from backend_v3.types import SplitConfig
+    from treegov.core.types import SplitConfig
 
     tb = TreeBuilder(
         _crt(),

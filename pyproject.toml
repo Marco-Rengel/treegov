@@ -38,11 +38,20 @@ Homepage = "https://github.com/Marco-Rengel/treegov"
 Repository = "https://github.com/Marco-Rengel/treegov"
 
 [project.scripts]
-treegov-mcp = "treegov_mcp:main"
+treegov = "treegov.cli:main"
+treegov-gui = "treegov.gui.app:main"
+treegov-mcp = "treegov.mcp.entrypoint:main"
 
 [tool.setuptools]
-packages = ["backend_v3", "frontend_v3", "frontend_v3.resources", "frontend_v3.resources.icons", "frontend_v3.resources.brand", "mcp_v3"]
-py-modules = ["treegov", "treegov_gui", "treegov_mcp"]
+packages = [
+    "treegov",
+    "treegov.core",
+    "treegov.gui",
+    "treegov.gui.resources",
+    "treegov.gui.resources.icons",
+    "treegov.gui.resources.brand",
+    "treegov.mcp",
+]
 
 [tool.setuptools.package-data]
-frontend_v3 = ["resources/*.qss", "resources/icons/*.svg", "resources/brand/*"]
+"treegov.gui" = ["resources/*.qss", "resources/icons/*.svg", "resources/brand/*"]

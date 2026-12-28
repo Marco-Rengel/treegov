@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from frontend_v3.icons import ICONS_DIR, load_icon  # noqa: E402
+from treegov.gui.icons import ICONS_DIR, load_icon  # noqa: E402
 
 
 ICON_NAMES = (

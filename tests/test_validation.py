@@ -1,4 +1,4 @@
-"""Tests de backend_v3/validation.py (Fase 1.2). Dual: pytest o python directo.
+"""Tests de treegov/core/validation.py (Fase 1.2). Dual: pytest o python directo.
 
 Valores de referencia verificados a mano (replicacion identica de filas no
 altera AUC/KS/PR-AUC/Brier y escala HL exactamente por el factor de copias):
@@ -26,15 +26,15 @@ from scipy.stats import chi2 as _chi2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.validation import (  # noqa: E402
+from treegov.core.validation import (  # noqa: E402
     compute_oos_metrics,
     predict_leaf_assignment,
     predict_pd,
     select_majority_leaf,
 )
-from backend_v3.crt_engine import CrtEngine  # noqa: E402
-from backend_v3.tree_builder import TreeBuilder, TreeModel, TreeNode  # noqa: E402
-from backend_v3.types import PredictorType, SplitConfig, TargetType  # noqa: E402
+from treegov.core.crt_engine import CrtEngine  # noqa: E402
+from treegov.core.tree_builder import TreeBuilder, TreeModel, TreeNode  # noqa: E402
+from treegov.core.types import PredictorType, SplitConfig, TargetType  # noqa: E402
 
 
 def _assert_raises(exc_type, fn, *args, **kwargs):
@@ -171,7 +171,7 @@ def test_predict_pd_2d_multiclass_shape():
     seg = np.tile(["a", "b", "c"], 40)
     y = pd.Series(np.tile([0, 1, 2], 40))
     X = pd.DataFrame({"seg": seg})
-    from backend_v3.chaid_engine import ChaidEngine
+    from treegov.core.chaid_engine import ChaidEngine
     m = TreeBuilder(
         ChaidEngine(), target_type=TargetType.CATEGORICAL, target_class=2,
         class_labels=("Alto", "Bajo", "Medio"),
@@ -758,7 +758,7 @@ def test_predict_leaf_assignment_binned_continuous():
     muestra OOS que incluye valores FUERA del rango de train: los bins
     extremos se extienden a +-inf, asi que toda fila finita tiene ruta.
     """
-    from backend_v3.chaid_engine import ChaidEngine
+    from treegov.core.chaid_engine import ChaidEngine
     x = pd.Series(np.linspace(0.0, 1.0, 600))
     y = pd.Series((x > 0.5).astype(int))
     X = pd.DataFrame({"ingreso": x})

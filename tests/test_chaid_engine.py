@@ -1,7 +1,7 @@
-"""Tests de backend_v3/chaid_engine.py (Fase 0, Paso 6).
+"""Tests de treegov/core/chaid_engine.py (Fase 0, Paso 6).
 
 Valores de referencia verificados a mano (calculos en la aprobacion del
-diseno) y referencias cruzadas contra backend_v3.statistics (ya auditado).
+diseno) y referencias cruzadas contra treegov.core.statistics (ya auditado).
 
 Ejecutable de DOS formas (pytest NO es dependencia del proyecto):
 
@@ -20,13 +20,13 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.chaid_engine import ChaidEngine  # noqa: E402
-from backend_v3.statistics import (  # noqa: E402
+from treegov.core.chaid_engine import ChaidEngine  # noqa: E402
+from treegov.core.statistics import (  # noqa: E402
     bonferroni_adjust,
     kass_multiplier,
     pearson_chi2,
 )
-from backend_v3.types import PredictorType, SplitConfig, TargetType  # noqa: E402
+from treegov.core.types import PredictorType, SplitConfig, TargetType  # noqa: E402
 
 _NOMINAL = PredictorType.NOMINAL
 _ORDINAL = PredictorType.ORDINAL

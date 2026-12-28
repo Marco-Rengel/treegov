@@ -17,7 +17,7 @@ Contratos as-built (por ID del backlog):
   car_evaluation, balance_scale e iris. Se pasa a `Session.train`.
 - V3/V4 (narrativa dinámica): se eliminan `_QUALITATIVE_NOTES` y
   `_REVISION_NOTES`. `_get_revision_notes()` deriva la fecha del último
-  commit que tocó `backend_v3/tree_builder.py` con
+  commit que tocó `treegov/core/tree_builder.py` con
   `git log -1 --format=%ad --date=short -- <archivo>`; sin fallback
   silencioso: si git no responde, `RuntimeError`.
   Consecuencia esperada: la primera regeneración cambia el informe
@@ -53,14 +53,14 @@ import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent  # V11/V12: raíz, no cwd
-sys.path.insert(0, str(ROOT_DIR))                  # V12: backend_v3 desde la raíz
+sys.path.insert(0, str(ROOT_DIR))                  # V12: treegov.core desde la raíz
 
-from backend_v3.import_guard import install_import_guard  # noqa: E402
+from treegov.core.import_guard import install_import_guard  # noqa: E402
 
 install_import_guard()
 
-from backend_v3.session_state import Session      # noqa: E402
-from backend_v3.types import TargetType           # noqa: E402
+from treegov.core.session_state import Session      # noqa: E402
+from treegov.core.types import TargetType           # noqa: E402
 
 FIXTURES = ROOT_DIR / "tests" / "fixtures" / "uci"          # V11
 TARGET_MD = ROOT_DIR / "docs" / "validation_results_3.6.md"  # V5
@@ -239,14 +239,14 @@ def _get_revision_notes() -> str:
     """V3/V4: revision notes derivadas del último commit del tree builder.
 
     Ejecuta exactamente `git log -1 --format=%ad --date=short --
-    backend_v3/tree_builder.py`. Sin fallback: un árbol sin git o sin
+    treegov/core/tree_builder.py`. Sin fallback: un árbol sin git o sin
     historial del archivo aborta con `RuntimeError` (la fecha del informe
     no puede ser inventada).
     """
     proc = subprocess.run(
         [
-            "git", "log", "-1", "--format=%ad", "--date=short",
-            "--", "backend_v3/tree_builder.py",
+            "git", "log", "-1", "--follow", "--format=%ad", "--date=short",
+            "--", "treegov/core/tree_builder.py",
         ],
         cwd=str(ROOT_DIR),
         capture_output=True,
@@ -258,7 +258,7 @@ def _get_revision_notes() -> str:
     fecha = proc.stdout.strip()
     if proc.returncode != 0 or not fecha:
         raise RuntimeError(
-            "no se pudo obtener la fecha de backend_v3/tree_builder.py con "
+            "no se pudo obtener la fecha de treegov/core/tree_builder.py con "
             f"'git log -1 --format=%ad --date=short' (exit {proc.returncode}): "
             f"{proc.stderr.strip() or 'sin salida'}"
         )

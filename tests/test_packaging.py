@@ -1,11 +1,13 @@
-"""Tests de empaquetado: previenen la regresión del bug de rc1-rc5.
+"""Packaging and canonical namespace tests (DEC-84).
 
-Regresión de rc6: pyproject.toml declaraba `packages` pero no `py-modules`,
-y `treegov.py`, `treegov_gui.py`, `treegov_mcp.py` quedaban fuera del wheel
-publicado en PyPI. Cualquier persona que hiciera `pip install treegov` y luego
-`treegov-mcp` recibía ModuleNotFoundError.
+Verifies the canonical ``treegov`` package layout (``treegov.core``,
+``treegov.gui``, ``treegov.mcp``), all 3 PyPI console entry points
+(``treegov``, ``treegov-gui``, ``treegov-mcp``), absence of loose root
+``py-modules`` in site-packages, single-source ``__version__`` parity,
+47 tokenized SVG icons, brand assets, offscreen GUI launch, and strict
+Layer L0-L4 AST isolation of ``treegov/gui/``.
 
-Dual: ejecutable con pytest o con python tests/test_packaging.py.
+Dual: runnable with pytest or ``python tests/test_packaging.py``.
 """
 
 from __future__ import annotations
@@ -25,41 +27,78 @@ def _load_pyproject() -> dict:
         return tomllib.load(f)
 
 
-def test_py_modules_declared():
-    """Los 3 .py raíz están declarados en py-modules."""
+def test_console_scripts_and_no_loose_py_modules():
+    """All 3 official console scripts are declared and no loose py-modules ship."""
     data = _load_pyproject()
+    scripts = data["project"].get("scripts", {})
+    expected_scripts = {
+        "treegov": "treegov.cli:main",
+        "treegov-gui": "treegov.gui.app:main",
+        "treegov-mcp": "treegov.mcp.entrypoint:main",
+    }
+    assert scripts == expected_scripts, (
+        f"[project.scripts] mismatch: expected {expected_scripts}, got {scripts}"
+    )
     py_modules = data["tool"]["setuptools"].get("py-modules", [])
-    expected = {"treegov", "treegov_gui", "treegov_mcp"}
-    assert expected <= set(py_modules), (
-        f"py-modules debe contener {expected}, recibido: {py_modules}"
+    assert not py_modules, (
+        f"Loose py-modules must not be packaged in site-packages: {py_modules}"
     )
 
 
-def test_py_modules_exist_on_disk():
-    """Los 3 .py raíz existen en la raíz del repo."""
-    for module in ("treegov", "treegov_gui", "treegov_mcp"):
-        path = _ROOT / f"{module}.py"
-        assert path.is_file(), f"Falta {path}"
+def test_canonical_entrypoints_and_launchers_exist_on_disk():
+    """Canonical treegov package modules and thin root launchers exist (and root treegov.py is gone)."""
+    required_files = (
+        _ROOT / "treegov" / "__init__.py",
+        _ROOT / "treegov" / "__main__.py",
+        _ROOT / "treegov" / "cli.py",
+        _ROOT / "treegov" / "core" / "__init__.py",
+        _ROOT / "treegov" / "gui" / "__init__.py",
+        _ROOT / "treegov" / "gui" / "__main__.py",
+        _ROOT / "treegov" / "gui" / "app.py",
+        _ROOT / "treegov" / "mcp" / "__init__.py",
+        _ROOT / "treegov" / "mcp" / "__main__.py",
+        _ROOT / "treegov" / "mcp" / "entrypoint.py",
+        _ROOT / "treegov_gui.py",
+        _ROOT / "treegov_mcp.py",
+    )
+    for path in required_files:
+        assert path.is_file(), f"Missing canonical entrypoint or launcher: {path}"
+    assert not (_ROOT / "treegov.py").exists(), (
+        "Root treegov.py must be removed so it cannot shadow the treegov/ package"
+    )
 
 
 def test_packages_declared():
-    """Las 4 carpetas de código están declaradas en packages."""
+    """All 7 canonical packages are declared in [tool.setuptools].packages."""
     data = _load_pyproject()
     packages = data["tool"]["setuptools"].get("packages", [])
-    expected = {"backend_v3", "frontend_v3", "frontend_v3.resources", "mcp_v3"}
-    assert expected <= set(packages), (
-        f"packages debe contener {expected}, recibido: {packages}"
+    expected = {
+        "treegov",
+        "treegov.core",
+        "treegov.gui",
+        "treegov.gui.resources",
+        "treegov.gui.resources.icons",
+        "treegov.gui.resources.brand",
+        "treegov.mcp",
+    }
+    assert set(packages) == expected, (
+        f"packages must equal {expected}, got: {packages}"
     )
 
 
-def test_version_matches_between_pyproject_and_frontend():
-    """La versión en pyproject.toml coincide con frontend_v3.__version__."""
+def test_version_matches_between_pyproject_and_package():
+    """pyproject.toml version matches treegov.__version__ and treegov.gui.__version__."""
     data = _load_pyproject()
     pyproject_version = data["project"]["version"]
 
-    from frontend_v3 import __version__ as frontend_version
-    assert pyproject_version == frontend_version, (
-        f"pyproject={pyproject_version} != frontend={frontend_version}"
+    import treegov
+    from treegov.gui import __version__ as gui_version
+
+    assert pyproject_version == treegov.__version__, (
+        f"pyproject={pyproject_version} != treegov={treegov.__version__}"
+    )
+    assert pyproject_version == gui_version, (
+        f"pyproject={pyproject_version} != treegov.gui={gui_version}"
     )
 
 
@@ -69,15 +108,15 @@ def test_svg_icons_inventory_47():
 
     data = _load_pyproject()
     packages = set(data["tool"]["setuptools"].get("packages", []))
-    assert "frontend_v3.resources.icons" in packages, (
-        f"frontend_v3.resources.icons missing from pyproject.toml packages: {packages}"
+    assert "treegov.gui.resources.icons" in packages, (
+        f"treegov.gui.resources.icons missing from pyproject.toml packages: {packages}"
     )
-    pkg_data = data["tool"]["setuptools"].get("package-data", {}).get("frontend_v3", [])
+    pkg_data = data["tool"]["setuptools"].get("package-data", {}).get("treegov.gui", [])
     assert "resources/icons/*.svg" in pkg_data, (
         f"resources/icons/*.svg missing from package-data: {pkg_data}"
     )
 
-    icons_dir = _ROOT / "frontend_v3" / "resources" / "icons"
+    icons_dir = _ROOT / "treegov" / "gui" / "resources" / "icons"
     svg_paths = sorted(icons_dir.glob("*.svg"))
     assert len(svg_paths) == 47, f"Expected 47 SVG icons, found {len(svg_paths)}"
 
@@ -105,20 +144,23 @@ def test_brand_assets_packaged_and_tokenized():
 
     data = _load_pyproject()
     packages = set(data["tool"]["setuptools"].get("packages", []))
-    assert "frontend_v3.resources.brand" in packages, (
-        f"frontend_v3.resources.brand missing from pyproject.toml packages: {packages}"
+    assert "treegov.gui.resources.brand" in packages, (
+        f"treegov.gui.resources.brand missing from pyproject.toml packages: {packages}"
     )
-    pkg_data = data["tool"]["setuptools"].get("package-data", {}).get("frontend_v3", [])
+    pkg_data = data["tool"]["setuptools"].get("package-data", {}).get("treegov.gui", [])
     assert "resources/brand/*" in pkg_data, (
         f"resources/brand/* missing from package-data: {pkg_data}"
     )
 
-    brand_dir = _ROOT / "frontend_v3" / "resources" / "brand"
+    brand_dir = _ROOT / "treegov" / "gui" / "resources" / "brand"
     mark_path = brand_dir / "treegov_mark.svg"
     logo_path = brand_dir / "treegov_logo.png"
+    logo_dark_path = brand_dir / "treegov_logo_dark.png"
     assert mark_path.is_file(), f"Missing brand mark SVG: {mark_path}"
     assert logo_path.is_file(), f"Missing brand logo PNG: {logo_path}"
+    assert logo_dark_path.is_file(), f"Missing dark brand logo PNG: {logo_dark_path}"
     assert logo_path.stat().st_size > 0, "treegov_logo.png must be non-empty"
+    assert logo_dark_path.stat().st_size > 0, "treegov_logo_dark.png must be non-empty"
 
     raw_svg = mark_path.read_bytes()
     assert not raw_svg.startswith(b"\xef\xbb\xbf"), "treegov_mark.svg must not have BOM"
@@ -130,24 +172,24 @@ def test_brand_assets_packaged_and_tokenized():
 
 
 def test_treegov_gui_launches_workbench_shell_by_default():
-    """Verify treegov_gui.py and frontend_v3/app.py launch WorkbenchShell by default."""
+    """Verify treegov_gui.py and treegov/gui/app.py launch WorkbenchShell by default."""
     import ast
     import os
     import subprocess
 
-    app_src = (_ROOT / "frontend_v3" / "app.py").read_text(encoding="utf-8")
+    app_src = (_ROOT / "treegov" / "gui" / "app.py").read_text(encoding="utf-8")
     assert "WorkbenchShell" in app_src
     assert "main_window" not in app_src
     assert "MainWindow" not in app_src
 
-    app_tree = ast.parse(app_src, filename="frontend_v3/app.py")
+    app_tree = ast.parse(app_src, filename="treegov/gui/app.py")
     imported = {
         node.module
         for node in ast.walk(app_tree)
         if isinstance(node, ast.ImportFrom) and node.module
     }
-    assert "frontend_v3.workbench_shell" in imported
-    assert "frontend_v3.main_window" not in imported
+    assert "treegov.gui.workbench_shell" in imported
+    assert "treegov.gui.main_window" not in imported
 
     env = dict(os.environ)
     env["QT_QPA_PLATFORM"] = "offscreen"
@@ -165,44 +207,57 @@ def test_treegov_gui_launches_workbench_shell_by_default():
     assert proc.returncode == 0, f"stderr={proc.stderr!r}\nstdout={proc.stdout!r}"
 
 
-def test_frontend_v3_strict_l0_l4_isolation():
-    """Verify 0 backend_v3/numpy/pandas/scipy imports in frontend_v3/ except L4/bootstrap."""
+def test_treegov_gui_strict_l0_l4_isolation():
+    """Verify 0 treegov.core/numpy/pandas/scipy imports in treegov/gui/ except L4/bootstrap."""
     import ast
 
-    fe_root = _ROOT / "frontend_v3"
+    fe_root = _ROOT / "treegov" / "gui"
     banned_roots = {
         "numpy", "pandas", "scipy", "sklearn", "scikit_learn", "statsmodels",
         "xgboost", "lightgbm", "catboost", "torch", "optbinning", "scorecardpy",
         "tensorflow", "keras",
     }
-    allowed_backend = {
-        "__init__.py": {"backend_v3.import_guard"},
-        "app.py": {"backend_v3.log_config"},
+    allowed_core = {
+        "__init__.py": {"treegov.core.import_guard"},
+        "__main__.py": {"treegov.core.import_guard"},
+        "app.py": {"treegov.core.import_guard", "treegov.core.log_config"},
         "session_coordinator.py": {
-            "backend_v3.session_state",
-            "backend_v3.tree_builder",
+            "treegov.core.session_state",
+            "treegov.core.tree_builder",
         },
     }
+
+    def _is_core_mod(mod: str) -> bool:
+        return mod == "treegov.core" or mod.startswith("treegov.core.")
+
     offenders: list[str] = []
     prod_asserts: list[str] = []
     for py_path in sorted(fe_root.rglob("*.py")):
         tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
-        ok_be = allowed_backend.get(py_path.name, set())
+        ok_core = allowed_core.get(py_path.name, set())
         for node in ast.walk(tree):
             if isinstance(node, ast.Assert):
                 prod_asserts.append(f"{py_path.name}:{node.lineno}")
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     root = alias.name.split(".")[0]
-                    if root in banned_roots or (root == "backend_v3" and alias.name not in ok_be):
+                    if root in banned_roots or (_is_core_mod(alias.name) and alias.name not in ok_core):
                         offenders.append(f"{py_path.name}: {alias.name}")
             elif isinstance(node, ast.ImportFrom) and node.module:
                 root = node.module.split(".")[0]
-                if root in banned_roots or (root == "backend_v3" and node.module not in ok_be):
+                if root in banned_roots:
                     offenders.append(f"{py_path.name}: {node.module}")
+                elif _is_core_mod(node.module):
+                    if node.module == "treegov.core":
+                        for alias in node.names:
+                            full = f"treegov.core.{alias.name}"
+                            if full not in ok_core:
+                                offenders.append(f"{py_path.name}: {full}")
+                    elif node.module not in ok_core:
+                        offenders.append(f"{py_path.name}: {node.module}")
 
     assert not offenders, f"Clean-room architecture violations: {offenders}"
-    assert not prod_asserts, f"Production asserts in frontend_v3: {prod_asserts}"
+    assert not prod_asserts, f"Production asserts in treegov/gui: {prod_asserts}"
 
 
 if __name__ == "__main__":

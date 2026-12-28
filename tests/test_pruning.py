@@ -1,4 +1,4 @@
-"""Tests de backend_v3/pruning.py (Fase 1.2). Dual: pytest o python directo.
+"""Tests de treegov/core/pruning.py (Fase 1.2). Dual: pytest o python directo.
 
 Referencias bibliograficas de los calculos manuales de verificacion:
   - Breiman, L., Friedman, J.H., Olshen, R.A. & Stone, C.J. (1984).
@@ -30,10 +30,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.crt_engine import CrtEngine  # noqa: E402
-from backend_v3.pruning import Pruner  # noqa: E402
-from backend_v3.tree_builder import TreeBuilder, TreeModel  # noqa: E402
-from backend_v3.types import PredictorType, TargetType  # noqa: E402
+from treegov.core.crt_engine import CrtEngine  # noqa: E402
+from treegov.core.pruning import Pruner  # noqa: E402
+from treegov.core.tree_builder import TreeBuilder, TreeModel  # noqa: E402
+from treegov.core.types import PredictorType, TargetType  # noqa: E402
 
 _BIN = TargetType.BINARY
 _CONT = PredictorType.CONTINUOUS

@@ -20,7 +20,7 @@ Contratos as-built (por ID del backlog):
   que nombra el dataset y el valor; el mapa de blood_transfusion está
   completo en el manifiesto para que el binario sea explícito y el fallo
   ocurra en la fase de fetch, no en un E2E posterior.
-- F5 (logging): ``backend_v3.log_config`` (logger ``treegov.fetch``); sin
+- F5 (logging): ``treegov.core.log_config`` (logger ``treegov.fetch``); sin
   prints. Cada download/skip/verify escribe su registro.
 - F6 (reintentos): backoff exponencial (pausas de 2 s y 4 s, 3 intentos en
   total) SOLO para errores transitorios de red (``URLError`` /
@@ -52,9 +52,9 @@ SRC_PATH = Path(__file__).resolve()                # F7: este archivo (refresh)
 DATA_DIR = ROOT_DIR / "data" / "uci"               # F2: destino canónico
 LOG_PATH = ROOT_DIR / "logs" / "fetch_datasets.log"
 
-sys.path.insert(0, str(ROOT_DIR))  # F8: backend_v3 importable desde la raíz
+sys.path.insert(0, str(ROOT_DIR))  # F8: treegov.core importable desde la raíz
 
-from backend_v3.log_config import get_logger, setup_logging  # noqa: E402  F5
+from treegov.core.log_config import get_logger, setup_logging  # noqa: E402  F5
 
 log = get_logger("fetch")
 

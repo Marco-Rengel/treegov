@@ -13,28 +13,28 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QTableWidget
 
-from frontend_v3._shell_wiring import open_define_variable_dialog
-from frontend_v3.action_registry import ActionPolicy
-from frontend_v3.app import create_app
-from frontend_v3.define_variable_dialog import DefineVariableDialog
-from frontend_v3.gains_risks_panel_v2 import (
+from treegov.gui._shell_wiring import open_define_variable_dialog
+from treegov.gui.action_registry import ActionPolicy
+from treegov.gui.app import create_app
+from treegov.gui.define_variable_dialog import DefineVariableDialog
+from treegov.gui.gains_risks_panel import (
     GainsFormatDialog,
     GainsRisksPanelV2,
     _dto_to_charts_payload,
 )
-from frontend_v3.i18n import language_bus, set_language
-from frontend_v3.model_wizard import ModelWizard
-from frontend_v3.properties_hud import PropertiesHudWidget
-from frontend_v3.rules_panel_v2 import (
+from treegov.gui.i18n import language_bus, set_language
+from treegov.gui.model_wizard import ModelWizard
+from treegov.gui.properties_hud import PropertiesHudWidget
+from treegov.gui.rules_panel import (
     RULES_FORMATS,
     RulesExportPackager,
     RulesPanelV2,
     UNSEEN_POLICIES,
 )
-from frontend_v3.session_coordinator import SessionCoordinator
-from frontend_v3.summary_panel_v2 import SummaryPanelV2, format_summary_markdown
-from frontend_v3.theme import apply_palette, apply_theme
-from frontend_v3.view_models import (
+from treegov.gui.session_coordinator import SessionCoordinator
+from treegov.gui.summary_panel import SummaryPanelV2, format_summary_markdown
+from treegov.gui.theme import apply_palette, apply_theme
+from treegov.gui.view_models import (
     ActionContext,
     GainsRisksSnapshotDTO,
     GovernanceStamp,
@@ -42,7 +42,7 @@ from frontend_v3.view_models import (
     SummaryDTO,
     VariableProfileDTO,
 )
-from frontend_v3.workbench_shell import WorkbenchShell
+from treegov.gui.workbench_shell import WorkbenchShell
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

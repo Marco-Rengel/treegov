@@ -1,4 +1,4 @@
-"""Tests de backend_v3/profiling.py (Fase 1). Dual: pytest o python directo."""
+"""Tests de treegov/core/profiling.py (Fase 1). Dual: pytest o python directo."""
 
 import sys
 from pathlib import Path
@@ -7,8 +7,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend_v3.profiling import MAX_ORDINAL_CATS, infer_spec  # noqa: E402
-from backend_v3.types import PredictorType  # noqa: E402
+from treegov.core.profiling import MAX_ORDINAL_CATS, infer_spec  # noqa: E402
+from treegov.core.types import PredictorType  # noqa: E402
 
 
 def _assert_raises(exc_type, fn, *args, **kwargs):
