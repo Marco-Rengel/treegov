@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 from . import _session_modeling
+from ._session_data import _is_non_01_binary
 from .exporters import (
     _ensure_unseen_policy,
     _governance_entries,
@@ -476,6 +477,7 @@ def _make_univariate_builder(
         validation_scheme=st.validation_scheme,
         cv_k=st.cv_k,
         stratify_by=st.stratify_by,
+        binary_target_encoded=_is_non_01_binary(st),
     )
 
 
@@ -544,12 +546,15 @@ def _evaluate_univariate_metrics(
     if n_classes == 2:
         p_valid = p_2d[valid, 0]
         y_raw = np.asarray(y_eval_raw)[valid]
-        tc = session._state.target_class
-        y_valid = (
-            (y_raw == tc).astype(int)
-            if tc is not None and tc != 1
-            else y_raw.astype(int)
-        )
+        if _is_non_01_binary(session._state):
+            y_valid = y_raw.astype(int)
+        else:
+            tc = session._state.target_class
+            y_valid = (
+                (y_raw == tc).astype(int)
+                if tc is not None and tc != 1
+                else y_raw.astype(int)
+            )
         n_pos = int(y_valid.sum())
         if n_pos == 0 or n_pos == n_valid:
             return None, 0.0, 0.0
@@ -1679,7 +1684,7 @@ def run_univariate_study(
         event_log=(
             "init/state=EMPTY",
             f"load_dataset:{os.path.basename(st.csv_path or 'shared_df')}"
-            f"|filas={st.n_rows}|cols={st.n_cols}",
+            f"|rows={st.n_rows}|cols={st.n_cols}",
         ),
     )
 
@@ -1872,7 +1877,7 @@ def create_univariate_child_session(
         event_log=(
             "init/state=EMPTY",
             f"load_dataset:{os.path.basename(st.csv_path or 'shared_df')}"
-            f"|filas={st.n_rows}|cols={st.n_cols}",
+            f"|rows={st.n_rows}|cols={st.n_cols}",
         ),
     )
 

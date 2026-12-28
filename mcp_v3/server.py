@@ -21,7 +21,7 @@ import numpy as np
 from mcp.server.fastmcp import FastMCP
 from pydantic import StrictInt
 
-from backend_v3.session_state import Session
+from backend_v3.session_state import Session, SessionState
 from backend_v3.tree_builder import BASEL_PD_FLOOR_MIN, classify_governance_mode
 from backend_v3.types import TargetType
 from mcp_v3.dto import _jsonable
@@ -287,6 +287,23 @@ def _coerce_target_value(raw_val: Any, observed: list[Any]) -> Any:
     return raw_val
 
 
+def _sanitize_session_state(state: SessionState) -> dict:
+    """Convert SessionState to a compact JSON-safe dict without index arrays (DEC-83).
+
+    Replaces potentially multi-megabyte raw ``train_idx``, ``test_idx``, and
+    ``cv_folds`` arrays with compact scalar counts (``n_train``, ``n_test``,
+    ``n_cv_folds``) so MCP tool responses remain bounded on large portfolios.
+    """
+    out = _jsonable(state)
+    out["n_train"] = None if state.train_idx is None else len(state.train_idx)
+    out["n_test"] = None if state.test_idx is None else len(state.test_idx)
+    out["n_cv_folds"] = len(state.cv_folds) if state.cv_folds else 0
+    out.pop("train_idx", None)
+    out.pop("test_idx", None)
+    out.pop("cv_folds", None)
+    return out
+
+
 app = FastMCP("TreeGov")
 
 # --- Group A: State and dataset inspection ---
@@ -294,7 +311,12 @@ app = FastMCP("TreeGov")
 
 @app.tool()
 def list_engines() -> list[dict]:
-    """Return JSON-safe descriptors and capabilities for all registered white-box engines."""
+    """Return JSON-safe descriptors and capabilities for all registered white-box engines.
+
+    Note: ``supported_target_types`` reflects mathematical engine capabilities,
+    whereas ``session_supported_target_types`` lists the target types supported
+    by ``Session`` and MCP tools in v1.0 (``['BINARY', 'CATEGORICAL']``).
+    """
     with _session_lock:
         return _jsonable(_get_session().list_engines())
 
@@ -303,20 +325,14 @@ def list_engines() -> list[dict]:
 def get_session_state() -> dict:
     """Current FlowState and a summary of the session."""
     with _session_lock:
-        st = _jsonable(_get_session().state)
-        st.pop("train_idx", None)
-        st.pop("test_idx", None)
-        return st
+        return _sanitize_session_state(_get_session().state)
 
 
 @app.tool()
 def reset_session() -> dict:
     """Reset the session completely to EMPTY, clearing the dataset and all caches."""
     with _session_lock:
-        st = _jsonable(_get_session().reset_session())
-        st.pop("train_idx", None)
-        st.pop("test_idx", None)
-        return st
+        return _sanitize_session_state(_get_session().reset_session())
 
 
 @app.tool()
@@ -324,7 +340,7 @@ def load_dataset(csv_path: str) -> dict:
     """Load a local CSV dataset."""
     resolved = _resolve_csv_path(csv_path, must_exist=True)
     with _session_lock:
-        return _jsonable(_get_session().load_dataset(str(resolved)))
+        return _sanitize_session_state(_get_session().load_dataset(str(resolved)))
 
 
 @app.tool()
@@ -463,7 +479,7 @@ def fix_spec(
                 "a mapping, or None"
             )
 
-        return _jsonable(
+        return _sanitize_session_state(
             session.fix_spec(
                 target=target,
                 predictors=predictors,
@@ -519,7 +535,7 @@ def partition(
             strict_max=True,
         )
         with _session_lock:
-            return _jsonable(
+            return _sanitize_session_state(
                 _get_session().partition(
                     train_frac,
                     seed,
@@ -531,7 +547,7 @@ def partition(
     if scheme_norm == "cv":
         k = _validate_int("k", k, min_val=2, max_val=50)
         with _session_lock:
-            return _jsonable(
+            return _sanitize_session_state(
                 _get_session().partition(
                     train_frac,
                     seed,
@@ -541,7 +557,7 @@ def partition(
                 )
             )
     with _session_lock:
-        return _jsonable(
+        return _sanitize_session_state(
             _get_session().partition(
                 1.0, seed, scheme="none", stratify_by=stratify_norm
             )
@@ -552,7 +568,7 @@ def partition(
 def reset_to_data_loaded() -> dict:
     """Reset session to DATA_LOADED, keeping the CSV cached."""
     with _session_lock:
-        return _jsonable(_get_session().reset_to_data_loaded())
+        return _sanitize_session_state(_get_session().reset_to_data_loaded())
 
 
 # --- Group C: Training and evaluation ---
@@ -735,7 +751,7 @@ def train(
     max_depth = _validate_int("max_depth", max_depth, min_val=0, max_val=20)
 
     with _session_lock:
-        return _jsonable(
+        return _sanitize_session_state(
             _get_session().train(
                 engine=engine,
                 target_type=tt,
@@ -811,22 +827,39 @@ def grow_and_prune(
             engine_params=validated_engine_params,
             se_multiplier=validated_se,
         )
-        out = _jsonable(st)
+        out = _sanitize_session_state(st)
         out["auto_prune"] = _jsonable(session._auto_prune_report)
         return out
 
 
 @app.tool()
-def evaluate_oos(n_groups: StrictInt | None = None) -> dict:
-    """Compute OOS metrics."""
+def evaluate_oos(
+    n_groups: StrictInt | None = None,
+    unseen_policy: str = "exclude",
+) -> dict:
+    """Compute OOS metrics (holdout test split or K-fold CV)."""
     if n_groups is not None:
         n_groups = _validate_int("n_groups", n_groups, min_val=3, max_val=100)
+    if not isinstance(unseen_policy, str) or unseen_policy not in (
+        "exclude",
+        "majority",
+        "error",
+    ):
+        raise ValueError(
+            f"[mcp] invalid unseen_policy: {unseen_policy!r} "
+            "(valid: 'exclude', 'majority', 'error')"
+        )
     with _session_lock:
         s = _get_session()
         if n_groups is None:
             n_test = len(s.state.test_idx) if s.state.test_idx else 0
             n_groups = max(3, min(10, n_test // 5))
-        return _jsonable(s.evaluate_oos(n_groups=n_groups))
+        result = s.evaluate_oos(
+            n_groups=n_groups, unseen_policy=unseen_policy
+        )
+        if isinstance(result, SessionState):
+            return _sanitize_session_state(result)
+        return _jsonable(result)
 
 
 @app.tool()
@@ -943,7 +976,7 @@ def prune(alpha: float) -> dict:
     """Apply pruning at a given alpha."""
     alpha = _validate_float("alpha", alpha, min_val=0.0)
     with _session_lock:
-        return _jsonable(_get_session().prune(alpha))
+        return _sanitize_session_state(_get_session().prune(alpha))
 
 
 @app.tool()
@@ -960,7 +993,7 @@ def intervene_node(
             f"[mcp] strict_audit must be a boolean (received: {strict_audit!r})"
         )
     with _session_lock:
-        return _jsonable(
+        return _sanitize_session_state(
             _get_session().intervene_node(
                 node_id, action, payload, strict_audit=strict_audit
             )
@@ -975,17 +1008,34 @@ def load_oot(csv_path: str, time_col: str | None = None) -> dict:
     """Load out-of-time cohort."""
     resolved = _resolve_csv_path(csv_path, must_exist=True)
     with _session_lock:
-        return _jsonable(_get_session().load_oot(str(resolved), time_col=time_col))
+        return _sanitize_session_state(
+            _get_session().load_oot(str(resolved), time_col=time_col)
+        )
 
 
 @app.tool()
-def evaluate_oot(n_groups: StrictInt = 10, weight_oot: bool = True) -> dict:
+def evaluate_oot(
+    n_groups: StrictInt = 10,
+    weight_oot: bool = True,
+    unseen_policy: str = "exclude",
+) -> dict:
     """Evaluate OOT metrics and stability."""
     n_groups = _validate_int("n_groups", n_groups, min_val=3, max_val=100)
+    if not isinstance(unseen_policy, str) or unseen_policy not in (
+        "exclude",
+        "majority",
+        "error",
+    ):
+        raise ValueError(
+            f"[mcp] invalid unseen_policy: {unseen_policy!r} "
+            "(valid: 'exclude', 'majority', 'error')"
+        )
     with _session_lock:
-        return _jsonable(
+        return _sanitize_session_state(
             _get_session().evaluate_oot(
-                n_groups=n_groups, weight_oot=weight_oot
+                n_groups=n_groups,
+                weight_oot=weight_oot,
+                unseen_policy=unseen_policy,
             )
         )
 

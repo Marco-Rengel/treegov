@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from ._session_data import _is_non_01_binary
 from .engine_registry import get_engine_descriptor
 from .imputation import TrainOnlyImputer
 from .log_config import get_logger
@@ -50,7 +51,7 @@ def prune(session: Session, alpha: float) -> SessionState:
         raise RuntimeError("[session] prune called without trained tree")
     pruned = Pruner(logger=get_logger("pruning")).prune(st.tree, alpha)
     evento = (
-        f"prune:alpha={alpha:.6g}|nodos={len(st.tree.nodes)}"
+        f"prune:alpha={alpha:.6g}|nodes={len(st.tree.nodes)}"
         f"->{len(pruned.nodes)}"
     )
     session._cv_report = None
@@ -279,6 +280,7 @@ def _compute_auto_prune_result(
             priors_mode=st.priors_mode,
             priors_vector=st.priors_vector,
             adjust_priors_by_costs=st.adjust_priors_by_costs,
+            binary_target_encoded=_is_non_01_binary(st),
         )
         fold_tree = builder.build(X_tr_imp, y_tr, spec_d)
         root_fold = fold_tree.nodes[fold_tree.root_id]

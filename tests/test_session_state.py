@@ -139,7 +139,8 @@ def test_guards_target():
         s2.load_dataset(str(p2))
         _assert_raises(ValueError, s2.fix_spec, "yn",
                        target_class=1, class_labels={0: "Bueno", 1: "Malo"})
-        # target no 0/1 (p. ej. 1/2)
+        # DEC-83 OP-4: non-0/1 binary target (1/2) is accepted when class_labels match,
+        # but mismatched class_labels keys ({0, 1} vs observed {1, 2}) still raise ValueError.
         df3 = pd.DataFrame({"edad": [1.0, 2.0, 3.0, 4.0], "y12": [1, 1, 2, 2]})
         p3 = Path(td) / "m12.csv"
         df3.to_csv(p3, index=False)

@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .imputation import ImputationSpec
+from .imputation import ImputationSpec, TrainOnlyImputer
 from .tree_builder import TreeModel
 from .types import PredictorType
 from .validation import compute_oos_metrics, predict_leaf_assignment, predict_pd
@@ -182,15 +182,8 @@ def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:
 
 
 def _apply_imputation(spec: ImputationSpec, work_df: pd.DataFrame) -> pd.DataFrame:
-    """Aplica medias/modos congeladas a una copia de trabajo, sin reajuste."""
-    reglas = [(c, v) for c, v in spec.means.items()] + [
-        (c, v) for c, v in spec.modes.items()
-    ]
-    for col, fill in reglas:
-        if col not in work_df.columns:
-            raise ValueError(f"[scoring] columna ausente en transform: {col!r}")
-        work_df[col] = work_df[col].fillna(fill)
-    return work_df
+    """Apply frozen train-only imputation and categorical normalization (DEC-83)."""
+    return TrainOnlyImputer.from_spec(spec).transform(work_df)
 
 
 def score_batch_to_csv(
@@ -255,7 +248,16 @@ def score_batch_to_csv(
             encoding="utf-8",
         ) as tmp_file:
             tmp_path = tmp_file.name
-            reader = pd.read_csv(input_csv, chunksize=chunksize)
+            str_mode_dtypes = {
+                col: str
+                for col, fill in bundle.imputation.modes.items()
+                if isinstance(fill, str)
+            }
+            reader = pd.read_csv(
+                input_csv,
+                chunksize=chunksize,
+                dtype=str_mode_dtypes or None,
+            )
             for chunk in reader:
                 if first_chunk:
                     collisions = reserved_columns.intersection(chunk.columns)

@@ -897,7 +897,10 @@ def test_dec55_mcp_scheme_none_parity(mcp_dir: Path) -> None:
     )
     st_part = server.partition(scheme="none", seed=42)
     assert st_part["validation_scheme"] == "none"
-    assert st_part["test_idx"] == []
+    assert "train_idx" not in st_part and "test_idx" not in st_part and "cv_folds" not in st_part
+    assert st_part["n_train"] == len(df_dev)
+    assert st_part["n_test"] == 0
+    assert st_part["n_cv_folds"] == 0
     assert st_part["train_frac"] == 1.0
     json.dumps(st_part, allow_nan=False)
 

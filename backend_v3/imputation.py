@@ -45,15 +45,44 @@ __all__ = ["ImputationSpec", "TrainOnlyImputer"]
 
 @dataclass(frozen=True)
 class ImputationSpec:
-    """Reglas de imputacion ajustadas SOLO con train (evidencia auditable)."""
+    """Imputation rules fitted exclusively on training data (auditable artifact)."""
 
     means: dict[str, float]
     modes: dict[str, Hashable]
     fitted_n: int
 
 
+def _is_object_or_string_like(series: pd.Series) -> bool:
+    """Return True when series has object, string, or non-numeric categorical dtype."""
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        cats = series.cat.categories
+        return not (
+            pd.api.types.is_numeric_dtype(cats)
+            or pd.api.types.is_bool_dtype(cats)
+        )
+    if pd.api.types.is_bool_dtype(series):
+        return False
+    if pd.api.types.is_numeric_dtype(series):
+        return False
+    return bool(
+        series.dtype == object or pd.api.types.is_string_dtype(series)
+    )
+
+
+def _coerce_non_null_to_str(series: pd.Series) -> pd.Series:
+    """Coerce all non-null values consistently to str, preserving NaN/None (DEC-83)."""
+    na_mask = series.isna()
+    if na_mask.all():
+        return series.astype(object)
+    if not na_mask.any():
+        return series.astype(str)
+    out = series.astype(str).astype(object)
+    out[na_mask] = np.nan
+    return out
+
+
 class TrainOnlyImputer:
-    """Aprende medias/modos de train y los aplica sin recalcular."""
+    """Fit means/modes on training data and apply them without refitting."""
 
     def __init__(self, logger: logging.Logger | None = None) -> None:
         self._log = logger if logger is not None else get_logger("imputation")
@@ -90,7 +119,8 @@ class TrainOnlyImputer:
                 raise ValueError(f"[imputer] column missing in train: {col!r}")
             if not isinstance(ptype, PredictorType):
                 raise TypeError(f"[imputer] invalid PredictorType for {col!r}: {ptype!r}")
-            s = X_train[col].dropna()
+            raw_col = X_train[col]
+            s = raw_col.dropna()
             if len(s) == 0:
                 raise ValueError(
                     f"[imputer] column {col!r} is 100% NaN in train: cannot impute"
@@ -102,7 +132,11 @@ class TrainOnlyImputer:
                     raise ValueError(
                         f"[imputer] column {col!r} contains non-finite values (+/-inf)"
                     )
-            if ptype in (PredictorType.NOMINAL, PredictorType.ORDINAL) or not is_num:
+            if ptype in (PredictorType.NOMINAL, PredictorType.ORDINAL) and _is_object_or_string_like(raw_col):
+                # DEC-83 OP-2: normalize mixed int/str or object/string categoricals to str.
+                s_norm = _coerce_non_null_to_str(s)
+                modes[col] = str(self._mode(s_norm))
+            elif ptype in (PredictorType.NOMINAL, PredictorType.ORDINAL) or not is_num:
                 modes[col] = self._mode(s)
             else:
                 means[col] = float(s.to_numpy(dtype=float).mean())
@@ -135,6 +169,11 @@ class TrainOnlyImputer:
                     raise ValueError(
                         f"[imputer] column {col!r} contains non-finite values (+/-inf) in transform"
                     )
+            if col in spec.modes and (
+                isinstance(fill, str) or _is_object_or_string_like(out[col])
+            ):
+                # DEC-83 OP-2: keep categorical scalar types aligned across train/test/OOT/chunks.
+                out[col] = _coerce_non_null_to_str(out[col])
             n_na = int(out[col].isna().sum())
             if n_na:
                 out[col] = out[col].fillna(fill)

@@ -622,11 +622,19 @@ class Session:
     def get_oos_oot_report(self) -> dict | None:
         return _session_validation.get_oos_oot_report(self)
 
-    def evaluate_oos(self, *, n_groups: int = 10) -> SessionState | dict:
-        return _session_validation.evaluate_oos(self, n_groups=n_groups)
+    def evaluate_oos(
+        self, *, n_groups: int = 10, unseen_policy: str = "exclude"
+    ) -> SessionState | dict:
+        return _session_validation.evaluate_oos(
+            self, n_groups=n_groups, unseen_policy=unseen_policy
+        )
 
-    def _evaluate_oos_cv(self, *, n_groups: int) -> dict:
-        return _session_validation._evaluate_oos_cv(self, n_groups=n_groups)
+    def _evaluate_oos_cv(
+        self, *, n_groups: int, unseen_policy: str = "exclude"
+    ) -> dict:
+        return _session_validation._evaluate_oos_cv(
+            self, n_groups=n_groups, unseen_policy=unseen_policy
+        )
 
     def get_cv_report(self) -> dict | None:
         return _session_validation.get_cv_report(self)
@@ -635,10 +643,17 @@ class Session:
         return _session_validation.load_oot(self, csv_path, time_col=time_col)
 
     def evaluate_oot(
-        self, *, n_groups: int = 10, weight_oot: bool = True
+        self,
+        *,
+        n_groups: int = 10,
+        weight_oot: bool = True,
+        unseen_policy: str = "exclude",
     ) -> SessionState:
         return _session_validation.evaluate_oot(
-            self, n_groups=n_groups, weight_oot=weight_oot
+            self,
+            n_groups=n_groups,
+            weight_oot=weight_oot,
+            unseen_policy=unseen_policy,
         )
 
     # -- Reporting, summary, and node cases --------------------------------
@@ -1058,13 +1073,15 @@ class Session:
         if tree_obj.target_class not in obs_classes:
             return False
 
-        is_int_binary = len(obs_classes) == 2 and all(
-            isinstance(c, (int, np.integer)) and not isinstance(c, (bool, np.bool_))
-            for c in obs_classes
-        )
+        is_01_binary = len(obs_classes) == 2 and set(obs_classes) == {0, 1}
+        is_non_01_binary = len(obs_classes) == 2 and set(obs_classes) != {0, 1}
 
         def _coerce_y(ser: pd.Series) -> pd.Series:
-            return ser.astype(int) if is_int_binary else ser
+            if is_01_binary:
+                return ser.astype(int)
+            if is_non_01_binary:
+                return (ser == tree_obj.target_class).astype(int)
+            return ser
 
         X_all = df[[c for c in df.columns if c != target]]
         try:

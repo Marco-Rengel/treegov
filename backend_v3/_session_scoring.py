@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from ._session_data import _is_non_01_binary
 from .chaid_engine import ChaidEngine
 from .ecl import ECLConfig, ECLSummary, calculate_ecl as run_calculate_ecl
 from .exporters import (
@@ -79,7 +80,7 @@ def score_batch(
         "[session] score_batch completed: %s",
         f"input={os.path.basename(csv_path)}"
         f"|output={os.path.basename(output_path)}"
-        f"|filas={result['total_rows']}"
+        f"|rows={result['total_rows']}"
         f"|scored={result['scored_rows']}"
         f"|excluded={result['excluded_rows']}"
         f"|majority={result['majority_fallback_rows']}",
@@ -147,7 +148,7 @@ def calculate_ecl(
             "[session] ECL_REQUIRES_BANKING: IFRS 9 ECL calculation is "
             f"restricted to BANKING governance mode (current mode: {mode})"
         )
-    df = pd.read_csv(csv_path)
+    df = pd.read_csv(csv_path, low_memory=False)
     summary: ECLSummary
     summary, _rows = run_calculate_ecl(
         df, pd_column=pd_column, config=ECLConfig(eir=eir)
@@ -237,6 +238,7 @@ def compare_champion_challenger(
         population_ok_values=st.population_ok_values,
         seed=st.seed,
         logger=get_logger("builder"),
+        binary_target_encoded=_is_non_01_binary(st),
     )
     challenger_model = builder.build(
         session._X_train, session._y_train, dict(st.spec)
@@ -249,7 +251,7 @@ def compare_champion_challenger(
         target_class=st.target_class,
     )
 
-    df_eval = pd.read_csv(evaluation_csv)
+    df_eval = pd.read_csv(evaluation_csv, low_memory=False)
     resolved_target = st.target if target is None else target
     request = ChampionChallengerRequest(
         champion=champion,
