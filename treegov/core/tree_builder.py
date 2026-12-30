@@ -174,7 +174,10 @@ def _is_uniform_cost_matrix(
     cm: Sequence[Sequence[float]] | None,
 ) -> bool:
     """Return True if cost_matrix is empty/None or unit off-diagonal (0 diagonal, 1 off-diagonal)."""
-    if not cm:
+    if cm is None:
+        return True
+    cm_arr = np.asarray(cm, dtype=float)
+    if cm_arr.size == 0:
         return True
     k_cls = len(cm)
     for i in range(k_cls):
@@ -197,7 +200,9 @@ def _validate_cost_matrix(
     expected_k: int | None = None,
 ) -> tuple[tuple[float, ...], ...]:
     """Validate and normalize a K x K misclassification cost matrix."""
-    if not cm:
+    if cm is None:
+        return ()
+    if np.asarray(cm, dtype=float).size == 0:
         return ()
     k_cls = len(cm)
     if k_cls < 2:
@@ -311,7 +316,7 @@ def predict_node_class(
         raise ValueError(
             "[tree_builder] pd_vec must be a finite 1-D probability vector of length >= 2"
         )
-    if not cost_matrix or _is_uniform_cost_matrix(cost_matrix):
+    if cost_matrix is None or np.asarray(cost_matrix, dtype=float).size == 0 or _is_uniform_cost_matrix(cost_matrix):
         return int(np.argmax(probs))
     cm = _validate_cost_matrix(cost_matrix, expected_k=int(probs.size))
     c_arr = np.asarray(cm, dtype=float)
@@ -1051,9 +1056,10 @@ class TreeBuilder:
                         p0 = 1.0 - p1
                     pd_f_tuple = (float(p0), float(p1))
                 else:
-                    # Exact lower-bounded simplex projection via iterative
-                    # water-filling: pin components <= pd_floor and rescale
-                    # only free components to sum to 1 - n_pinned * pd_floor.
+                    # Iterative lower-bounded proportional (KL / I-projection)
+                    # rescaling: pin components <= pd_floor and proportionally
+                    # rescale only free components to sum to
+                    # 1 - n_pinned * pd_floor, preserving relative odds.
                     probs = np.array(pd_j_tuple, dtype=float)
                     floor = self.pd_floor
                     pinned = np.zeros(K, dtype=bool)

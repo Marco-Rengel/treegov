@@ -286,8 +286,8 @@ def test_manual_assets_packaged_single_copy_and_parity():
     manual_dir = _ROOT / "treegov" / "gui" / "resources" / "manual"
     en_pngs = sorted((manual_dir / "en").glob("*.png"))
     es_pngs = sorted((manual_dir / "es").glob("*.png"))
-    assert len(en_pngs) == 28, f"Expected 28 EN manual PNGs, found {len(en_pngs)}"
-    assert len(es_pngs) == 28, f"Expected 28 ES manual PNGs, found {len(es_pngs)}"
+    assert len(en_pngs) == 29, f"Expected 29 EN manual PNGs, found {len(en_pngs)}"
+    assert len(es_pngs) == 29, f"Expected 29 ES manual PNGs, found {len(es_pngs)}"
     assert [p.name for p in en_pngs] == [p.name for p in es_pngs], (
         "EN and ES manual PNG filenames must match 1:1"
     )
@@ -331,11 +331,11 @@ def test_manual_assets_packaged_single_copy_and_parity():
             assert placeholder not in doc_text, f"Placeholder {placeholder!r} in {doc_path}"
             assert placeholder not in pkg_text, f"Placeholder {placeholder!r} in {pkg_path}"
 
-        # Verify all 28 figure links and all embedded icon/brand links resolve cleanly.
+        # Verify all 29 figure links and all embedded icon/brand links resolve cleanly.
         doc_imgs = img_re.findall(doc_text)
         pkg_imgs = img_re.findall(pkg_text)
-        assert len(doc_imgs) == 28, f"Expected 28 images in {doc_path}, found {len(doc_imgs)}"
-        assert len(pkg_imgs) == 28, f"Expected 28 images in {pkg_path}, found {len(pkg_imgs)}"
+        assert len(doc_imgs) == 29, f"Expected 29 images in {doc_path}, found {len(doc_imgs)}"
+        assert len(pkg_imgs) == 29, f"Expected 29 images in {pkg_path}, found {len(pkg_imgs)}"
         for rel in doc_imgs:
             assert (doc_path.parent / rel).resolve().is_file(), (
                 f"Broken relative image link in {doc_path}: {rel}"

@@ -184,9 +184,9 @@ class ChampionChallengerDialog(QDialog):
             if tree_id is not None
             else getattr(coordinator, "active_tree_id", None)
         )
+        self._trained_trees = self._resolve_trained_trees(tree_summaries)
         self._stamp = self._resolve_stamp(stamp)
         self._theme = theme if theme in available_themes() else _DEFAULT_THEME
-        self._trained_trees = self._resolve_trained_trees(tree_summaries)
         self._result_dto: ChampionChallengerDTO | None = None
         self._mixed_warning: bool = False
         self._bus_connected = False
@@ -221,11 +221,23 @@ class ChampionChallengerDialog(QDialog):
                 return self._coordinator.get_governance_stamp(self._active_tree_id)
             except (KeyError, ValueError, RuntimeError):
                 pass
+        active_dto = next(
+            (t for t in self._trained_trees if t.tree_id == self._active_tree_id),
+            self._trained_trees[0] if self._trained_trees else None,
+        )
+        if active_dto is not None:
+            is_bank = active_dto.governance_mode == "BANKING"
+            return GovernanceStamp.from_summary_fields(
+                governance_mode=active_dto.governance_mode,
+                params_fingerprint=active_dto.params_fingerprint,
+                apply_jeffreys=is_bank,
+                pd_floor=0.0005 if is_bank else None,
+            )
         return GovernanceStamp.from_summary_fields(
-            governance_mode="BANKING",
+            governance_mode="RESEARCH",
             params_fingerprint="",
-            apply_jeffreys=True,
-            pd_floor=0.0005,
+            apply_jeffreys=False,
+            pd_floor=None,
         )
 
     def _resolve_trained_trees(
@@ -657,7 +669,14 @@ class ChampionChallengerDialog(QDialog):
         self._btn_export.setEnabled(has_metrics)
 
     def _report_headers(self) -> tuple[str, str, str, str]:
-        mode = self._stamp.governance_mode
+        if self._result_dto is not None:
+            modes = {
+                str(self._result_dto.champion_mode).upper(),
+                str(self._result_dto.challenger_mode).upper(),
+            }
+            mode = "BANKING" if modes == {"BANKING"} else "RESEARCH"
+        else:
+            mode = self._stamp.governance_mode
         if mode in ("RESEARCH", "CUSTOM"):
             return (
                 tr("cc_col_metric"),

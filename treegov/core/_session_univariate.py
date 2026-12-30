@@ -1234,6 +1234,7 @@ def _resolve_study_governance(
     governance_mode: str | None,
     apply_jeffreys: bool | None,
     pd_floor: float | None,
+    n_classes: int | None = None,
 ) -> tuple[bool, float | None]:
     """Resolve and validate governance parameters for run_univariate_study."""
     if apply_jeffreys is not None and not isinstance(apply_jeffreys, bool):
@@ -1241,18 +1242,23 @@ def _resolve_study_governance(
             f"[session] apply_jeffreys must be a boolean or None "
             f"(received: {apply_jeffreys!r})"
         )
+    max_floor = (
+        1.0 / float(n_classes)
+        if n_classes is not None and n_classes >= 2
+        else 0.5
+    )
     if pd_floor is not None:
         if isinstance(pd_floor, (bool, np.bool_)) or not isinstance(
             pd_floor, (int, float, np.integer, np.floating)
         ):
             raise ValueError(
-                f"[session] pd_floor must be a finite float in [0, 0.5) "
+                f"[session] pd_floor must be a finite float in [0, {max_floor:.6g}) "
                 f"(received: {pd_floor!r})"
             )
         pd_floor = float(pd_floor)
-        if not math.isfinite(pd_floor) or not (0.0 <= pd_floor < 0.5):
+        if not math.isfinite(pd_floor) or not (0.0 <= pd_floor < max_floor):
             raise ValueError(
-                f"[session] pd_floor must be finite in [0, 0.5) "
+                f"[session] pd_floor must be finite in [0, {max_floor:.6g}) "
                 f"(received: {pd_floor!r})"
             )
 
@@ -1312,6 +1318,11 @@ def _resolve_study_governance(
             if pd_floor is None
             else pd_floor
         )
+        if eff_floor is not None and not (0.0 <= float(eff_floor) < max_floor):
+            raise ValueError(
+                f"[session] pd_floor must be finite in [0, {max_floor:.6g}) "
+                f"(received: {eff_floor!r})"
+            )
         return eff_j, eff_floor
 
     eff_j = True if apply_jeffreys is None else apply_jeffreys
@@ -1665,6 +1676,7 @@ def run_univariate_study(
         governance_mode=governance_mode,
         apply_jeffreys=apply_jeffreys,
         pd_floor=pd_floor,
+        n_classes=len(ordered_classes),
     )
 
     resolved_intervals: Mapping[str, Sequence[float]] | None

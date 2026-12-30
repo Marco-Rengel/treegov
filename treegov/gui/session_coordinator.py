@@ -592,22 +592,31 @@ class SessionCoordinator(QObject):
             if tree_name is not None and str(tree_name).strip()
             else _tr("default_tree_name_fmt").format(n=1)
         )
-        self._dataset_path = str(csv_path)
+        csv_path_str = str(csv_path)
+        target_tid = self._resolve_tree_id(tree_id) if tree_id is not None else None
+
+        # Transactional load (OC2-02): validate and load dataset into a fresh
+        # Session before mutating coordinator state or creating any tree tab.
+        staged = Session()
+        staged.load_dataset(csv_path_str)
+
+        self._dataset_path = csv_path_str
         self._clear_project_univariate_study()
-        if tree_id is None:
+        if target_tid is None:
             if (
                 self._active_tree_id is not None
                 and self._sessions[self._active_tree_id].state.state is FlowState.EMPTY
             ):
                 tid = self._active_tree_id
-                self._sessions[tid].load_dataset(self._dataset_path)
+                self._sessions[tid] = staged
             else:
                 tid = self.create_tree_session(resolved_name)
+                self._sessions[tid] = staged
                 self._active_tree_id = tid
                 self.active_tree_changed.emit(tid)
         else:
-            tid = self._resolve_tree_id(tree_id)
-            self._sessions[tid].load_dataset(self._dataset_path)
+            tid = target_tid
+            self._sessions[tid] = staged
         self._tree_dirty[tid] = True
         self._emit_session_context(tid)
         return tid
@@ -874,25 +883,25 @@ class SessionCoordinator(QObject):
         return manifest_dto
 
     def open_project(self, path: str | Path) -> ProjectManifestDTO:
+        # Transactional open (OC2-01): build and restore all sessions into local
+        # staging containers before mutating live coordinator state.
         loaded = load_project(path)
-        for store in (
-            self._sessions, self._locks, self._tree_names,
-            self._tree_dirty, self._tree_stale_eval, self._tree_configs,
-        ):
-            store.clear()
-        self._active_tree_id = None
-        self._clear_project_univariate_study()
-        self._dataset_path = str(loaded["dataset_ref"])
-        self._saved_path = str(Path(path))
-        self._project_display_name = None
+        new_dataset_path = str(loaded["dataset_ref"])
+        new_saved_path = str(Path(path))
+        staged_sessions: dict[str, Session] = {}
+        staged_locks: dict[str, threading.RLock] = {}
+        staged_names: dict[str, str] = {}
+        staged_dirty: dict[str, bool] = {}
+        staged_stale: dict[str, bool] = {}
+        staged_configs: dict[str, dict[str, object]] = {}
         ordered: list[tuple[str, Mapping[str, object]]] = []
         first_tid: str | None = None
         first_trained_tid: str | None = None
         shared_df = None
-        if os.path.isfile(self._dataset_path):
+        if os.path.isfile(new_dataset_path):
             try:
                 loader = Session()
-                loader.load_dataset(self._dataset_path)
+                loader.load_dataset(new_dataset_path)
                 shared_df = loader._df
             except (ValueError, OSError):
                 shared_df = None
@@ -1026,14 +1035,14 @@ class SessionCoordinator(QObject):
                         dataset_n_rows=ds_n_rows,
                         df=shared_df,
                     )
-                elif os.path.isfile(self._dataset_path):
-                    session.load_dataset(self._dataset_path)
+                elif os.path.isfile(new_dataset_path):
+                    session.load_dataset(new_dataset_path)
                 tid_s = str(tid)
-                self._sessions[tid_s] = session
-                self._locks[tid_s] = threading.RLock()
-                self._tree_names[tid_s] = str(entry["name"])
-                self._tree_dirty[tid_s] = False
-                self._tree_stale_eval[tid_s] = False
+                staged_sessions[tid_s] = session
+                staged_locks[tid_s] = threading.RLock()
+                staged_names[tid_s] = str(entry["name"])
+                staged_dirty[tid_s] = False
+                staged_stale[tid_s] = False
                 cfg_entry = dict(entry)
                 if isinstance(tree_snap, Mapping):
                     if tree_snap.get("target") is not None:
@@ -1058,12 +1067,30 @@ class SessionCoordinator(QObject):
                             cfg_entry.setdefault("k", part_cfg["k"])
                         if part_cfg.get("stratify_by") is not None:
                             cfg_entry.setdefault("stratify_by", part_cfg["stratify_by"])
-                self._tree_configs[tid_s] = cfg_entry
+                staged_configs[tid_s] = cfg_entry
                 ordered.append((tid_s, dict(entry)))
                 if first_tid is None:
                     first_tid = tid_s
                 if first_trained_tid is None and session.active_tree is not None:
                     first_trained_tid = tid_s
+
+        # Commit staged state atomically once every tree restored cleanly.
+        self._sessions.clear()
+        self._sessions.update(staged_sessions)
+        self._locks.clear()
+        self._locks.update(staged_locks)
+        self._tree_names.clear()
+        self._tree_names.update(staged_names)
+        self._tree_dirty.clear()
+        self._tree_dirty.update(staged_dirty)
+        self._tree_stale_eval.clear()
+        self._tree_stale_eval.update(staged_stale)
+        self._tree_configs.clear()
+        self._tree_configs.update(staged_configs)
+        self._clear_project_univariate_study()
+        self._dataset_path = new_dataset_path
+        self._saved_path = new_saved_path
+        self._project_display_name = None
         self._active_tree_id = first_trained_tid or first_tid
         if self._active_tree_id is not None:
             self.active_tree_changed.emit(self._active_tree_id)
@@ -1321,6 +1348,11 @@ class SessionCoordinator(QObject):
         report = session.evaluate_oot(n_groups=n_groups, weight_oot=weight_oot).oot_report
         if report is None:
             raise RuntimeError("[coordinator] evaluate_oot returned no OOTReport")
+        if (
+            session.state.validation_scheme == "none"
+            or session.state.oos_metrics is not None
+        ):
+            self._tree_stale_eval[tid] = False
         dto = build_oot_report_dto(report, stamp=self._stamp_for(tid))
         self._emit_session_context(tid)
         return dto

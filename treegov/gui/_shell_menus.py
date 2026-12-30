@@ -28,7 +28,8 @@ from treegov.gui._shell_mrm_wiring import (
 from treegov.gui._shell_wiring import (
     close_all_trees, close_project, close_univariate_trees,
     open_about_dialog, open_academic_references_dialog,
-    open_governance_guide_dialog, open_keyboard_shortcuts_dialog, open_user_manual_dialog,
+    open_governance_guide_dialog, open_keyboard_shortcuts_dialog,
+    open_node_colors_guide_dialog, open_user_manual_dialog,
 )
 from treegov.gui.action_registry import (
     ActionRegistry, EXPORT_ACTION_IDS, STANDARD_SHELL_SPECS, SUBTAB_ACTION_IDS,
@@ -151,8 +152,8 @@ class ShellMenuController:
             "act_revert_project": h._on_revert_project,
             "act_close_project": lambda _c=False: close_project(h),
             "act_exit": h.close,
-            "act_undo": h.undo_stack.undo,
-            "act_redo": h.undo_stack.redo,
+            "act_undo": lambda _c=False: h.undo_stack.undo(),
+            "act_redo": lambda _c=False: h.undo_stack.redo(),
             "act_copy": lambda _c=False: notice(tr("msg_copied_tsv" if h._workspace.copy_focused_table() else "msg_no_table_copy")),
             "act_copy_tree_image": lambda _c=False: h._copy_tree_image_to_clipboard(),
             "act_find_node": lambda _c=False: (h._workspace.select_subtab(0), h._workspace.tree_canvas.show_find_bar()),
@@ -202,6 +203,7 @@ class ShellMenuController:
             "act_user_manual": lambda _c=False: open_user_manual_dialog(self._window),
             "act_shortcuts_help": lambda _c=False: open_keyboard_shortcuts_dialog(self._window),
             "act_governance_guide": lambda _c=False: open_governance_guide_dialog(self._window),
+            "act_node_colors_guide": lambda _c=False: open_node_colors_guide_dialog(self._window),
             "act_academic_refs": lambda _c=False: open_academic_references_dialog(self._window),
             "act_about": lambda _c=False: open_about_dialog(self._window),
             "act_cycle_focus": self._cycle_focus,
@@ -287,8 +289,7 @@ class ShellMenuController:
         reg = self._registry
         mb = self._window.menuBar()
 
-        self._menu_file = mb.addMenu("")
-        self._menu_file.setObjectName("menu_file")
+        self._menu_file = mb.addMenu(""); self._menu_file.setObjectName("menu_file")
         _populate_menu(self._menu_file, reg, (
             "act_new_project", "act_open_project", "act_save_project",
             "act_save_project_as", None, "act_open_dataset", "act_new_tree", None,
@@ -351,10 +352,9 @@ class ShellMenuController:
             "act_close_univariate_trees", "act_close_all_trees",
             "act_window_next_tab", "act_window_prev_tab", "act_reset_layout", None,
         ))
-        self._menu_help = mb.addMenu("")
-        self._menu_help.setObjectName("menu_help")
+        self._menu_help = mb.addMenu(""); self._menu_help.setObjectName("menu_help")
         _populate_menu(self._menu_help, reg, (
-            "act_user_manual", None, "act_shortcuts_help", "act_governance_guide", "act_academic_refs", None, "act_about",
+            "act_user_manual", None, "act_shortcuts_help", "act_governance_guide", "act_node_colors_guide", "act_academic_refs", None, "act_about",
         ))
 
     def _make_toolbar(self, title: str, obj_name: str) -> QToolBar:

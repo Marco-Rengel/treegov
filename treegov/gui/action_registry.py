@@ -145,6 +145,7 @@ class ActionPolicy:
             "act_user_manual",
             "act_shortcuts_help",
             "act_governance_guide",
+            "act_node_colors_guide",
             "act_academic_refs",
             "act_about",
             "act_cycle_focus",
@@ -715,6 +716,7 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_user_manual", text_key="menu_help_user_manual", shortcut="Shift+F1"),
     ActionSpec("act_shortcuts_help", text_key="menu_help_shortcuts", shortcut="F1"),
     ActionSpec("act_governance_guide", text_key="menu_help_governance_guide"),
+    ActionSpec("act_node_colors_guide", text_key="menu_help_node_colors_guide"),
     ActionSpec("act_academic_refs", text_key="menu_help_academic_refs"),
     ActionSpec("act_about", text_key="menu_help_about"),
     # Analytical sub-views Alt+1..5 & F6 region focus cycling

@@ -1,13 +1,14 @@
 """Automated offscreen bilingual screenshot generator for the TreeGov User Manual.
 
-Generates 28 reproducible PNG figures in English (``treegov/gui/resources/manual/en/``)
-and 28 equivalent PNG figures in Spanish (``treegov/gui/resources/manual/es/``) from the
-tracked public UCI fixtures (``german_credit.csv`` and ``iris.csv``). Temporary derived
-OOT, Batch, and IFRS 9 ECL CSVs live strictly inside a ``TemporaryDirectory``
-and leave zero stray files in the repository.
+Generates 29 reproducible PNG figures in English (``treegov/gui/resources/manual/en/``)
+and 29 equivalent PNG figures in Spanish (``treegov/gui/resources/manual/es/``) — 58 PNGs
+total — from the tracked public UCI fixtures (``german_credit.csv`` and ``iris.csv``).
+Temporary derived OOT, Batch, and IFRS 9 ECL CSVs live strictly inside a
+``TemporaryDirectory`` and leave zero stray files in the repository.
 
 Usage:
     QT_QPA_PLATFORM=offscreen python scripts/capture_manual_screenshots.py
+    QT_QPA_PLATFORM=offscreen python scripts/capture_manual_screenshots.py --only-29
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ from treegov.gui._shell_mrm_wiring import (  # noqa: E402
 )
 from treegov.gui._shell_wiring import launch_model_wizard, refresh_all_panels  # noqa: E402
 from treegov.gui.advanced_options_dialog import AdvancedOptionsDialog  # noqa: E402
+from treegov.gui.help_dialogs import NodeColorsGuideDialog  # noqa: E402
 from treegov.gui.i18n import set_language  # noqa: E402
 from treegov.gui.intervals_dialog import IntervalsDialog  # noqa: E402
 from treegov.gui.session_coordinator import SessionCoordinator  # noqa: E402
@@ -212,7 +214,7 @@ def _build_derived_csvs(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 
 def _capture_language_suite(app: QApplication, lang: str) -> list[tuple[str, int, int, int]]:
-    """Capture all 28 screenshots for ``lang`` ('en' or 'es')."""
+    """Capture all 29 screenshots for ``lang`` ('en' or 'es')."""
     cfg = LANG_CONFIG[lang]
     out_dir = OUTPUT_ROOT / lang
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -877,7 +879,37 @@ def _capture_language_suite(app: QApplication, lang: str) -> list[tuple[str, int
             iris_shell.deleteLater()
             _pump(app, 6)
 
+        # 29. NodeColorsGuideDialog (BANKING relative risk bands + RESEARCH neutral header).
+        results.append(_capture_node_colors_guide(app, lang, out_dir))
+
     return results
+
+
+def _capture_node_colors_guide(
+    app: QApplication,
+    lang: str,
+    out_dir: Path,
+) -> tuple[str, int, int, int]:
+    """Capture Figure 29 (``29_node_colors_guide.png``) for ``lang`` ('en' or 'es')."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    set_language(lang)
+    apply_theme("light", app)
+    apply_palette("light", app)
+    dlg = NodeColorsGuideDialog(theme="light")
+    try:
+        dlg.resize(860, 560)
+        dlg.show()
+        _pump(app, 8)
+        dlg.banking_table.resizeRowsToContents()
+        dlg.research_table.resizeRowsToContents()
+        _pump(app, 6)
+        target = out_dir / "29_node_colors_guide.png"
+        w, h, size = _capture_widget(app, dlg, target, min_w=760, min_h=500)
+        return ("29_node_colors_guide.png", w, h, size)
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+        _pump(app, 4)
 
 
 def _cleanup_legacy_flat_pngs() -> int:
@@ -914,6 +946,15 @@ def main() -> int:
             if fpath.is_file():
                 QFontDatabase.addApplicationFont(str(fpath))
         app.setFont(QFont("Segoe UI", 9))
+
+    if "--only-29" in sys.argv[1:]:
+        en_item = _capture_node_colors_guide(app, "en", OUTPUT_ROOT / "en")
+        es_item = _capture_node_colors_guide(app, "es", OUTPUT_ROOT / "es")
+        print(
+            f"Captured Figure 29 EN ({en_item[1]}x{en_item[2]}, {en_item[3]:,} B) and "
+            f"ES ({es_item[1]}x{es_item[2]}, {es_item[3]:,} B)."
+        )
+        return 0
 
     en_res = _capture_language_suite(app, "en")
     es_res = _capture_language_suite(app, "es")

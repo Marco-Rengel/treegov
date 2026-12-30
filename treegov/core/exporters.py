@@ -89,12 +89,19 @@ def _is_numeric_scalar(value: object) -> bool:
 
 
 _SQL_CTRL_RE = re.compile(r"[\x01-\x1f]")
-_XML10_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_COMMENT_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+_XML10_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+_LONE_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
 
 
 def _sanitize_xml_text(value: object) -> str:
-    """Strip XML 1.0 illegal control characters so ElementTree emits well-formed XML."""
+    """Strip XML 1.0 illegal chars (C0, surrogates, FFFE/FFFF) for well-formed XML."""
     return _XML10_ILLEGAL_RE.sub("", str(value))
+
+
+def _sanitize_utf8_text(value: str) -> str:
+    """Strip lone UTF-16 surrogates so serialized JSON is always valid UTF-8."""
+    return _LONE_SURROGATE_RE.sub("", value)
 
 
 def _sql_ident(name: str) -> str:
@@ -134,8 +141,8 @@ def _validate_bool_flag(value: object, param_name: str) -> bool:
 
 
 def _sanitize_comment(text: object) -> str:
-    """Replace CR/LF with spaces so single-line comments cannot be broken."""
-    return str(text).replace("\r", " ").replace("\n", " ")
+    """Replace NUL and ASCII control chars with spaces so single-line comments cannot break."""
+    return _COMMENT_CTRL_RE.sub(" ", str(text))
 
 
 def _governance_entries(
@@ -154,9 +161,11 @@ def _governance_entries(
 
 
 def _json_safe_value(value: object, context: str) -> object:
-    """Convert a scalar or container into a strictly finite JSON-native value."""
-    if value is None or isinstance(value, (str, bool)):
+    """Convert a scalar or container into a strictly finite UTF-8 JSON-native value."""
+    if value is None or isinstance(value, bool):
         return value
+    if isinstance(value, str):
+        return _sanitize_utf8_text(value)
     if type(value).__name__ == "bool_":
         return bool(value)
     if isinstance(value, numbers.Integral):
@@ -165,7 +174,7 @@ def _json_safe_value(value: object, context: str) -> object:
         return _validate_finite_float(value, context)
     if isinstance(value, Mapping):
         return {
-            str(k): _json_safe_value(v, f"{context}.{k}")
+            _sanitize_utf8_text(str(k)): _json_safe_value(v, f"{context}.{k}")
             for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))
         }
     if isinstance(value, (list, tuple)):
@@ -173,7 +182,7 @@ def _json_safe_value(value: object, context: str) -> object:
             _json_safe_value(item, f"{context}[{idx}]")
             for idx, item in enumerate(value)
         ]
-    return str(value)
+    return _sanitize_utf8_text(str(value))
 
 
 def _sql_literal(value: object) -> str:
@@ -2125,8 +2134,9 @@ def export_model_json(
     governance_context: Mapping[str, object] | None = None,
 ) -> str:
     """Export ``model`` and governance metadata as strict UTF-8 JSON (no NaN)."""
-    payload = _build_model_payload(
-        model, governance_context=governance_context
+    payload = _json_safe_value(
+        _build_model_payload(model, governance_context=governance_context),
+        "model_payload",
     )
     return json.dumps(payload, allow_nan=False, ensure_ascii=False, indent=2)
 

@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-# TreeGov User Manual (`v1.0.0rc13`)
+# TreeGov User Manual (`v1.0.0rc14`)
 
 <p align="center">
   <strong>English</strong> | <a href="user_manual.es.md">Español</a><br/>
@@ -41,8 +41,8 @@ Its native governance workflows are **designed to support model development, val
 
 | Field | Specification |
 |---|---|
-| **Manual Version** | `v1.0.0rc13` |
-| **Compatible TreeGov Version** | `v1.0.0rc13` |
+| **Manual Version** | `v1.0.0rc14` |
+| **Compatible TreeGov Version** | `v1.0.0rc14` |
 | **Release Status** | Release Candidate — Pre-v1.0.0 |
 | **Repository** | [https://github.com/Marco-Rengel/treegov](https://github.com/Marco-Rengel/treegov) |
 | **License** | Apache-2.0 |
@@ -238,6 +238,10 @@ Because thresholds scale proportionally to $r_0$, the palette remains equally in
 
 In `RESEARCH` mode (illustrated in Figure 3 and Figure 27), **all nodes — root and descendants alike — render with a uniform neutral scientific teal header**, without credit-risk traffic-light semantics. Across the Inspector HUD, Gains table, Summary, and menus, credit-specific terminology (`PD`, `Bad rate`, `Validation & MRM`) transitions automatically to domain-neutral statistical terms (`Event rate`, `Events`, `Analysis`).
 
+Analysts and validators can open this visual color legend at any time from **`Help > Node Colors Guide`**.
+
+![Node Colors Guide — BANKING relative risk bands and RESEARCH neutral header](en/29_node_colors_guide.png)
+
 ---
 
 ## 4. Algorithms, Statistical Mechanics & Design Decisions
@@ -255,7 +259,7 @@ TreeGov implements four complementary white-box decision-tree engines over a dec
 $$\chi^2 = \sum_{i=1}^{I}\sum_{j=1}^{K} \frac{(O_{ij} - E_{ij})^2}{E_{ij}}, \qquad G^2 = 2 \sum_{O_{ij} > 0} O_{ij} \ln\left(\frac{O_{ij}}{E_{ij}}\right)$$
 
   No Yates continuity correction is applied (original Kass convention). Pairwise merges evaluate the exact $2 \times K$ sub-table of the two candidate categories so unrelated categories do not distort the local similarity test.
-- **Why TreeGov Enforces Cochran's Eligibility Rule *(Cochran, 1954)*:** The asymptotic $\chi^2$ distribution loses validity when cells are sparse — specifically when **any expected cell count satisfies $E_{ij} < 1$** or **more than $20\%$ of cells satisfy $E_{ij} < 5$**. Without a guard, sparse categories produce severely inflated false-positive split significance.
+- **Why TreeGov Enforces Cochran's Eligibility Rule *(Cochran, 1954)*?** The asymptotic $\chi^2$ distribution loses validity when cells are sparse — specifically when **any expected cell count satisfies $E_{ij} < 1$** or **more than $20\%$ of cells satisfy $E_{ij} < 5$**. Without a guard, sparse categories produce severely inflated false-positive split significance.
   - TreeGov executes preventive, governed forced merges of the smallest-total eligible category until Cochran's criterion holds; if a $2 \times K$ table remains irreducibly sparse, it sets `cochran_ok = False` and emits a formal MRM warning.
   - Critically, forced merges **count toward the final $c \to r$ reduction** in the Bonferroni multiplier so family-wise error control is never under-corrected.
 - **Step 3 of Kass — Compound-Group Re-Splitting (`allow_split_merged`):** Following *Kass (1980 §3.4)*, once merging stabilizes, any compound category $G$ containing $\lvert G \rvert \ge 3$ original categories may be tested for an internal binary re-split $(G_1, G_2)$ whenever $p(G_1, G_2) \le \alpha_{\text{merge}}$ (guarded against cycles). This recovers valid subgroups that greedy pairwise merging might have temporarily absorbed.
@@ -288,11 +292,13 @@ $$\lambda_w = \frac{p_{\text{agree}} - \max(p_L, p_R)}{1 - \max(p_L, p_R)} > 0$$
   Surrogates are persisted on every node, can be promoted interactively via **Select Surrogate**, and can be emitted directly into production ANSI SQL and Python scoring cascades for zero-leakage missing-value resilience.
 - **Active $K \times K$ Misclassification Costs, Class Priors & Breiman Altered Priors *(Breiman et al., 1984 §4.4)*:** Credit portfolios are heavily imbalanced (missing a default is far costlier than reviewing a good applicant). TreeGov supports active $K \times K$ misclassification cost matrices $C(j, i)$, base class priors $\pi$ (`training`, `equal`, or custom), Generalized Gini Impurity $I_{G,C}(t)$, and Breiman's altered priors $\pi'(j) \propto C(j) \cdot \pi(j)$ where $C(j) = \sum_i C(j, i)$.
   - **Crucial MRM Invariant:** Non-uniform costs and priors govern tree growth, pruning risk, and Bayes minimum-expected-cost terminal class assignment ($\hat{y}(t) = \arg\min_i \sum_j C(j, i) p(j \mid t)$), but **never distort smoothed and floored terminal PD estimates or the BCBS CRE 32.4 floor**. Every active cost and prior setting is recorded deterministically in the SHA-256 `params_fingerprint`.
+  - **Worked Example ($K \times K$ Asymmetric Costs):** Consider a leaf with $\text{PD} = 18\%$ (classified as *Good* under uniform costs since $18\% < 50\%$). Under a $10:1$ missed-default cost ($C(\text{Bad}, \text{Good}) = 10$, $C(\text{Good}, \text{Bad}) = 1$), predicting *Good* incurs expected cost $10 \times 0.18 = 1.80$ whereas predicting *Bad* incurs $1 \times 0.82 = 0.82$. TreeGov therefore assigns class *Bad* **while leaving the calibrated leaf $\text{PD} = 18\%$ untouched**.
 - **Cost-Complexity Pruning & Breiman's $m$-SE Rule *(Breiman et al., 1984 §3.4.3, §11.5)*:** Rather than relying solely on greedy pre-pruning, C&RT supports growing a rich base tree $T_0$ and computing the nested sequence of weakest-link subtrees minimizing penalized risk:
 
 $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 
   where $\lvert \tilde{T} \rvert$ is the number of terminal leaves and $\alpha \ge 0$ is the complexity penalty. Under **Breiman's $m$-SE rule** (default $1$-SE), TreeGov evaluates every subtree on Holdout OOS or leak-free $K$-Fold CV, finds the minimum validation risk $R_{\min}$ with standard error $\text{SE}(R_{\min})$, and selects the **smallest subtree** satisfying $R(T) \le R_{\min} + m \cdot \text{SE}(R_{\min})$ — delivering maximal parsimony without sacrificing predictive power.
+  - **Worked Example (Breiman 1-SE Pruning):** Suppose a 12-leaf subtree achieves $R_{\min} = 0.210$ with $\text{SE} = 0.015$, setting the 1-SE threshold at $0.210 + 0.015 = 0.225$. If a simpler 6-leaf subtree achieves $R = 0.221 \le 0.225$, TreeGov selects the 6-leaf subtree — half the complexity with statistically equivalent validation risk.
   - **Evaluation Basis Note (`holdout` vs. `cv_kfold`):** TreeGov implements two distinct validation bases for 1-SE pruning: `holdout` computes an observation-level binomial/cost standard error on the held-out test set, whereas `cv_kfold` computes an out-of-fold standard error across the $K$ validation folds. Because those two standard errors measure different sources of sampling variability, they are **not interchangeable** when comparing pruning thresholds across validation schemes.
 
 ### 4.4 <img class="tg-icon" src="../icons/engine-quest.svg" width="16" height="16" alt=""/> QUEST *(Loh & Shih, 1997; Levene, 1960; Brown & Forsythe, 1974)*
@@ -515,6 +521,11 @@ The **Define Split Manually** dialog adapts automatically to the selected predic
 
 Before you click **Apply**, the **Live Split Preview** table computes exact Training row counts per child branch and verifies all stopping constraints (`min_child_size`, `min_child_weight`, non-empty branches, strictly increasing thresholds).
 
+> **Worked MRM Monotonicity Example (3 Steps):**
+> 1. Suppose a CHAID branch exhibits a non-monotonic risk inversion across borrower age bands (e.g., middle-age risk dipping below an adjacent older band due to sparse tail observations).
+> 2. Right-click the parent node, invoke **Define Split Manually**, consolidate the inverted cut into a monotonic age boundary, select the ***Monotonicity*** canonical category in the MRM Justification Strip, and enter a brief technical rationale (at least 10 characters).
+> 3. Click **Apply**: TreeGov commits the edit, appends `-i1` to the model's SHA-256 fingerprint in the Audit Trail, and marks prior OOS/OOT evaluations stale until re-evaluated (`Ctrl+Shift+E`).
+
 ![Define Split Manually — Threshold Editor, Live Child Counts & MRM Justification](en/12_dialog_define_split.png)
 
 ### Cost-Complexity Pruning & 1-SE Auto-Prune
@@ -564,6 +575,7 @@ Key operational controls:
 - **7 Sort Orders:** Sort by Event Rate descending/ascending, Gain descending/ascending, Lift descending, Node Size descending, or Node ID ascending, with exact automatic cumulative recalculation.
 - **Hold Training Order:** Locks the exact Training-sample segment ranking when switching to **Testing (OOS)** or **Out-of-Time (OOT)**. Because rows remain ordered by Training risk, any non-monotonic jump in `PD (%)` or `Index (%)` on Testing/OOT immediately exposes rank-order inversions across cohorts.
 - **Format Active View (`View > Format Active View`):** Toggle between **Terminal Nodes** and **Percentile Buckets** (`1%`, `2%`, `5%`, `10%`, `20%`, `25%`) and control cumulative statistics display.
+- **Worked Gains Row Reading Example:** On a portfolio with baseline rate $r_0 = 30\%$, a top-ranked Node 1 with `PD = 62%` yields `Index = 207%` ($2.07\times$ the portfolio average risk); if that segment captures `35%` of all defaults within just `17%` of the population, it signals strong risk concentration in the top tier.
 
 ![Sub-Tab 3a — Gains & Risks > Gains Table](en/15_subtab_gains_table.png)
 
@@ -619,7 +631,7 @@ Consolidates **Out-of-Sample (OOS)**, **Cross-Validation (CV)**, and **Out-of-Ti
 | **Brier Score & Skill Score** *(Brier, 1950)* | Probability accuracy | $\text{BS} = \frac{1}{N}\sum (p_i - y_i)^2$, $\text{BSS} = 1 - \frac{\text{BS}}{\text{BS}_{\text{ref}}}$ | Lower $\text{BS}$ is better; $\text{BSS} > 0$ outperforms the constant portfolio baseline rate |
 
 **Practical Guidance for `unseen_policy` (Categorical Values Never Observed in Training):**
-- **`"exclude"` (Default — Recommended for MRM Validation):** Excludes rows containing unseen nominal/ordinal categories from OOS/OOT metrics (recording `unseen_excluded=<n>`) and marks them `EXCLUDED_UNSEEN` in Batch Scoring so unseen categories never silently contaminate performance estimates.
+- **`"exclude"` (Default — Recommended for MRM Validation):** Excludes rows containing unseen nominal/ordinal categories from OOS/OOT metrics (recording `unseen_excluded=<n>`) and marks them `EXCLUDED_UNSEEN` in Batch Scoring so unseen categories never silently contaminate performance estimates (for example, a newly opened branch code `BR_99` arriving in an OOT cohort that never existed in training).
 - **`"majority"`:** Routes unseen categories down the parent node's largest training child branch (recorded as `MAJORITY_FALLBACK` in Batch Scoring), maximizing scoring coverage when operational pipelines cannot reject new codes.
 - **`"error"`:** Immediately aborts evaluation or batch scoring with an explicit error naming the unseen category — ideal for strict production ETL validation gates.
 
@@ -775,7 +787,7 @@ The dialog updates live whenever structural edits or `Ctrl+Z` / `Ctrl+Y` actions
 | **My Out-of-Time (OOT) file has extra columns, or I want to load a newer OOT quarter.** | Extra unreferenced columns (such as `id` or unused features) are ignored safely and logged as `extra_cols_ignored`. You can load sequential OOT cohorts directly on the same trained model — TreeGov validates the new file before committing, preserving prior state if an error occurs. |
 | **Why are editing actions and Undo/Redo disabled right now?** | Check the **Global Sample Switcher** and top purple lock banner: you are viewing **Testing (OOS)** or **Out-of-Time (OOT)**. Switch back to **Training** to resume structural editing without data leakage. |
 | **What does the `UNVALIDATED` badge mean, and can I still evaluate an external OOT file?** | `UNVALIDATED` indicates the model was trained on 100% of rows (`scheme="none"`), so internal OOS and 1-SE auto-pruning are intentionally blocked. You can still load and evaluate an external **Out-of-Time (OOT)** cohort for independent validation. |
-| **How do I print or save this User Manual as a clean PDF?** | Click **Open in Browser** in the in-app User Manual toolbar (`Shift+F1`) to generate a standalone zero-JS HTML5 manual with print-ready `@media print` styling, then press `Ctrl+P` in your browser and select **Save as PDF**. |
+| **How do I print or save this User Manual as a clean PDF?** | Click **Open in Browser** in the in-app User Manual toolbar (`Shift+F1`) to generate a standalone portable HTML5 manual with print-ready `@media print` styling, then press `Ctrl+P` in your browser and select **Save as PDF**. |
 
 ---
 
@@ -881,9 +893,10 @@ Every menu action and shortcut below corresponds directly to the live desktop re
 
 | Menu Item | Shortcut | Function |
 |---|---|---|
-| **User Manual** | `Shift+F1` | Open this embedded offline bilingual User Manual viewer with live search, TOC sidebar, and zero-JS HTML5 browser export |
+| **User Manual** | `Shift+F1` | Open this embedded offline bilingual User Manual viewer with live search, TOC sidebar, and portable HTML5 browser export |
 | **Keyboard Shortcuts** | `F1` | Display the complete grouped Keyboard Shortcuts Reference dialog |
 | **Governance & MRM Guide** | — | Display `BANKING` vs. `RESEARCH` governance, PD floor, and audit guide |
+| **Node Colors Guide** | — | Display visual legend of `BANKING` relative-risk header bands ($r_0$) and `RESEARCH` neutral headers |
 | **Academic & Regulatory References** | — | Searchable institutional bibliography (`26` peer-reviewed papers + `4` regulatory standards) with clickable links |
 | **About TreeGov** | — | Display version, Apache 2.0 license, authorship, and repository details |
 

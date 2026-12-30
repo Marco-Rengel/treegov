@@ -964,10 +964,18 @@ class DataVariablesStep(QWizardPage):
         if pcol in self._population_profiles:
             info = self._population_profiles[pcol]
         elif self._population_provider is not None:
-            info = self._population_provider(pcol)
+            try:
+                info = self._population_provider(pcol)
+            except Exception:  # noqa: BLE001
+                info = None
 
         raw_values = info.get("values", ()) if isinstance(info, Mapping) else ()
         counts = info.get("counts", {}) if isinstance(info, Mapping) else {}
+        counts_by_str = (
+            {str(k): v for k, v in counts.items()}
+            if isinstance(counts, Mapping)
+            else {}
+        )
         values = tuple(str(v) for v in raw_values) if isinstance(raw_values, (list, tuple)) else ()
 
         has_nan = any(val == "<NaN>" for val in values)
@@ -976,7 +984,7 @@ class DataVariablesStep(QWizardPage):
             self._lbl_pop_warning.setText(tr("wizard_population_warning"))
 
         for val in values:
-            raw_cnt = counts.get(val, 0) if isinstance(counts, Mapping) else 0
+            raw_cnt = counts_by_str.get(val, 0)
             try:
                 cnt = int(raw_cnt)  # type: ignore[arg-type]
             except (TypeError, ValueError):
@@ -1021,7 +1029,10 @@ class DataVariablesStep(QWizardPage):
             if tgt in self._target_profiles:
                 info = self._target_profiles[tgt]
             elif self._target_provider is not None:
-                info = self._target_provider(tgt)
+                try:
+                    info = self._target_provider(tgt)
+                except Exception:  # noqa: BLE001
+                    info = None
             if not isinstance(info, Mapping):
                 return
 

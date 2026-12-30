@@ -500,7 +500,8 @@ class Pruner:
         w_r = w_arr[routed]
 
         eff_cm = cost_matrix if cost_matrix is not None else (model.cost_matrix or None)
-        non_uniform_cm = bool(eff_cm) and not _is_uniform_cost_matrix(eff_cm)
+        has_eff_cm = eff_cm is not None and np.asarray(eff_cm, dtype=float).size > 0
+        non_uniform_cm = has_eff_cm and not _is_uniform_cost_matrix(eff_cm)
 
         explicit_cm_differs = False
         if cost_matrix is not None:
@@ -515,16 +516,53 @@ class Pruner:
                     or not np.allclose(cm_arr, m_arr, rtol=1e-12, atol=1e-12)
                 )
 
+        k_cls = len(model.class_labels)
+        root_nd = model.nodes[model.root_id]
+        root_weights = (
+            root_nd.w_events
+            if root_nd.w_events
+            else tuple(float(c) for c in root_nd.n_events)
+        )
+        base_priors: tuple[float, ...] | None = None
+        if model.priors_mode == "equal":
+            base_priors = tuple(1.0 / k_cls for _ in range(k_cls))
+        elif model.priors_mode == "custom" and len(model.priors_vector) == k_cls:
+            base_priors = tuple(float(v) for v in model.priors_vector)
+
         leaf_pred: dict[int, int] = {}
         for nd in model.nodes:
             if not nd.is_leaf:
                 continue
             if nd.predicted_class_index is not None and not explicit_cm_differs:
                 leaf_pred[nd.node_id] = int(nd.predicted_class_index)
-            elif non_uniform_cm:
-                leaf_pred[nd.node_id] = predict_node_class(nd.pd_final, eff_cm)
+                continue
+            if explicit_cm_differs and base_priors is not None:
+                nd_weights = (
+                    nd.w_events
+                    if nd.w_events
+                    else tuple(float(c) for c in nd.n_events)
+                )
+                joint = np.array(
+                    [
+                        base_priors[j] * (float(nd_weights[j]) / float(root_weights[j]))
+                        if float(root_weights[j]) > 0.0
+                        else 0.0
+                        for j in range(k_cls)
+                    ],
+                    dtype=float,
+                )
+                j_sum = float(joint.sum())
+                pred_probs: Sequence[float] = (
+                    tuple(float(v / j_sum) for v in joint)
+                    if j_sum > 0.0
+                    else nd.pd_final
+                )
             else:
-                leaf_pred[nd.node_id] = int(np.argmax(nd.pd_final))
+                pred_probs = nd.pd_final
+            if non_uniform_cm:
+                leaf_pred[nd.node_id] = predict_node_class(pred_probs, eff_cm)
+            else:
+                leaf_pred[nd.node_id] = int(np.argmax(pred_probs))
 
         y_pred = np.fromiter(
             (leaf_pred[int(lid)] for lid in leaf_ids),

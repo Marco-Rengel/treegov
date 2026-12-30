@@ -753,6 +753,52 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_window_prev_tree": "Previous Tree",
         "menu_help_shortcuts": "Keyboard Shortcuts Reference",
         "menu_help_governance_guide": "Governance Modes Guide",
+        "menu_help_node_colors_guide": "Node Colors Guide",
+        "uni_export_err_no_coordinator": "Session context unavailable: OOS/OOT and logit options are disabled.",
+        "dec92_nc_title": "Node Colors Guide",
+        "dec92_nc_intro": (
+            "TreeGov encodes the active governance mode directly into every node card header "
+            "so risk analysts and reviewers can distinguish regulatory credit-risk traffic lights "
+            "from neutral exploratory trees at a glance."
+        ),
+        "dec92_nc_section_banking": "BANKING Mode — Relative Risk Traffic Lights (relative to root rate r0)",
+        "dec92_nc_col_color": "Header Color",
+        "dec92_nc_col_band": "Rule / Band",
+        "dec92_nc_col_meaning": "Interpretation & Thresholds",
+        "dec92_nc_blue_label": "Blue",
+        "dec92_nc_blue_band": "Root node (r0)",
+        "dec92_nc_blue_meaning": (
+            "Portfolio baseline rate r0. All descendant node colors are calibrated dynamically "
+            "against this root reference rate."
+        ),
+        "dec92_nc_green_label": "Green",
+        "dec92_nc_green_band": "Low relative risk (r < 0.7 · r0)",
+        "dec92_nc_green_meaning": (
+            "Materially below portfolio average risk (below 70% of r0)."
+        ),
+        "dec92_nc_amber_label": "Amber",
+        "dec92_nc_amber_band": "Moderate / reference band (0.7 · r0 ≤ r ≤ 1.3 · r0)",
+        "dec92_nc_amber_meaning": (
+            "Within ±30% of the portfolio reference rate r0."
+        ),
+        "dec92_nc_red_label": "Red",
+        "dec92_nc_red_band": "Elevated relative risk (r > 1.3 · r0)",
+        "dec92_nc_red_meaning": (
+            "Materially above portfolio average risk (above 130% of r0)."
+        ),
+        "dec92_nc_examples": (
+            "Concrete examples: Low-default corporate portfolio (r0 = 1.50%): "
+            "Green < 1.05%, Amber 1.05%–1.95%, Red > 1.95%. "
+            "Retail portfolio (r0 = 30.0%): "
+            "Green < 21.0%, Amber 21.0%–39.0%, Red > 39.0%."
+        ),
+        "dec92_nc_section_research": "RESEARCH Mode — Uniform Neutral Headers",
+        "dec92_nc_neutral_label": "Neutral",
+        "dec92_nc_neutral_band": "Root & all descendants",
+        "dec92_nc_neutral_meaning": (
+            "Uniform neutral slate header across the entire tree with zero credit-risk "
+            "traffic-light encoding."
+        ),
         "tab_gains_risks": "Gains & Risks",
         "tab_data_viewer": "Data Viewer",
         "banner_custom_title": "CUSTOM Mode (Non-regulatory)",
@@ -2883,6 +2929,51 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_window_prev_tree": "Árbol anterior",
         "menu_help_shortcuts": "Referencia de atajos de teclado",
         "menu_help_governance_guide": "Guía de modos de gobernanza",
+        "menu_help_node_colors_guide": "Guía de colores de nodos",
+        "uni_export_err_no_coordinator": "Contexto de sesión no disponible: las opciones OOS/OOT y logit están deshabilitadas.",
+        "dec92_nc_title": "Guía de colores de nodos",
+        "dec92_nc_intro": (
+            "TreeGov codifica el modo de gobernanza activo directamente en el encabezado de cada "
+            "tarjeta de nodo para distinguir de un vistazo los semáforos de riesgo crediticio "
+            "regulatorio de los árboles exploratorios neutros."
+        ),
+        "dec92_nc_section_banking": "Modo BANKING — Semáforos de riesgo relativo (respecto a la tasa raíz r0)",
+        "dec92_nc_col_color": "Color del encabezado",
+        "dec92_nc_col_band": "Regla / banda",
+        "dec92_nc_col_meaning": "Interpretación y umbrales",
+        "dec92_nc_blue_label": "Azul",
+        "dec92_nc_blue_band": "Nodo raíz (r0)",
+        "dec92_nc_blue_meaning": (
+            "Tasa de referencia del portafolio r0. Los colores de todos los nodos descendientes "
+            "se calibran dinámicamente respecto a esta tasa raíz."
+        ),
+        "dec92_nc_green_label": "Verde",
+        "dec92_nc_green_band": "Riesgo relativo bajo (r < 0,7 · r0)",
+        "dec92_nc_green_meaning": (
+            "Materialmente por debajo del riesgo promedio del portafolio (menos del 70 % de r0)."
+        ),
+        "dec92_nc_amber_label": "Ámbar",
+        "dec92_nc_amber_band": "Banda moderada / referencia (0,7 · r0 ≤ r ≤ 1,3 · r0)",
+        "dec92_nc_amber_meaning": (
+            "Dentro de ±30 % de la tasa de referencia del portafolio r0."
+        ),
+        "dec92_nc_red_label": "Rojo",
+        "dec92_nc_red_band": "Riesgo relativo elevado (r > 1,3 · r0)",
+        "dec92_nc_red_meaning": (
+            "Materialmente por encima del riesgo promedio del portafolio (más del 130 % de r0)."
+        ),
+        "dec92_nc_examples": (
+            "Ejemplos concretos: Portafolio corporativo de bajo incumplimiento (r0 = 1,50 %): "
+            "Verde < 1,05 %, Ámbar 1,05 %–1,95 %, Rojo > 1,95 %. "
+            "Portafolio minorista (r0 = 30,0 %): "
+            "Verde < 21,0 %, Ámbar 21,0 %–39,0 %, Rojo > 39,0 %."
+        ),
+        "dec92_nc_section_research": "Modo RESEARCH — Encabezados neutros uniformes",
+        "dec92_nc_neutral_label": "Neutro",
+        "dec92_nc_neutral_band": "Raíz y todos los descendientes",
+        "dec92_nc_neutral_meaning": (
+            "Encabezado neutro uniforme en todo el árbol, sin semáforos de riesgo crediticio."
+        ),
         "tab_gains_risks": "Ganancias y Riesgos",
         "tab_data_viewer": "Visor de Datos",
         "banner_custom_title": "Modo CUSTOM (No regulatorio)",

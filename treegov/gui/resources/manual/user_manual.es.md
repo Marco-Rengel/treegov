@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-# Manual de Usuario de TreeGov (`v1.0.0rc13`)
+# Manual de Usuario de TreeGov (`v1.0.0rc14`)
 
 <p align="center">
   <a href="user_manual.md">English</a> | <strong>Español</strong><br/>
@@ -33,17 +33,17 @@ Sus flujos de gobernanza nativa están **diseñados para respaldar procesos de d
 
 > **Aviso institucional de gobernanza MRM, privacidad local y alcance.**
 >
-> - **PD estimada genérica por segmento y piso prudencial:** En modo `BANKING` (predeterminado), TreeGov estima una **probabilidad de incumplimiento (PD) estadística genérica a nivel de segmento** — la tasa empírica de incumplimiento de cada segmento terminal ajustada con regularización / suavizado bayesiano de Jeffreys ($\alpha = 0.5$, *Jeffreys, 1946*) y el piso prudencial **BCBS CRE 32.4** de $\ge 0.05\%$ (5 pbs) para exposiciones no soberanas. Ni el suavizado bayesiano ni el piso prudencial constituyen por sí mismos una calibración predictiva externa; esta PD estimada por segmento está orientada al ordenamiento IRB y la segmentación de riesgo, y **no** sustituye los modelos internos calibrados Through-the-Cycle (TTC) ni Point-in-Time (PIT) de la institución.
-> - **No sustitución del motor corporativo de ECL:** La calculadora simplificada de pérdida crediticia esperada (ECL) de un periodo bajo IFRS 9 ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$) actúa estrictamente como **estimador analítico de referencia y sensibilidad** diseñado para complementar o alimentar — nunca para reemplazar — el motor corporativo gobernado de pérdida crediticia esperada de su entidad.
+> - **PD estimada genérica por segmento y piso prudencial:** En modo `BANKING` (predeterminado), TreeGov estima una **probabilidad de incumplimiento (PD) estadística genérica a nivel de segmento** —la tasa empírica de incumplimiento de cada segmento terminal ajustada con regularización / suavizado bayesiano de Jeffreys ($\alpha = 0.5$, *Jeffreys, 1946*) y el piso prudencial **BCBS CRE 32.4** de $\ge 0.05\%$ (5 pbs) para exposiciones no soberanas—. Ni el suavizado bayesiano ni el piso prudencial constituyen por sí mismos una calibración predictiva externa; esta PD estimada por segmento está orientada al ordenamiento IRB y la segmentación de riesgo, y **no** sustituye los modelos internos calibrados Through-the-Cycle (TTC) ni Point-in-Time (PIT) de la institución.
+> - **No sustitución del motor corporativo de ECL:** La calculadora simplificada de pérdida crediticia esperada (ECL) de un periodo bajo IFRS 9 ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$) actúa estrictamente como **estimador analítico de referencia y sensibilidad** diseñado para complementar o alimentar —nunca para reemplazar— el motor corporativo gobernado de pérdida crediticia esperada de su entidad.
 > - **Ejecución 100% local sin conexión frente a frontera de IA gobernada por la institución:** Tanto la Estación de trabajo de escritorio (`treegov-gui`) como la interfaz en Python se ejecutan **100% en local y sin conexión**, con cero telemetría y cero tráfico saliente de red. El servidor MCP local opcional (`treegov-mcp`) opera estrictamente en local sobre `stdio` confinado a `TREEGOV_MCP_ROOT`, mientras que cualquier respuesta JSON devuelta a un cliente MCP ingresa en la ventana de contexto del modelo de IA configurado; en banca regulada, el uso de agentes de IA queda regido estrictamente por las políticas de **Tecnología y Seguridad de la Información** de cada entidad.
 
 **Control documental**
 
 | Campo | Especificación |
 |---|---|
-| **Versión del manual** | `v1.0.0rc13` |
-| **Versión compatible de TreeGov** | `v1.0.0rc13` |
-| **Estado de publicación** | Candidata a versión final — Pre-v1.0.0 |
+| **Versión del manual** | `v1.0.0rc14` |
+| **Versión compatible de TreeGov** | `v1.0.0rc14` |
+| **Estado de publicación** | Candidata a versión final (previo a v1.0.0) |
 | **Repositorio** | [https://github.com/Marco-Rengel/treegov](https://github.com/Marco-Rengel/treegov) |
 | **Licencia** | Apache-2.0 |
 | **Alcance** | Referencia operativa, metodológica y de gobernanza MRM alineada con el código fuente |
@@ -98,7 +98,7 @@ TreeGov emplea un motor unificado de ingesta analítica que admite **estrictamen
 | **Apache Parquet** | `.parquet` | Lectura columnar nativa mediante `pyarrow` | Flujo por bloques en Puntuación por lotes con mínimo consumo de memoria |
 | **Apache Arrow Feather** | `.feather` | Lectura columnar nativa mediante `pyarrow` | Formato local columnar de alta velocidad |
 
-> **Advertencia — Alcance transparente de formatos:** Los formatos binarios heredados o propietarios — específicamente **`.xls`**, **`.sav`**, **`.dta`** y **`.sas7bdat`** — **no son admitidos** y se rechazan explícitamente con un mensaje de error claro. Convierta dichos archivos a `.csv`, `.xlsx` o `.parquet` antes de cargarlos. En cuanto a archivos de **salida**, tanto la **Puntuación por lotes** como la **Exportación de variables univariadas** escriben de forma atómica en **`.csv`** (con neutralización de fórmulas de hoja de cálculo) o en **`.parquet`** (con metadatos de gobernanza embebidos).
+> **Advertencia: Alcance transparente de formatos.** Los formatos binarios heredados o propietarios —específicamente **`.xls`**, **`.sav`**, **`.dta`** y **`.sas7bdat`**— **no son admitidos** y se rechazan explícitamente con un mensaje de error claro. Convierta dichos archivos a `.csv`, `.xlsx` o `.parquet` antes de cargarlos. En cuanto a archivos de **salida**, tanto la **Puntuación por lotes** como la **Exportación de variables univariadas** escriben de forma atómica en **`.csv`** (con neutralización de fórmulas de hoja de cálculo) o en **`.parquet`** (con metadatos de gobernanza embebidos).
 
 ### Inicio rápido extremo a extremo con la interfaz `Session` en Python
 
@@ -159,18 +159,18 @@ Inicie la aplicación de escritorio ejecutando `treegov-gui`. La estación de tr
 1. **Barra de menús superior y barra global de proyecto:**
    - **Siete menús superiores** (**Archivo**, **Editar**, **Ver**, **Árbol**, **Validación y MRM**, **Ventana**, **Ayuda**) con accesibilidad completa por teclado (`Shift+F1` abre este Manual de usuario sin conexión; `F1` abre la Referencia de atajos de teclado). En modo `RESEARCH`, **Validación y MRM** adapta automáticamente su título a **Análisis**.
    - **Barra global compacta de proyecto:** barra de iconos en una sola fila con acceso inmediato a crear, abrir y guardar proyectos, deshacer y rehacer (`Ctrl+Z` / `Ctrl+Y`), copia de tabla, exportación HTML5 del árbol, Nuevo árbol, Entrenar / Crecer árbol, Podar árbol, Definir variable, Opciones avanzadas, el **Selector global de muestra** (`Entrenamiento`, `Prueba (OOS)`, `Fuera de tiempo (OOT)`), evaluación OOS/OOT, ECL IFRS 9 (exclusivo `BANKING`), Estudio de cribado univariado, Bitácora de auditoría, conmutadores de paneles laterales (`F7` / `F8`), la insignia contextual **Solo lectura** al inspeccionar cohortes de prueba u OOT y la **Insignia de modo de gobernanza** (`BANKING` o `RESEARCH`).
-2. **Panel izquierdo — Explorador de proyecto y Mapa del árbol (`F7`):**
+2. **Panel izquierdo: Explorador de proyecto y Mapa del árbol (`F7`):**
    - **Explorador de proyecto:** administra múltiples modelos en paralelo dentro de un mismo proyecto `.tgproj`. Haga clic derecho sobre la raíz del proyecto para **Renombrar proyecto** o **Guardar proyecto como**; haga clic derecho sobre cualquier árbol para **Renombrar** (`F2`), **Duplicar**, **Eliminar** o crear un **Nuevo árbol**.
    - **Mapa del árbol:** ofrece una vista panorámica en tiempo real del árbol activo sincronizada bidireccionalmente con el lienzo. Al hacer clic en cualquier nodo del mapa, este se selecciona y centra en el lienzo, actualiza el Inspector HUD y resalta la fila y el punto correspondiente en la tabla y gráficos de Ganancias.
-3. **Espacio central — Pestañas multiárbol, barra contextual del lienzo y 5 subvistas analíticas:**
+3. **Espacio central: Pestañas multiárbol, barra contextual del lienzo y 5 subvistas analíticas:**
    - **Pestañas superiores multiárbol:** agrupan cada modelo multivariado y cada árbol univariado promovido dentro del proyecto, identificados con su insignia de gobernanza (`[B]` para `BANKING`, `[R]` para `RESEARCH`) y un marcador de cambios sin guardar (`*`). Al hacer clic derecho sobre la barra de pestañas se despliegan acciones de gestión (*Cerrar pestaña activa*, *Cerrar otras pestañas*, *Cerrar árboles univariados*, *Cerrar todos los árboles*).
    - **Subvistas analíticas inferiores (`Alt+1` a `Alt+5`):**
      1. **Árbol (`Alt+1`):** lienzo vectorial interactivo alojado bajo su propia **Barra contextual del lienzo** (modo de visualización de nodo, orientación, selección de terminales, búsqueda de nodos y controles de zum).
      2. **Resumen (`Alt+2`):** acta estructurada de modelo MRM en cuatro secciones con copia en Markdown o TSV.
-     3. **Ganancias y Riesgos (`Alt+3`):** cuatro subvistas — *Ganancias*, *Gráficos (Lift · KS · ROC)*, *Riesgos* y *Validación y Estabilidad*.
+     3. **Ganancias y Riesgos (`Alt+3`):** cuatro subvistas (*Ganancias*, *Gráficos (Lift · KS · ROC)*, *Riesgos* y *Validación y Estabilidad*).
      4. **Reglas (`Alt+4`):** generador de código productivo con resaltado de sintaxis en 6 formatos gobernados.
      5. **Visor de Datos (`Alt+5`):** visor virtualizado y paginado de casos filtrado automáticamente a la muestra activa y a los nodos seleccionados.
-4. **Panel derecho — Inspector y HUD de gobernanza (`F8`):**
+4. **Panel derecho: Inspector y HUD de gobernanza (`F8`):**
    - Resume el régimen activo de **Gobernanza** (insignia de modo, algoritmo y criterio de partición, huella SHA-256 resumida con copia en un clic, estado del estimador de Jeffreys y piso de PD, contador de intervenciones manuales y botón directo **Ver bitácora de auditoría**), los metadatos del **Conjunto de datos** (archivo, número de registros de la muestra activa, variables y nombre de muestra), el detalle del **Nodo seleccionado** (población y porcentaje, eventos, Tasa de malos o Tasa de evento, impureza de Gini $I_G$ con barra proporcional) y la **Regla de partición** (variable de corte, condición entrante, estadístico y valor $p$).
 
 ### Leyenda visual de barras de herramientas e iconos semánticos
@@ -219,7 +219,7 @@ A lo largo del borde inferior de la ventana principal, TreeGov mantiene cinco in
 
 TreeGov codifica el régimen de gobernanza directamente en los encabezados de cada tarjeta de nodo para que los analistas de riesgo de crédito y validadores MRM auditen de un vistazo la separación del riesgo, manteniendo a la vez el análisis científico exploratorio libre de semáforos crediticios.
 
-### Modo `BANKING` — Bandas de riesgo relativo respecto a la raíz
+### Modo `BANKING`: Bandas de riesgo relativo respecto a la raíz
 
 En modo `BANKING`, cada encabezado de nodo se colorea en función de su tasa de evento $r$ respecto a la tasa base de la cartera en el nodo raíz $r_0$:
 
@@ -234,9 +234,13 @@ Dado que los umbrales escalan proporcionalmente a $r_0$, la paleta resulta igual
 - **Ejemplo corporativo de bajo incumplimiento ($r_0 = 1.5\%$):** el verde agrupa segmentos con $r < 1.05\%$, el ámbar cubre $1.05\% \le r \le 1.95\%$ y el rojo destaca segmentos con $r > 1.95\%$.
 - **Ejemplo minorista (*German Credit* en la Figura 1, $r_0 = 30.0\%$):** los nodos verdes 2 y 4 quedan por debajo de $21.0\%$, el Nodo 5 ámbar se ubica en $25.0\%$ y los nodos rojos 1, 3 y 6 superan $39.0\%$.
 
-### Modo `RESEARCH` — Encabezados científicos neutros uniformes
+### Modo `RESEARCH`: Encabezados científicos neutros uniformes
 
-En modo `RESEARCH` (ilustrado en la Figura 3 y la Figura 27), **todos los nodos — tanto la raíz como sus descendientes — utilizan un encabezado científico uniforme en tono neutro**, sin códigos de semáforo de riesgo crediticio. A lo largo del Inspector HUD, la tabla de Ganancias, el Resumen y los menús, la terminología bancaria (`PD`, `Tasa de malos`, `Validación y MRM`) pasa automáticamente a vocabulario estadístico neutro (`Tasa de evento`, `Eventos`, `Análisis`).
+En modo `RESEARCH` (ilustrado en la Figura 3 y la Figura 27), **todos los nodos —tanto la raíz como sus descendientes— utilizan un encabezado científico uniforme en tono neutro**, sin códigos de semáforo de riesgo crediticio. A lo largo del Inspector HUD, la tabla de Ganancias, el Resumen y los menús, la terminología bancaria (`PD`, `Tasa de malos`, `Validación y MRM`) pasa automáticamente a vocabulario estadístico neutro (`Tasa de evento`, `Eventos`, `Análisis`).
+
+Los analistas y validadores pueden abrir esta referencia visual de colores en cualquier momento desde **`Ayuda > Guía de colores de nodos`**.
+
+![Guía de colores de nodos — Bandas de riesgo relativo en BANKING y encabezado neutro en RESEARCH](es/29_node_colors_guide.png)
 
 ---
 
@@ -248,17 +252,17 @@ TreeGov implementa cuatro motores complementarios de árboles de decisión de ca
 
 ### 4.1 <img class="tg-icon" src="../icons/engine-chaid.svg" width="16" height="16" alt=""/> CHAID *(Kass, 1980; Cochran, 1954; Agresti, 2013)*
 
-**Chi-square Automatic Interaction Detection (CHAID)** induce árboles **multicamino** ($\ge 2$ ramas por nodo) contrastando la independencia estadística entre las categorías de cada predictor y la variable objetivo. A diferencia de los motores binarios, CHAID fusiona categorías estadísticamente indistinguibles en tramos compactos e interpretables — lo que lo convierte en una referencia clásica para matrices de originación minorista y discretización univariada en *credit scoring*.
+**Chi-square Automatic Interaction Detection (CHAID)** induce árboles **multicamino** ($\ge 2$ ramas por nodo) contrastando la independencia estadística entre las categorías de cada predictor y la variable objetivo. A diferencia de los motores binarios, CHAID fusiona categorías estadísticamente indistinguibles en tramos compactos e interpretables, lo que lo convierte en una referencia clásica para matrices de originación minorista y discretización univariada en *credit scoring*.
 
-- **Estadísticos de partición — $\chi^2$ de Pearson frente a razón de verosimilitud $G^2$:** Para una tabla de contingencia $I \times K$ con conteos observados $O_{ij}$ y frecuencias esperadas bajo independencia $E_{ij} = \frac{R_i \cdot C_j}{N}$ (grados de libertad $\text{df} = (I - 1)(K - 1)$), TreeGov admite tanto $\chi^2$ de Pearson *(Pearson, 1900)* como el estadístico de razón de verosimilitud *(Agresti, 2013 §3.2.1)*:
+- **Estadísticos de partición ($\chi^2$ de Pearson frente a razón de verosimilitud $G^2$):** Para una tabla de contingencia $I \times K$ con conteos observados $O_{ij}$ y frecuencias esperadas bajo independencia $E_{ij} = \frac{R_i \cdot C_j}{N}$ (grados de libertad $\text{df} = (I - 1)(K - 1)$), TreeGov admite tanto $\chi^2$ de Pearson *(Pearson, 1900)* como el estadístico de razón de verosimilitud *(Agresti, 2013 §3.2.1)*:
 
 $$\chi^2 = \sum_{i=1}^{I}\sum_{j=1}^{K} \frac{(O_{ij} - E_{ij})^2}{E_{ij}}, \qquad G^2 = 2 \sum_{O_{ij} > 0} O_{ij} \ln\left(\frac{O_{ij}}{E_{ij}}\right)$$
 
   No se aplica corrección de continuidad de Yates (convención original de Kass). Cada fusión por pares evalúa exactamente la subtabla $2 \times K$ de las dos categorías candidatas para que el resto de categorías no distorsione el contraste local.
-- **Por qué TreeGov exige la regla de elegibilidad de Cochran *(Cochran, 1954)*:** La aproximación asintótica $\chi^2$ pierde validez en tablas dispersas — concretamente cuando **alguna celda esperada cumple $E_{ij} < 1$** o **más del $20\%$ de las celdas cumplen $E_{ij} < 5$**. Sin esta guarda, las categorías raras generan falsos positivos severamente inflados.
+- **¿Por qué TreeGov exige la regla de elegibilidad de Cochran *(Cochran, 1954)*?** La aproximación asintótica $\chi^2$ pierde validez en tablas dispersas —concretamente cuando **alguna celda esperada cumple $E_{ij} < 1$** o **más del $20\%$ de las celdas cumplen $E_{ij} < 5$**—. Sin esta guarda, las categorías raras generan falsos positivos severamente inflados.
   - TreeGov ejecuta fusiones forzadas preventivas y gobernadas de la categoría elegible con menor frecuencia total hasta restaurar el criterio de Cochran; si una tabla $2 \times K$ resulta irreducible, marca `cochran_ok = False` y registra una advertencia MRM formal.
   - De manera crucial, las fusiones forzadas **sí cuentan en la reducción final $c \to r$** del multiplicador de Bonferroni para no subcorregir la tasa de error familiar.
-- **Paso 3 de Kass — Repartición de grupos compuestos (`allow_split_merged`):** Siguiendo a *Kass (1980 §3.4)*, una vez estabilizadas las fusiones, todo grupo compuesto $G$ con $\lvert G \rvert \ge 3$ categorías originales puede someterse a una prueba de repartición binaria interna $(G_1, G_2)$ si $p(G_1, G_2) \le \alpha_{\text{merge}}$ (con protección anticiclos). Así se rescatan subgrupos válidos que una fusión voraz temprana pudo absorber temporalmente.
+- **Paso 3 de Kass (repartición de grupos compuestos, `allow_split_merged`):** Siguiendo a *Kass (1980 §3.4)*, una vez estabilizadas las fusiones, todo grupo compuesto $G$ con $\lvert G \rvert \ge 3$ categorías originales puede someterse a una prueba de repartición binaria interna $(G_1, G_2)$ si $p(G_1, G_2) \le \alpha_{\text{merge}}$ (con protección anticiclos). Así se rescatan subgrupos válidos que una fusión voraz temprana pudo absorber temporalmente.
 - **Ajuste de Bonferroni en espacio logarítmico libre de desbordamiento:** Al fusionar $c$ categorías originales en $r$ grupos finales, existen múltiples particiones candidatas, lo que infla el error Tipo I salvo que se corrija con el multiplicador exacto de Kass $M(c, r)$:
   - **Predictores ordinales o continuos discretizados** (solo fusiones adyacentes): $M(c, r) = \binom{c - 1}{r - 1}$.
   - **Predictores nominales** (subconjuntos arbitrarios): $M(c, r) = S(c, r)$, número de Stirling de segunda especie.
@@ -267,9 +271,9 @@ $$\chi^2 = \sum_{i=1}^{I}\sum_{j=1}^{K} \frac{(O_{ij} - E_{ij})^2}{E_{ij}}, \qqu
 
 ### 4.2 <img class="tg-icon" src="../icons/engine-chaid-exhaustive.svg" width="16" height="16" alt=""/> Exhaustive CHAID *(Biggs, de Ville & Suen, 1991)*
 
-El algoritmo CHAID clásico detiene la fusión en cuanto todos los pares remanentes resultan estadísticamente distintos al nivel $\alpha_{\text{merge}}$. Esa regla voraz puede quedar atrapada en un óptimo local — especialmente ante **perfiles de riesgo no monótonos o en forma de U** (por ejemplo, solicitantes muy jóvenes y de edad avanzada con mayor morosidad relativa que las edades intermedias) o variables nominales de alta cardinalidad (como ocupaciones o regiones geográficas).
+El algoritmo CHAID clásico detiene la fusión en cuanto todos los pares remanentes resultan estadísticamente distintos al nivel $\alpha_{\text{merge}}$. Esa regla voraz puede quedar atrapada en un óptimo local, especialmente ante **perfiles de riesgo no monótonos o en forma de U** (por ejemplo, solicitantes muy jóvenes y de edad avanzada con mayor morosidad relativa que las edades intermedias) o variables nominales de alta cardinalidad (como ocupaciones o regiones geográficas).
 
-- **Trayectoria completa de fusión hasta $r = 2$:** Exhaustive CHAID continúa fusionando incondicionalmente el par más similar hasta llegar a dos supercategorías ($r = 2$), registrando toda la secuencia de particiones intermedias — **incluido el paso 0** ($r = c$, sin fusiones, $M = 1$).
+- **Trayectoria completa de fusión hasta $r = 2$:** Exhaustive CHAID continúa fusionando incondicionalmente el par más similar hasta llegar a dos supercategorías ($r = 2$), registrando toda la secuencia de particiones intermedias —**incluido el paso 0** ($r = c$, sin fusiones, $M = 1$)—.
 - **Selección óptima elegible según Cochran:** Sobre toda la trayectoria de fusión, TreeGov selecciona el paso $t^*$ que minimiza el valor $p$ ajustado por Bonferroni mediante el factor de multiplicidad de Biggs–de Ville–Suen **estrictamente entre los pasos elegibles según Cochran** siempre que exista al menos una partición válida.
 - **Compromiso práctico:** Exhaustive CHAID explora un espacio más amplio y reduce la sensibilidad al orden de fusión con un coste de cómputo muy moderado (por ejemplo, `2.8 s` sobre la cartera pública *Taiwan Credit* de `30,000 × 25`). Dado que ya evalúa toda la trayectoria hasta $r = 2$, la repartición de grupos compuestos (`allow_split_merged`) queda deliberadamente deshabilitada en Exhaustive CHAID.
 
@@ -280,7 +284,7 @@ El algoritmo CHAID clásico detiene la fusión en cuanto todos los pares remanen
 - **Tres criterios de partición para clasificación:**
   1. **Impureza de Gini (`gini`):** $I_G(t) = 1 - \sum_{k=1}^{K} p_k^2$, calculada mediante la identidad libre de cancelación $I_G = q(2 - q) - \sum_{k \ne m} p_k^2$ (con $m = \arg\max_k p_k$, $q = \sum_{k \ne m} p_k$) que evita pérdida de precisión bajo pesos muestrales extremos. Idóneo para riesgo crediticio binario y aislamiento rápido de focos de alto riesgo.
   2. **Twoing (`twoing`, *Breiman et al., 1984 §4.3.2*):** $\Phi(s, t) = \frac{P_L P_R}{4} \bigl(\sum_{j=1}^{K} \lvert p(j \mid t_L) - p(j \mid t_R) \rvert \bigr)^2$. Para $K = 2$, Twoing es proporcional a Gini ($\Phi = \frac{1}{2}\Delta I_G$) y produce el mismo corte; para **variables objetivo multiclase ($K \ge 3$)**, agrupa clases afines en dos superclases equilibradas en los niveles superiores antes de refinar cada clase más abajo, produciendo árboles multiclase más balanceados.
-  3. **Ordered Twoing (`ordered_twoing`, *Breiman et al., 1984 §4.3.3*):** restringe las biparticiones a los $K - 1$ cortes acumulados contiguos $\{c_1, \dots, c_m\}$ frente a $\{c_{m+1}, \dots, c_K\}$ siguiendo el orden ascendente natural de las clases — ideal para estados ordinales de morosidad (p. ej., *Vigente < 30 días < 60 días < Incumplimiento*).
+  3. **Ordered Twoing (`ordered_twoing`, *Breiman et al., 1984 §4.3.3*):** restringe las biparticiones a los $K - 1$ cortes acumulados contiguos $\{c_1, \dots, c_m\}$ frente a $\{c_{m+1}, \dots, c_K\}$ siguiendo el orden ascendente natural de las clases, ideal para estados ordinales de morosidad (p. ej., *Vigente < 30 días < 60 días < Incumplimiento*).
 - **Particiones sustitutas ponderadas persistentes ($\lambda_w > 0$, *Breiman et al., 1984 §5.3*):** Para cada nodo interno de C&RT, TreeGov calcula particiones secundarias que replican mejor el enrutamiento izquierdo/derecho del corte principal sobre las filas conjuntamente no nulas. Aplicando identidades explícitas de masa por cuadrante ($W_{LL} + W_{LR} + W_{RL} + W_{RR} = W_U$), un subrogado se conserva **si y solo si** su concordancia ponderada supera estrictamente la regla trivial de la rama mayoritaria ($p_{\text{agree}} > \max(p_L, p_R)$), medida mediante la asociación predictiva invariante a escala:
 
 $$\lambda_w = \frac{p_{\text{agree}} - \max(p_L, p_R)}{1 - \max(p_L, p_R)} > 0$$
@@ -288,22 +292,24 @@ $$\lambda_w = \frac{p_{\text{agree}} - \max(p_L, p_R)}{1 - \max(p_L, p_R)} > 0$$
   Los subrogados quedan almacenados en cada nodo, pueden promoverse interactivamente mediante **Seleccionar subrogado** y pueden emitirse directamente en cascadas ANSI SQL y Python para resiliencia libre de fugas ante datos faltantes en producción.
 - **Costes activos $K \times K$, probabilidades a priori y *priors* alterados de Breiman *(Breiman et al., 1984 §4.4)*:** Las carteras de crédito suelen presentar fuerte desbalanceo (omitir un incumplimiento es mucho más costoso que revisar un cliente sano). TreeGov integra matrices activas $K \times K$ de costes de clasificación errónea $C(j, i)$, probabilidades a priori base $\pi$ (`training`, `equal` o personalizadas), Impureza de Gini Generalizada $I_{G,C}(t)$ y probabilidades a priori alteradas de Breiman $\pi'(j) \propto C(j) \cdot \pi(j)$ con $C(j) = \sum_i C(j, i)$.
   - **Invariante MRM esencial:** Los costes no uniformes y las probabilidades a priori gobiernan el crecimiento, el riesgo de poda y la asignación terminal de mínimo coste esperado ($\hat{y}(t) = \arg\min_i \sum_j C(j, i) p(j \mid t)$), pero **jamás alteran la PD estimada suavizada y con piso de hoja ni el piso BCBS CRE 32.4**. Toda configuración activa queda registrada deterministamente en la huella SHA-256 `params_fingerprint`.
+  - **Ejemplo numérico (costes asimétricos $K \times K$):** Considere una hoja con $\text{PD} = 18\%$ (clasificada como *Bueno* bajo costes uniformes, pues $18\% < 50\%$). Con un coste de incumplimiento omitido de $10:1$ ($C(\text{Malo}, \text{Bueno}) = 10$, $C(\text{Bueno}, \text{Malo}) = 1$), predecir *Bueno* genera un coste esperado de $10 \times 0.18 = 1.80$ frente a $1 \times 0.82 = 0.82$ si se predice *Malo*. Por ello, TreeGov asigna la clase *Malo* **manteniendo intacta la $\text{PD} = 18\%$ calibrada de la hoja**.
 - **Poda coste-complejidad y regla $m$-SE de Breiman *(Breiman et al., 1984 §3.4.3, §11.5)*:** En lugar de depender únicamente de reglas voraces de prepoda, C&RT permite crecer un árbol base amplio $T_0$ y calcular la secuencia anidada de subárboles de eslabón más débil minimizando el riesgo penalizado:
 
 $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 
   donde $\lvert \tilde{T} \rvert$ es el número de hojas terminales y $\alpha \ge 0$ es el parámetro de penalización. Bajo la **regla $m$-SE de Breiman** (`1-SE` por defecto), TreeGov evalúa cada subárbol en *Holdout* OOS o validación cruzada $K$-Fold libre de fugas, identifica el riesgo mínimo $R_{\min}$ con su error estándar $\text{SE}(R_{\min})$ y elige el **subárbol más pequeño** que cumple $R(T) \le R_{\min} + m \cdot \text{SE}(R_{\min})$, logrando máxima parsimonia sin sacrificar capacidad predictiva.
+  - **Ejemplo numérico (poda 1-SE de Breiman):** Si un subárbol de 12 hojas alcanza $R_{\min} = 0.210$ con $\text{SE} = 0.015$, el umbral 1-SE queda en $0.210 + 0.015 = 0.225$. Si un subárbol más sencillo de 6 hojas logra $R = 0.221 \le 0.225$, TreeGov selecciona el subárbol de 6 hojas: la mitad de complejidad con un riesgo de validación estadísticamente equivalente.
   - **Nota sobre la base de evaluación (`holdout` frente a `cv_kfold`):** TreeGov implementa dos bases distintas para la poda 1-SE: `holdout` calcula el error estándar a nivel de observación sobre la muestra de prueba retenida, mientras que `cv_kfold` calcula el error estándar fuera de pliegue entre los $K$ pliegues de validación. Como ambos errores estándar capturan fuentes distintas de variabilidad muestral, **no son intercambiables** al comparar umbrales de poda entre esquemas.
 
 ### 4.4 <img class="tg-icon" src="../icons/engine-quest.svg" width="16" height="16" alt=""/> QUEST *(Loh & Shih, 1997; Levene, 1960; Brown & Forsythe, 1974)*
 
 **Quick, Unbiased, Efficient Statistical Tree (QUEST)** corrige un sesgo estadístico clásico de los algoritmos de búsqueda exhaustiva (incluido C&RT): cuando los predictores candidatos tienen distinto número de puntos de corte, la búsqueda voraz favorece sistemáticamente a las variables continuas y nominales de alta cardinalidad incluso bajo ruido puro. QUEST elimina ese sesgo desacoplando la **selección de variable** del **cálculo del punto de corte**:
 
-- **Etapa 1 — Selección insesgada de predictor:**
+- **Etapa 1: Selección insesgada de predictor:**
   - Los predictores continuos y ordinales se evalúan mediante **ANOVA $F$ de una vía** *(Fisher, 1925)*; los predictores nominales mediante **$\chi^2$ de Pearson** *(Pearson, 1900)*.
   - Cada valor $p$ se contrasta contra el umbral conservador de Bonferroni de dos familias $\alpha / (2J)$ sobre los $J$ predictores declarados (`bonferroni_family=2` por defecto, evitando falsos descubrimientos entre pruebas de media y de varianza).
   - Si ningún predictor supera el umbral primario de medias o asociación, la Etapa 1 aplica la prueba robusta de **Brown-Forsythe** (prueba de Levene centrada en medianas por clase, *Levene, 1960; Brown & Forsythe, 1974*) sobre variables continuas y ordinales para detectar heterogeneidad pura de varianza.
-- **Etapa 2 — QDA estable de Citardauq ($K = 2$) y barrido híbrido de Gini ($K > 2$):**
+- **Etapa 2: QDA estable de Citardauq ($K = 2$) y barrido híbrido de Gini ($K > 2$):**
   - Para objetivos binarios ($K = 2$), QUEST obtiene la frontera univariada de **Análisis Discriminante Cuadrático (QDA)** $\ell_1(x) - \ell_0(x) = 0$ empleando **varianzas ponderadas de confiabilidad de Kish** invariantes a escala *(Kish, 1965)* y log-odds ajustados por costes y probabilidades a priori $\ln\bigl(\frac{C(1,0)\pi_1}{C(0,1)\pi_0}\bigr)$.
   - Para evitar cancelación catastrófica de punto flotante cuando $s_0^2 \approx s_1^2$ (lo que hace $A = 1/s_0^2 - 1/s_1^2 \approx 0$), TreeGov resuelve $A x^2 + B x + C = 0$ mediante la **fórmula cuadrática numéricamente estable de Citardauq** *(Press et al., 2007 §5.6)*: $q = -\frac{1}{2}(B + \operatorname{sign}(B)\sqrt{B^2 - 4AC})$, $r_1 = q/A$, $r_2 = C/q$, aceptando la raíz ubicada dentro del intervalo entre medias $[\min(m_0, m_1), \max(m_0, m_1)]$ (con respaldo seguro al punto medio ponderado).
   - Para objetivos multiclase ($K > 2$), la Etapa 1 se generaliza naturalmente a ANOVA $F$ de $K$ grupos / Brown-Forsythe / $\chi^2$ de dimensión $c \times K$, mientras que la Etapa 2 ejecuta un barrido binario de reducción de Gini sensible a costes y probabilidades a priori sobre el predictor ganador insesgado. En nominales con $c > 10$ categorías aplica ordenamiento supervisado por tasa consistente con C&RT.
@@ -313,12 +319,12 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 1. **Regularización / suavizado bayesiano de Jeffreys y piso BCBS CRE 32.4 *(Jeffreys, 1946; BCBS CRE 32.4)*:** En carteras de bajo incumplimiento, una hoja empírica con $0$ incumplimientos entre $n$ observaciones estimaría ingenuamente $\text{PD} = 0\%$, produciendo log-odds infinitos y vulnerando la prudencia IRB.
    - En modo `BANKING`, TreeGov aplica la media posterior invariante de Jeffreys $\text{Beta}(\frac{1}{2}, \frac{1}{2})$, $\hat{p} = \frac{k + 0.5}{n + 1.0}$ (generalizada simétricamente a $\frac{k_c + 0.5}{n + 0.5 K}$ para $K$ clases) y exige el piso no soberano **BCBS CRE 32.4** ($\ge 0.05\%$, configurable en $[0.05\%, 20\%]$).
    - En conjunto, estos producen una **PD estimada genérica por segmento (suavizada y con piso prudencial)**, mientras la calibración empírica se evalúa por separado mediante Hosmer-Lemeshow y el Puntaje Brier. En modo `RESEARCH`, ambas transformaciones se desactivan para reportar frecuencias empíricas puras $k/n$.
-2. **Particionamiento estratificado exacto — Cuotas de Hamilton-Hare y balanceo ponderado LPT *(Graham, 1969; Kohavi, 1995)*:** Una partición aleatoria simple puede distorsionar tasas de eventos poco frecuentes. TreeGov calcula conteos enteros exactos por clase mediante **cuotas de resto mayor de Hamilton-Hare** ($Q_j = N_j \cdot p_{\text{train}}$). Cuando existe columna de pesos muestrales, usted puede activar la **estratificación por masa ponderada (`stratify_by="weight"`)**, basada en planificación determinista LPT *(Graham, 1969)* para balancear la exposición acumulada entre muestras y pliegues con diagnósticos explícitos de deriva.
+2. **Particionamiento estratificado exacto (cuotas de Hamilton-Hare y balanceo ponderado LPT, *Graham, 1969; Kohavi, 1995*):** Una partición aleatoria simple puede distorsionar tasas de eventos poco frecuentes. TreeGov calcula conteos enteros exactos por clase mediante **cuotas de resto mayor de Hamilton-Hare** ($Q_j = N_j \cdot p_{\text{train}}$). Cuando existe columna de pesos muestrales, usted puede activar la **estratificación por masa ponderada (`stratify_by="weight"`)**, basada en planificación determinista LPT *(Graham, 1969)* para balancear la exposición acumulada entre muestras y pliegues con diagnósticos explícitos de deriva.
 3. **Imputación antifugas y pisos estrictos `min_child_size`:** Los estadísticos de imputación (media o mediana en continuas; moda determinista de entrenamiento en ordinales y nominales) se estiman **estrictamente sobre filas de entrenamiento** y se congelan en archivos `.tgproj` y exportaciones SQL `COALESCE`. Asimismo, `min_child_size` (y `min_child_weight`) actúa como **piso absoluto de rechazo por rama**: TreeGov jamás fusiona silenciosamente una rama subdimensionada con una hermana, asegurando plena correspondencia entre la partición reportada y la ejecutada.
-4. **Exclusión deliberada de `WOE` / `IV` en favor de variables estimadas por segmento con prefijos `pd` y `logit_pd`:** *Weight of Evidence* (`WOE`) e *Information Value* (`IV`) dependen de la tasa base muestral $p_0$, fallan cuando algún tramo presenta $0$ eventos o $0$ no eventos y fomentan selección univariada sin disciplina de escala probabilística. TreeGov excluye deliberadamente `WOE`/`IV` y exporta en su lugar probabilidades estimadas por segmento en entrenamiento (prefijo `pd`) y log-odds con acotación segura (prefijo `logit_pd`, igual a $\ln\bigl(\frac{p}{1 - p}\bigr)$) — por ejemplo, para la variable `edad`, TreeGov genera `pd_edad` y `logit_pd_edad`.
+4. **Exclusión deliberada de `WOE` / `IV` en favor de variables estimadas por segmento con prefijos `pd` y `logit_pd`:** *Weight of Evidence* (`WOE`) e *Information Value* (`IV`) dependen de la tasa base muestral $p_0$, fallan cuando algún tramo presenta $0$ eventos o $0$ no eventos y fomentan selección univariada sin disciplina de escala probabilística. TreeGov excluye deliberadamente `WOE`/`IV` y exporta en su lugar probabilidades estimadas por segmento en entrenamiento (prefijo `pd`) y log-odds con acotación segura (prefijo `logit_pd`, igual a $\ln\bigl(\frac{p}{1 - p}\bigr)$); por ejemplo, para la variable `edad`, TreeGov genera `pd_edad` y `logit_pd_edad`.
    - **Equivalencia algebraica y control de optimismo:** La identidad algebraica $\text{WOE}_i = \text{logit}(p_i) - \text{logit}(p_0)$ se cumple salvo un desplazamiento constante del intercepto bajo convenciones consistentes de discretización, suavizado y piso. Dado que las columnas exportadas con prefijos `pd` y `logit_pd` son transformaciones supervisadas ajustadas en Entrenamiento, los modelos posteriores construidos sobre ellas deben evaluarse igualmente en datos independientes OOS/OOT (o fuera de pliegue) para controlar el optimismo.
 
-### 4.6 Matriz de decisión — «¿Qué algoritmo debo elegir?»
+### 4.6 Matriz de decisión: «¿Qué algoritmo debo elegir?»
 
 | Dimensión | <img class="tg-icon" src="../icons/engine-chaid.svg" width="16" height="16" alt=""/> **CHAID** | <img class="tg-icon" src="../icons/engine-chaid-exhaustive.svg" width="16" height="16" alt=""/> **Exhaustive CHAID** | <img class="tg-icon" src="../icons/engine-crt.svg" width="16" height="16" alt=""/> **C&RT** | <img class="tg-icon" src="../icons/engine-quest.svg" width="16" height="16" alt=""/> **QUEST** |
 |---|---|---|---|---|
@@ -333,7 +339,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 | **Tiempos empíricos verificados** | `0.8 s` (`45k × 17` *Bank Marketing*, `AUC 0.801`) | `2.8 s` (`30k × 25` *Taiwan Credit*, `AUC 0.767`) | `14.4 s` (`595k × 58` *Porto Seguro* `119.6 MB`, costes 10:1 + 2 subrogados) | `0.4 s` (`150k × 11` *Give Me Some Credit*, `AUC 0.805`) |
 | **Casos de uso idóneos** | Matrices compactas multitramo, discretización univariada, claridad en comité | Curvas de riesgo en U o no monótonas, nominales complejas | Riesgo crediticio desbalanceado con costes asimétricos, subrogados ante nulos, parsimonia 1-SE, Twoing multiclase | Carteras mixtas continuas y categóricas donde importan selección insesgada y velocidad |
 
-> **Recomendación — Flujo práctico de selección de modelo:** Comience con el **Estudio de Cribado Univariado** empleando `CHAID` o `Exhaustive CHAID` para auditar tramos monótonos en todos los predictores, entrene un modelo Campeón en `C&RT` (con poda 1-SE o matriz asimétrica FN:FP) o `CHAID`, y contrástelo contra un Retador insesgado en `QUEST` o motor alternativo dentro de **Comparación Champion-Challenger** sobre exactamente la misma población enrutada.
+> **Recomendación (flujo práctico de selección de modelo):** Comience con el **Estudio de Cribado Univariado** empleando `CHAID` o `Exhaustive CHAID` para auditar tramos monótonos en todos los predictores, entrene un modelo Campeón en `C&RT` (con poda 1-SE o matriz asimétrica FN:FP) o `CHAID`, y contrástelo contra un Retador insesgado en `QUEST` o motor alternativo dentro de **Comparación Champion-Challenger** sobre exactamente la misma población enrutada.
 
 ---
 
@@ -341,13 +347,13 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 
 Abra cualquier conjunto de datos del Grupo 1 mediante **Archivo > Abrir conjunto de datos** (`Ctrl+O`) y lance el asistente guiado desde **Árbol > Entrenar / Crecer árbol** (`F5`) o **Archivo > Nuevo árbol** (`Ctrl+N`).
 
-### Paso 1 de 5 — Algoritmo de crecimiento
+### Paso 1 de 5: Algoritmo de crecimiento
 
 El **Catálogo de algoritmos** en dos columnas enumera cada motor de caja blanca registrado a la izquierda y presenta su ficha técnica completa a la derecha: cita académica primaria arbitrada, aridad de partición, tipos de variable objetivo admitidos, capacidades activas (poda, subrogados, crecimiento sensible a costes, probabilidades a priori, intervalos personalizados) y notas de gobernanza MRM.
 
 ![Asistente de modelado Paso 1 — Catálogo de algoritmos en 2 columnas](es/04_wizard_step1_algorithm.png)
 
-### Paso 2 de 5 — Objetivo y variables
+### Paso 2 de 5: Objetivo y variables
 
 Defina los roles de cada columna e inspeccione sus distribuciones antes de escoger predictores:
 
@@ -359,21 +365,21 @@ Defina los roles de cada columna e inspeccione sus distribuciones antes de escog
 - **Filtro de población (opcional):** excluya cuentas indeterminadas, con historial insuficiente o sin desempeño antes del particionado seleccionando una columna `population_col` numérica o de texto y eligiendo los valores válidos (*OK*) mediante **Configurar valores**. Las columnas poblacionales numéricas comparan limpiamente representaciones enteras y flotantes (p. ej., `1` y `1.0`), excluyen siempre los valores nulos y sellan el filtro en la huella SHA-256.
 - **Tabla de variables y Definir variable:** revise tipos inferidos, conteos válidos y faltantes, cardinalidad y avisos de baja cardinalidad ($\le 10$ enteros distintos). Pulse **Definir variable** (o **Árbol > Definir variable**, `Ctrl+Shift+V`) para examinar frecuencias válidas y faltantes, ajustar niveles de medición (`Continuo`, `Ordinal`, `Nominal`, `Ignorar`) o configurar intervalos CHAID de todas las variables desde un único diálogo maestro-detalle.
 
-### Paso 3 de 5 — Predictores e intervalos personalizados
+### Paso 3 de 5: Predictores e intervalos personalizados
 
 Seleccione los predictores candidatos y, en CHAID / Exhaustive CHAID, personalice los puntos de corte de variables continuas:
 
 ![Asistente de modelado Paso 3 — Lista doble de predictores e intervalos CHAID](es/06_wizard_step3_predictors.png)
 
-- **Modo de selección:** alterne entre **Personalizado** (predeterminado, con selección controlada en doble lista mediante botones de traslado múltiple o doble clic — el lugar correcto para excluir columnas identificadoras como `id_cliente`) y **Todas las demás** (incluye automáticamente toda columna elegible que no esté reservada como objetivo, peso o filtro poblacional).
-- **Iconos de nivel de medición:** cada variable muestra su icono semántico — <img class="tg-icon" src="../icons/type-continuous.svg" width="16" height="16" alt=""/> **Continua**, <img class="tg-icon" src="../icons/type-ordinal.svg" width="16" height="16" alt=""/> **Ordinal** o <img class="tg-icon" src="../icons/type-nominal.svg" width="16" height="16" alt=""/> **Nominal**.
+- **Modo de selección:** alterne entre **Personalizado** (predeterminado, con selección controlada en doble lista mediante botones de traslado múltiple o doble clic —el lugar correcto para excluir columnas identificadoras como `id_cliente`—) y **Todas las demás** (incluye automáticamente toda columna elegible que no esté reservada como objetivo, peso o filtro poblacional).
+- **Iconos de nivel de medición:** cada variable muestra su icono semántico: <img class="tg-icon" src="../icons/type-continuous.svg" width="16" height="16" alt=""/> **Continua**, <img class="tg-icon" src="../icons/type-ordinal.svg" width="16" height="16" alt=""/> **Ordinal** o <img class="tg-icon" src="../icons/type-nominal.svg" width="16" height="16" alt=""/> **Nominal**.
 - **Intervalos continuos personalizados (`Intervalos`):** se habilita siempre que el motor activo sea **CHAID** o **Exhaustive CHAID** y esté resaltado un predictor **Continuo**.
 
 ![Cortes continuos personalizados para CHAID / Exhaustive CHAID](es/07_dialog_custom_intervals.png)
 
 En el diálogo de **Intervalos**, usted puede mantener **Intervalos automáticos por cuantiles** (`2` a `100` tramos, `10` por defecto) o cambiar a **Cortes personalizados** para editar directamente intervalos semiabiertos $(a, b]$ (`-Inf` hasta `c1`, `(c1, c2]`, …, `> ck`), añadir o eliminar cortes o restablecer los cuantiles empíricos. TreeGov valida en tiempo real la finitud y la monotonicidad estrictamente creciente antes de aceptar los cambios.
 
-### Paso 4 de 5 — Esquema de validación
+### Paso 4 de 5: Esquema de validación
 
 Seleccione uno de los tres regímenes explícitos de validación:
 
@@ -381,9 +387,9 @@ Seleccione uno de los tres regímenes explícitos de validación:
 
 1. ***Holdout* estratificado (Entrenamiento / Prueba OOS):** configure el porcentaje de entrenamiento (`50%`–`90%`, por defecto `70%`) y la semilla aleatoria determinista (`42`). Utiliza cuotas exactas de Hamilton-Hare ($Q_j = N_j \cdot p_{\text{train}}$) por defecto; cuando existe una columna de pesos muestrales, puede activar la **estratificación ponderada por masa (`stratify_by="weight"`)** basada en balanceo determinista LPT con diagnóstico automático de deriva ponderada.
 2. **Validación cruzada $K$-Fold estratificada (CV):** elija $K \in [2, 20]$ (por defecto `5`, *Kohavi, 1995*). Cada pliegue ejecuta imputación estrictamente ajustada en entrenamiento libre de fugas y reporta media y desviación estándar fuera de pliegue en métricas de discriminación y calibración.
-3. **Sin validación (100% entrenamiento — solo exploratorio):** emplea todas las filas elegibles en la inducción del árbol (`n_test = 0`). TreeGov despliega alertas MRM permanentes y no descartables (`SIN VALIDACIÓN`) en el Paso 4, Resumen, Inspector HUD y Validación y Estabilidad, bloquea la evaluación interna OOS y la poda automatizada 1-SE, y mantiene habilitada la carga de una cohorte externa **Fuera de tiempo (OOT)** para evaluación independiente.
+3. **Sin validación (100% entrenamiento; solo exploratorio):** emplea todas las filas elegibles en la inducción del árbol (`n_test = 0`). TreeGov despliega alertas MRM permanentes y no descartables (`SIN VALIDACIÓN`) en el Paso 4, Resumen, Inspector HUD y Validación y Estabilidad, bloquea la evaluación interna OOS y la poda automatizada 1-SE, y mantiene habilitada la carga de una cohorte externa **Fuera de tiempo (OOT)** para evaluación independiente.
 
-### Paso 5 de 5 — Gobernanza, reglas de parada y opciones avanzadas
+### Paso 5 de 5: Gobernanza, reglas de parada y opciones avanzadas
 
 Defina el régimen de gobernanza, ajuste las reglas de parada y revise la Tarjeta de Resumen de Configuración antes de pulsar **Finalizar**:
 
@@ -410,7 +416,7 @@ TreeGov admite variables objetivo multicategoría ($K \ge 3$) de extremo a extre
 
 ![Árbol multiclase (K = 3) de Iris en modo RESEARCH empleando C&RT Twoing](es/27_multiclass_research_tree.png)
 
-### Cómo particiona nodos multiclase cada motor de caja blanca
+### ¿Cómo particiona nodos multiclase cada motor de caja blanca?
 
 - **CHAID y Exhaustive CHAID:** construyen de forma nativa tablas de contingencia completas $I \times K$ y fusionan categorías mediante pruebas por pares $2 \times K$ de $\chi^2$ o $G^2$ bajo controles exactos de Cochran y Bonferroni en espacio logarítmico.
 - **C&RT (Gini frente a Twoing y Ordered Twoing):**
@@ -427,12 +433,12 @@ TreeGov admite variables objetivo multicategoría ($K \ge 3$) de extremo a extre
 ![Matriz de Clasificación Errónea multiclase 3x3 (Iris-virginica, Iris-setosa, Iris-versicolor)](es/28_multiclass_confusion_matrix.png)
 
 - **Discriminación multiclase, calibración y clase de interés (alineado con `treegov/core/validation.py`):**
-  - **AUC y Gini multiclase *(Hand & Till, 2001)*:** media aritmética exacta **por pares Uno-contra-Uno (OvO)** $M$ sobre los $\binom{K}{2}$ pares de clases $(i, j)$ (con cada par simetrizado como $\frac{1}{2}(\hat{A}_{i|j} + \hat{A}_{j|i})$), y $\text{Gini} = 2M - 1$ (devolviendo `None` limpiamente si alguna clase tiene masa cero).
+  - **AUC y Gini multiclase *(Hand & Till, 2001)*:** media aritmética exacta **por pares uno contra uno (OvO)** $M$ sobre los $\binom{K}{2}$ pares de clases $(i, j)$ (con cada par simetrizado como $\frac{1}{2}(\hat{A}_{i|j} + \hat{A}_{j|i})$), y $\text{Gini} = 2M - 1$ (devolviendo `None` limpiamente si alguna clase tiene masa cero).
   - **KS multiclase *(Massey, 1951)*:** extensión conservadora de **peor caso por pares simetrizados**, calculada como $\min_{i < j} \frac{1}{2}(\text{KS}_{i|j} + \text{KS}_{j|i})$ sobre todos los pares de clases.
   - **Puntaje Brier e Índice de habilidad multiclase *(Brier, 1950)*:** puntaje Brier sobre el vector completo de $K$ probabilidades con el factor estándar $\frac{1}{2}$, $\text{BS} = \frac{1}{2N}\sum_{i=1}^{N}\sum_{k=1}^{K}(p_{ik} - Y_{ik})^2$, contrastado frente a la referencia climatológica $\text{BS}_{\text{ref}} = \frac{1}{2}\sum_{k=1}^{K} \pi_k (1 - \pi_k)$.
   - **PR-AUC multiclase *(Davis & Goadrich, 2006)*:** *Average Precision* escalonado en promedio micro (*micro-average*) agrupado sobre los $N \cdot K$ pares `(observación, clase)`.
-  - **Curvas ROC y Clase de interés:** las curvas Uno-contra-Resto por clase se exponen en `roc_per_class`, mientras que las vistas principales de Ganancias, ROC y Lift siguen la **Clase de interés** elegida (Clase 0, p. ej., `Iris-virginica` en la Figura 27 o `Incumplimiento` en un modelo de morosidad de 3 estados).
-  - **Alcance binario de Hosmer-Lemeshow:** la prueba de bondad de ajuste Hosmer-Lemeshow es **exclusivamente binaria por diseño** — devuelve `None` para $K > 2$, dado que las extensiones multinomiales *(Fagerland, Hosmer & Bofin, 2012)* fueron evaluadas y excluidas.
+  - **Curvas ROC y Clase de interés:** las curvas uno contra el resto por clase se exponen en `roc_per_class`, mientras que las vistas principales de Ganancias, ROC y Lift siguen la **Clase de interés** elegida (Clase 0, p. ej., `Iris-virginica` en la Figura 27 o `Incumplimiento` en un modelo de morosidad de 3 estados).
+  - **Alcance binario de Hosmer-Lemeshow:** la prueba de bondad de ajuste Hosmer-Lemeshow es **exclusivamente binaria por diseño**: devuelve `None` para $K > 2$, dado que las extensiones multinomiales *(Fagerland, Hosmer & Bofin, 2012)* fueron evaluadas y excluidas.
 - **Puntuación por lotes (`treegov_pd_vector`) y restricciones binarias:** durante la **Puntuación por lotes**, cada fila puntuada incluye `treegov_pd` (probabilidad de la clase de interés) **y** `treegov_pd_vector` (arreglo JSON con las $K$ probabilidades que suman `1.0`). La calculadora prudencial **ECL IFRS 9** permanece estrictamente restringida a carteras crediticias binarias en modo `BANKING` y se bloquea automáticamente en modelos multiclase o `RESEARCH`.
 
 ---
@@ -515,13 +521,18 @@ El diálogo **Definir corte manualmente** se adapta automáticamente al nivel de
 
 Antes de pulsar **Aplicar**, la tabla **Vista previa en vivo del corte** calcula el conteo exacto de filas de Entrenamiento por rama hija y valida todas las restricciones de parada (`min_child_size`, `min_child_weight`, ramas no vacías y umbrales estrictamente crecientes).
 
+> **Ejemplo práctico de monotonicidad MRM (3 pasos):**
+> 1. Suponga que una rama CHAID muestra una inversión no monótona del riesgo entre tramos de edad del solicitante (por ejemplo, un tramo intermedio cae por debajo de un tramo mayor contiguo por baja densidad muestral).
+> 2. Haga clic derecho sobre el nodo padre, invoque **Definir corte manualmente**, consolide el corte invertido en una frontera de edad monótona, elija la categoría canónica ***Monotonicidad*** en la Banda de justificación MRM y redacte un sustento técnico breve (al menos 10 caracteres).
+> 3. Pulse **Aplicar**: TreeGov registra la intervención, añade `-i1` a la huella SHA-256 en la Bitácora de auditoría y marca las evaluaciones OOS/OOT como desactualizadas hasta reevaluar (`Ctrl+Shift+E`).
+
 ![Definir corte manualmente — Editor de umbrales, conteos por rama en vivo y justificación MRM](es/12_dialog_define_split.png)
 
 ### Poda coste-complejidad y poda automatizada 1-SE
 
-Abra **Árbol > Podar árbol** (`Ctrl+Shift+P`) para examinar la secuencia completa de poda coste-complejidad (CCP) *(Breiman et al., 1984 §3.4.3)* — mostrando el árbol base sin podar $T_0$ junto con el parámetro de complejidad $\alpha$, el número de hojas terminales y el riesgo de resustitución $R(T)$ de cada subárbol anidado:
+Abra **Árbol > Podar árbol** (`Ctrl+Shift+P`) para examinar la secuencia completa de poda coste-complejidad (CCP) *(Breiman et al., 1984 §3.4.3)*, mostrando el árbol base sin podar $T_0$ junto con el parámetro de complejidad $\alpha$, el número de hojas terminales y el riesgo de resustitución $R(T)$ de cada subárbol anidado:
 - **Poda manual de subárbol:** seleccione cualquier fila de la secuencia CCP y pulse **Aplicar poda**, o pulse **Restaurar árbol sin podar** para volver limpiamente a $T_0$.
-- **Poda automatizada $m$-SE de Breiman:** ajuste el multiplicador de error estándar $m \in [0.00, 2.50]$ (por defecto `1.00`) y pulse **Poda automática (m-SE)** — o invoque directamente **Árbol > Crecer árbol y podar** — para seleccionar el subárbol más compacto dentro de $m$ errores estándar del riesgo mínimo en *holdout* o validación cruzada. Tenga en cuenta que `holdout` (error estándar a nivel de observación) y `cv_kfold` (error estándar fuera de pliegue entre pliegues) emplean bases de evaluación distintas cuyos errores estándar no son intercambiables. Toda operación de poda o reversión se sincroniza 1:1 con `Ctrl+Z` / `Ctrl+Y`.
+- **Poda automatizada $m$-SE de Breiman:** ajuste el multiplicador de error estándar $m \in [0.00, 2.50]$ (por defecto `1.00`) y pulse **Poda automática (m-SE)** —o invoque directamente **Árbol > Crecer árbol y podar**— para seleccionar el subárbol más compacto dentro de $m$ errores estándar del riesgo mínimo en *holdout* o validación cruzada. Tenga en cuenta que `holdout` (error estándar a nivel de observación) y `cv_kfold` (error estándar fuera de pliegue entre pliegues) emplean bases de evaluación distintas cuyos errores estándar no son intercambiables. Toda operación de poda o reversión se sincroniza 1:1 con `Ctrl+Z` / `Ctrl+Y`.
 
 ![Diálogo Podar árbol — Secuencia de poda coste-complejidad y controles 1-SE](es/13_dialog_prune_ccp.png)
 
@@ -532,7 +543,7 @@ Abra **Árbol > Podar árbol** (`Ctrl+Shift+P`) para examinar la secuencia compl
 - **Deshacer y rehacer reversible (`Ctrl+Z` / `Ctrl+Y`):** toda intervención estructural, renombrado y operación de poda dispone de instantáneas reversibles exactas sincronizadas con la bitácora.
 - **Bloqueo de solo lectura por muestra:** todas las acciones estructurales y `Ctrl+Z` / `Ctrl+Y` permanecen bloqueadas siempre que la muestra activa sea **Prueba (OOS)** o **Fuera de tiempo (OOT)**.
 - **Ciclo de vida de proyectos multiárbol `.tgproj`:** utilice **Archivo > Nuevo proyecto** (`Ctrl+Shift+N`), **Abrir proyecto** (`Ctrl+Shift+O`), **Guardar proyecto** (`Ctrl+S`), **Guardar proyecto como** (`Ctrl+Shift+S`), **Revertir proyecto** y **Cerrar proyecto** para administrar archivos `.tgproj` reproducibles en formato JSON (cero serialización binaria `pickle`).
-  - Cada archivo `.tgproj` preserva la jerarquía completa de nodos de cada árbol, sus reglas de partición, el subárbol podado, los valores de imputación ajustados en entrenamiento, los intervalos personalizados, el sello de gobernanza y la bitácora de intervenciones — permitiendo reabrir proyectos guardados y continuar inspeccionando, exportando o editando **sin reentrenar desde cero**.
+  - Cada archivo `.tgproj` preserva la jerarquía completa de nodos de cada árbol, sus reglas de partición, el subárbol podado, los valores de imputación ajustados en entrenamiento, los intervalos personalizados, el sello de gobernanza y la bitácora de intervenciones, permitiendo reabrir proyectos guardados y continuar inspeccionando, exportando o editando **sin reentrenar desde cero**.
 
 ---
 
@@ -543,9 +554,9 @@ Alterne entre las cinco subvistas analíticas centrales mediante las pestañas i
 ### Subvista 2: Resumen (`Alt+2`)
 
 Presenta un acta estructurada de modelo MRM en cuatro secciones lista para incorporarse en expedientes de validación y comités de riesgo, donde cada bloque cumple una función de gobernanza específica:
-1. **Modelo y proyecto:** fija la identidad exacta y el alcance del modelo — nombre del árbol, alcance (`MULTIVARIATE` o `UNIVARIATE`), algoritmo, criterio de partición, referencia del conjunto de datos y dimensiones de filas y columnas — para trazar cada artefacto hasta su cohorte de origen.
-2. **Validación y partición:** documenta el diseño experimental y la reproducibilidad — esquema de validación (*Holdout*, CV $K$-Fold o Exploratorio / Sin validación), conteos de entrenamiento y prueba, semilla aleatoria, modo de estratificación y configuración de población y pesos — permitiendo replicar exactamente la partición muestral.
-3. **Gobernanza y regularización probabilística:** certifica el cumplimiento prudencial — modo de gobernanza activo, huella SHA-256 completa `params_fingerprint`, estado del suavizado de Jeffreys, piso de PD, banderas de costes y probabilidades a priori activos y contador de intervenciones manuales — confirmando si el modelo conserva los invariantes `BANKING` o incorpora intervenciones manuales.
+1. **Modelo y proyecto:** fija la identidad exacta y el alcance del modelo —nombre del árbol, alcance (`MULTIVARIATE` o `UNIVARIATE`), algoritmo, criterio de partición, referencia del conjunto de datos y dimensiones de filas y columnas— para trazar cada artefacto hasta su cohorte de origen.
+2. **Validación y partición:** documenta el diseño experimental y la reproducibilidad —esquema de validación (*Holdout*, CV $K$-Fold o Exploratorio / Sin validación), conteos de entrenamiento y prueba, semilla aleatoria, modo de estratificación y configuración de población y pesos— permitiendo replicar exactamente la partición muestral.
+3. **Gobernanza y regularización probabilística:** certifica el cumplimiento prudencial —modo de gobernanza activo, huella SHA-256 completa `params_fingerprint`, estado del suavizado de Jeffreys, piso de PD, banderas de costes y probabilidades a priori activos y contador de intervenciones manuales— confirmando si el modelo conserva los invariantes `BANKING` o incorpora intervenciones manuales.
 4. **Métricas de desempeño:** consolida lado a lado la discriminación y calibración en Entrenamiento, Prueba (OOS), Validación cruzada (CV) y Fuera de tiempo (OOT) para detectar de inmediato sobreajuste o deterioro temporal. El botón superior permite copiar el Resumen completo en TSV o Markdown.
 
 ![Subpestaña 2 — Resumen (acta de modelo MRM en 4 secciones)](es/14_subtab_summary.png)
@@ -564,6 +575,7 @@ Controles operativos clave:
 - **7 criterios de ordenamiento:** ordene por tasa de evento descendente/ascendente, ganancia descendente/ascendente, Lift descendente, tamaño de nodo descendente o identificador de nodo ascendente, con recálculo acumulado automático exacto.
 - **Mantener orden de entrenamiento:** fija la secuencia exacta de segmentos de Entrenamiento al cambiar a **Prueba (OOS)** o **Fuera de tiempo (OOT)**. Al conservar el orden de riesgo de Entrenamiento, cualquier salto no monótono en `PD (%)` o `Índice (%)` en Prueba u OOT expone de inmediato inversiones de rango entre cohortes.
 - **Formatear vista activa (`Ver > Formatear vista activa`):** alterne entre **Nodos terminales** y **Tramos por percentiles** (`1%`, `2%`, `5%`, `10%`, `20%`, `25%`) y controle la visualización de estadísticas acumuladas.
+- **Ejemplo de lectura de una fila de Ganancias:** En una cartera con tasa base $r_0 = 30\%$, un Nodo 1 en primer lugar con `PD = 62%` arroja un `Índice = 207%` ($2.07\times$ el riesgo promedio de la cartera); si ese segmento concentra el `35%` de los incumplimientos en solo el `17%` de la población, evidencia una fuerte concentración de riesgo en el tramo superior.
 
 ![Subpestaña 3a — Ganancias y Riesgos > Tabla de Ganancias](es/15_subtab_gains_table.png)
 
@@ -571,14 +583,14 @@ Controles operativos clave:
 
 Combina una banda superior de indicadores clave (**Gini**, **KS @ % población**, **ROC AUC**, **Lift Máx.**) con **cinco gráficos diagnósticos MRM nativos sincronizados**. Cada gráfico responde una pregunta específica de validación:
 1. **Curva de Ganancias acumuladas:** grafica el **% de población total ordenada** en el eje horizontal (X) frente al **% acumulado de eventos capturados** ($\text{TPR}$) en el eje vertical (Y), ordenando los segmentos del mayor al menor riesgo. La diagonal representa la selección aleatoria; la cuña por encima de la diagonal mide la ganancia neta y responde a la pregunta operativa *"¿qué proporción de incumplimientos capturo al revisar el 20% más riesgoso de las cuentas?"*.
-2. **Curva Kolmogorov-Smirnov (KS)** *(Massey, 1951)*: grafica el **% de población total ordenada** en el eje X frente a dos curvas acumuladas en el eje Y — la **distribución acumulada de eventos** ($\text{CDF}_{\text{evento}}$) y la **distribución acumulada de no eventos** ($\text{CDF}_{\text{no evento}}$). La distancia vertical entre ambas curvas mide la separación en cada punto de corte y señala exactamente el punto de máxima separación $\text{KS} = \max \lvert \text{CDF}_{\text{evento}} - \text{CDF}_{\text{no evento}} \rvert$.
+2. **Curva Kolmogorov-Smirnov (KS)** *(Massey, 1951)*: grafica el **% de población total ordenada** en el eje X frente a dos curvas acumuladas en el eje Y: la **distribución acumulada de eventos** ($\text{CDF}_{\text{evento}}$) y la **distribución acumulada de no eventos** ($\text{CDF}_{\text{no evento}}$). La distancia vertical entre ambas curvas mide la separación en cada punto de corte y señala exactamente el punto de máxima separación $\text{KS} = \max \lvert \text{CDF}_{\text{evento}} - \text{CDF}_{\text{no evento}} \rvert$.
 3. **Curva ROC** *(Hanley & McNeil, 1982)*: grafica el **% acumulado de no eventos** (tasa de falsos positivos, $\text{FPR}$) en el eje X frente al **% acumulado de eventos** (tasa de verdaderos positivos, $\text{TPR}$) en el eje Y. El área bajo la curva equivale a $\text{ROC AUC}$ y determina $\text{Gini} = 2 \cdot \text{AUC} - 1$.
 4. **Tasa de respuesta por segmento:** muestra los segmentos terminales ordenados en el eje X y la **tasa de evento / PD (%)** de cada segmento como barras en el eje Y, superpuesta con la línea horizontal de la tasa base de cartera $r_0$. Permite verificar visualmente la monotonicidad y diferenciación de riesgo entre hojas.
 5. **Gráfico de Elevación / Lift:** grafica los segmentos ordenados (o % acumulado de población) en el eje X frente a la **tasa acumulada de eventos dividida entre la tasa base $r_0$** en el eje Y, con línea de referencia aleatoria en `1.0x` (`100%`). Valores superiores a `1.0x` cuantifican cuántas veces mayor es la concentración de incumplimientos en los tramos superiores respecto al promedio de la cartera.
 
-> **Curva de Ganancias acumuladas frente a Curva ROC — Similitud y diferencia clave:**
+> **Curva de Ganancias acumuladas frente a Curva ROC (similitud y diferencia clave):**
 > - **Similitud:** ambas ordenan los segmentos de mayor a menor riesgo predicho y grafican en el eje vertical (Y) la **tasa acumulada de captura de eventos** ($\text{TPR}$, sensibilidad).
-> - **Diferencia clave:** **Ganancias acumuladas** utiliza en el eje horizontal (X) el **% de población total ordenada** (eventos y no eventos combinados), respondiendo preguntas operativas de capacidad (*"¿qué porcentaje de incumplimientos concentro al gestionar el 20% más riesgoso de la cartera?"*, con línea aleatoria en la diagonal). **ROC**, en cambio, utiliza en el eje horizontal (X) el **% de no eventos ($\text{FPR}$, tasa de falsos positivos)**, lo que hace que su área sea exactamente $\text{AUC}$ y $\text{Gini} = 2 \cdot \text{AUC} - 1$ — una medida pura de discriminación **invariante a la tasa base de incumplimiento $r_0$**.
+> - **Diferencia clave:** **Ganancias acumuladas** utiliza en el eje horizontal (X) el **% de población total ordenada** (eventos y no eventos combinados), respondiendo preguntas operativas de capacidad (*«¿qué porcentaje de incumplimientos concentro al gestionar el 20% más riesgoso de la cartera?»*, con línea aleatoria en la diagonal). **ROC**, en cambio, utiliza en el eje horizontal (X) el **% de no eventos ($\text{FPR}$, tasa de falsos positivos)**, lo que hace que su área sea exactamente $\text{AUC}$ y $\text{Gini} = 2 \cdot \text{AUC} - 1$, una medida pura de discriminación **invariante a la tasa base de incumplimiento $r_0$**.
 
 Sitúe el puntero sobre cualquier punto o barra para consultar el detalle de la hoja, haga clic en cualquier punto o fila de Ganancias para la **sincronización bidireccional Ganancias ↔ Mapa del Árbol ↔ Lienzo**, y utilice **Copiar Gráficos (PNG)** para copiar al portapapeles el panel completo de cinco gráficos o cualquier gráfico individual.
 
@@ -588,7 +600,7 @@ Sitúe el puntero sobre cualquier punto o barra para consultar el detalle de la 
 
 Despliega la **Matriz de Clasificación Errónea** ejecutiva utilizando las etiquetas reales configuradas del modelo (por ejemplo, `Cumplimiento` / `Incumplimiento` en modelos binarios $2 \times 2$; matriz completa $K \times K$ en modelos multiclase como en la Figura 28), con copia en TSV en un clic:
 - **Filas frente a columnas:** las filas representan la **clase real (observada)** y las columnas la **clase predicha** por la hoja terminal (incorporando probabilidades a priori y matriz de costes cuando están activas).
-- **Diagonal frente a celdas fuera de diagonal:** la diagonal contabiliza los **aciertos** (Verdaderos Negativos y Verdaderos Positivos en modelos binarios; aciertos por categoría en modelos multiclase $K \times K$). Las celdas fuera de la diagonal aíslan los **errores de clasificación** — en modelos binarios de crédito, **Falsos Positivos** (clientes buenos clasificados como incumplimiento) y **Falsos Negativos** (incumplimientos no detectados); en multiclase, las confusiones puntuales entre grados de riesgo.
+- **Diagonal frente a celdas fuera de diagonal:** la diagonal contabiliza los **aciertos** (Verdaderos Negativos y Verdaderos Positivos en modelos binarios; aciertos por categoría en modelos multiclase $K \times K$). Las celdas fuera de la diagonal aíslan los **errores de clasificación**: en modelos binarios de crédito, **Falsos Positivos** (clientes buenos clasificados como incumplimiento) y **Falsos Negativos** (incumplimientos no detectados); en multiclase, las confusiones puntuales entre grados de riesgo.
 - **Métricas de la tarjeta superior:** reporta el **Riesgo estimado** (tasa global de error o riesgo esperado ponderado por costes), el **Error estándar (SE)** (incertidumbre muestral del riesgo estimado) y la **Exactitud** global (proporción de observaciones sobre la diagonal principal).
 
 ![Subpestaña 3c — Ganancias y Riesgos > Riesgos (Matriz de Clasificación Errónea)](es/17_subtab_risks_matrix.png)
@@ -619,19 +631,19 @@ Consolida las métricas **Fuera de Muestra (OOS)**, de **Validación cruzada (CV
 | **Puntaje Brier e Índice de habilidad** *(Brier, 1950)* | Exactitud probabilística | $\text{BS} = \frac{1}{N}\sum (p_i - y_i)^2$, $\text{BSS} = 1 - \frac{\text{BS}}{\text{BS}_{\text{ref}}}$ | Menor $\text{BS}$ indica mejor calibración; $\text{BSS} > 0$ supera la tasa constante base de cartera |
 
 **Guía práctica para `unseen_policy` (categorías jamás observadas en entrenamiento):**
-- **`"exclude"` (Predeterminada — Recomendada para validación MRM):** excluye las filas con categorías nominales u ordinales no vistas de las métricas OOS/OOT (registrando `unseen_excluded=<n>`) y las rotula `EXCLUDED_UNSEEN` en Puntuación por lotes para no contaminar silenciosamente el diagnóstico.
+- **`"exclude"` (Predeterminada; recomendada para validación MRM):** excluye las filas con categorías nominales u ordinales no vistas de las métricas OOS/OOT (registrando `unseen_excluded=<n>`) y las rotula `EXCLUDED_UNSEEN` en Puntuación por lotes para no contaminar silenciosamente el diagnóstico (por ejemplo, un código de sucursal recién abierta `SUC_99` que llega en una cohorte OOT y nunca existió en entrenamiento).
 - **`"majority"`:** dirige las categorías no vistas hacia la rama hija mayoritaria de entrenamiento del nodo padre (rotuladas `MAJORITY_FALLBACK` en Puntuación por lotes), maximizando cobertura cuando el flujo operativo no puede rechazar códigos nuevos.
-- **`"error"`:** detiene de inmediato la evaluación o puntuación con un error explícito indicando la categoría no vista — idóneo para compuertas estrictas de calidad de datos ETL en producción.
+- **`"error"`:** detiene de inmediato la evaluación o puntuación con un error explícito indicando la categoría no vista, idóneo para compuertas estrictas de calidad de datos ETL en producción.
 
 ### Subvista 4: Reglas productivas (`Alt+4`)
 
 Genera código productivo con resaltado de sintaxis en **6 formatos gobernados**:
-1. **`SQL (CASE WHEN)`** — consulta ANSI SQL `SELECT` única que asigna identificador de hoja, PD estimada por segmento y clase predicha.
-2. **`SQL (Selección de casos)`** — cláusulas `WHERE` enfocadas en segmentos de riesgo específicos.
-3. **`SQL (Asignación de valores)`** — lógica `UPDATE ... SET` / asignación para tablas productivas de puntuación.
-4. **`Python`** — función pura en Python sin dependencias externas (`def score_row(...)`).
-5. **`Decisión (IF...THEN)`** — reglas legibles para comités de crédito y políticas de originación.
-6. **`Markdown`** — tabla estructurada de rutas terminales para expedientes de auditoría.
+1. **`SQL (CASE WHEN)`:** consulta ANSI SQL `SELECT` única que asigna identificador de hoja, PD estimada por segmento y clase predicha.
+2. **`SQL (Selección de casos)`:** cláusulas `WHERE` enfocadas en segmentos de riesgo específicos.
+3. **`SQL (Asignación de valores)`:** lógica `UPDATE ... SET` / asignación para tablas productivas de puntuación.
+4. **`Python`:** función pura en Python sin dependencias externas (`def score_row(...)`).
+5. **`Decisión (IF...THEN)`:** reglas legibles para comités de crédito y políticas de originación.
+6. **`Markdown`:** tabla estructurada de rutas terminales para expedientes de auditoría.
 
 Todos los formatos de código incorporan valores de imputación **`COALESCE`** ajustados exclusivamente en entrenamiento, encabezados explícitos de **`unseen_policy`**, cascadas opcionales de **subrogados persistentes** (en C&RT), etiquetas categóricas legibles, nombre personalizable de tabla SQL y un **Bloque de auditoría de gobernanza** (obligatorio y bloqueado en `BANKING`, opcional en `RESEARCH`) con la huella SHA-256 `params_fingerprint`, el modo de gobernanza y la marca temporal UTC.
 
@@ -639,7 +651,7 @@ Todos los formatos de código incorporan valores de imputación **`COALESCE`** a
 
 ### Subvista 5: Visor de Datos (`Alt+5`)
 
-Ofrece un inspector virtualizado y paginado de observaciones (`200` filas por página por defecto) que conserva el orden original de columnas con insignias compactas de rol (`[Target]`, `[Weight]`, `[Pop]`, `[OOT]`), precisión numérica adaptativa en pantalla y precisión decimal completa con punto al copiar (`Ctrl+C -> TSV`). El visor **se filtra dinámicamente en tiempo real** según la muestra activa (`Entrenamiento`, `Prueba (OOS)`, `Fuera de tiempo (OOT)`) y el nodo o conjunto de nodos seleccionados en el Lienzo, el Mapa del Árbol o la Tabla de Ganancias — permitiendo auditar directamente las cuentas individuales que integran cualquier hoja anómala o segmento de alto riesgo. Como muestra la captura inferior, al activar **Prueba (OOS)** aparece la banda morada de bloqueo **Solo lectura** que impide ediciones estructurales accidentales.
+Ofrece un inspector virtualizado y paginado de observaciones (`200` filas por página por defecto) que conserva el orden original de columnas con insignias compactas de rol (`[Target]`, `[Weight]`, `[Pop]`, `[OOT]`), precisión numérica adaptativa en pantalla y precisión decimal completa con punto al copiar (`Ctrl+C -> TSV`). El visor **se filtra dinámicamente en tiempo real** según la muestra activa (`Entrenamiento`, `Prueba (OOS)`, `Fuera de tiempo (OOT)`) y el nodo o conjunto de nodos seleccionados en el Lienzo, el Mapa del Árbol o la Tabla de Ganancias, permitiendo auditar directamente las cuentas individuales que integran cualquier hoja anómala o segmento de alto riesgo. Como muestra la captura inferior, al activar **Prueba (OOS)** aparece la banda morada de bloqueo **Solo lectura** que impide ediciones estructurales accidentales.
 
 ![Subpestaña 5 — Visor de Datos sobre Prueba (OOS) con banda de bloqueo Solo lectura](es/20_subtab_data_viewer.png)
 
@@ -661,7 +673,7 @@ Cada exportación escribe de forma atómica en UTF-8 sin BOM con saltos de líne
 
 ## 10. Estudio de Cribado Univariado Masivo y exportación de variables
 
-Lance **Árbol > Estudio de cribado univariado** inmediatamente después de cargar cualquier conjunto de datos — **sin requerir un modelo multivariado previo**. El estudio se abre en una ventana autónoma no modal diseñada para evaluar **1,000+ predictores candidatos** en segundo plano con barra de progreso en vivo y cancelación cooperativa.
+Lance **Árbol > Estudio de cribado univariado** inmediatamente después de cargar cualquier conjunto de datos, **sin requerir un modelo multivariado previo**. El estudio se abre en una ventana autónoma no modal diseñada para evaluar **1,000+ predictores candidatos** en segundo plano con barra de progreso en vivo y cancelación cooperativa.
 
 ![Estudio de Cribado Univariado Masivo — Cribado completado e inspector de Tramos / Hojas](es/21_studio_univariate_screening.png)
 
@@ -678,9 +690,9 @@ Lance **Árbol > Estudio de cribado univariado** inmediatamente después de carg
    - **Pestaña `Tramos / Hojas`:** presenta para cada tramo terminal su número de Nodo, Regla de corte exacta, conteo $n$, porcentaje de población `% Pob`, eventos, `PD (%)` suavizada/con piso (o `Tasa de evento (%)` en `RESEARCH`) y valor **Logit** con acotación segura.
    - **Pestaña `Vista previa de regla`:** presenta reglas con resaltado de sintaxis en SQL, Python, Decisión o Markdown para el predictor seleccionado con conmutador entre cuerpo limpio y encabezado completo de auditoría MRM.
 
-### Por qué variables `pd` y `logit_pd` estimadas por segmento en lugar de `WOE` / `IV`
+### ¿Por qué variables `pd` y `logit_pd` estimadas por segmento en lugar de `WOE` / `IV`?
 
-Como se fundamenta en la Sección 4.5, TreeGov excluye deliberadamente `WOE` e `IV` en favor de la discretización basada en probabilidades estimadas por segmento (**prefijo `pd`**) y log-odds con acotación segura (**prefijo `logit_pd`**) ajustadas estrictamente en entrenamiento — por ejemplo, para la variable `edad`, TreeGov exporta `pd_edad` y `logit_pd_edad`:
+Como se fundamenta en la Sección 4.5, TreeGov excluye deliberadamente `WOE` e `IV` en favor de la discretización basada en probabilidades estimadas por segmento (**prefijo `pd`**) y log-odds con acotación segura (**prefijo `logit_pd`**) ajustadas estrictamente en entrenamiento; por ejemplo, para la variable `edad`, TreeGov exporta `pd_edad` y `logit_pd_edad`:
 
 $$\text{logit}(p) = \ln\left(\frac{p}{1 - p}\right), \qquad \text{WOE}_i = \text{logit}(p_i) - \text{logit}(p_0)$$
 
@@ -714,14 +726,14 @@ Abra **Validación y MRM > Puntuación por lotes** para puntuar carteras product
 - **Guardas de integridad:** bloquea estrictamente sobrescribir el archivo de entrada en su misma ruta (`input != output`), protege archivos existentes frente a sobrescritura accidental y aplica la imputación congelada y la normalización categórica ajustadas en entrenamiento.
 - **Política de categorías no vistas y rutas de regla:** configure `unseen_policy` (`exclude`, `majority` o `error`) e incluya opcionalmente la ruta legible de decisión `treegov_rule_path` en cada fila.
 - **Columnas reservadas añadidas a cada fila puntuada:**
-  - `treegov_row_id` — identificador secuencial de fila base cero.
-  - `treegov_model_fingerprint` — huella exacta SHA-256 `params_fingerprint` del modelo puntuador.
-  - `treegov_leaf_id` — identificador del nodo terminal asignado (vacío / `NA` cuando se excluye bajo `unseen_policy="exclude"`).
-  - `treegov_pd` — probabilidad suavizada/con piso de la clase de evento (o tasa empírica en `RESEARCH`).
-  - `treegov_pd_vector` — arreglo JSON con el vector completo de probabilidades de las $K$ clases.
-  - `treegov_rule_path` — ruta legible de decisión desde la raíz hasta la hoja (cuando está activada).
-  - `treegov_route_status` — `SCORED`, `EXCLUDED_UNSEEN` o `MAJORITY_FALLBACK`.
-  - `treegov_imputed_columns` — lista JSON de las columnas predictoras imputadas en esa fila.
+  - `treegov_row_id`: identificador secuencial de fila base cero.
+  - `treegov_model_fingerprint`: huella exacta SHA-256 `params_fingerprint` del modelo puntuador.
+  - `treegov_leaf_id`: identificador del nodo terminal asignado (vacío / `NA` cuando se excluye bajo `unseen_policy="exclude"`).
+  - `treegov_pd`: probabilidad suavizada/con piso de la clase de evento (o tasa empírica en `RESEARCH`).
+  - `treegov_pd_vector`: arreglo JSON con el vector completo de probabilidades de las $K$ clases.
+  - `treegov_rule_path`: ruta legible de decisión desde la raíz hasta la hoja (cuando está activada).
+  - `treegov_route_status`: `SCORED`, `EXCLUDED_UNSEEN` o `MAJORITY_FALLBACK`.
+  - `treegov_imputed_columns`: lista JSON de las columnas predictoras imputadas en esa fila.
 
 ### Comparación Champion-Challenger
 
@@ -747,7 +759,7 @@ Abra **Validación y MRM > Pérdida crediticia esperada (IFRS 9 / ECL)** para es
   - **Etapa 2 (ECL vida entera):** exposiciones con `days_past_due > 30` o disparador operativo documentado `pd_current > 2 * pd_initial`.
   - **Etapa 3 (ECL vida entera, deterioro crediticio):** exposiciones con `days_past_due > 90` o `is_default = 1`, aplicando obligatoriamente $\text{PD}_{12\text{m}} = \text{PD}_{\text{vida}} = 1.0$.
   - **Cálculo:** $\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD} \times d$, donde el descuento opcional con tasa de interés efectiva aplica $d = \frac{1}{1 + \text{EIR}}$ para cualquier $\text{EIR} \ge 0$ finito.
-- **Alcance analítico de referencia:** rotulado explícitamente como estimador analítico de referencia y sensibilidad a un periodo y escenario único, diseñado para complementar o alimentar — nunca para sustituir — el motor corporativo de pérdida crediticia esperada de su institución.
+- **Alcance analítico de referencia:** rotulado explícitamente como estimador analítico de referencia y sensibilidad a un periodo y escenario único, diseñado para complementar o alimentar —nunca para sustituir— el motor corporativo de pérdida crediticia esperada de su institución.
 
 ### Bitácora de auditoría de intervenciones manuales
 
@@ -775,7 +787,7 @@ El diálogo se refresca en vivo ante cada edición estructural o acción `Ctrl+Z
 | **Mi archivo Fuera de tiempo (OOT) trae columnas adicionales o deseo cargar un nuevo trimestre OOT.** | Las columnas adicionales no referenciadas (como `id` o variables no usadas) se ignoran de forma segura registrando `extra_cols_ignored`. Puede cargar cohortes OOT sucesivas sobre el mismo modelo: TreeGov valida el archivo nuevo antes de aplicarlo, preservando el estado previo si ocurre un error. |
 | **¿Por qué están bloqueadas las acciones de edición y Deshacer/Rehacer?** | Revise el **Selector global de muestra** y la banda morada superior: usted está visualizando **Prueba (OOS)** o **Fuera de tiempo (OOT)**. Regrese a **Entrenamiento** para reanudar ediciones estructurales sin fugas de datos. |
 | **¿Qué significa la alerta `SIN VALIDACIÓN` y puedo evaluar un archivo OOT externo?** | Indica que el modelo se entrenó con el 100% de las filas (`scheme="none"`), por lo que la evaluación OOS interna y la poda 1-SE quedan bloqueadas por diseño. Aun así puede cargar y evaluar una cohorte externa **Fuera de tiempo (OOT)** para validación independiente. |
-| **¿Cómo imprimo o guardo este Manual de usuario en formato PDF limpio?** | Pulse **Abrir en navegador** en la barra superior del visor interno (`Shift+F1`) para generar el manual HTML5 autónomo sin scripts con estilos `@media print`, y luego presione `Ctrl+P` en su navegador seleccionando **Guardar como PDF**. |
+| **¿Cómo imprimo o guardo este Manual de usuario en formato PDF limpio?** | Pulse **Abrir en navegador** en la barra superior del visor interno (`Shift+F1`) para generar el manual HTML5 portátil y autónomo con estilos `@media print`, y luego presione `Ctrl+P` en su navegador seleccionando **Guardar como PDF**. |
 
 ---
 
@@ -881,9 +893,10 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 
 | Opción de menú | Atajo | Función |
 |---|---|---|
-| **Manual de usuario** | `Shift+F1` | Abre este visor integrado del Manual de usuario bilingüe sin conexión con búsqueda en vivo, índice lateral y exportación HTML5 sin scripts al navegador |
+| **Manual de usuario** | `Shift+F1` | Abre este visor integrado del Manual de usuario bilingüe sin conexión con búsqueda en vivo, índice lateral y exportación HTML5 portátil al navegador |
 | **Atajos de teclado** | `F1` | Muestra la referencia agrupada de atajos de teclado |
 | **Guía de gobernanza y MRM** | — | Explica los modos `BANKING` y `RESEARCH`, el piso de PD y las reglas de auditoría |
+| **Guía de colores de nodos** | — | Muestra la leyenda visual de las bandas de riesgo relativo en `BANKING` ($r_0$) y los encabezados neutros en `RESEARCH` |
 | **Referencias académicas y regulatorias** | — | Bibliografía institucional buscable (`26` artículos arbitrados + `4` normas regulatorias) con enlaces clicables |
 | **Acerca de TreeGov** | — | Muestra versión, licencia Apache 2.0, autoría y detalles del repositorio |
 
@@ -904,7 +917,7 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 
 ## 13. Servidor MCP local (`treegov-mcp`, 45 herramientas) y gobernanza institucional de IA
 
-TreeGov incluye un servidor local *headless* de **Model Context Protocol (MCP)** (`treegov-mcp`) que expone **45 herramientas analíticas sincronizadas** sobre transporte local `stdio` — cero dependencias gráficas, cero telemetría y cero tráfico saliente de red desde el proceso del servidor.
+TreeGov incluye un servidor local *headless* de **Model Context Protocol (MCP)** (`treegov-mcp`) que expone **45 herramientas analíticas sincronizadas** sobre transporte local `stdio`: cero dependencias gráficas, cero telemetría y cero tráfico saliente de red desde el proceso del servidor.
 
 ### Confinamiento del espacio de trabajo y controles de integridad de archivos
 
@@ -1005,10 +1018,10 @@ O defínalo explícitamente en `opencode.json` fijando `TREEGOV_MCP_ROOT` a su c
 }
 ```
 
-> **Advertencia — Política institucional de Tecnología y Seguridad de la Información.**
+> **Advertencia: Política institucional de Tecnología y Seguridad de la Información.**
 >
-> - Aunque `treegov-mcp` se ejecuta **100% en local sobre `stdio`** sin telemetría y confina todo acceso a archivos estrictamente dentro de `TREEGOV_MCP_ROOT`, **toda respuesta JSON devuelta a Claude Desktop, Claude Code, Antigravity, OpenCode o cualquier otro cliente MCP ingresa en la ventana de contexto del modelo de IA configurado en dicho cliente** — incluidos nombres de columnas, métricas agregadas, reglas de decisión y cualquier fila devuelta por `get_data_preview` o `get_node_cases`.
-> - En consecuencia, dentro de instituciones bancarias reguladas, habilitar integraciones con agentes de IA mediante MCP — y determinar si un plan empresarial corporativamente aprobado o un modelo local (*on-premise*) está autorizado para datos reales de cartera — **depende estrictamente de las políticas de Tecnología y Seguridad de la Información** y de los controles formales de aprobación interna de cada entidad.
+> - Aunque `treegov-mcp` se ejecuta **100% en local sobre `stdio`** sin telemetría y confina todo acceso a archivos estrictamente dentro de `TREEGOV_MCP_ROOT`, **toda respuesta JSON devuelta a Claude Desktop, Claude Code, Antigravity, OpenCode o cualquier otro cliente MCP ingresa en la ventana de contexto del modelo de IA configurado en dicho cliente** —incluidos nombres de columnas, métricas agregadas, reglas de decisión y cualquier fila devuelta por `get_data_preview` o `get_node_cases`—.
+> - En consecuencia, dentro de instituciones bancarias reguladas, habilitar integraciones con agentes de IA mediante MCP —y determinar si un plan empresarial corporativamente aprobado o un modelo local (*on-premise*) está autorizado para datos reales de cartera— **depende estrictamente de las políticas de Tecnología y Seguridad de la Información** y de los controles formales de aprobación interna de cada entidad.
 > - **Garantía sin conexión:** los analistas bancarios que deban mantener todos los datos de cartera estrictamente aislados de cualquier modelo de IA pueden trabajar en todo momento con la **Estación de trabajo de escritorio (`treegov-gui`)** o la **interfaz `Session` en Python**, ambas **100% locales y sin conexión** y que jamás requieren un cliente MCP ni un modelo de IA.
 
 ### Flujos con múltiples carteras mediante `reset_session()`
@@ -1136,7 +1149,7 @@ Cada fórmula estadística, rutina numérica, diagnóstico de validación y cont
 
 ### Referencias académicas (26 fuentes arbitradas por pares)
 
-#### Algoritmos de inducción de árboles — CHAID, Exhaustive CHAID y QUEST (10)
+#### Algoritmos de inducción de árboles: CHAID, Exhaustive CHAID y QUEST (10)
 1. **Agresti, A. (2013).** *Categorical Data Analysis* (3rd ed.), §3.2.1. Wiley. [Wiley](https://www.wiley.com/en-us/Categorical+Data+Analysis%2C+3rd+Edition-p-9780470463635)
 2. **Biggs, D., de Ville, B., & Suen, E. (1991).** *A Method of Choosing Multiway Partitions for Classification and Decision Trees*. Journal of Applied Statistics 18(1), 49–62. [doi:10.1080/02664769100000005](https://doi.org/10.1080/02664769100000005)
 3. **Brown, M. B., & Forsythe, A. B. (1974).** *Robust Tests for the Equality of Variances*. Journal of the American Statistical Association 69(346), 364–367. [doi:10.1080/01621459.1974.10482955](https://doi.org/10.1080/01621459.1974.10482955)
@@ -1172,10 +1185,10 @@ Cada fórmula estadística, rutina numérica, diagnóstico de validación y cont
 
 ### Marco regulatorio (4 estándares supervisores)
 
-1. **Federal Reserve SR 11-7 / OCC 2011-12** — *Supervisory Guidance on Model Risk Management* (Board of Governors of the Federal Reserve System / OCC, 2011). Respalda la solidez conceptual, la auditabilidad matemática de caja blanca, el análisis independiente OOS/OOT, el monitoreo continuo de estabilidad, la huella determinista SHA-256 de configuración y la bitácora de intervenciones manuales. [Fuente oficial](https://www.federalreserve.gov/supervisionreg/srletters/sr1107.htm)
-2. **BCBS CRE 32.4** — *Basel Framework CRE32: IRB Approach — Risk Components* (Basel Committee on Banking Supervision, 2019). Sustenta el piso prudencial no soberano predeterminado de PD de $\ge 0.05\%$ (5 pbs) para segmentos corporativos, bancarios y minoristas en modo `BANKING`. [Fuente oficial](https://www.bis.org/basel_framework/chapter/CRE/32.htm)
-3. **EBA/GL/2017/16** — *Guidelines on PD Estimation, LGD Estimation and the Treatment of Defaulted Exposures* (European Banking Authority, 2017). Sustenta los diagnósticos transparentes de calibración, la imputación libre de fugas en entrenamiento y la documentación del juicio experto en intervenciones. [Fuente oficial](https://www.eba.europa.eu/regulation-and-policy/model-validation/guidelines-on-pd-lgd-estimation-and-treatment-of-defaulted-assets)
-4. **IFRS 9** — *IFRS 9 Financial Instruments (§5.5 / Apéndice A)* (IFRS Foundation / IASB, 2014). Sustenta la calculadora analítica de referencia de pérdida crediticia esperada a un periodo y escenario único ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$, Etapas deterministas 1/2/3, descuento EIR y $\text{PD} = 1.0$ en Etapa 3), restringida al modo `BANKING` y acotada explícitamente para complementar — nunca reemplazar — los motores corporativos de ECL de la institución. [Fuente oficial](https://www.ifrs.org/issued-standards/list-of-standards/ifrs-9-financial-instruments/)
+1. **Federal Reserve SR 11-7 / OCC 2011-12:** *Supervisory Guidance on Model Risk Management* (Board of Governors of the Federal Reserve System / OCC, 2011). Respalda la solidez conceptual, la auditabilidad matemática de caja blanca, el análisis independiente OOS/OOT, el monitoreo continuo de estabilidad, la huella determinista SHA-256 de configuración y la bitácora de intervenciones manuales. [Fuente oficial](https://www.federalreserve.gov/supervisionreg/srletters/sr1107.htm)
+2. **BCBS CRE 32.4:** *Basel Framework CRE32: IRB Approach — Risk Components* (Basel Committee on Banking Supervision, 2019). Sustenta el piso prudencial no soberano predeterminado de PD de $\ge 0.05\%$ (5 pbs) para segmentos corporativos, bancarios y minoristas en modo `BANKING`. [Fuente oficial](https://www.bis.org/basel_framework/chapter/CRE/32.htm)
+3. **EBA/GL/2017/16:** *Guidelines on PD Estimation, LGD Estimation and the Treatment of Defaulted Exposures* (European Banking Authority, 2017). Sustenta los diagnósticos transparentes de calibración, la imputación libre de fugas en entrenamiento y la documentación del juicio experto en intervenciones. [Fuente oficial](https://www.eba.europa.eu/regulation-and-policy/model-validation/guidelines-on-pd-lgd-estimation-and-treatment-of-defaulted-assets)
+4. **IFRS 9:** *IFRS 9 Financial Instruments (§5.5 / Apéndice A)* (IFRS Foundation / IASB, 2014). Sustenta la calculadora analítica de referencia de pérdida crediticia esperada a un periodo y escenario único ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$, Etapas deterministas 1/2/3, descuento EIR y $\text{PD} = 1.0$ en Etapa 3), restringida al modo `BANKING` y acotada explícitamente para complementar —nunca reemplazar— los motores corporativos de ECL de la institución. [Fuente oficial](https://www.ifrs.org/issued-standards/list-of-standards/ifrs-9-financial-instruments/)
 
 ---
 
