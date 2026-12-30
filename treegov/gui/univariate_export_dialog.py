@@ -228,6 +228,7 @@ class UnivariateExportDialog(QDialog):
         self._lbl_gov_pill.setObjectName("uniExportGovPill")
         self._lbl_gov_msg = QLabel(self._gov_banner)
         self._lbl_gov_msg.setObjectName("uniExportGovMsg")
+        self._lbl_gov_msg.setTextFormat(Qt.TextFormat.PlainText)
         self._lbl_gov_msg.setWordWrap(True)
         gov_lay.addWidget(self._lbl_gov_pill, 0)
         gov_lay.addWidget(self._lbl_gov_msg, 1)

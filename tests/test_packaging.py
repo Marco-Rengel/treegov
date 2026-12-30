@@ -260,6 +260,99 @@ def test_treegov_gui_strict_l0_l4_isolation():
     assert not prod_asserts, f"Production asserts in treegov/gui: {prod_asserts}"
 
 
+def test_manual_assets_packaged_single_copy_and_parity():
+    """Verify DEC-87/DEC-88/DEC-89 single-copy packaged manual assets, 15 H2 parity, and zero broken links."""
+    import re
+
+    data = _load_pyproject()
+    pkg_data = data["tool"]["setuptools"].get("package-data", {}).get("treegov.gui", [])
+    for required_glob in (
+        "resources/manual/*.md",
+        "resources/manual/en/*.png",
+        "resources/manual/es/*.png",
+    ):
+        assert required_glob in pkg_data, (
+            f"{required_glob!r} missing from treegov.gui package-data: {pkg_data}"
+        )
+
+    legacy_dir = _ROOT / "docs" / "assets" / "manual"
+    assert not legacy_dir.exists(), (
+        f"Legacy duplicated manual image directory must be removed: {legacy_dir}"
+    )
+
+    manual_dir = _ROOT / "treegov" / "gui" / "resources" / "manual"
+    en_pngs = sorted((manual_dir / "en").glob("*.png"))
+    es_pngs = sorted((manual_dir / "es").glob("*.png"))
+    assert len(en_pngs) == 28, f"Expected 28 EN manual PNGs, found {len(en_pngs)}"
+    assert len(es_pngs) == 28, f"Expected 28 ES manual PNGs, found {len(es_pngs)}"
+    assert [p.name for p in en_pngs] == [p.name for p in es_pngs], (
+        "EN and ES manual PNG filenames must match 1:1"
+    )
+    for png in (*en_pngs, *es_pngs):
+        assert png.stat().st_size > 0, f"Empty manual screenshot: {png}"
+
+    img_re = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
+    html_asset_re = re.compile(r'(?:src|srcset)="([^"]+\.(?:svg|png))"', re.IGNORECASE)
+    h2_re = re.compile(r"^##\s+.+$", re.MULTILINE)
+    h2_counts: dict[str, int] = {}
+
+    for md_name in ("user_manual.md", "user_manual.es.md"):
+        doc_path = _ROOT / "docs" / md_name
+        pkg_path = manual_dir / md_name
+        assert doc_path.is_file(), f"Missing docs manual: {doc_path}"
+        assert pkg_path.is_file(), f"Missing packaged manual: {pkg_path}"
+
+        doc_raw = doc_path.read_bytes()
+        pkg_raw = pkg_path.read_bytes()
+        assert not doc_raw.startswith(b"\xef\xbb\xbf"), f"BOM in {doc_path}"
+        assert not pkg_raw.startswith(b"\xef\xbb\xbf"), f"BOM in {pkg_path}"
+        assert b"\r\n" not in doc_raw, f"CRLF in {doc_path}"
+        assert b"\r\n" not in pkg_raw, f"CRLF in {pkg_path}"
+
+        doc_text = doc_raw.decode("utf-8")
+        pkg_text = pkg_raw.decode("utf-8")
+        normalized_doc = (
+            doc_text.replace("../treegov/gui/resources/manual/", "")
+            .replace("../treegov/gui/resources/icons/", "../icons/")
+            .replace("../treegov/gui/resources/brand/", "../brand/")
+        )
+        assert normalized_doc == pkg_text, (
+            f"Content drift detected between {doc_path} and {pkg_path}"
+        )
+
+        h2_counts[md_name] = len(h2_re.findall(doc_text))
+        assert h2_counts[md_name] == 15, (
+            f"Expected 15 H2 sections in {doc_path}, found {h2_counts[md_name]}"
+        )
+        for placeholder in ("<var>", "<base_fp>", "<predictor>"):
+            assert placeholder not in doc_text, f"Placeholder {placeholder!r} in {doc_path}"
+            assert placeholder not in pkg_text, f"Placeholder {placeholder!r} in {pkg_path}"
+
+        # Verify all 28 figure links and all embedded icon/brand links resolve cleanly.
+        doc_imgs = img_re.findall(doc_text)
+        pkg_imgs = img_re.findall(pkg_text)
+        assert len(doc_imgs) == 28, f"Expected 28 images in {doc_path}, found {len(doc_imgs)}"
+        assert len(pkg_imgs) == 28, f"Expected 28 images in {pkg_path}, found {len(pkg_imgs)}"
+        for rel in doc_imgs:
+            assert (doc_path.parent / rel).resolve().is_file(), (
+                f"Broken relative image link in {doc_path}: {rel}"
+            )
+        for rel in pkg_imgs:
+            assert (pkg_path.parent / rel).resolve().is_file(), (
+                f"Broken relative image link in {pkg_path}: {rel}"
+            )
+        for rel in html_asset_re.findall(doc_text):
+            assert (doc_path.parent / rel).resolve().is_file(), (
+                f"Broken embedded icon/brand link in {doc_path}: {rel}"
+            )
+        for rel in html_asset_re.findall(pkg_text):
+            assert (pkg_path.parent / rel).resolve().is_file(), (
+                f"Broken embedded icon/brand link in {pkg_path}: {rel}"
+            )
+
+    assert h2_counts["user_manual.md"] == h2_counts["user_manual.es.md"] == 15
+
+
 if __name__ == "__main__":
     tests = [
         obj for name, obj in sorted(globals().items())

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from ._io_tabular import read_tabular_file
 from .chaid_engine import validate_custom_intervals
 from .profiling import _infer_column, infer_spec
 from .tree_builder import _is_uniform_cost_matrix
@@ -26,13 +27,13 @@ if TYPE_CHECKING:
 
 
 def load_dataset(session: Session, csv_path: str) -> SessionState:
-    """Transition EMPTY -> DATA_LOADED by reading a CSV in read-only mode."""
+    """Transition EMPTY -> DATA_LOADED by reading a Group 1 tabular file."""
     from .session_state import FlowState
 
     session._require(FlowState.EMPTY, "load_dataset")
     if not os.path.isfile(csv_path):
         raise FileNotFoundError(f"[session] dataset not found: {csv_path}")
-    df = pd.read_csv(csv_path, low_memory=False)
+    df = read_tabular_file(csv_path)
     if df.shape[0] == 0 or df.shape[1] == 0:
         raise ValueError(f"[session] empty dataset: shape={df.shape}")
     evento = (
@@ -325,16 +326,107 @@ def _translate_y_to_internal(session: Session, y: np.ndarray) -> np.ndarray:
     return np.array([mapping[v] for v in np.asarray(y)], dtype=int)
 
 
+def _population_ok_mask(
+    series: pd.Series, ok_values: Sequence[str] | None
+) -> np.ndarray:
+    """Return a boolean mask of rows whose population value matches ``ok_values``.
+
+    Matches non-null values by their canonical ``str(v)`` representation (matching
+    ``describe_population_column``), and for numeric columns also treats
+    equivalent finite integer representations (e.g., ``1`` and ``1.0``) as equal
+    so ``int64`` / ``float64`` columns align cleanly across training and OOT.
+    Missing values (``NaN`` / ``pd.NA``) are always ``False``.
+    """
+    n = len(series)
+    if n == 0 or not ok_values:
+        return np.zeros(n, dtype=bool)
+
+    ok_set: set[str] = {str(v) for v in ok_values}
+    notna_mask = series.notna().to_numpy(dtype=bool)
+    if not notna_mask.any():
+        return np.zeros(n, dtype=bool)
+
+    base_dtype = (
+        series.dtype.categories.dtype
+        if isinstance(series.dtype, pd.CategoricalDtype)
+        else series.dtype
+    )
+    is_numeric = bool(pd.api.types.is_numeric_dtype(base_dtype)) and not bool(
+        pd.api.types.is_bool_dtype(base_dtype)
+    )
+
+    if is_numeric:
+        ok_int_vals: set[int] = set()
+        for token in ok_set:
+            try:
+                ok_int_vals.add(int(token))
+                continue
+            except ValueError:
+                pass
+            try:
+                fval = float(token)
+            except ValueError:
+                continue
+            if math.isfinite(fval) and fval.is_integer():
+                ok_int_vals.add(int(fval))
+
+        matched_vals: list[object] = []
+        for u in pd.unique(series.dropna()):
+            if str(u) in ok_set:
+                matched_vals.append(u)
+                continue
+            if not ok_int_vals:
+                continue
+            if isinstance(u, (int, np.integer)) and not isinstance(
+                u, (bool, np.bool_)
+            ):
+                if int(u) in ok_int_vals:
+                    matched_vals.append(u)
+            elif isinstance(u, (float, np.floating)):
+                fu = float(u)
+                if (
+                    math.isfinite(fu)
+                    and fu.is_integer()
+                    and int(fu) in ok_int_vals
+                ):
+                    matched_vals.append(u)
+
+        if not matched_vals:
+            return np.zeros(n, dtype=bool)
+        raw_match = series.isin(matched_vals).fillna(False).to_numpy(dtype=bool)
+        return notna_mask & raw_match
+
+    # Non-numeric columns preserve exact string matching (no int/float coercion).
+    if isinstance(series.dtype, pd.StringDtype) or (
+        isinstance(series.dtype, pd.CategoricalDtype)
+        and all(isinstance(c, str) for c in series.dtype.categories)
+    ):
+        raw_match = series.isin(ok_set).fillna(False).to_numpy(dtype=bool)
+        return notna_mask & raw_match
+
+    uniques = pd.unique(series.dropna())
+    if all(isinstance(u, str) for u in uniques):
+        raw_match = series.isin(ok_set).fillna(False).to_numpy(dtype=bool)
+        return notna_mask & raw_match
+
+    return np.fromiter(
+        (
+            bool(ok) and (str(val) in ok_set)
+            for ok, val in zip(notna_mask, series.tolist())
+        ),
+        dtype=bool,
+        count=n,
+    )
+
+
 def _population_ok_indices(session: Session) -> np.ndarray:
     """Return positional row indices passing the declared population filter."""
     if session._df is None:
         raise RuntimeError("[session] _population_ok_indices called without dataset")
     if session._pop_col is None:
         return np.arange(len(session._df))
-    mask = (
-        session._df[session._pop_col]
-        .isin(session._pop_ok_values or ())
-        .to_numpy()
+    mask = _population_ok_mask(
+        session._df[session._pop_col], session._pop_ok_values
     )
     return np.flatnonzero(mask)
 
@@ -624,7 +716,7 @@ def fix_spec(
                 f"(first row: {first_nan}); encode missing values as a string "
                 f"in the CSV"
             )
-        ok_mask = col_p.isin(population_ok_values).to_numpy()
+        ok_mask = _population_ok_mask(col_p, population_ok_values)
         k_full = len(pd.unique(df[target].dropna()))
         k_ok = len(pd.unique(df.loc[ok_mask, target].dropna()))
         classes_full = set(pd.unique(df[target].dropna()))

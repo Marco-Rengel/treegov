@@ -42,7 +42,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
     ),
     ToolDescriptor(
         name="load_dataset",
-        description="Load a local CSV dataset.",
+        description="Load a local Group 1 tabular dataset (.csv, .csv.gz, .tsv, .txt, .xlsx, .parquet, .feather).",
         method_name="load_dataset",
         min_state=FlowState.EMPTY,
     ),
@@ -164,7 +164,7 @@ TOOLS: tuple[ToolDescriptor, ...] = (
     # --- Group E: Out-of-Time (OOT) validation ---
     ToolDescriptor(
         name="load_oot",
-        description="Load out-of-time cohort.",
+        description="Load an out-of-time cohort (.csv, .csv.gz, .tsv, .txt, .xlsx, .parquet, .feather).",
         method_name="load_oot",
         min_state=FlowState.TRAINED,
     ),
@@ -210,19 +210,19 @@ TOOLS: tuple[ToolDescriptor, ...] = (
     # --- Group G: Batch scoring and Champion-Challenger (Phase 6) ---
     ToolDescriptor(
         name="score_batch",
-        description="Score a CSV file in chunks using the trained model.",
+        description="Score a Group 1 tabular file in chunks using the trained model, writing .csv or .parquet.",
         method_name="score_batch",
         min_state=FlowState.TRAINED,
     ),
     ToolDescriptor(
         name="compare_champion_challenger",
-        description="Compare champion and challenger models on an evaluation CSV.",
+        description="Compare champion and challenger models on a Group 1 evaluation tabular file (deltas = challenger - champion).",
         method_name="compare_champion_challenger",
         min_state=FlowState.TRAINED,
     ),
     ToolDescriptor(
         name="calculate_ecl",
-        description="Calculate Expected Credit Loss (ECL) per IFRS 9.",
+        description="Calculate Expected Credit Loss (ECL) per IFRS 9 on a Group 1 tabular file (BANKING mode only).",
         method_name="calculate_ecl",
         min_state=FlowState.TRAINED,
     ),

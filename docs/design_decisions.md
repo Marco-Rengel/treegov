@@ -3463,3 +3463,173 @@ node shading, single-click cost/prior editors, executive `AboutTreeGovDialog`), 
 **References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.14, `DEC-84`); `pyproject.toml`; `tests/test_packaging.py`; `AGENTS.md`.
 
 *(Updated on 28/12/2026 to add §44 — Amendment `DEC-84` (`refactor/treegov-package-dec84`, canonical `treegov` package namespace `treegov.core`/`treegov.gui`/`treegov.mcp`, `_v2.py` suffix removal, `treegov`/`treegov-gui`/`treegov-mcp` console scripts, `1.0.0rc10` preserved).)*
+
+---
+
+## §45. Amendment `DEC-85` — Unified Group 1 Tabular Reader, OOT Hardening & Sample Dropdown Fix
+
+**Date:** 28/12/2026 (`release/v1.0.0rc11`, version **`1.0.0rc11`**, **zero new dependencies** in `pyproject.toml`).
+
+**Context.** Live validation of `v1.0.0rc11` surfaced four practical gaps: (1) although `pyarrow` and `openpyxl` were already core dependencies, `load_dataset`, `load_oot`, `score_batch`, `calculate_ecl`, `compare_champion_challenger`, and MCP path guards still hardcoded `pd.read_csv` / `.csv`-only checks while GUI OOT filters advertised unsupported `*.xls`; (2) `Session.load_oot()` rejected real-world OOT extracts containing harmless extra columns (e.g., `id` or predictors excluded in Wizard Step 3) and blocked reloading a second OOT cohort after `FlowState.OOT_EVALUATED`; (3) interactive GUI OOT load errors only wrote to the transient status bar, making failures easy to miss; and (4) on Windows, the compact `18px` toolbar `QComboBox#sampleToolbarCombo` clipped its dropdown popup to 2 rows with vertical scroll arrows for 3 sample items.
+
+**Decisions (`DEC-85`).**
+
+1. **Unified Group 1 Tabular Ingestion (`treegov/core/_io_tabular.py`):**
+   - Created a pure-core, zero-Qt module supporting strictly the 7 Group 1 input formats (`SUPPORTED_TABULAR_SUFFIXES = (".csv", ".csv.gz", ".tsv", ".txt", ".xlsx", ".parquet", ".feather")`) and 2 batch output formats (`SUPPORTED_BATCH_OUTPUT_SUFFIXES = (".csv", ".parquet")`) using already-installed `pandas`, `pyarrow`, and `openpyxl` (zero new dependencies; `.xls`, `.sav`, `.dta`, `.sas7bdat` explicitly excluded).
+   - Implemented `detect_tabular_format` (handling compound `.csv.gz` first), `read_tabular_file` (safe delimiter sniffing over `,`, `;`, `\t`, `|` with `,` fallback, `utf-8-sig` → `latin-1` fallback, `low_memory=False`, and NaN-safe string coercion), and `iter_tabular_chunks` (chunked CSV/delimited streaming, `pyarrow.parquet.ParquetFile.iter_batches`, and deterministic slicing for `.xlsx`/`.feather` with guaranteed Windows handle cleanup).
+   - Wired `load_dataset`, `load_oot`, `score_batch` (with atomic `.csv` and `.parquet` streaming output + 100% English error strings), `calculate_ecl`, and `compare_champion_challenger` to `_io_tabular.py`.
+
+2. **OOT Hardening & Interactive Alerting (`treegov/core/_session_validation.py`, `treegov/gui/_shell_mrm_wiring.py`):**
+   - Kept required OOT columns (`spec ∪ {target} ∪ {time_col?} ∪ {weight_col?} ∪ {population_col?}`) strictly enforced, while safely ignoring extra unreferenced columns, projecting deterministically to required columns, and recording `extra_cols_ignored=<n>` in `event_log`.
+   - Permitted `Session.load_oot()` from `{FlowState.TRAINED, FlowState.OOT_LOADED, FlowState.OOT_EVALUATED}` under strict validate-then-commit atomicity (preserving prior OOT caches and state on validation failure, and clearing `oot_report=None` on commit to `OOT_LOADED`).
+   - Added a localized `QMessageBox.warning` in `open_load_oot_dialog` when invoked interactively (`path is None`) alongside the status bar message, while keeping programmatic/headless calls non-blocking.
+
+3. **MCP Multi-Format Confinement (`treegov/mcp/server.py`, `treegov/mcp/tools.py`):**
+   - Generalized tabular path validation to allow all 7 Group 1 extensions for read endpoints and `.csv`/`.parquet` for `score_batch` output while maintaining `TREEGOV_MCP_ROOT` confinement, null-byte rejection, anti-overwrite protection, strict rejection of disallowed extensions (`.py`, `.json`, `.exe`, `.xls`, `.pkl`), and exact `45 == 45` tool sync.
+
+4. **Aligned GUI Filters & Toolbar Combobox Popup Fix (`treegov/gui/i18n.py`, `treegov/gui/resources/styles.qss`, `treegov/gui/_shell_menus.py`):**
+   - Synchronized EN/ES input file filters across dataset, OOT, batch input, ECL, and Champion-Challenger dialogs to the exact 7 Group 1 extensions (removing `*.xls`) and kept batch output on `CSV / Parquet (*.csv *.parquet)`.
+   - Styled `QComboBox QAbstractItemView` and configured explicit popup item capacity on toolbar comboboxes (`#sampleToolbarCombo`, `#zoomCombo`) so all 3 sample options (`Training`, `Testing (OOS)`, `Out-of-Time (OOT)`) render cleanly without 2-row truncation or scroll arrows in Light and Dark themes.
+
+**Consequences.** Analysts and MCP agents can ingest `.csv`, `.csv.gz`, `.tsv`, `.txt`, `.xlsx`, `.parquet`, and `.feather` seamlessly with zero added dependencies, evaluate sequential OOT cohorts containing extra ID/unused columns without friction or silent errors, write batch scores atomically to `.csv` or `.parquet`, and switch samples cleanly from an unclipped toolbar dropdown.
+
+**Addendum (`DEC-85` surgical hotfix — 28/12/2026):**
+- *Numeric-coded `population_col` matching (`treegov/core/_session_data.py`, `_session_modeling.py`, `_session_validation.py`, `session_state.py`):* Added `_population_ok_mask(series, ok_values)` to match non-null values against the canonical `str(v)` representation emitted by `describe_population_column` plus finite integer/float equivalence (`1` ↔ `1.0`) for numeric columns across `fix_spec`, `_population_ok_indices`, `partition` / `_partition_cv` / `_partition_none`, `load_oot`, and `.tgproj` rehydration, while strictly preserving `False` for `NaN`/`pd.NA` and exact string matching for non-numeric columns.
+- *Visible interactive wizard training failure dialog (`treegov/gui/_shell_wiring.py`, `treegov/gui/i18n.py`):* Added `interactive: bool = False` to `apply_wizard_spec(...)` (set `interactive=True` from `launch_model_wizard`) so caught `(KeyError, ValueError, RuntimeError, TypeError)` failures surface a localized `QMessageBox.warning` (`wizard_train_error_title` / `wizard_train_error_body`) in addition to the status bar while keeping programmatic/headless calls non-blocking.
+- *Unclipped `#zoomCombo` width (`treegov/gui/_shell_menus.py`):* Widened `#zoomCombo` from `70 px` to `84 px` (0 extra lines) so `100%`–`300%` render without right-edge clipping on Windows.
+
+**References.** `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.15, `DEC-85`); `docs/api.md`; `docs/audit_log.md`; `CHANGELOG.md`.
+
+*(Updated on 28/12/2026 to add §45 — Amendment `DEC-85` (`release/v1.0.0rc11`, unified Group 1 tabular reader `_io_tabular.py`, OOT extra-column tolerance & reloadability, visible OOT warning dialog, `.csv`/`.parquet` batch scoring output, MCP multi-format support, toolbar combobox popup fix, and surgical hotfix for numeric population filter, visible wizard error dialog, and `#zoomCombo` width).)*
+
+---
+
+## §46. Amendment `DEC-86` — UI Gray-Zone Remediation (Manual Visual Audit) & Bilingual Screenshot Refresh
+
+**Date:** 29/12/2026 (`release/v1.0.0rc11`, version **`1.0.0rc11`**, **zero core mathematical or MCP contract changes**).
+
+**Context.** A visual MRM audit of the 26 English and 26 Spanish screenshots generated for the bilingual User Manual surfaced 10 concrete UI gray zones across desktop dialogs, panels, tree node cards, and the capture script: stale pre-`DEC-83`/`DEC-85` labels (`leaf_id, pd_1`, CSV-only field labels, `Target (binary 0/1)`), untranslated English fragments in the Spanish UI (`Node 0`/`Category` on tree cards, `Priors` tab, `No split (1 leaf)` in Univariate Screening Studio, `OOS Holdout`, `NONE` degradation alert, `target (class=1)`, `holdout`, `BANKING — MRM Validated`, `Workbench`, `PDs ... NIIF 9`, raw `params_fingerprint` code token), ambiguous `Delta` header in `ChampionChallengerDialog`, right-dock Audit Trail button horizontal clipping, tight `Logit` column width in the Univariate Bins/Leaves inspector, and a mismatched sample justification in screenshot `11_dialog_select_predictor.png`.
+
+**Decisions (`DEC-86`).** All 10 remediations are isolated strictly to Layer L2/L3 GUI presentation, `treegov/gui/i18n.py` (preserving exact `EN == ES` key parity and `0` duplicates), and `scripts/capture_manual_screenshots.py` — leaving `treegov/core/` and `treegov/mcp/` (`45 == 45`) bit-for-bit untouched:
+
+1. **Batch Scoring Output Column Summary (`batch_scoring_dialog.py`, `i18n.py`):** Replace stale `leaf_id, pd_1` with the actual reserved `score_batch` output columns `treegov_leaf_id, treegov_pd, treegov_pd_vector`.
+2. **Multi-Format Group 1 Input/Output Labels (`i18n.py`, `batch_scoring_dialog.py`, `champion_challenger_dialog.py`, `ecl_dialog.py`):** Replace CSV-only labels and helper text with format-neutral Group 1 wording (`Input file:` / `Archivo de entrada:`, `Output file:` / `Archivo de salida:`, `Evaluation file:` / `Archivo de evaluación:`, `Scored portfolio file:` / `Archivo de cartera puntuada:`, and tabular-file guidance in `ECLDialog`).
+3. **Target Variable Label (`i18n.py`):** Update `step2_target_label` from `Target (binary 0/1):` / `Objetivo (binario 0/1):` to `Target variable:` / `Variable objetivo:` across ModelWizard Step 2 and Step 5.
+4. **Localized Tree Node Cards (`node_item.py`, `i18n.py`):** Replace hardcoded `Node {id}` and `Category` in `NodeItem` with localized `tr(...)` keys (`Node {id}` / `Nodo {id}`, `Category` / `Categoría`), preserving live language switching via `TreeCanvas.retranslate_ui()`.
+5. **`AdvancedOptionsDialog` Spanish Tab & Prose (`i18n.py`):** Localize the Spanish `Priors` tab to `Prob. a priori` and replace the raw code identifier `SHA-256 params_fingerprint` in Costs tab guidance with natural prose (`SHA-256 fingerprint` / `huella criptográfica SHA-256`).
+6. **Univariate Screening Studio Polish & Inspector Width (`univariate_dialog.py`, `i18n.py`):** Translate core `"No split (1 leaf)"` strictly in the GUI display layer (`uni_no_split_1_leaf` → `"Sin corte (1 hoja)"` in ES) without altering `treegov/core/`, localize the Spanish promote button (`Abrir árbol(es) seleccionado(s) en la estación`) and Holdout evaluation banner (`Base de evaluación: Prueba fuera de muestra (Holdout)...`), and give the inspector `Logit` column sufficient width/padding so digits never clip.
+7. **Summary, Validation & Stability, and Univariate Export Localization (`gains_risks_panel.py`, `summary_panel.py`, `univariate_export_dialog.py`, `i18n.py`):** Localize degradation alert values (`NONE` → `None`/`Ninguna`, `WARNING` → `Warning`/`Advertencia`, `CRITICAL` → `Critical`/`Crítica`), localize `SummaryPanelV2` target class `(class=...)`/`(clase=...)`, validation scheme (`Holdout`, `Cross-Validation (CV)`/`Validación cruzada (CV)`, `No validation`/`Sin validación`), and governance mode status (`BANKING — Validado MRM` in ES), and unify Spanish IFRS 9 notice wording to `PD contables Point-in-Time (PIT) bajo IFRS 9` with literal plain-text rendering of `<var>` placeholders.
+8. **Explicit Sign Convention in `ChampionChallengerDialog` (`champion_challenger_dialog.py`, `i18n.py`):** Update `cc_col_delta` to `Delta (Challenger − Champion)` / `Delta (Retador − Campeón)` with clean column width sizing to prevent header truncation.
+9. **Unclipped Right-Dock Audit Trail Button (`i18n.py`, `properties_hud.py`):** Shorten `term_banking_act_audit_trail` to `View Audit Trail...` / `Ver bitácora de auditoría...` so the right-dock Governance HUD button fits cleanly on standard `1360px` screens.
+10. **Consistent Sample Justification in Manual Screenshot (`scripts/capture_manual_screenshots.py`):** Align the sample MRM justification in `11_dialog_select_predictor.png` with the highlighted `savings_status` row in both EN and ES.
+
+**Consequences.** All 26 English and 26 Spanish manual screenshots and the live desktop Workbench reflect Group 1 multi-format capabilities, real batch scoring columns, clean bilingual Spanish/English terminology, and unclipped layout with zero analytical or MCP regressions.
+
+**References.** `docs/design_decisions.md` (§45, `DEC-85`); `docs/user_manual.md`; `docs/user_manual.es.md`; `docs/audit_log.md`; `CHANGELOG.md`.
+
+*(Updated on 29/12/2026 to add §46 — Amendment `DEC-86` (`release/v1.0.0rc11`, 10 UI gray-zone remediations from the bilingual manual visual audit and 52-figure EN/ES screenshot refresh).)*
+
+---
+
+## §47. Amendment `DEC-87` — Embedded Offline Bilingual User Manual Viewer, Zero-JS Browser Export & Single-Copy Manual Assets
+
+**Date:** 29/12/2026 (`release/v1.0.0rc11`, version **`1.0.0rc11`**, **zero new dependencies** in `pyproject.toml`, **zero changes to `treegov/core/` or `treegov/mcp/`**).
+
+**Context.** TreeGov ships a comprehensive 10-section bilingual User Manual (`docs/user_manual.md` and `docs/user_manual.es.md`) illustrated with 52 reproducible screenshots (`26 EN + 26 ES`), yet desktop users working inside air-gapped or regulated banking workstations had no offline in-app access to the manual from the `Help` menu, and packaging a second copy of the 52 PNG figures under `treegov/gui/resources/` would needlessly duplicate 4 MB of binary assets in Git.
+
+**Decisions (`DEC-87`).** Adopt a hybrid **Option 1 + Option 2** offline architecture with single-copy asset packaging:
+
+1. **Single-Copy Manual Asset Layout (`treegov/gui/resources/manual/` + `pyproject.toml`):**
+   - Relocate all 52 bilingual screenshots once from `docs/assets/manual/{en,es}/` into `treegov/gui/resources/manual/{en,es}/` and remove `docs/assets/manual/` completely so PNG assets are never duplicated in Git while remaining 100% bundled inside installed wheels via `[tool.setuptools.package-data]` (`resources/manual/*.md`, `resources/manual/en/*.png`, `resources/manual/es/*.png`).
+   - Update `scripts/capture_manual_screenshots.py` (`OUTPUT_DIR = REPO_ROOT / "treegov" / "gui" / "resources" / "manual"`), point `docs/user_manual.md` and `docs/user_manual.es.md` natively to `../treegov/gui/resources/manual/{en,es}/NN_*.png` for GitHub rendering, and store packaged Markdown copies (`treegov/gui/resources/manual/user_manual*.md`) using local `en/` / `es/` links with automated content-parity enforcement in `tests/test_packaging.py`.
+2. **Pure-Python Offline Markdown + Zero-JS Math Renderer & Non-Modal Viewer (`treegov/gui/user_manual_dialog.py`):**
+   - Pure Layer L2/L3 module with zero `treegov.core` / scientific stack imports, zero production `assert`, and zero inline hex literals (all CSS/HTML colors derived strictly from `PALETTES[theme]` in `treegov/gui/theme.py`).
+   - Compiles the bilingual Markdown manual into clean HTML with deterministic `sec-*` anchor identifiers, styled tables, fenced code blocks, nested lists, blockquotes, viewport-scaled local screenshots, and a pure-Python zero-JS LaTeX-to-Unicode/HTML converter (`_convert_latex_to_html`) leaving zero raw `$` math delimiters or raw LaTeX commands outside code spans.
+   - Hosts a non-modal `UserManualDialog` (`1180×780`, min `860×560`) with a navigable H2/H3 Table of Contents sidebar (`QTreeWidget#manualTocTree`), live search bar (`QLineEdit#manualSearchEdit` with Previous/Next wrap-around and match counter), live EN/ES synchronization via `language_bus`, and live Light/Dark retheming via `retheme(theme)`.
+3. **Standalone Zero-JS Offline HTML5 Browser Export (`Open in Browser`):**
+   - `export_offline_browser_html(...)` writes a 100% offline, script-free (`0` `<script` tags, `0` `on*=` attributes) HTML5 document with responsive sticky TOC sidebar, `file:///` image URIs, and Light-palette `@media print` CSS (for one-click `Ctrl+P` PDF printing) into a deterministic per-user temp folder (`tempfile.gettempdir() / "treegov_manual"`), launching it via `QDesktopServices.openUrl` with a localized fallback notice showing the saved file path if OS/corporate policy blocks browser launch.
+4. **Help Menu Integration (`Help > User Manual...`, `Shift+F1`):**
+   - Registered `act_user_manual` (`Shift+F1`, always enabled) in `action_registry.py`, wired singleton non-modal launcher `open_user_manual_dialog` in `_shell_wiring.py`, placed `act_user_manual` at the top of `Help` in `_shell_menus.py` (`544 <= 545` lines), registered cleanup in `_shell_mrm_wiring.py`, and synchronized live theme updates in `workbench_shell.py` (`542 <= 550` lines).
+
+**Consequences.** Analysts in air-gapped environments gain instant offline bilingual documentation inside TreeGov and one-click print-ready HTML5/PDF browser export with zero external dependencies, zero JavaScript attack surface, and zero binary image duplication in Git.
+
+**References.** `treegov/gui/user_manual_dialog.py`; `pyproject.toml`; `docs/user_manual.md`; `docs/user_manual.es.md`; `tests/test_packaging.py`; `docs/audit_log.md`; `CHANGELOG.md`.
+
+*(Updated on 29/12/2026 to add §47 — Amendment `DEC-87` (`release/v1.0.0rc11`, embedded offline bilingual User Manual viewer, zero-JS HTML5 browser export, and single-copy packaged manual assets).)*
+
+---
+
+## §48. Amendment `DEC-88` — Publication-Grade 14-Section Bilingual User Manual, Multiclass Figures, Claude MCP Docs & Visual Viewer Polish
+
+**Date:** 29/12/2026 (`release/v1.0.0rc11`, version **`1.0.0rc11`**, **zero new dependencies** in `pyproject.toml`, **zero changes to `treegov/core/` or `treegov/mcp/`**).
+
+**Context.** Following `DEC-87`, the embedded offline viewer needed window maximize/minimize controls, strict zero-horizontal-scrollbar viewport fitting on large PNG figures, Light/Dark TreeGov brand hero banners, unified multi-paragraph color-coded callouts, semantic governance/status badges, and theme-aware embedded TreeGov SVG icons. In parallel, the bilingual User Manual was expanded from 10 to 14 textbook-grade sections covering deep algorithmic rationale for all 4 engines, multiclass ($K \ge 3$) modeling illustrated with two new UCI Iris screenshots (`27` and `28`), an end-to-end `RESEARCH` walkthrough, MRM stability thresholds, an operational FAQ, Claude Desktop / Claude Code / Antigravity / OpenCode MCP setup with institutional Information Security guidance, and the complete self-contained `26 + 4` academic and regulatory bibliography.
+
+**Decisions (`DEC-88`).**
+
+1. **In-App Viewer Visual & UX Polish (`treegov/gui/user_manual_dialog.py`, zero inline hex):**
+   - Enable standard window minimize, maximize, and close chrome (`WindowMinMaxButtonsHint | WindowCloseButtonHint`).
+   - Fit screenshots strictly to viewport width via explicit `content_width_px` (clamped against natural PNG IHDR dimensions to avoid blurry upscaling) with a `75 ms` debounced `resizeEvent` / splitter reflow that preserves scroll ratio, eliminating horizontal scrollbars in `QTextBrowser` at standard `1180×780` dimensions while preserving responsive CSS `max-width: 100%` for standalone browser HTML5 exports.
+   - Render the theme-matched TreeGov brand logo (`treegov_logo.png` / `treegov_logo_dark.png`) inside a styled hero banner in both in-app and browser HTML, embed theme-aware toolbar icons (`move-one-left`, `move-one-right`, `export`) and inline Markdown `<img class="tg-icon" ...>` SVGs rendered via `load_icon(..., theme=theme)` as crisp HiDPI PNG data URIs, render unified multi-paragraph/bulleted callout boxes with semantic info/warning/tip palette tokens (`PALETTES[theme]`), and style `BANKING`/`RESEARCH`/`UNVALIDATED` and traffic-light status badges cleanly.
+2. **Multiclass ($K = 3$) Figures & GUI Confusion Matrix Mapping Fix (`scripts/capture_manual_screenshots.py`, `treegov/gui/_coordinator_dto_mappers.py`):**
+   - Fixed `build_gains_risks_dto` in `treegov/gui/_coordinator_dto_mappers.py` to read `cm_raw.get("matrix") or cm_raw.get("confusion_matrix")` so $K \ge 3$ multiclass confusion matrices render their full $K \times K$ grid and real class labels in `Gains & Risks > Risks` (preserving binary $2 \times 2$ mapping bit-for-bit).
+   - Extended `scripts/capture_manual_screenshots.py` to generate `27_multiclass_research_tree.png` and `28_multiclass_confusion_matrix.png` (EN & ES, **`56` total PNGs**) from `tests/fixtures/uci/iris/iris.csv` using `C&RT` Twoing in `RESEARCH` mode.
+3. **14-Section Bilingual Manual Expansion & MCP Addendum (`docs/user_manual*.md`, `treegov/gui/resources/manual/user_manual*.md`, `README*.md`):**
+   - Expanded both manuals to exact **`14 == 14` H2 parity** with analyst-friendly TOC headings (zero raw Python dialog class names in headings), 97 embedded real TreeGov SVG icons per manual, deep mathematical rationale and citations across all 4 engines, multiclass ($K \ge 3$) guide, `RESEARCH` walkthrough, MRM thresholds table, operational FAQ, Claude Desktop (`claude_desktop_config.json`) + Claude Code (`claude mcp add`) + Antigravity + OpenCode setup with explicit institutional Technology and Information Security policy callout, and the verbatim `26 + 4` bibliography.
+   - Synchronized packaged copies identically (normalizing `manual/`, `icons/`, and `brand/` relative prefixes) and updated `README.md` / `README.es.md` MCP client lists and documentation map.
+
+**References.** `treegov/gui/user_manual_dialog.py`; `treegov/gui/_coordinator_dto_mappers.py`; `scripts/capture_manual_screenshots.py`; `docs/user_manual.md`; `docs/user_manual.es.md`; `tests/test_packaging.py`; `tests/test_help_dialogs.py`; `docs/audit_log.md`; `CHANGELOG.md`.
+
+*(Updated on 29/12/2026 to add §48 — Amendment `DEC-88` (`release/v1.0.0rc11`, publication-grade 14-section bilingual User Manual, 56 EN/ES screenshots including multiclass Iris, Claude Desktop/Code MCP docs, multiclass GUI confusion matrix mapping fix, and visual viewer polish).)*
+
+---
+
+## §49. Amendment `DEC-89` — Portable Base64 Offline HTML Manual, Brier DOI Encoding, Code-Aligned MRM Editorial Precision & Print/PDF Polish
+
+**Date:** 29/12/2026 (`release/v1.0.0rc11`, version **`1.0.0rc11`**, **zero new dependencies** in `pyproject.toml`, **zero changes to `treegov/core/` or `treegov/mcp/`**).
+
+**Context.** An independent external MRM audit of the exported HTML manual against `treegov/core/validation.py`, `treegov/core/pruning.py`, `treegov/core/_session_validation.py`, and `treegov/gui/user_manual_dialog.py` confirmed zero defects in core statistical algorithms, while identifying two HTML exporter / DOI encoding defects (local `file:///` image URIs breaking portability when sharing the exported `.html`, and raw `<...>` angle brackets in the Brier 1950 DOI URL), one factual discrepancy on multiclass ($K > 2$) AUC/KS/Brier/PR-AUC documentation, and six MRM editorial precision and readability improvements.
+
+**Decisions (`DEC-89`).**
+
+1. **100% Portable Standalone HTML5 Export & Safe DOI Encoding (`treegov/gui/user_manual_dialog.py`, `treegov/gui/help_dialogs.py`):**
+   - In `standalone=True` mode (`export_offline_browser_html`), embed the TreeGov brand logo, all 28 PNG screenshots, and all inline icons as base64 data URIs (`data:image/png;base64,...`), eliminating 100% of `file:///` references and local filesystem paths (`C:/`, `C:\`, `/Users/`) while keeping fast local `file:///` URIs strictly for the in-process `QTextBrowser` viewer (`standalone=False`).
+   - Percent-encode `<` / `>` (`%3C` / `%3E`) inside `_sanitize_href` and update the Brier (1950) DOI URL in `docs/user_manual*.md` and `treegov/gui/help_dialogs.py` to `%3C0001:VOFEIT%3E` while keeping readable HTML-escaped display text intact.
+   - Update edition hero badges (`English Edition · Bilingual EN/ES UI` / `Edición en Español · Interfaz bilingüe EN/ES`), define `.manual-brand-logo` explicitly in both stylesheets, emit clean HTML5 `id="{anchor}"` headings and CSS-sized tables in standalone mode, and upgrade typographic rhythm and book-grade `@media print` pagination (`@page { size: A4; margin: 18mm 16mm 18mm 16mm; }`, chapter breaks after Section 1, `break-after: avoid`, `break-inside: avoid`, `thead { display: table-header-group; }`, printed figure height clamping).
+2. **Code-Aligned Multiclass Metrics & MRM Editorial Precision (`docs/user_manual*.md`, `treegov/gui/resources/manual/user_manual*.md`):**
+   - Align Section 6 100% with `treegov/core/validation.py`: Hand & Till (2001) exact pairwise OvO mean $M$ across $\binom{K}{2}$ pairs, worst-case pairwise symmetrized KS (Massey, 1951), multiclass Brier with factor $\frac{1}{2}$ and climatological reference, micro-average pooled PR-AUC, per-class OvR `roc_per_class`, and binary-only Hosmer-Lemeshow (`None` for $K > 2$).
+   - Distinguish Bayesian regularization / smoothing + BCBS CRE 32.4 prudential floor ("generic, segment-level estimated PD") from empirical predictive calibration (Hosmer-Lemeshow / Brier Score); replace absolute regulatory/immutability claims with audit-grade evidence language; add a compact Document Control table; clarify `holdout` vs. `cv_kfold` 1-SE pruning bases, `PSI`/`CSI` industry conventions (Siddiqi, 2006), and `WOE`/`logit` optimism control; and add **Section 14 — Glossary of Acronyms** (`15 == 15` H2 parity with Bibliography as Section 15).
+
+**References.** `treegov/gui/user_manual_dialog.py`; `treegov/gui/help_dialogs.py`; `docs/user_manual.md`; `docs/user_manual.es.md`; `treegov/gui/resources/manual/user_manual.md`; `treegov/gui/resources/manual/user_manual.es.md`; `tests/test_help_dialogs.py`; `tests/test_packaging.py`; `docs/audit_log.md`; `CHANGELOG.md`.
+
+*(Updated on 29/12/2026 to add §49 — Amendment `DEC-89` (`release/v1.0.0rc11`, portable base64 offline HTML manual, Brier DOI encoding, code-aligned MRM editorial precision, 15-section Glossary parity, and print/PDF pagination polish).)*
+
+---
+
+## §50. Amendment `DEC-90` — Manual Viewer Polish (Active Close X, Smooth Code Boxes, Airy Synced TOC + HTML Scroll-Spy), Deep Component Explanations & Removal of `<var>` Placeholders
+
+**Date:** 29/12/2026 (`release/v1.0.0rc11`, version **`1.0.0rc11`**, **zero new dependencies** in `pyproject.toml`, **zero changes to `treegov/core/` or `treegov/mcp/`**).
+
+**Context.** Live desktop review of the embedded User Manual viewer and standalone HTML export identified six UX and editorial polish opportunities: enabling the native Windows title-bar Close (`X`) button across non-modal dialogs (`UserManualDialog`, `ChampionChallengerDialog`, `ManualOverrideDialog`), replacing Qt's per-line striped `<pre>` rendering with a uniform single-card code box, making the left Table of Contents airy and auto-synchronized with reading progress (both in-app Qt and standalone browser HTML), expanding terse analytical sub-view descriptions in Section 9 (including a dedicated Cumulative Gains vs. ROC comparison), and replacing programming-style angle-bracket placeholders (`<var>`, `<base_fp>`, `<predictor>`) across GUI labels, screenshots, and public documentation with institutional banking phrasing.
+
+**Decisions (`DEC-90`).**
+
+1. **Active Native Close `X` Chrome & Non-Modal Dialog Audit (`treegov/gui/user_manual_dialog.py`, `champion_challenger_dialog.py`, `manual_override_dialog.py`):**
+   - Explicitly combine `Qt.WindowType.WindowSystemMenuHint` with `WindowMinMaxButtonsHint | WindowCloseButtonHint` (and clear `WindowContextHelpButtonHint`) so Windows enables the native title-bar `X` button on all non-modal auxiliary windows.
+   - Remove the redundant `Close` (`Cerrar`) button from `UserManualDialog`'s top toolbar.
+2. **Smooth Single-Card Code Blocks in Qt `QTextBrowser` (`treegov/gui/user_manual_dialog.py`):**
+   - When `standalone=False`, render fenced code blocks inside a 1-cell `<table class="code-box" width="99%"><tr><td class="code-box-cell"><pre>...</pre></td></tr></table>` styled strictly from `PALETTES[theme]` (`SURFACE` fill, `BORDER` frame, transparent `<pre>`), while keeping clean semantic `<pre><code>...</code></pre>` in standalone browser HTML.
+3. **Airy, Auto-Synchronized TOC (Qt + Offline Browser HTML Scroll-Spy) (`user_manual_dialog.py`, `styles.qss`):**
+   - Give `QTreeWidget#manualTocTree` a comfortable `310px` initial splitter width, generous vertical padding (`padding: 5px 6px;` in QSS), word wrap, bold accent H2 chapter styling, softer H3 styling, and **collapsed H3 subsections by default** so all 15 chapters display cleanly at a glance.
+   - Connect `QTextBrowser.verticalScrollBar().valueChanged` (with a throttled timer and TOC-click feedback guard) to track the active visible section anchor, expand its chapter, highlight it, and scroll it into view in the TOC.
+   - In standalone browser HTML (`standalone=True`), polish `.toc-sidebar` typography and `.toc-active` accent styling and embed strictly **one** compact (~30-line) local offline `IntersectionObserver` Scroll-Spy `<script>` (with scroll fallback, zero network calls, zero `fetch`/`XMLHttpRequest`, zero external URLs). Tree HTML5 portfolio reports (`treegov/gui/export_utils.py::export_tree_html5`) remain strictly **Zero-JS**.
+4. **Deep Section 9 Explanations (`docs/user_manual*.md`, packaged copies):**
+   - Expand Sub-Views 2 (`Summary`), 3a (`Gains Table` — all 9 columns + `Hold Training Order`), 3b (`5 Executive MRM Diagnostic Charts` — explicit X/Y axes, reading guide, and dedicated **Cumulative Gains vs. ROC** similarity/difference callout), 3c (`Misclassification Matrix` — Actual rows vs. Predicted columns, diagonal hits vs. FP/FN, Risk Estimate, SE, Accuracy for $2 \times 2$ and $K \times K$), and 5 (`Data Viewer` dynamic sample/node filtering).
+5. **Institutional Phrasing & Zero Angle-Bracket Placeholders (`treegov/gui/i18n.py`, `22_dialog_univariate_export.png`, public docs):**
+   - Replace `<var>`, `<base_fp>`, and `<predictor>` tokens across `i18n.py` (EN & ES), `docs/user_manual*.md` (+ packaged copies), `README*.md`, and `docs/philosophy*.md` with natural prefix phrasing (`prefix pd`, `prefix node`, `prefix bin`, `prefix logit_pd` + concrete examples `pd_age`/`pd_edad` and override suffix `-i1`, `-i2`), and regenerate `22_dialog_univariate_export.png` (EN & ES).
+6. **Addendum (`DEC-90` micro-polish):**
+   - Auto-scroll `UnivariateDialog.select_top_n(...)` back to top (`scrollToTop()` + `scrollToItem(..., EnsureVisible)`) so newly checked Top-N rows are immediately visible, and strip trailing underscores from prefix labels (`prefix pd`, `prefix p`, `prefix node`, `prefix bin`, `prefix logit_pd`, `prefix logit`) across `i18n.py`, public docs, and screenshot `22` (EN & ES).
+
+**References.** `treegov/gui/user_manual_dialog.py`; `treegov/gui/champion_challenger_dialog.py`; `treegov/gui/manual_override_dialog.py`; `treegov/gui/resources/styles.qss`; `treegov/gui/i18n.py`; `docs/user_manual.md`; `docs/user_manual.es.md`; `README.md`; `README.es.md`; `docs/philosophy.md`; `docs/philosophy.es.md`; `tests/test_help_dialogs.py`; `tests/test_packaging.py`; `docs/audit_log.md`; `CHANGELOG.md`.
+
+*(Updated on 29/12/2026 to add §50 — Amendment `DEC-90` (`release/v1.0.0rc11`, manual viewer polish with active Close X, smooth Qt code boxes, airy synced TOC + local HTML Scroll-Spy, deep Section 9 explanations, and removal of `<var>` placeholders).)*

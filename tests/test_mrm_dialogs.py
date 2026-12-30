@@ -812,9 +812,252 @@ def test_workbench_e2e_weighted_population_cv_and_multiclass(
         assert snap_mc.target_type == "multiclass"
         assert len(snap_mc.class_labels) == 3
         gains_mc = coord.get_gains_risks(t_mc, sample="Testing")
-        assert len(gains_mc.confusion_matrix) == 2
+        assert len(gains_mc.confusion_matrix) == 3
+        assert len(gains_mc.confusion_labels) == 3
+        assert all(len(row) == 3 for row in gains_mc.confusion_matrix)
         assert sum(sum(row) for row in gains_mc.confusion_matrix) > 0
     finally:
         shell.close()
         shell.deleteLater()
         set_language(prev_lang)
+
+
+# ---------------------------------------------------------------------------
+# 9. DEC-85: OOT Excel/Extra-Column Reload, Visible Error Alert & Group 1 Filters
+# ---------------------------------------------------------------------------
+
+
+def test_dec85_load_oot_xlsx_extra_cols_reload_and_warning_alert(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """DEC-85: OOT loads .xlsx and extra-col .csv, reloads cleanly, and warns interactively."""
+    import numpy as np
+    import pandas as pd
+
+    prev_lang = get_language()
+    set_language("en")
+    shell, coord, tid, _csv = _make_shell_with_trained_tree(tmp_path, mode="BANKING")
+
+    rng = np.random.default_rng(77)
+    n_oot = 120
+    inc = rng.uniform(20000.0, 80000.0, size=n_oot)
+    age = rng.integers(22, 66, size=n_oot)
+    region = rng.choice(["North", "South", "East"], size=n_oot)
+    bad = ((inc < 38000.0) | (region == "East")).astype(int)
+
+    oot_xlsx = tmp_path / "oot_cohort1.xlsx"
+    pd.DataFrame(
+        {"bad": bad, "income": inc, "age": age, "region": region}
+    ).to_excel(oot_xlsx, index=False, engine="openpyxl")
+
+    oot_extra_csv = tmp_path / "oot_cohort2_extra.csv"
+    pd.DataFrame(
+        {
+            "id": np.arange(1, n_oot + 1),
+            "bad": bad,
+            "income": inc,
+            "age": age,
+            "region": region,
+        }
+    ).to_csv(oot_extra_csv, index=False)
+
+    oot_bad_csv = tmp_path / "oot_missing_col.csv"
+    pd.DataFrame({"income": inc, "age": age, "bad": bad}).to_csv(
+        oot_bad_csv, index=False
+    )
+
+    try:
+        # 1. Load .xlsx OOT cleanly
+        dto1 = open_load_oot_dialog(shell, path=oot_xlsx)
+        assert isinstance(dto1, OOTReportDTO)
+        assert dto1.n_oot == n_oot
+        assert coord.build_action_context(tid).flow_state == "OOT_READY"
+        assert shell.action_registry["act_sample_oot"].isEnabled()
+
+        # 2. Reload a 2nd OOT (.csv with extra 'id' column) cleanly on the same tree
+        dto2 = open_load_oot_dialog(shell, path=oot_extra_csv)
+        assert isinstance(dto2, OOTReportDTO)
+        assert dto2.n_oot == n_oot
+        assert coord.build_action_context(tid).flow_state == "OOT_READY"
+        assert shell.action_registry["act_sample_oot"].isEnabled()
+
+        # 3. Interactive failure (path=None) MUST display QMessageBox.warning + status bar
+        with patch(
+            "treegov.gui._shell_mrm_wiring.QFileDialog.getOpenFileName",
+            return_value=(str(oot_bad_csv), ""),
+        ), patch(
+            "treegov.gui._shell_mrm_wiring.QMessageBox.warning"
+        ) as mock_warn:
+            res_fail = open_load_oot_dialog(shell, path=None)
+            assert res_fail is None
+            assert mock_warn.call_count == 1
+            args = mock_warn.call_args.args
+            assert args[1] == tr("mrm2_oot_error_title")
+            assert "missing required columns" in args[2]
+
+        # 4. Programmatic failure (path != None) must NOT open a modal QMessageBox
+        with patch(
+            "treegov.gui._shell_mrm_wiring.QMessageBox.warning"
+        ) as mock_warn_prog:
+            res_prog = open_load_oot_dialog(shell, path=oot_bad_csv)
+            assert res_prog is None
+            assert mock_warn_prog.call_count == 0
+
+        # 5. Aligned Group 1 file filters in EN and ES (zero *.xls)
+        for lang_code in ("en", "es"):
+            set_language(lang_code)
+            for key in (
+                "dlg_open_dataset_filter",
+                "mrm2_oot_file_filter",
+                "scoring_csv_filter",
+            ):
+                filt = tr(key)
+                for pat in ("*.csv", "*.csv.gz", "*.tsv", "*.txt", "*.xlsx", "*.parquet", "*.feather"):
+                    assert pat in filt, f"Missing {pat} in {key} ({lang_code})"
+                assert "*.xls " not in filt and "*.xls)" not in filt
+    finally:
+        shell.close()
+        shell.deleteLater()
+        set_language(prev_lang)
+
+
+# ---------------------------------------------------------------------------
+# 10. DEC-86: UI Gray-Zone Remediation Regression Coverage
+# ---------------------------------------------------------------------------
+
+
+def test_dec86_ui_gray_zones_batch_cc_ecl_summary_stability_hud(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """DEC-86: Verify Batch, CC, ECL, Summary, Stability, Wizard, Advanced, and HUD fixes."""
+    from treegov.gui.gains_risks_panel import _format_stability_value
+    from treegov.gui.i18n import language_bus
+    from treegov.gui.summary_panel import format_summary_report
+    from treegov.gui.view_models import SummaryDTO
+
+    prev_lang = get_language()
+    set_language("en")
+    language_bus.language_changed.emit("en")
+    shell, coord, tid, csv_path = _make_shell_with_trained_tree(tmp_path, mode="BANKING")
+
+    try:
+        # 1. Batch Scoring summary reports real treegov_leaf_id, treegov_pd columns & neutral labels
+        batch_dlg = BatchScoringDialog(coord, tree_id=tid, theme="light")
+        try:
+            assert batch_dlg._lbl_input.text() == "Input file:"
+            assert batch_dlg._lbl_output.text() == "Output file:"
+            batch_dlg._input_edit.setText(str(csv_path))
+            batch_dlg._output_edit.setText(str(tmp_path / "dec86_scored.csv"))
+            dto = batch_dlg.execute_scoring()
+            assert dto is not None
+            summary_vals = [
+                batch_dlg.summary_table.item(r, 1).text()
+                for r in range(batch_dlg.summary_table.rowCount())
+                if batch_dlg.summary_table.item(r, 1) is not None
+            ]
+            assert any(
+                "treegov_leaf_id, treegov_pd" in v and "leaf_id, pd_1" not in v
+                for v in summary_vals
+            )
+
+            set_language("es")
+            language_bus.language_changed.emit("es")
+            qapp.processEvents()
+            assert batch_dlg._lbl_input.text() == "Archivo de entrada:"
+            assert batch_dlg._lbl_output.text() == "Archivo de salida:"
+            assert "BANKING — Validado MRM" in batch_dlg._lbl_gov_msg.text()
+        finally:
+            batch_dlg.close()
+            batch_dlg.deleteLater()
+
+        # 2. Champion-Challenger explicit Delta sign convention + format-neutral label
+        cc_dlg = ChampionChallengerDialog(coord, tree_id=tid, theme="light")
+        try:
+            set_language("en")
+            language_bus.language_changed.emit("en")
+            qapp.processEvents()
+            assert cc_dlg._lbl_eval.text() == "Evaluation file:"
+            assert cc_dlg.table.horizontalHeaderItem(3).text() == "Delta (Challenger − Champion)"
+
+            set_language("es")
+            language_bus.language_changed.emit("es")
+            qapp.processEvents()
+            assert cc_dlg._lbl_eval.text() == "Archivo de evaluación:"
+            assert cc_dlg.table.horizontalHeaderItem(3).text() == "Delta (Retador − Campeón)"
+        finally:
+            cc_dlg.close()
+            cc_dlg.deleteLater()
+
+        # 3. ECL IFRS 9 format-neutral labels and helper text
+        ecl_dlg = ECLDialog(coord, tree_id=tid, theme="light")
+        try:
+            set_language("en")
+            language_bus.language_changed.emit("en")
+            qapp.processEvents()
+            assert ecl_dlg._lbl_csv.text() == "Scored portfolio file:"
+            assert "tabular file" in ecl_dlg._lbl_csv_hint.text()
+            assert "CSV" not in ecl_dlg._lbl_csv_hint.text()
+
+            set_language("es")
+            language_bus.language_changed.emit("es")
+            qapp.processEvents()
+            assert ecl_dlg._lbl_csv.text() == "Archivo de cartera puntuada:"
+            assert "archivo tabular" in ecl_dlg._lbl_csv_hint.text()
+            assert "CSV" not in ecl_dlg._lbl_csv_hint.text()
+        finally:
+            ecl_dlg.close()
+            ecl_dlg.deleteLater()
+
+        # 4. Degradation alert localization in Validation & Stability
+        set_language("en")
+        assert _format_stability_value("alert_oos", "NONE", "BANKING") == ("None", False)
+        assert _format_stability_value("alert_oot", "WARNING", "BANKING") == ("Warning", False)
+        assert _format_stability_value("alert_oot", "CRITICAL", "BANKING") == ("Critical", False)
+        set_language("es")
+        assert _format_stability_value("alert_oos", "NONE", "BANKING") == ("Ninguna", False)
+        assert _format_stability_value("alert_oot", "WARNING", "BANKING") == ("Advertencia", False)
+        assert _format_stability_value("alert_oot", "CRITICAL", "BANKING") == ("Crítica", False)
+
+        # 5. SummaryPanel Spanish localization: (clase=1), Holdout/CV/Sin validación, Validado MRM
+        stamp = coord.get_governance_stamp(tid)
+        sum_dto = SummaryDTO(
+            tree_id=tid,
+            tree_name="Tree 1",
+            stamp=stamp,
+            dataset_info=(("target", "bad"),),
+            model_params=(("target_class", "1"),),
+            validation_info=(("scheme", "holdout"),),
+            governance_audit=(),
+            prudential_disclaimer=None,
+            validation_scheme="holdout",
+        )
+        set_language("es")
+        rpt_es = format_summary_report(sum_dto)
+        assert "bad (clase=1)" in rpt_es
+        assert "Holdout" in rpt_es
+        assert "BANKING — Validado MRM" in rpt_es
+        assert "MRM Validated" not in rpt_es
+
+        set_language("en")
+        rpt_en = format_summary_report(sum_dto)
+        assert "bad (class=1)" in rpt_en
+        assert "BANKING — MRM Validated" in rpt_en
+
+        # 6. Target variable label, Priors tab, Costs prose, UnivariateExport notice, Audit HUD button
+        assert tr("step2_target_label", "en") == "Target variable:"
+        assert tr("step2_target_label", "es") == "Variable objetivo:"
+        assert tr("wiz2_adv_tab_priors", "en") == "Priors"
+        assert tr("wiz2_adv_tab_priors", "es") == "Prob. a priori"
+        assert "params_fingerprint" not in tr("wiz2_adv_costs_scope_growth", "en")
+        assert "params_fingerprint" not in tr("wiz2_adv_costs_scope_growth", "es")
+        assert "huella criptográfica SHA-256" in tr("wiz2_adv_costs_scope_growth", "es")
+        assert "PD contables Point-in-Time (PIT) bajo IFRS 9" in tr("uni_exp_banking_notice", "es")
+        assert "PDs" not in tr("uni_exp_banking_notice", "es")
+        assert "NIIF" not in tr("uni_exp_banking_notice", "es")
+        assert tr("term_banking_act_audit_trail", "en") == "View Audit Trail"
+        assert tr("term_banking_act_audit_trail", "es") == "Ver bitácora de auditoría"
+    finally:
+        shell.close()
+        shell.deleteLater()
+        set_language(prev_lang)
+        language_bus.language_changed.emit(prev_lang)

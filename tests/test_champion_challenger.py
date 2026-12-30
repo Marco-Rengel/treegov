@@ -115,7 +115,7 @@ def test_compare_incompatible_targets():
         evaluation["target"] = np.where(evaluation["target"] == 0, 1, 2)
         evaluation.to_csv(csv_path, index=False)
 
-        with pytest.raises(ValueError, match="clases del target no coinciden"):
+        with pytest.raises(ValueError, match="target classes do not match"):
             session.compare_champion_challenger(str(csv_path))
 
 

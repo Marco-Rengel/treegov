@@ -194,8 +194,8 @@ class ChampionChallengerDialog(QDialog):
         self.setObjectName("championChallengerDialogV2")
         self.setWindowFlags(
             Qt.WindowType.Window
-            | Qt.WindowType.WindowMinimizeButtonHint
-            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowSystemMenuHint
+            | Qt.WindowType.WindowMinMaxButtonsHint
             | Qt.WindowType.WindowCloseButtonHint
         )
         self.setModal(False)
@@ -390,7 +390,7 @@ class ChampionChallengerDialog(QDialog):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for col_i in (1, 2, 3):
             header.setSectionResizeMode(col_i, QHeaderView.ResizeMode.Interactive)
-            self._table.setColumnWidth(col_i, 125)
+            self._table.setColumnWidth(col_i, 125 if col_i < 3 else 205)
         self._table.setVisible(False)
         self._copy_shortcut = install_table_copy_shortcut(self._table)
         layout.addWidget(self._table, 1)
@@ -644,6 +644,12 @@ class ChampionChallengerDialog(QDialog):
                         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                     )
                 self._table.setItem(row_idx, col_idx, item)
+        self._table.resizeColumnsToContents()
+        for col_i in (1, 2, 3):
+            min_w = 125 if col_i < 3 else 195
+            self._table.setColumnWidth(
+                col_i, max(min_w, self._table.columnWidth(col_i) + 16)
+            )
         self._lbl_empty_results.setVisible(False)
         self._table.setVisible(True)
         has_metrics = len(dto.metrics) > 0
@@ -855,6 +861,12 @@ class ChampionChallengerDialog(QDialog):
             )
             self._mode_banner.setVisible(False)
 
+        self._table.resizeColumnsToContents()
+        for col_i in (1, 2, 3):
+            min_w = 125 if col_i < 3 else 195
+            self._table.setColumnWidth(
+                col_i, max(min_w, self._table.columnWidth(col_i) + 16)
+            )
         self._lbl_empty_results.setText(tr("mrm2_cc_empty_hint"))
         self._on_selector_changed()
         if self._result_dto is not None:

@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QRadioButton,
     QVBoxLayout,
     QWidget,
@@ -68,6 +69,7 @@ def close_all_auxiliary_windows(shell: Any) -> int:
         "_univariate_window",
         "_open_champion_challenger_dialog",
         "_open_manual_override_dialog",
+        "_open_user_manual_dialog",
     ):
         win = getattr(shell, attr, None)
         setattr(shell, attr, None)
@@ -606,6 +608,12 @@ def open_load_oot_dialog(
         return dto
     except (KeyError, ValueError, RuntimeError, OSError) as exc:
         shell._show_status_message(str(exc))
+        if path is None:
+            QMessageBox.warning(
+                shell,
+                tr("mrm2_oot_error_title"),
+                tr("mrm2_oot_error_body").format(error=str(exc)),
+            )
         return None
 
 

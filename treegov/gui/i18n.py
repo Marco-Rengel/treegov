@@ -33,20 +33,20 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_tree": "Tree",
         "menu_window": "Window",
         "menu_help": "Help",
-        "menu_file_new_wizard": "New Model Wizard...",
-        "menu_file_open": "Open Dataset...",
+        "menu_file_new_wizard": "New Model Wizard",
+        "menu_file_open": "Open Dataset",
         "menu_file_exit": "Exit",
         "menu_edit_undo": "Undo",
-        "menu_format_node_display": "Node Display...",
-        "menu_analysis_var_types": "Define Variable Types...",
+        "menu_format_node_display": "Node Display",
+        "menu_analysis_var_types": "Define Variable Types",
         "menu_window_tile": "Tile",
         "menu_model_train": "Train",
-        "menu_model_evaluate_oos": "Evaluate OOS",
-        "menu_model_view_cv": "View CV",
+        "menu_model_evaluate_oos": "Evaluate Out-of-Sample (OOS)",
+        "menu_model_view_cv": "View Cross-Validation (CV)",
         "cv_report_title": "Cross-validation report",
         "cv_report_fold_header": "Per-fold metrics",
-        "menu_model_load_oot": "Load OOT Cohort...",
-        "menu_model_prune": "Prune Tree...",
+        "menu_model_load_oot": "Load Out-of-Time Cohort (OOT)",
+        "menu_model_prune": "Prune Tree",
         "prune_dialog_title": "Prune Tree (Cost-Complexity)",
         "prune_col_alpha": "Alpha",
         "prune_col_terminal_nodes": "Terminal nodes",
@@ -126,7 +126,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_subtitle_multiclass": (
             "Pick a multiclass target and at least one predictor."
         ),
-        "step2_target_label": "Target (binary 0/1):",
+        "step2_target_label": "Target variable:",
         "step2_target_placeholder": "— Select target column —",
         "step2_available": "Available predictors",
         "step2_selected": "Selected predictors",
@@ -176,6 +176,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wizard_population_ok_col_value": "Value",
         "wizard_population_ok_col_count": "Rows",
         "wizard_population_ok_col_ok": "Included",
+        "wizard_train_error_title": "Model Training Failed",
+        "wizard_train_error_body": (
+            "Could not train the decision tree with the selected configuration:\n\n{error}"
+        ),
         "step3_title": "Step 3 — Validation scheme",
         "step3_subtitle": "Stratified holdout partition (Hamilton-Hare).",
         "step3_scheme_none": "No validation (100% training)",
@@ -211,7 +215,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step4_pd_floor": "PD floor",
         "step4_summary_label": "Summary",
         "step4_summary_engine": "Engine",
-        "step4_advanced_options": "Advanced Options...",
+        "step4_advanced_options": "Advanced Options",
         "adv_dialog_title": "Advanced Options",
         "adv_tab_stopping": "Stopping Rules",
         "adv_tab_chaid": "CHAID",
@@ -238,7 +242,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step4_min_child_weight": "Minimum child weight (weighted mass)",
         "step4_min_child_weight_hint": "Set to 0 to disable. Only meaningful when a sample weight column is declared in Step 2.",
         "dlg_open_dataset_title": "Open dataset",
-        "dlg_open_dataset_filter": "CSV files (*.csv)",
+        "dlg_open_dataset_filter": (
+            "Tabular Data Files (*.csv *.csv.gz *.tsv *.txt *.xlsx *.parquet *.feather);;"
+            "CSV / Text (*.csv *.csv.gz *.tsv *.txt);;"
+            "Excel (*.xlsx);;"
+            "Parquet / Feather (*.parquet *.feather)"
+        ),
         "msg_model_trained": "Model trained: {method} ({n} nodes)",
         "msg_error_title": "TreeGov — Error",
         # --- Phase 2.2: interactive tree viewer ---
@@ -386,7 +395,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "reports_sum_auc": "AUC",
         "reports_sum_gini": "Gini",
         # --- Phase 2.4.c.2.c: HTML export ---
-        "reports_export_save": "Save as...",
+        "reports_export_save": "Save as",
         "reports_export_close": "Close",
         "reports_export_saved_title": "Export successful",
         "reports_export_saved_body": "HTML saved to:\n{path}",
@@ -394,7 +403,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "reports_export_error_body": "Could not save file:\n{error}",
         "reports_export_file_filter": "HTML files (*.html)",
         "reports_export_default_filename": "treegov_report.html",
-        "reports_export_hint": "Preview below. Use 'Save as...' to save the file.",
+        "reports_export_hint": "Preview below. Use 'Save as' to save the file.",
         "reports_export_empty": "Nothing to export. Train a model first.",
         "reports_export_doc_title": "TreeGov Report",
         "reports_matrix_accuracy": "Accuracy",
@@ -417,13 +426,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_btn_move_all": "Move all",
         "step2_btn_move_back_all": "Move back all",
         # --- Phase 6: batch scoring and Champion-Challenger ---
-        "menu_analysis_batch": "Batch Scoring...",
-        "menu_analysis_cc": "Champion-Challenger...",
+        "menu_analysis_batch": "Batch Scoring",
+        "menu_analysis_cc": "Champion-Challenger Comparison",
         # --- Phase 7: IFRS 9 / ECL ---
-        "menu_analysis_ecl": "IFRS 9 / ECL...",
+        "menu_analysis_ecl": "Expected Credit Loss (IFRS 9 / ECL)",
         "ecl_dlg_title": "IFRS 9 / ECL Calculation",
-        "ecl_input_csv": "Scoring CSV:",
-        "ecl_input_dialog_title": "Select scoring CSV",
+        "ecl_input_csv": "Scored portfolio file:",
+        "ecl_input_dialog_title": "Select scored portfolio file",
         "ecl_pd_col": "PD Column:",
         "ecl_eir": "EIR (%):",
         "ecl_apply_eir": "Apply discounting",
@@ -447,7 +456,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_unseen_policy": "Unseen policy:",
         "dlg_chunksize": "Chunk size:",
         "dlg_include_rules": "Include decision rules",
-        "dlg_btn_browse": "Browse...",
+        "dlg_btn_browse": "Browse",
         "dlg_btn_run": "Run",
         "dlg_btn_cancel": "Cancel",
         "dlg_col_metric": "Metric",
@@ -456,28 +465,33 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_col_delta": "Delta",
         # Aliases consumed by scoring_dialogs.py (kept separate from the
         # menu contract above so both public naming schemes remain stable).
-        "scoring_btn_browse": "Browse...",
+        "scoring_btn_browse": "Browse",
         "scoring_btn_execute": "Run",
-        "scoring_csv_filter": "CSV files (*.csv)",
+        "scoring_csv_filter": (
+            "Tabular Data Files (*.csv *.csv.gz *.tsv *.txt *.xlsx *.parquet *.feather);;"
+            "CSV / Text (*.csv *.csv.gz *.tsv *.txt);;"
+            "Excel (*.xlsx);;"
+            "Parquet / Feather (*.parquet *.feather)"
+        ),
         "scoring_policy_label": "Unseen policy:",
         "unseen_policy_exclude": "Exclude unseen categories",
         "unseen_policy_error": "Raise an error for unseen categories",
         "unseen_policy_majority": "Use majority fallback",
         "batch_dialog_title": "Batch Scoring",
-        "batch_input_label": "Input CSV:",
-        "batch_output_label": "Output CSV:",
+        "batch_input_label": "Input file:",
+        "batch_output_label": "Output file:",
         "batch_chunksize_label": "Chunk size:",
         "batch_include_rules_label": "Include decision rules",
-        "batch_input_dialog_title": "Select input CSV",
-        "batch_output_dialog_title": "Select output CSV",
+        "batch_input_dialog_title": "Select input file",
+        "batch_output_dialog_title": "Select output file",
         "batch_success_title": "Batch scoring completed",
         "batch_success_body": (
             "Output: {output}\nTotal: {total}\nScored: {scored}\n"
             "Excluded: {excluded}\nMajority fallbacks: {fallbacks}"
         ),
         "cc_dialog_title": "Champion-Challenger",
-        "cc_eval_label": "Evaluation CSV:",
-        "cc_eval_dialog_title": "Select evaluation CSV",
+        "cc_eval_label": "Evaluation file:",
+        "cc_eval_dialog_title": "Select evaluation file",
         "cc_engine_label": "Challenger Engine:",
         "cc_target_label": "Target column:",
         "cc_weight_label": "Weight column:",
@@ -489,12 +503,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "cc_col_metric": "Metric",
         "cc_col_champion": "Champion",
         "cc_col_challenger": "Challenger",
-        "cc_col_delta": "Delta",
+        "cc_col_delta": "Delta (Challenger − Champion)",
         "cc_result_summary": (
             "Champion: {champion}\nChallenger: {challenger}\n"
             "Common routed rows: {common}"
         ),
-        "menu_analysis_univariate": "Univariate Screening Study...",
+        "menu_analysis_univariate": "Univariate Screening Study",
         "univariate_title": "Univariate Trees",
         "univariate_col_predictor": "Predictor",
         "univariate_col_gini": "Gini",
@@ -514,8 +528,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Pruning node {node_id} will log a manual override in the Manual "
             "Override Log and change the model fingerprint. Continue?"
         ),
-        "menu_tree_select_predictor": "Select Predictor...",
-        "menu_tree_define_split": "Define Split...",
+        "menu_tree_select_predictor": "Select Predictor",
+        "menu_tree_define_split": "Define Split",
         "override_title": "Manual Override Log",
         "override_empty": "No manual overrides have been applied.",
         "override_col_time": "Time",
@@ -548,18 +562,18 @@ _STRINGS: dict[str, dict[str, str]] = {
         "term_banking_menu_validation": "Validation & MRM",
         "term_research_menu_validation": "Analysis",
         "term_custom_menu_validation": "Analysis (Non-reg.)",
-        "term_banking_act_oot": "Load OOT Cohort...",
-        "term_research_act_oot": "Out-of-Time Evaluation...",
-        "term_custom_act_oot": "Out-of-Time Evaluation (Non-reg.)...",
-        "term_banking_act_batch": "Batch Scoring...",
-        "term_research_act_batch": "Batch Prediction...",
-        "term_custom_act_batch": "Batch Prediction (Non-reg.)...",
-        "term_banking_act_cc": "Champion-Challenger...",
-        "term_research_act_cc": "Model Comparison...",
-        "term_custom_act_cc": "Model Comparison (Non-reg.)...",
-        "term_banking_act_audit_trail": "View Audit Trail (Manual Overrides)...",
-        "term_research_act_audit_trail": "Edit History (Manual Edits)...",
-        "term_custom_act_audit_trail": "Audit Trail (Non-reg.)...",
+        "term_banking_act_oot": "Load Out-of-Time Cohort (OOT)",
+        "term_research_act_oot": "Out-of-Time Evaluation",
+        "term_custom_act_oot": "Out-of-Time Evaluation (Non-reg.)",
+        "term_banking_act_batch": "Batch Scoring",
+        "term_research_act_batch": "Batch Prediction",
+        "term_custom_act_batch": "Batch Prediction (Non-reg.)",
+        "term_banking_act_cc": "Champion-Challenger Comparison",
+        "term_research_act_cc": "Model Comparison",
+        "term_custom_act_cc": "Model Comparison (Non-reg.)",
+        "term_banking_act_audit_trail": "View Audit Trail",
+        "term_research_act_audit_trail": "Edit History (Manual Edits)",
+        "term_custom_act_audit_trail": "Audit Trail (Non-reg.)",
         "term_banking_stab_low": "STABLE",
         "term_research_stab_low": "Low shift",
         "term_custom_stab_low": "Low shift (Non-reg.)",
@@ -581,9 +595,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_view_explorer": "Project Explorer",
         "menu_view_treemap": "Tree Map",
         "menu_view_dataviewer": "Data Viewer",
-        "menu_file_export_sql": "Export SQL...",
-        "menu_file_export_python": "Export Python...",
-        "menu_file_export_markdown": "Export Markdown...",
+        "menu_file_export_sql": "Export SQL",
+        "menu_file_export_python": "Export Python",
+        "menu_file_export_markdown": "Export Markdown",
         "export_sql_dialog_title": "Export SQL",
         "export_python_dialog_title": "Export Python",
         "export_markdown_dialog_title": "Export Markdown",
@@ -605,7 +619,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "rules_empty": "Train a model to see the rules.",
         "rules_btn_refresh": "Refresh",
         "rules_btn_copy": "Copy",
-        "rules_btn_export": "Export…",
+        "rules_btn_export": "Export",
         "rules_export_title": "Export rules",
         "rules_export_saved": "Rules saved to:\n{path}",
         "rules_export_error": "Could not save file:\n{error}",
@@ -632,10 +646,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_field_scheme": "Scheme:",
         "summary_field_train_frac": "Train fraction:",
         "summary_field_seed": "Seed:",
-        "summary_field_cv_k": "CV folds:",
+        "summary_field_cv_k": "Cross-validation folds (CV):",
         "summary_field_n_train": "Training rows:",
         "summary_field_n_test": "Test rows:",
-        "summary_field_n_oot": "OOT rows:",
+        "summary_field_n_oot": "Out-of-Time rows (OOT):",
         "summary_field_n_excluded_population": (
             "Rows excluded by population:"
         ),
@@ -650,15 +664,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_empty": "Train a model to see the summary.",
         "summary_btn_refresh": "Refresh",
         "summary_btn_copy": "Copy",
-        "summary_btn_export": "Export…",
+        "summary_btn_export": "Export",
         "summary_export_title": "Export summary",
         "summary_export_saved": "Summary saved to:\n{path}",
         "summary_export_error": "Could not save file:\n{error}",
         # --- Phase 3.12.f: Node-filtered DataViewer ---
         "data_viewer_partition_label": "Partition:",
         "data_viewer_partition_train": "Training",
-        "data_viewer_partition_oos": "Test (OOS)",
-        "data_viewer_partition_oot": "OOT",
+        "data_viewer_partition_oos": "Testing (OOS)",
+        "data_viewer_partition_oot": "Out-of-Time (OOT)",
         "data_viewer_partition_all": "All rows",
         "data_viewer_node_hint": "Rows of node {node_id}",
         "data_viewer_node_empty": (
@@ -690,10 +704,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "gains_chart_tooltip_roc_fmt": "{node}\nFPR: {fpr}\nTPR: {tpr}",
         # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
         "menu_file_new_project": "New Project",
-        "menu_file_open_project": "Open Project...",
+        "menu_file_open_project": "Open Project",
         "menu_file_save_project": "Save Project",
-        "menu_file_save_project_as": "Save Project As...",
-        "menu_file_new_tree": "New Tree...",
+        "menu_file_save_project_as": "Save Project As",
+        "menu_file_new_tree": "New Tree",
         "menu_file_export": "Export",
         "menu_file_revert_project": "Revert to Saved",
         "menu_edit_redo": "Redo",
@@ -702,7 +716,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_edit_find_node": "Find Node",
         "menu_edit_select_terminal": "Select Terminal Nodes",
         "menu_edit_select_terminal_all": "All Terminal Nodes",
-        "menu_edit_select_terminal_rule": "Rule-Based / Top-N...",
+        "menu_edit_select_terminal_rule": "Rule-Based / Top-N",
         "menu_edit_clear_selection": "Clear Selection",
         "menu_view_node": "Node",
         "act_node_table": "Table Only",
@@ -718,8 +732,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "defvar_pick_label": "Variable:",
         "menu_view_sample": "Sample",
         "menu_view_sample_train": "Training",
-        "menu_view_sample_test": "Testing",
-        "menu_view_sample_oot": "OOT",
+        "menu_view_sample_test": "Testing (OOS)",
+        "menu_view_sample_oot": "Out-of-Time (OOT)",
         "menu_view_orientation": "Orientation",
         "menu_view_orient_td": "Top-Down",
         "menu_view_orient_lr": "Left-to-Right",
@@ -730,9 +744,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_view_panel_project_map": "Project & Map",
         "menu_view_panel_hud": "Inspector & Governance HUD",
         "menu_view_reset_layout": "Reset Layout",
-        "menu_view_format_active": "Format Active View...",
-        "menu_tree_define_variable": "Define Variable...",
-        "menu_tree_advanced_options": "Advanced Options...",
+        "menu_view_format_active": "Format Active View",
+        "menu_tree_define_variable": "Define Variable",
+        "menu_tree_advanced_options": "Advanced Options",
         "menu_window_close_active": "Close This Tab",
         "menu_window_close_others": "Close All Except This",
         "menu_window_next_tree": "Next Tree",
@@ -747,8 +761,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "({invariants}). Not suitable for BCBS / IFRS 9 reporting."
         ),
         "banner_custom_details": "View details",
-        "sample_lock_testing": "Testing (Read-only)",
-        "sample_lock_oot": "OOT (Read-only)",
+        "sample_lock_testing": "Testing (OOS) — Read-only",
+        "sample_lock_oot": "Out-of-Time (OOT) — Read-only",
         "sample_lock_banner": (
             "Read-only sample active ({sample}): structural tree edits are locked."
         ),
@@ -843,13 +857,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "dlg_close_others_body": "Close {n} other tree(s) from the project?",
         "file_filter_tgproj": "TreeGov Project (*.tgproj)",
-        "menu_export_model": "Model (XML/JSON)...",
-        "menu_export_tree_html": "Tree (HTML5)...",
-        "menu_export_gains": "Gains Table (CSV/TSV)...",
-        "menu_export_chart": "Gains Chart (PNG/SVG)...",
-        "menu_export_risk": "Risk Table...",
-        "menu_export_rules": "Rules (SQL/Python/Decision)...",
-        "menu_export_summary": "Summary (Markdown/HTML)...",
+        "menu_export_model": "Model (XML/JSON)",
+        "menu_export_tree_html": "Tree (HTML5)",
+        "menu_export_gains": "Gains Table (CSV/TSV)",
+        "menu_export_chart": "Gains Chart (PNG/SVG)",
+        "menu_export_risk": "Risk Table",
+        "menu_export_rules": "Rules (SQL/Python/Decision)",
+        "menu_export_summary": "Summary (Markdown/HTML)",
         "menu_cycle_focus": "Cycle Focus",
         "tree_col_node": "Node",
         "tree_col_depth": "Depth",
@@ -938,16 +952,16 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s1_role_population": "Population",
         "wiz2_s1_role_predictor": "Predictor",
         "wiz2_s1_role_ignored": "Ignored",
-        "wiz2_s1_btn_define": "Define Variable...",
+        "wiz2_s1_btn_define": "Define Variable",
         "wiz2_s1_low_card_banner": (
             "Review suggested (REM-16): {cols} — low-cardinality integer column(s) "
-            "(<= 10 unique). Use Define Variable... to switch to Ordinal/Nominal."
+            "(<= 10 unique). Use Define Variable to switch to Ordinal/Nominal."
         ),
         "wiz2_s1_low_card_badge": "{n} unique (review)",
         "wiz2_s1_target_too_many_classes": (
             "Target column is continuous or has more than 20 distinct classes. "
             "Select a categorical/binary target or change its measurement level "
-            "with Define Variable..."
+            "with Define Variable."
         ),
         "wiz2_s2_title": "Step 2 — Algorithm & Predictors",
         "wiz2_s2_subtitle": (
@@ -1027,7 +1041,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Large tree ({n} nodes): full model rendered without truncation for auditability."
         ),
         "canvas_empty_hint": "Train or open a decision tree to inspect its structure here.",
-        "ctx_prune_branch": "Prune Branch...",
+        "ctx_prune_branch": "Prune Branch",
         "ctx_prune_locked_tip": "Switch to Training sample to prune branches.",
         "ctx_prune_leaf_tip": "Terminal leaves cannot be pruned.",
         "ctx_inspect_cases": "Inspect Cases (Data Viewer)",
@@ -1053,8 +1067,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_gains_sub_table": "Gains",
         "v2p_gains_sub_charts": "Charts (Lift · KS · ROC)",
         "v2p_gains_sub_risks": "Risks",
-        "v2p_gains_sub_stability": "OOS / OOT Stability",
-        "v2p_gains_btn_format": "Format...",
+        "v2p_gains_sub_stability": "Validation & Stability",
+        "v2p_gains_btn_format": "Format",
         "v2p_gains_fmt_title": "Format Gains Table",
         "v2p_gains_fmt_nodes": "Nodes (terminal leaves)",
         "v2p_gains_fmt_percentiles": "Percentiles (equal buckets)",
@@ -1069,7 +1083,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "CUSTOM — Non-regulatory: relaxed invariants ({invariants}). Not suitable for BCBS / IFRS 9 reporting."
         ),
         "v2p_gains_risk_est_fmt": "Risk estimate: {est} · Standard error: {se}",
-        "v2p_gains_no_oos_oot": "Run Evaluate OOS or Load OOT to populate validation stability metrics.",
+        "v2p_gains_no_oos_oot": "Run Evaluate Out-of-Sample (OOS) or Load Out-of-Time Cohort (OOT) to populate validation stability metrics.",
         "v2p_gains_col_node": "Node",
         "v2p_gains_col_node_n": "Node: n",
         "v2p_gains_col_node_pct": "Node: %",
@@ -1092,11 +1106,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_gains_risk_summary_fmt": (
             "Risk Estimate: {est}  ·  SE of Risk Estimate: {se}  ·  Accuracy: {acc}"
         ),
-        "v2p_gains_stab_title": "OOS / OOT Validation & Stability",
+        "v2p_gains_stab_title": "Out-of-Sample (OOS) & Out-of-Time (OOT) Validation",
         "v2p_gains_stab_col_scope": "Scope",
         "v2p_gains_stab_col_metric": "Metric",
         "v2p_gains_stab_col_value": "Value",
+        "v2p_stab_scope_oos": "Out-of-Sample (OOS)",
+        "v2p_stab_scope_cv": "Cross-Validation (CV)",
+        "v2p_stab_scope_oot": "Out-of-Time (OOT)",
         "v2p_metric_n_test": "Test Observations (N)",
+        "v2p_metric_n_eval_oot": "Evaluated Observations (N)",
         "v2p_metric_n_events": "Observed Events",
         "v2p_metric_auc": "ROC AUC",
         "v2p_metric_gini": "Gini Coefficient",
@@ -1114,15 +1132,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_metric_csi": "Characteristic Stability Index (CSI)",
         "v2p_metric_csi_worst_flag": "Worst CSI Status",
         "v2p_metric_gini_train": "Training Gini",
-        "v2p_metric_gini_oos": "OOS Gini",
-        "v2p_metric_gini_oot": "OOT Gini",
+        "v2p_metric_gini_oos": "Testing Gini (OOS)",
+        "v2p_metric_gini_oot": "Out-of-Time Gini (OOT)",
         "v2p_metric_gini_drop": "Gini Drop",
-        "v2p_metric_drop_oos": "Gini Drop (OOS)",
-        "v2p_metric_drop_oot": "Gini Drop (OOT)",
-        "v2p_metric_alert_oos": "OOS Degradation Alert",
-        "v2p_metric_alert_oot": "OOT Degradation Alert",
+        "v2p_metric_drop_oos": "Gini Drop in Testing (OOS)",
+        "v2p_metric_drop_oot": "Gini Drop Out-of-Time (OOT)",
+        "v2p_metric_alert_oos": "Testing Degradation Alert (OOS)",
+        "v2p_metric_alert_oot": "Out-of-Time Degradation Alert (OOT)",
         "v2p_metric_temporal_verified": "Temporal Split Verified",
-        "v2p_metric_n_oot": "OOT Observations (N)",
+        "v2p_metric_n_oot": "Out-of-Time Observations (N)",
         "v2p_metric_n_excluded": "Excluded Observations",
         "v2p_metric_n_excluded_routing": "Excluded (Unseen / Routing)",
         "v2p_metric_n_excluded_population": "Excluded (Population Filter)",
@@ -1164,9 +1182,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_sum_rpt_population": "Population Filter",
         "v2p_sum_rpt_scheme": "Validation Scheme",
         "v2p_sum_rpt_train_frac": "Train Fraction",
-        "v2p_sum_rpt_cv_k": "CV Folds (k)",
+        "v2p_sum_rpt_cv_k": "Cross-Validation Folds (CV)",
         "v2p_sum_rpt_seed": "Random Seed",
-        "v2p_sum_rpt_counts": "Training / Testing / OOT",
+        "v2p_sum_rpt_counts": "Training / Testing (OOS) / Out-of-Time (OOT)",
         "v2p_sum_rpt_excluded_pop": "Excluded by Population",
         "v2p_sum_rpt_gov_mode": "Governance Mode",
         "v2p_sum_rpt_jeffreys": "Jeffreys Estimator",
@@ -1183,7 +1201,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_rules_unseen": "Unseen policy:",
         "v2p_rules_include_audit": "Include Governance Audit Block",
         "v2p_rules_copy": "Copy Rules",
-        "v2p_rules_export": "Export...",
+        "v2p_rules_export": "Export",
         "v2p_rules_scope_full": "All nodes",
         "v2p_rules_scope_nodes": "Selected nodes: {ids}",
         "v2p_rules_hdr_format": "Format",
@@ -1218,8 +1236,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "mrm2_uni_no_cuts": "—",
         "mrm2_oot_dialog_title": "Select Out-of-Time (OOT) Cohort File",
         "mrm2_oot_file_filter": (
-            "Data Files (*.csv *.xlsx *.xls *.parquet);;"
-            "CSV (*.csv);;Excel (*.xlsx *.xls);;Parquet (*.parquet)"
+            "Tabular Data Files (*.csv *.csv.gz *.tsv *.txt *.xlsx *.parquet *.feather);;"
+            "CSV / Text (*.csv *.csv.gz *.tsv *.txt);;"
+            "Excel (*.xlsx);;"
+            "Parquet / Feather (*.parquet *.feather)"
+        ),
+        "mrm2_oot_error_title": "Out-of-Time (OOT) Cohort Load Failed",
+        "mrm2_oot_error_body": (
+            "Could not load the selected Out-of-Time (OOT) cohort file:\n\n{error}"
         ),
         "mrm2_oot_loaded_fmt": (
             "OOT cohort loaded ({n} rows, PSI={psi}, status={status})."
@@ -1250,7 +1274,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "mrm2_batch_row_coverage": "Coverage (%)",
         "mrm2_batch_row_policy": "Unseen Policy",
         "mrm2_batch_row_pd_col": "Score / Segment Columns",
-        "mrm2_batch_pd_col_val": "leaf_id, pd_1 (Event Probability / Segment)",
+        "mrm2_batch_pd_col_val": "treegov_leaf_id, treegov_pd, treegov_pd_vector",
         "mrm2_batch_row_fp": "Model Fingerprint",
         "mrm2_cc_champion_tree": "Champion Tree:",
         "mrm2_cc_challenger_tree": "Challenger Tree:",
@@ -1295,7 +1319,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "mrm2_ecl_lgd_ead_label": "LGD / EAD Columns:",
         "mrm2_ecl_lgd_ead_value": (
-            "lgd, ead (plus exposure_id, days_past_due, pd_initial in portfolio CSV)"
+            "lgd, ead (plus exposure_id, days_past_due, pd_initial in portfolio file)"
         ),
         "mrm2_ecl_col_segment": "IFRS 9 Segment / Metric",
         "mrm2_ecl_row_accounts": "Total Portfolio Accounts",
@@ -1329,7 +1353,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "defvar_metadata_locked": (
             "Measurement level is locked for active Weight / Population role columns."
         ),
-        "defvar_btn_intervals": "Intervals...",
+        "defvar_btn_intervals": "Intervals",
         "defvar_intervals_enabled_tip": (
             "Configure custom CHAID continuous binning cutpoints."
         ),
@@ -1371,13 +1395,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "wiz2_s3_none_warning": (
             "UNVALIDATED — 100% Training: No internal OOS or CV split will be created "
-            "(n_test = 0). Evaluate OOS will be disabled; load an external OOT cohort "
+            "(n_test = 0). Evaluate Out-of-Sample (OOS) will be disabled; load an external OOT cohort "
             "for independent MRM validation."
         ),
         "unvalidated_badge": "UNVALIDATED — 100% Training",
         "unvalidated_hud_tip": (
-            "Model trained on 100% Training (n_test = 0). Evaluate OOS is disabled; "
-            "Load OOT remains available for external validation."
+            "Model trained on 100% Training (n_test = 0). Evaluate Out-of-Sample (OOS) is disabled; "
+            "Load Out-of-Time Cohort (OOT) remains available for external validation."
         ),
         "unvalidated_summary_banner": (
             "UNVALIDATED — 100% Training (n_test = 0): No internal OOS/CV validation "
@@ -1391,7 +1415,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "act_evaluate_oos_unvalidated_tip": (
             "Disabled: model trained without internal validation (100% Training). "
-            "Use Load OOT for external validation."
+            "Use Load Out-of-Time Cohort (OOT) for external validation."
         ),
         # --- Phase 9.2B: DEC-56, DEC-57, DEC-58 ---
         "univariate_col_select": "Select",
@@ -1415,7 +1439,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_btn_select_none": "None",
         "uni_btn_select_top_n": "Top N",
         "uni_btn_open_selected": "Open Selected Tree(s) in Workbench",
-        "uni_btn_export_features": "Export Features...",
+        "uni_btn_export_features": "Export Features",
         "uni_selected_count_fmt": "{n} selected",
         "uni_banner_oos": (
             "Evaluation basis: OOS Holdout — metrics computed on the out-of-sample test partition."
@@ -1439,7 +1463,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_exp_status_done_fmt": "Exported univariate features to {name} ({n} rows).",
         "uni_exp_title": "Export Univariate Features",
         "uni_exp_banking_notice": (
-            "Prudential vs. PIT Separation (BANKING): pd_<var> and logit_pd_<var> embed "
+            "Prudential vs. PIT Separation (BANKING): the exported columns (prefixes pd and logit_pd) embed "
             "Jeffreys smoothing and the BCBS CRE 32.4 prudential PD floor (>= 0.0005), "
             "suitable for rank-ordering and scorecard features — distinct from unfloored "
             "IFRS 9 Point-in-Time (PIT) PDs."
@@ -1455,10 +1479,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "uni_exp_pred_summary_fmt": "{n} predictor(s) selected: {names}",
         "uni_exp_grp_columns": "Columns to Export (Training-fitted, zero leakage)",
-        "uni_exp_col_pd": "pd_<var> — Governed Leaf PD",
-        "uni_exp_col_node": "node_<var> — Terminal Node ID",
-        "uni_exp_col_bin": "bin_<var> — Segment Label",
-        "uni_exp_col_logit_pd": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
+        "uni_exp_col_pd": "Segment PD (prefix pd)",
+        "uni_exp_col_node": "Terminal Node ID (prefix node)",
+        "uni_exp_col_bin": "Segment Label (prefix bin)",
+        "uni_exp_col_logit_pd": "PD Logit — ln(p / (1 - p)) (prefix logit_pd)",
         "uni_exp_col_logit_pd_tip": (
             "Computes finite log-odds ln(p / (1 - p)) for binary logistic regression "
             "without emitting +/-inf."
@@ -1472,8 +1496,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_exp_col_target": "Include target column",
         "uni_exp_grp_scope": "Row Scope",
         "uni_exp_scope_train": "Training",
-        "uni_exp_scope_test": "Testing",
-        "uni_exp_scope_oot": "OOT",
+        "uni_exp_scope_test": "Testing (OOS)",
+        "uni_exp_scope_oot": "Out-of-Time (OOT)",
         "uni_exp_scope_all": "All (with partition_split)",
         "uni_exp_include_oot_in_all": "Include loaded OOT rows in All",
         "uni_exp_scope_test_disabled_tip": "Testing is available only under Holdout validation.",
@@ -1545,9 +1569,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_rule_fmt_markdown": "Markdown",
         "uni_btn_copy_rule": "Copy Rule",
         "uni_btn_export_bins": "Export Bins (CSV)",
-        "uni_btn_bulk_rules": "Bulk Rules...",
+        "uni_btn_bulk_rules": "Bulk Rules",
         "uni_bulk_copy_fmt": "Copy {fmt} Bundle",
-        "uni_bulk_save_fmt": "Save {fmt} Bundle...",
+        "uni_bulk_save_fmt": "Save {fmt} Bundle",
         "uni_export_bins_title": "Export Univariate Bins (CSV)",
         "uni_save_bulk_rules_title": "Save Univariate Rules Bundle",
         "uni_filter_python": "Python Scripts (*.py)",
@@ -1663,12 +1687,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "term_custom_uni_gov_tooltip": (
             "CUSTOM (Non-regulatory): custom smoothing or floor settings."
         ),
-        "term_banking_uni_exp_col_pd": "pd_<var> — Governed Leaf PD",
-        "term_research_uni_exp_col_pd": "p_<var> — Raw Leaf Probability",
-        "term_custom_uni_exp_col_pd": "p_<var> — Leaf Probability (custom)",
-        "term_banking_uni_exp_col_logit": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
-        "term_research_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
-        "term_custom_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
+        "term_banking_uni_exp_col_pd": "Segment PD (prefix pd)",
+        "term_research_uni_exp_col_pd": "Raw Leaf Probability (prefix p)",
+        "term_custom_uni_exp_col_pd": "Leaf Probability (prefix p)",
+        "term_banking_uni_exp_col_logit": "PD Logit — ln(p / (1 - p)) (prefix logit_pd)",
+        "term_research_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefix logit)",
+        "term_custom_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefix logit)",
         # Phase 9.3 (DEC-66..71) — Dynamic Advanced Options, 1-SE Pruning & Weight Stratification
         "wiz2_adv_tab_stopping": "Stopping Rules",
         "wiz2_adv_tab_chaid": "CHAID",
@@ -1710,8 +1734,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_adv_priors_adj_costs": "Adjust priors using misclassification costs (altered priors)",
         "wiz2_adv_priors_adj_costs_tip": "Compute Breiman altered priors pi'(j) proportional to C(j) * pi(j) from the active cost matrix.",
         "wiz2_adv_priors_adj_costs_disabled_tip": "Configure a non-uniform misclassification cost matrix in the Costs tab to enable altered priors.",
-        "wiz2_adv_costs_scope_growth": "Observed (rows) × Predicted (columns). Active in split growth, pruning, and terminal assignment. Non-uniform costs are hashed into SHA-256 params_fingerprint.",
-        "wiz2_adv_costs_scope_terminal": "Observed (rows) × Predicted (columns). Applied to minimum-expected-cost terminal assignment (does not alter CHAID split statistics). Non-uniform costs are hashed into SHA-256 params_fingerprint.",
+        "wiz2_adv_costs_scope_growth": "Observed (rows) × Predicted (columns). Active in split growth, pruning, and terminal assignment. Non-uniform costs are hashed into the SHA-256 fingerprint.",
+        "wiz2_adv_costs_scope_terminal": "Observed (rows) × Predicted (columns). Applied to minimum-expected-cost terminal assignment (does not alter CHAID split statistics). Non-uniform costs are hashed into the SHA-256 fingerprint.",
         "wiz2_adv_costs_symmetric": "Symmetric",
         "wiz2_adv_costs_copy_upper": "Copy Upper → Lower",
         "wiz2_adv_costs_copy_lower": "Copy Lower → Upper",
@@ -1724,7 +1748,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s3_stratify_disabled_no_weight_tip": "Select a sample weight column in Step 2 to enable weighted mass stratification.",
         "wiz2_s3_stratify_disabled_none_tip": "Stratification is not applicable when Validation Scheme is 'No validation (100% Training)'.",
         "wiz2_s3_stratify_active_tip": "Balance train/test or CV folds by physical row count or by cumulative sample weight mass.",
-        "menu_model_grow_and_prune": "Grow Tree and Prune (1-SE)...",
+        "menu_model_grow_and_prune": "Grow Tree and Prune (1-SE)",
         "act_grow_prune_unsupported_engine_tip": "Automated 1-SE pruning is available only for C&RT and QUEST engines.",
         "act_grow_prune_unvalidated_tip": "Automated 1-SE pruning requires Holdout or K-Fold CV validation (disabled for 100% Training).",
         "prune_btn_auto_se": "Auto-Prune (m-SE)",
@@ -1767,14 +1791,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_tree_remove_one_level": "Remove Tree One Level",
         "menu_tree_grow_branch": "Grow Branch",
         "menu_tree_remove_branch": "Remove Branch",
-        "menu_tree_select_surrogate": "Select Surrogate...",
+        "menu_tree_select_surrogate": "Select Surrogate",
         "menu_tree_move_left": "Move Node Left",
         "menu_tree_move_right": "Move Node Right",
         "ctx_grow_one_level": "Grow Node One Level",
         "ctx_grow_branch": "Grow Branch",
-        "ctx_select_predictor": "Select Predictor...",
-        "ctx_select_surrogate": "Select Surrogate...",
-        "ctx_define_split": "Define Split...",
+        "ctx_select_predictor": "Select Predictor",
+        "ctx_select_surrogate": "Select Surrogate",
+        "ctx_define_split": "Define Split",
         "ctx_move_left": "Move Node Left",
         "ctx_move_right": "Move Node Right",
         "ctx_edit_locked_tip": "Switch to Training sample to perform structural edits.",
@@ -1865,7 +1889,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "iedit_grow_no_split_body": (
             "The node could not be split automatically under the current "
             "stopping criteria ({detail}).\n\n"
-            "Use 'Select Predictor...' or 'Define Split...' to force an "
+            "Use 'Select Predictor' or 'Define Split' to force an "
             "analytical split manually."
         ),
         "iedit_grow_reason_rama_insuficiente": "insufficient observations to meet minimum branch size",
@@ -1974,15 +1998,15 @@ _STRINGS: dict[str, dict[str, str]] = {
             "before regulatory reporting."
         ),
         "mrm2_ecl_csv_hint": (
-            "Select a scored portfolio CSV containing pd_current, lgd, ead, exposure_id, "
+            "Select a scored portfolio tabular file containing pd_current, lgd, ead, exposure_id, "
             "days_past_due, and pd_initial to enable Calculate."
         ),
         "mrm2_cc_empty_hint": (
             "Configure Champion, Challenger, and evaluation dataset above, then click Execute "
             "to compute comparative discrimination and calibration metrics."
         ),
-        "wiz2_s1_btn_configure_pop_ok": "Included Categories...",
-        "wiz2_s1_btn_configure_pop_ok_fmt": "Included Categories ({sel}/{total})...",
+        "wiz2_s1_btn_configure_pop_ok": "Included Categories",
+        "wiz2_s1_btn_configure_pop_ok_fmt": "Included Categories ({sel}/{total})",
         "wiz2_pop_dlg_title": "Population Filter — Included Categories",
         "wiz2_pop_dlg_search_placeholder": "Search values...",
         "wiz2_pop_dlg_select_all": "Select All",
@@ -1996,7 +2020,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "iedit_ord_col_n": "n",
         "iedit_ord_col_group": "Group",
         "iedit_ord_col_cut_below": "Cut Below",
-        "mrm2_cc_btn_export_report": "Export Report...",
+        "mrm2_cc_btn_export_report": "Export Report",
         "mrm2_cc_export_dialog_title": "Export Comparison Report",
         "mrm2_cc_export_filter": "CSV Report (*.csv);;Markdown Report (*.md)",
         "node_tip_predicted": "Predicted",
@@ -2065,7 +2089,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dec81_gg_banking_interventions": "MRM justification is mandatory (category plus a reason of at least 10 characters) and is stored in the audit trail.",
         "dec81_gg_research_interventions": "Justification is optional (category defaults to Other); interventions are still recorded.",
         "dec81_gg_footer": "Models loaded from external or legacy artifacts that relax BANKING invariants are shown as CUSTOM (non-regulatory) and flagged with an amber banner.",
-        "menu_help_academic_refs": "Academic & Regulatory References...",
+        "menu_help_academic_refs": "Academic & Regulatory References",
         "dec81_ar_title": "Academic & Regulatory References",
         "dec81_ar_intro": "Primary sources behind the algorithms, statistics and governance controls. Links open the official DOI or publisher page in your browser.",
         "dec81_ar_search_placeholder": "Filter references (author, year, topic)...",
@@ -2090,12 +2114,37 @@ _STRINGS: dict[str, dict[str, str]] = {
         "gains_copy_chart_roc": "ROC Curve",
         "gains_copy_chart_response": "Response Rate",
         "gains_copy_chart_lift": "Lift",
-        "explorer_ctx_rename_project": "Rename Project...",
-        "explorer_ctx_save_project_as": "Save Project As...",
+        "explorer_ctx_rename_project": "Rename Project",
+        "explorer_ctx_save_project_as": "Save Project As",
         "dlg_rename_project_title": "Rename Project",
         "dlg_rename_project_label": "Project name:",
         "dlg_rename_project_err_empty": "Project name cannot be empty.",
         "dlg_rename_project_err_max_len": "Project name must be at most {max_len} characters.",
+        "node_card_title_fmt": "Node {id}",
+        "node_card_col_category": "Category",
+        "uni_no_split_1_leaf": "No split (1 leaf)",
+        "v2p_alert_none": "None",
+        "v2p_alert_warning": "Warning",
+        "v2p_alert_critical": "Critical",
+        "v2p_sum_rpt_target_class_fmt": "{target} (class={cls})",
+        "v2p_sum_scheme_holdout": "Holdout",
+        "v2p_sum_scheme_cv": "Cross-validation (CV)",
+        "v2p_sum_scheme_none": "No validation",
+        "v2p_gov_label_banking": "BANKING — MRM Validated",
+        "v2p_gov_label_research": "RESEARCH — Exploratory (Non-prudential)",
+        "v2p_gov_label_custom_fmt": "CUSTOM — Non-regulatory ({details})",
+        "menu_help_user_manual": "User Manual",
+        "dec87_manual_title": "TreeGov User Manual",
+        "dec87_manual_search_placeholder": "Search manual (e.g. Gini, PSI, CHAID, MCP)...",
+        "dec87_manual_btn_prev": "Previous",
+        "dec87_manual_btn_next": "Next",
+        "dec87_manual_matches_fmt": "{n} matches",
+        "dec87_manual_matches_none": "No matches",
+        "dec87_manual_btn_open_browser": "Open in Browser",
+        "dec87_manual_toc_header": "Contents",
+        "dec87_manual_browser_fallback_title": "Offline User Manual",
+        "dec87_manual_browser_fallback_body": "The system could not open the browser automatically. The offline HTML5 manual was saved to:\n{path}",
+        "dec87_manual_doc_link_notice": "Reference document '{name}' is available in the TreeGov documentation repository.",
     },
     "es": {
         "window_title": "TreeGov — Risk Segmentation Workbench",
@@ -2107,20 +2156,20 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_tree": "Árbol",
         "menu_window": "Ventana",
         "menu_help": "Ayuda",
-        "menu_file_new_wizard": "Asistente de nuevo modelo...",
-        "menu_file_open": "Abrir dataset...",
+        "menu_file_new_wizard": "Asistente de nuevo modelo",
+        "menu_file_open": "Abrir dataset",
         "menu_file_exit": "Salir",
         "menu_edit_undo": "Deshacer",
-        "menu_format_node_display": "Presentación de nodos...",
-        "menu_analysis_var_types": "Definir tipos de variable...",
+        "menu_format_node_display": "Presentación de nodos",
+        "menu_analysis_var_types": "Definir tipos de variable",
         "menu_window_tile": "Mosaico",
         "menu_model_train": "Entrenar",
-        "menu_model_evaluate_oos": "Evaluar OOS",
-        "menu_model_view_cv": "Ver CV",
+        "menu_model_evaluate_oos": "Evaluar muestra de prueba (OOS)",
+        "menu_model_view_cv": "Ver validación cruzada (CV)",
         "cv_report_title": "Reporte de validación cruzada",
         "cv_report_fold_header": "Métricas por fold",
-        "menu_model_load_oot": "Cargar cohorte OOT...",
-        "menu_model_prune": "Podar Árbol...",
+        "menu_model_load_oot": "Cargar cohorte fuera de tiempo (OOT)",
+        "menu_model_prune": "Podar Árbol",
         "prune_dialog_title": "Podar Árbol (Coste-Complejidad)",
         "prune_col_alpha": "Alpha",
         "prune_col_terminal_nodes": "Nodos terminales",
@@ -2200,7 +2249,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_subtitle_multiclass": (
             "Elija un objetivo multiclase y al menos un predictor."
         ),
-        "step2_target_label": "Objetivo (binario 0/1):",
+        "step2_target_label": "Variable objetivo:",
         "step2_target_placeholder": "— Seleccione columna target —",
         "step2_available": "Predictores disponibles",
         "step2_selected": "Predictores seleccionados",
@@ -2253,6 +2302,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wizard_population_ok_col_value": "Valor",
         "wizard_population_ok_col_count": "Filas",
         "wizard_population_ok_col_ok": "Incluida",
+        "wizard_train_error_title": "Error al entrenar el modelo",
+        "wizard_train_error_body": (
+            "No se pudo entrenar el árbol de decisión con la configuración seleccionada:\n\n{error}"
+        ),
         "step3_title": "Paso 3 — Esquema de validación",
         "step3_subtitle": "Partición holdout estratificada (Hamilton-Hare).",
         "step3_scheme_none": "Sin validación (100% entrenamiento)",
@@ -2290,7 +2343,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step4_pd_floor": "PD floor",
         "step4_summary_label": "Resumen",
         "step4_summary_engine": "Motor",
-        "step4_advanced_options": "Opciones avanzadas...",
+        "step4_advanced_options": "Opciones avanzadas",
         "adv_dialog_title": "Opciones avanzadas",
         "adv_tab_stopping": "Reglas de parada",
         "adv_tab_chaid": "CHAID",
@@ -2317,7 +2370,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step4_min_child_weight": "Peso mínimo por rama (masa ponderada)",
         "step4_min_child_weight_hint": "Poner 0 para desactivar. Solo aplica si se declara una columna de pesos en el Paso 2.",
         "dlg_open_dataset_title": "Abrir dataset",
-        "dlg_open_dataset_filter": "Archivos CSV (*.csv)",
+        "dlg_open_dataset_filter": (
+            "Archivos de datos tabulares (*.csv *.csv.gz *.tsv *.txt *.xlsx *.parquet *.feather);;"
+            "CSV / Texto (*.csv *.csv.gz *.tsv *.txt);;"
+            "Excel (*.xlsx);;"
+            "Parquet / Feather (*.parquet *.feather)"
+        ),
         "msg_model_trained": "Modelo entrenado: {method} ({n} nodos)",
         "msg_error_title": "TreeGov — Error",
         # --- Phase 2.2: interactive tree viewer ---
@@ -2465,7 +2523,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "reports_sum_auc": "AUC",
         "reports_sum_gini": "Gini",
         # --- Phase 2.4.c.2.c: HTML export ---
-        "reports_export_save": "Guardar como...",
+        "reports_export_save": "Guardar como",
         "reports_export_close": "Cerrar",
         "reports_export_saved_title": "Exportación exitosa",
         "reports_export_saved_body": "HTML guardado en:\n{path}",
@@ -2473,7 +2531,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "reports_export_error_body": "No se pudo guardar el archivo:\n{error}",
         "reports_export_file_filter": "Archivos HTML (*.html)",
         "reports_export_default_filename": "treegov_report.html",
-        "reports_export_hint": "Vista previa abajo. Use 'Guardar como...' para guardar el archivo.",
+        "reports_export_hint": "Vista previa abajo. Use 'Guardar como' para guardar el archivo.",
         "reports_export_empty": "Nada que exportar. Entrene un modelo primero.",
         "reports_export_doc_title": "Reporte TreeGov",
         "reports_matrix_accuracy": "Exactitud",
@@ -2496,13 +2554,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         "step2_btn_move_all": "Mover todos",
         "step2_btn_move_back_all": "Devolver todos",
         # --- Phase 6: batch scoring and Champion-Challenger ---
-        "menu_analysis_batch": "Puntuación por Lotes...",
-        "menu_analysis_cc": "Campeón-Retador...",
+        "menu_analysis_batch": "Puntuación por lotes",
+        "menu_analysis_cc": "Comparación Campeón-Retador",
         # --- Phase 7: IFRS 9 / ECL ---
-        "menu_analysis_ecl": "IFRS 9 / ECL...",
+        "menu_analysis_ecl": "Pérdida Crediticia Esperada (IFRS 9 / ECL)",
         "ecl_dlg_title": "Cálculo IFRS 9 / ECL",
-        "ecl_input_csv": "CSV de scoring:",
-        "ecl_input_dialog_title": "Seleccionar CSV de scoring",
+        "ecl_input_csv": "Archivo de cartera puntuada:",
+        "ecl_input_dialog_title": "Seleccionar archivo de cartera puntuada",
         "ecl_pd_col": "Columna de PD:",
         "ecl_eir": "Tasa EIR (%):",
         "ecl_apply_eir": "Aplicar descuento",
@@ -2526,7 +2584,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_unseen_policy": "Política de no vistos:",
         "dlg_chunksize": "Tamaño de lote:",
         "dlg_include_rules": "Incluir reglas de decisión",
-        "dlg_btn_browse": "Examinar...",
+        "dlg_btn_browse": "Examinar",
         "dlg_btn_run": "Ejecutar",
         "dlg_btn_cancel": "Cancelar",
         "dlg_col_metric": "Métrica",
@@ -2535,28 +2593,33 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dlg_col_delta": "Delta",
         # Aliases consumed by scoring_dialogs.py (kept separate from the
         # menu contract above so both public naming schemes remain stable).
-        "scoring_btn_browse": "Examinar...",
+        "scoring_btn_browse": "Examinar",
         "scoring_btn_execute": "Ejecutar",
-        "scoring_csv_filter": "Archivos CSV (*.csv)",
+        "scoring_csv_filter": (
+            "Archivos de datos tabulares (*.csv *.csv.gz *.tsv *.txt *.xlsx *.parquet *.feather);;"
+            "CSV / Texto (*.csv *.csv.gz *.tsv *.txt);;"
+            "Excel (*.xlsx);;"
+            "Parquet / Feather (*.parquet *.feather)"
+        ),
         "scoring_policy_label": "Política de no vistos:",
         "unseen_policy_exclude": "Excluir categorías no vistas",
         "unseen_policy_error": "Lanzar error con categorías no vistas",
         "unseen_policy_majority": "Usar fallback de mayoría",
         "batch_dialog_title": "Puntuación por Lotes",
-        "batch_input_label": "CSV de entrada:",
-        "batch_output_label": "CSV de salida:",
+        "batch_input_label": "Archivo de entrada:",
+        "batch_output_label": "Archivo de salida:",
         "batch_chunksize_label": "Tamaño de lote:",
         "batch_include_rules_label": "Incluir reglas de decisión",
-        "batch_input_dialog_title": "Seleccionar CSV de entrada",
-        "batch_output_dialog_title": "Seleccionar CSV de salida",
+        "batch_input_dialog_title": "Seleccionar archivo de entrada",
+        "batch_output_dialog_title": "Seleccionar archivo de salida",
         "batch_success_title": "Puntuación por lotes completada",
         "batch_success_body": (
             "Salida: {output}\nTotal: {total}\nPuntuadas: {scored}\n"
             "Excluidas: {excluded}\nFallbacks a mayoría: {fallbacks}"
         ),
         "cc_dialog_title": "Campeón-Retador",
-        "cc_eval_label": "CSV de evaluación:",
-        "cc_eval_dialog_title": "Seleccionar CSV de evaluación",
+        "cc_eval_label": "Archivo de evaluación:",
+        "cc_eval_dialog_title": "Seleccionar archivo de evaluación",
         "cc_engine_label": "Motor del retador:",
         "cc_target_label": "Columna objetivo:",
         "cc_weight_label": "Columna de pesos:",
@@ -2569,12 +2632,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "cc_col_metric": "Métrica",
         "cc_col_champion": "Campeón",
         "cc_col_challenger": "Retador",
-        "cc_col_delta": "Delta",
+        "cc_col_delta": "Delta (Retador − Campeón)",
         "cc_result_summary": (
             "Campeón: {champion}\nRetador: {challenger}\n"
             "Filas enrutables comunes: {common}"
         ),
-        "menu_analysis_univariate": "Estudio Univariado (Cribado masivo)...",
+        "menu_analysis_univariate": "Estudio Univariado (Cribado masivo)",
         "univariate_title": "Árboles Univariados",
         "univariate_col_predictor": "Predictor",
         "univariate_col_gini": "Gini",
@@ -2595,8 +2658,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "el Manual Override Log y alterará el fingerprint del modelo. "
             "¿Continuar?"
         ),
-        "menu_tree_select_predictor": "Seleccionar Predictor...",
-        "menu_tree_define_split": "Definir División...",
+        "menu_tree_select_predictor": "Seleccionar Predictor",
+        "menu_tree_define_split": "Definir División",
         "override_title": "Registro de Intervenciones Manuales",
         "override_empty": "No se han aplicado intervenciones manuales.",
         "override_col_time": "Hora",
@@ -2629,18 +2692,18 @@ _STRINGS: dict[str, dict[str, str]] = {
         "term_banking_menu_validation": "Validación y MRM",
         "term_research_menu_validation": "Análisis",
         "term_custom_menu_validation": "Análisis (No reg.)",
-        "term_banking_act_oot": "Cargar cohorte OOT...",
-        "term_research_act_oot": "Evaluación fuera de tiempo...",
-        "term_custom_act_oot": "Evaluación OOT (No reg.)...",
-        "term_banking_act_batch": "Scoring por lotes...",
-        "term_research_act_batch": "Predicción por lotes...",
-        "term_custom_act_batch": "Predicción por lotes (No reg.)...",
-        "term_banking_act_cc": "Campeón-Retador...",
-        "term_research_act_cc": "Comparación de modelos...",
-        "term_custom_act_cc": "Comparación de modelos (No reg.)...",
-        "term_banking_act_audit_trail": "Ver bitácora de auditoría (Overrides)...",
-        "term_research_act_audit_trail": "Historial de ediciones manuales...",
-        "term_custom_act_audit_trail": "Bitácora de ediciones (No reg.)...",
+        "term_banking_act_oot": "Cargar cohorte fuera de tiempo (OOT)",
+        "term_research_act_oot": "Evaluación fuera de tiempo",
+        "term_custom_act_oot": "Evaluación OOT (No reg.)",
+        "term_banking_act_batch": "Puntuación por lotes",
+        "term_research_act_batch": "Predicción por lotes",
+        "term_custom_act_batch": "Predicción por lotes (No reg.)",
+        "term_banking_act_cc": "Comparación Campeón-Retador",
+        "term_research_act_cc": "Comparación de modelos",
+        "term_custom_act_cc": "Comparación de modelos (No reg.)",
+        "term_banking_act_audit_trail": "Ver bitácora de auditoría",
+        "term_research_act_audit_trail": "Historial de ediciones manuales",
+        "term_custom_act_audit_trail": "Bitácora de ediciones (No reg.)",
         "term_banking_stab_low": "ESTABLE",
         "term_research_stab_low": "Cambio bajo",
         "term_custom_stab_low": "Cambio bajo (No reg.)",
@@ -2662,9 +2725,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_view_explorer": "Explorador del Proyecto",
         "menu_view_treemap": "Mapa del Árbol",
         "menu_view_dataviewer": "Visor de Datos",
-        "menu_file_export_sql": "Exportar SQL...",
-        "menu_file_export_python": "Exportar Python...",
-        "menu_file_export_markdown": "Exportar Markdown...",
+        "menu_file_export_sql": "Exportar SQL",
+        "menu_file_export_python": "Exportar Python",
+        "menu_file_export_markdown": "Exportar Markdown",
         "export_sql_dialog_title": "Exportar SQL",
         "export_python_dialog_title": "Exportar Python",
         "export_markdown_dialog_title": "Exportar Markdown",
@@ -2686,7 +2749,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "rules_empty": "Entrene un modelo para ver las reglas.",
         "rules_btn_refresh": "Actualizar",
         "rules_btn_copy": "Copiar",
-        "rules_btn_export": "Exportar…",
+        "rules_btn_export": "Exportar",
         "rules_export_title": "Exportar reglas",
         "rules_export_saved": "Reglas guardadas en:\n{path}",
         "rules_export_error": "No se pudo guardar el archivo:\n{error}",
@@ -2713,10 +2776,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_field_scheme": "Esquema:",
         "summary_field_train_frac": "Fracción de entrenamiento:",
         "summary_field_seed": "Semilla:",
-        "summary_field_cv_k": "Folds de validación cruzada:",
+        "summary_field_cv_k": "Pliegues de validación cruzada (CV):",
         "summary_field_n_train": "Filas de entrenamiento:",
         "summary_field_n_test": "Filas de prueba:",
-        "summary_field_n_oot": "Filas OOT:",
+        "summary_field_n_oot": "Filas fuera de tiempo (OOT):",
         "summary_field_n_excluded_population": (
             "Filas excluidas por población:"
         ),
@@ -2731,7 +2794,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "summary_empty": "Entrene un modelo para ver el resumen.",
         "summary_btn_refresh": "Actualizar",
         "summary_btn_copy": "Copiar",
-        "summary_btn_export": "Exportar…",
+        "summary_btn_export": "Exportar",
         "summary_export_title": "Exportar resumen",
         "summary_export_saved": "Resumen guardado en:\n{path}",
         "summary_export_error": "No se pudo guardar el archivo:\n{error}",
@@ -2739,7 +2802,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "data_viewer_partition_label": "Partición:",
         "data_viewer_partition_train": "Entrenamiento",
         "data_viewer_partition_oos": "Prueba (OOS)",
-        "data_viewer_partition_oot": "OOT",
+        "data_viewer_partition_oot": "Fuera de tiempo (OOT)",
         "data_viewer_partition_all": "Todas las filas",
         "data_viewer_node_hint": "Filas del nodo {node_id}",
         "data_viewer_node_empty": (
@@ -2771,10 +2834,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "gains_chart_tooltip_roc_fmt": "{node}\nFPR: {fpr}\nTPR: {tpr}",
         # --- Phase 8.0 (Ola 2A): Shell v2 menus, banners, locks, and badges ---
         "menu_file_new_project": "Nuevo proyecto",
-        "menu_file_open_project": "Abrir proyecto...",
+        "menu_file_open_project": "Abrir proyecto",
         "menu_file_save_project": "Guardar proyecto",
-        "menu_file_save_project_as": "Guardar proyecto como...",
-        "menu_file_new_tree": "Nuevo árbol...",
+        "menu_file_save_project_as": "Guardar proyecto como",
+        "menu_file_new_tree": "Nuevo árbol",
         "menu_file_export": "Exportar",
         "menu_file_revert_project": "Revertir a lo guardado",
         "menu_edit_redo": "Rehacer",
@@ -2783,7 +2846,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_edit_find_node": "Buscar nodo",
         "menu_edit_select_terminal": "Seleccionar nodos terminales",
         "menu_edit_select_terminal_all": "Todos los nodos terminales",
-        "menu_edit_select_terminal_rule": "Por regla / Top-N...",
+        "menu_edit_select_terminal_rule": "Por regla / Top-N",
         "menu_edit_clear_selection": "Limpiar selección",
         "menu_view_node": "Nodo",
         "act_node_table": "Solo tabla",
@@ -2799,8 +2862,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "defvar_pick_label": "Variable:",
         "menu_view_sample": "Muestra",
         "menu_view_sample_train": "Entrenamiento",
-        "menu_view_sample_test": "Prueba",
-        "menu_view_sample_oot": "OOT",
+        "menu_view_sample_test": "Prueba (OOS)",
+        "menu_view_sample_oot": "Fuera de tiempo (OOT)",
         "menu_view_orientation": "Orientación",
         "menu_view_orient_td": "Arriba hacia abajo",
         "menu_view_orient_lr": "Izquierda a derecha",
@@ -2811,9 +2874,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_view_panel_project_map": "Proyecto y mapa",
         "menu_view_panel_hud": "Inspector y HUD de gobernanza",
         "menu_view_reset_layout": "Restablecer diseño",
-        "menu_view_format_active": "Formato de vista activa...",
-        "menu_tree_define_variable": "Definir variable...",
-        "menu_tree_advanced_options": "Opciones avanzadas...",
+        "menu_view_format_active": "Formato de vista activa",
+        "menu_tree_define_variable": "Definir variable",
+        "menu_tree_advanced_options": "Opciones avanzadas",
         "menu_window_close_active": "Cerrar esta pestaña",
         "menu_window_close_others": "Cerrar todas menos esta",
         "menu_window_next_tree": "Árbol siguiente",
@@ -2828,8 +2891,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "({invariants}). No apto para reporte BCBS / IFRS 9."
         ),
         "banner_custom_details": "Ver detalles",
-        "sample_lock_testing": "Prueba (Solo lectura)",
-        "sample_lock_oot": "OOT (Solo lectura)",
+        "sample_lock_testing": "Prueba (OOS) — Solo lectura",
+        "sample_lock_oot": "Fuera de tiempo (OOT) — Solo lectura",
         "sample_lock_banner": (
             "Muestra de solo lectura activa ({sample}): las ediciones "
             "estructurales del árbol están bloqueadas."
@@ -2930,13 +2993,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "dlg_close_others_body": "¿Cerrar los otros {n} árboles del proyecto?",
         "file_filter_tgproj": "Proyecto TreeGov (*.tgproj)",
-        "menu_export_model": "Modelo (XML/JSON)...",
-        "menu_export_tree_html": "Árbol (HTML5)...",
-        "menu_export_gains": "Tabla de ganancias (CSV/TSV)...",
-        "menu_export_chart": "Gráfico de ganancias (PNG/SVG)...",
-        "menu_export_risk": "Tabla de riesgos...",
-        "menu_export_rules": "Reglas (SQL/Python/Decisión)...",
-        "menu_export_summary": "Resumen (Markdown/HTML)...",
+        "menu_export_model": "Modelo (XML/JSON)",
+        "menu_export_tree_html": "Árbol (HTML5)",
+        "menu_export_gains": "Tabla de ganancias (CSV/TSV)",
+        "menu_export_chart": "Gráfico de ganancias (PNG/SVG)",
+        "menu_export_risk": "Tabla de riesgos",
+        "menu_export_rules": "Reglas (SQL/Python/Decisión)",
+        "menu_export_summary": "Resumen (Markdown/HTML)",
         "menu_cycle_focus": "Alternar foco",
         "tree_col_node": "Nodo",
         "tree_col_depth": "Profundidad",
@@ -3025,16 +3088,16 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s1_role_population": "Población",
         "wiz2_s1_role_predictor": "Predictor",
         "wiz2_s1_role_ignored": "Ignorada",
-        "wiz2_s1_btn_define": "Definir Variable...",
+        "wiz2_s1_btn_define": "Definir Variable",
         "wiz2_s1_low_card_banner": (
             "Revisión sugerida (REM-16): {cols} — columna(s) entera(s) de baja cardinalidad "
-            "(<= 10 únicos). Use Definir Variable... para cambiar a Ordinal/Nominal."
+            "(<= 10 únicos). Use Definir Variable para cambiar a Ordinal/Nominal."
         ),
         "wiz2_s1_low_card_badge": "{n} únicos (revisar)",
         "wiz2_s1_target_too_many_classes": (
             "La columna objetivo es continua o tiene más de 20 clases distintas. "
             "Seleccione un objetivo categórico/binario o cambie su nivel de medición "
-            "con Definir Variable..."
+            "con Definir Variable."
         ),
         "wiz2_s2_title": "Paso 2 — Algoritmo y Predictores",
         "wiz2_s2_subtitle": (
@@ -3114,7 +3177,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Árbol grande ({n} nodos): modelo completo renderizado sin truncamiento por auditabilidad."
         ),
         "canvas_empty_hint": "Entrene o abra un árbol de decisión para inspeccionar su estructura aquí.",
-        "ctx_prune_branch": "Podar Rama...",
+        "ctx_prune_branch": "Podar Rama",
         "ctx_prune_locked_tip": "Cambie a la muestra Entrenamiento para podar ramas.",
         "ctx_prune_leaf_tip": "Las hojas terminales no se pueden podar.",
         "ctx_inspect_cases": "Inspeccionar Casos (Visor de Datos)",
@@ -3140,8 +3203,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_gains_sub_table": "Ganancias",
         "v2p_gains_sub_charts": "Gráficos (Lift · KS · ROC)",
         "v2p_gains_sub_risks": "Riesgos",
-        "v2p_gains_sub_stability": "Estabilidad OOS / OOT",
-        "v2p_gains_btn_format": "Formato...",
+        "v2p_gains_sub_stability": "Validación y Estabilidad",
+        "v2p_gains_btn_format": "Formato",
         "v2p_gains_fmt_title": "Formato de Tabla de Ganancias",
         "v2p_gains_fmt_nodes": "Nodos (hojas terminales)",
         "v2p_gains_fmt_percentiles": "Percentiles (cubetas iguales)",
@@ -3156,7 +3219,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "CUSTOM — No regulatorio: invariantes relajadas ({invariants}). No apto para reporte BCBS / IFRS 9."
         ),
         "v2p_gains_risk_est_fmt": "Riesgo estimado: {est} · Error estándar: {se}",
-        "v2p_gains_no_oos_oot": "Ejecute Evaluar OOS o Cargar OOT para poblar métricas de estabilidad.",
+        "v2p_gains_no_oos_oot": "Ejecute Evaluar muestra de prueba (OOS) o Cargar cohorte fuera de tiempo (OOT) para poblar métricas de estabilidad.",
         "v2p_gains_col_node": "Nodo",
         "v2p_gains_col_node_n": "Nodo: n",
         "v2p_gains_col_node_pct": "Nodo: %",
@@ -3179,11 +3242,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_gains_risk_summary_fmt": (
             "Riesgo Estimado: {est}  ·  Error Estándar (SE): {se}  ·  Exactitud: {acc}"
         ),
-        "v2p_gains_stab_title": "Validación y Estabilidad OOS / OOT",
+        "v2p_gains_stab_title": "Validación Fuera de Muestra (OOS) y Fuera de Tiempo (OOT)",
         "v2p_gains_stab_col_scope": "Alcance",
         "v2p_gains_stab_col_metric": "Métrica",
         "v2p_gains_stab_col_value": "Valor",
+        "v2p_stab_scope_oos": "Prueba (OOS)",
+        "v2p_stab_scope_cv": "Validación cruzada (CV)",
+        "v2p_stab_scope_oot": "Fuera de tiempo (OOT)",
         "v2p_metric_n_test": "Observaciones de Prueba (N)",
+        "v2p_metric_n_eval_oot": "Observaciones evaluadas (N)",
         "v2p_metric_n_events": "Eventos Observados",
         "v2p_metric_auc": "ROC AUC",
         "v2p_metric_gini": "Coeficiente de Gini",
@@ -3201,15 +3268,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_metric_csi": "Índice de Estabilidad de Características (CSI)",
         "v2p_metric_csi_worst_flag": "Peor Estado CSI",
         "v2p_metric_gini_train": "Gini de Entrenamiento",
-        "v2p_metric_gini_oos": "Gini OOS",
-        "v2p_metric_gini_oot": "Gini OOT",
+        "v2p_metric_gini_oos": "Gini en Prueba (OOS)",
+        "v2p_metric_gini_oot": "Gini Fuera de tiempo (OOT)",
         "v2p_metric_gini_drop": "Caída de Gini",
-        "v2p_metric_drop_oos": "Caída de Gini (OOS)",
-        "v2p_metric_drop_oot": "Caída de Gini (OOT)",
-        "v2p_metric_alert_oos": "Alerta de Degradación OOS",
-        "v2p_metric_alert_oot": "Alerta de Degradación OOT",
+        "v2p_metric_drop_oos": "Caída de Gini en Prueba (OOS)",
+        "v2p_metric_drop_oot": "Caída de Gini Fuera de tiempo (OOT)",
+        "v2p_metric_alert_oos": "Alerta de Degradación en Prueba (OOS)",
+        "v2p_metric_alert_oot": "Alerta de Degradación Fuera de tiempo (OOT)",
         "v2p_metric_temporal_verified": "Separación Temporal Verificada",
-        "v2p_metric_n_oot": "Observaciones OOT (N)",
+        "v2p_metric_n_oot": "Observaciones Fuera de tiempo (N)",
         "v2p_metric_n_excluded": "Observaciones Excluidas",
         "v2p_metric_n_excluded_routing": "Excluidas (No Vistas / Enrutamiento)",
         "v2p_metric_n_excluded_population": "Excluidas (Filtro de Población)",
@@ -3251,9 +3318,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_sum_rpt_population": "Filtro de población",
         "v2p_sum_rpt_scheme": "Esquema de validación",
         "v2p_sum_rpt_train_frac": "Fracción de entrenamiento",
-        "v2p_sum_rpt_cv_k": "Folds CV (k)",
+        "v2p_sum_rpt_cv_k": "Pliegues de Validación Cruzada (CV)",
         "v2p_sum_rpt_seed": "Semilla aleatoria",
-        "v2p_sum_rpt_counts": "Entrenamiento / Prueba / OOT",
+        "v2p_sum_rpt_counts": "Entrenamiento / Prueba (OOS) / Fuera de tiempo (OOT)",
         "v2p_sum_rpt_excluded_pop": "Excluidos por población",
         "v2p_sum_rpt_gov_mode": "Modo de gobernanza",
         "v2p_sum_rpt_jeffreys": "Estimador de Jeffreys",
@@ -3270,7 +3337,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "v2p_rules_unseen": "Política no vistos:",
         "v2p_rules_include_audit": "Incluir Bloque de Auditoría de Gobernanza",
         "v2p_rules_copy": "Copiar Reglas",
-        "v2p_rules_export": "Exportar...",
+        "v2p_rules_export": "Exportar",
         "v2p_rules_scope_full": "Todos los nodos",
         "v2p_rules_scope_nodes": "Nodos seleccionados: {ids}",
         "v2p_rules_hdr_format": "Formato",
@@ -3305,8 +3372,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "mrm2_uni_no_cuts": "—",
         "mrm2_oot_dialog_title": "Seleccionar archivo de cohorte Out-of-Time (OOT)",
         "mrm2_oot_file_filter": (
-            "Archivos de datos (*.csv *.xlsx *.xls *.parquet);;"
-            "CSV (*.csv);;Excel (*.xlsx *.xls);;Parquet (*.parquet)"
+            "Archivos de datos tabulares (*.csv *.csv.gz *.tsv *.txt *.xlsx *.parquet *.feather);;"
+            "CSV / Texto (*.csv *.csv.gz *.tsv *.txt);;"
+            "Excel (*.xlsx);;"
+            "Parquet / Feather (*.parquet *.feather)"
+        ),
+        "mrm2_oot_error_title": "Error al cargar la cohorte fuera de tiempo (OOT)",
+        "mrm2_oot_error_body": (
+            "No se pudo cargar el archivo de cohorte fuera de tiempo (OOT) seleccionado:\n\n{error}"
         ),
         "mrm2_oot_loaded_fmt": (
             "Cohorte OOT cargada ({n} filas, PSI={psi}, estado={status})."
@@ -3337,7 +3410,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "mrm2_batch_row_coverage": "Cobertura (%)",
         "mrm2_batch_row_policy": "Política de No Vistos",
         "mrm2_batch_row_pd_col": "Columnas PD / Segmento",
-        "mrm2_batch_pd_col_val": "leaf_id, pd_1 (Probabilidad de Evento / Segmento)",
+        "mrm2_batch_pd_col_val": "treegov_leaf_id, treegov_pd, treegov_pd_vector",
         "mrm2_batch_row_fp": "Huella del Modelo",
         "mrm2_cc_champion_tree": "Árbol Campeón:",
         "mrm2_cc_challenger_tree": "Árbol Retador:",
@@ -3382,7 +3455,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "mrm2_ecl_lgd_ead_label": "Columnas LGD / EAD:",
         "mrm2_ecl_lgd_ead_value": (
-            "lgd, ead (más exposure_id, days_past_due, pd_initial en CSV de cartera)"
+            "lgd, ead (más exposure_id, days_past_due, pd_initial en archivo de cartera)"
         ),
         "mrm2_ecl_col_segment": "Segmento / Métrica IFRS 9",
         "mrm2_ecl_row_accounts": "Total de Cuentas de Cartera",
@@ -3416,7 +3489,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "defvar_metadata_locked": (
             "El nivel de medición está bloqueado para columnas activas de Peso / Población."
         ),
-        "defvar_btn_intervals": "Intervalos...",
+        "defvar_btn_intervals": "Intervalos",
         "defvar_intervals_enabled_tip": (
             "Configurar cortes personalizados de discretización continua para CHAID."
         ),
@@ -3458,13 +3531,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "wiz2_s3_none_warning": (
             "SIN VALIDAR — 100% Entrenamiento: No se creará partición interna OOS ni CV "
-            "(n_test = 0). Evaluar OOS quedará deshabilitado; cargue una cohorte OOT "
+            "(n_test = 0). Evaluar muestra de prueba (OOS) quedará deshabilitado; cargue una cohorte OOT "
             "externa para validación MRM independiente."
         ),
         "unvalidated_badge": "SIN VALIDAR — 100% Entrenamiento",
         "unvalidated_hud_tip": (
-            "Modelo entrenado con 100% Entrenamiento (n_test = 0). Evaluar OOS está "
-            "deshabilitado; Cargar OOT permanece disponible para validación externa."
+            "Modelo entrenado con 100% Entrenamiento (n_test = 0). Evaluar muestra de prueba (OOS) está "
+            "deshabilitado; Cargar cohorte fuera de tiempo (OOT) permanece disponible para validación externa."
         ),
         "unvalidated_summary_banner": (
             "SIN VALIDAR — 100% Entrenamiento (n_test = 0): No se realizó partición interna "
@@ -3478,7 +3551,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "act_evaluate_oos_unvalidated_tip": (
             "Deshabilitado: modelo entrenado sin validación interna (100% Entrenamiento). "
-            "Use Cargar OOT para validación externa."
+            "Use Cargar cohorte fuera de tiempo (OOT) para validación externa."
         ),
         # --- Phase 9.2B: DEC-56, DEC-57, DEC-58 ---
         "univariate_col_select": "Sel.",
@@ -3501,11 +3574,11 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_btn_select_all": "Todos",
         "uni_btn_select_none": "Ninguno",
         "uni_btn_select_top_n": "Top N",
-        "uni_btn_open_selected": "Abrir árbol(es) seleccionado(s) en el Workbench",
-        "uni_btn_export_features": "Exportar variables...",
+        "uni_btn_open_selected": "Abrir árbol(es) seleccionado(s) en la estación",
+        "uni_btn_export_features": "Exportar variables",
         "uni_selected_count_fmt": "{n} seleccionado(s)",
         "uni_banner_oos": (
-            "Base de evaluación: OOS Holdout — métricas calculadas sobre la partición de prueba fuera de muestra."
+            "Base de evaluación: Prueba fuera de muestra (Holdout) — métricas calculadas sobre la partición de prueba fuera de muestra."
         ),
         "uni_banner_cv": (
             "Base de evaluación: K-Fold CV — discriminación promedio fuera de fold sin fuga de datos."
@@ -3519,16 +3592,16 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "uni_bulk_open_title": "Abrir múltiples árboles univariados",
         "uni_bulk_open_body": (
-            "Está a punto de abrir {n} pestañas de árboles univariados en el Workbench. "
+            "Está a punto de abrir {n} pestañas de árboles univariados en la estación. "
             "¿Desea continuar?"
         ),
-        "uni_promoted_status_fmt": "Se abrieron {n} pestaña(s) de árbol univariado en el Workbench.",
+        "uni_promoted_status_fmt": "Se abrieron {n} pestaña(s) de árbol univariado en la estación.",
         "uni_exp_status_done_fmt": "Variables univariadas exportadas a {name} ({n} filas).",
         "uni_exp_title": "Exportar variables univariadas",
         "uni_exp_banking_notice": (
-            "Separación Prudencial vs. PIT (BANKING): pd_<var> y logit_pd_<var> incorporan "
+            "Separación Prudencial vs. PIT (BANKING): las columnas exportadas (prefijos pd y logit_pd) incorporan "
             "suavizamiento de Jeffreys y piso prudencial BCBS CRE 32.4 (>= 0.0005), aptos "
-            "para ordenamiento y scorecard — distintos de PDs contables Point-in-Time (PIT) bajo NIIF 9."
+            "para ordenamiento y scorecard — distintos de PD contables Point-in-Time (PIT) bajo IFRS 9."
         ),
         "uni_exp_research_notice": (
             "RESEARCH — Exploratorio (No prudencial): tasas de evento empíricas crudas "
@@ -3541,10 +3614,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "uni_exp_pred_summary_fmt": "{n} predictor(es) seleccionado(s): {names}",
         "uni_exp_grp_columns": "Columnas a exportar (ajustadas en Entrenamiento, sin fuga)",
-        "uni_exp_col_pd": "pd_<var> — PD de hoja (gobernada)",
-        "uni_exp_col_node": "node_<var> — ID de nodo terminal",
-        "uni_exp_col_bin": "bin_<var> — Etiqueta de segmento",
-        "uni_exp_col_logit_pd": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
+        "uni_exp_col_pd": "PD por segmento (prefijo pd)",
+        "uni_exp_col_node": "ID de nodo terminal (prefijo node)",
+        "uni_exp_col_bin": "Etiqueta de tramo (prefijo bin)",
+        "uni_exp_col_logit_pd": "Logit de PD — ln(p / (1 - p)) (prefijo logit_pd)",
         "uni_exp_col_logit_pd_tip": (
             "Calcula log-odds finitos ln(p / (1 - p)) para regresión logística binaria "
             "sin emitir +/-inf."
@@ -3558,8 +3631,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_exp_col_target": "Incluir columna objetivo",
         "uni_exp_grp_scope": "Alcance de filas",
         "uni_exp_scope_train": "Entrenamiento",
-        "uni_exp_scope_test": "Prueba",
-        "uni_exp_scope_oot": "OOT",
+        "uni_exp_scope_test": "Prueba (OOS)",
+        "uni_exp_scope_oot": "Fuera de tiempo (OOT)",
         "uni_exp_scope_all": "Todos (con partition_split)",
         "uni_exp_include_oot_in_all": "Incluir filas OOT cargadas en Todos",
         "uni_exp_scope_test_disabled_tip": "Prueba está disponible solo bajo validación Holdout.",
@@ -3631,9 +3704,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "uni_rule_fmt_markdown": "Markdown",
         "uni_btn_copy_rule": "Copiar regla",
         "uni_btn_export_bins": "Exportar tramos (CSV)",
-        "uni_btn_bulk_rules": "Reglas masivas...",
+        "uni_btn_bulk_rules": "Reglas masivas",
         "uni_bulk_copy_fmt": "Copiar paquete {fmt}",
-        "uni_bulk_save_fmt": "Guardar paquete {fmt}...",
+        "uni_bulk_save_fmt": "Guardar paquete {fmt}",
         "uni_export_bins_title": "Exportar tramos univariados (CSV)",
         "uni_save_bulk_rules_title": "Guardar paquete de reglas univariadas",
         "uni_filter_python": "Scripts Python (*.py)",
@@ -3740,7 +3813,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "term_custom_uni_bin_rate_col": "Tasa (%)",
         "term_banking_uni_gov_tooltip": (
             "BANKING (BCBS CRE 32.4): suavizamiento de Jeffreys + piso prudencial PD (>= 0.0005), "
-            "distinto de PDs contables Point-in-Time (PIT) bajo NIIF 9."
+            "distinto de PD contables Point-in-Time (PIT) bajo IFRS 9."
         ),
         "term_research_uni_gov_tooltip": (
             "RESEARCH (Exploratorio): tasas de evento empíricas crudas sin suavizamiento "
@@ -3749,12 +3822,12 @@ _STRINGS: dict[str, dict[str, str]] = {
         "term_custom_uni_gov_tooltip": (
             "CUSTOM (No regulatorio): parámetros personalizados de suavizamiento o piso."
         ),
-        "term_banking_uni_exp_col_pd": "pd_<var> — PD de hoja (gobernada)",
-        "term_research_uni_exp_col_pd": "p_<var> — Probabilidad de hoja (cruda)",
-        "term_custom_uni_exp_col_pd": "p_<var> — Probabilidad de hoja (custom)",
-        "term_banking_uni_exp_col_logit": "logit_pd_<var> — Log-odds ln(p / (1 - p))",
-        "term_research_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
-        "term_custom_uni_exp_col_logit": "logit_<var> — Log-odds ln(p / (1 - p))",
+        "term_banking_uni_exp_col_pd": "PD por segmento (prefijo pd)",
+        "term_research_uni_exp_col_pd": "Probabilidad de hoja cruda (prefijo p)",
+        "term_custom_uni_exp_col_pd": "Probabilidad de hoja (prefijo p)",
+        "term_banking_uni_exp_col_logit": "Logit de PD — ln(p / (1 - p)) (prefijo logit_pd)",
+        "term_research_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefijo logit)",
+        "term_custom_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefijo logit)",
         # Phase 9.3 (DEC-66..71) — Opciones Avanzadas Dinámicas, Poda 1-SE y Estratificación por Peso
         "wiz2_adv_tab_stopping": "Reglas de Parada",
         "wiz2_adv_tab_chaid": "CHAID",
@@ -3762,7 +3835,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_adv_tab_quest": "QUEST",
         "wiz2_adv_tab_engine": "Motor",
         "wiz2_adv_tab_pruning": "Poda",
-        "wiz2_adv_tab_priors": "Priors",
+        "wiz2_adv_tab_priors": "Prob. a priori",
         "wiz2_adv_tab_costs": "Costos",
         "wiz2_adv_min_parent_size": "Tamaño mínimo nodo padre:",
         "wiz2_adv_min_parent_tip": "Número mínimo de observaciones físicas requeridas en un nodo padre antes de intentar una división (>= 2).",
@@ -3796,8 +3869,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_adv_priors_adj_costs": "Ajustar priors usando costos de mala clasificación (priors alterados)",
         "wiz2_adv_priors_adj_costs_tip": "Calcula priors alterados de Breiman pi'(j) proporcionales a C(j) * pi(j) usando la matriz de costos activa.",
         "wiz2_adv_priors_adj_costs_disabled_tip": "Configure una matriz de costos no uniforme en la pestaña Costos para habilitar priors alterados.",
-        "wiz2_adv_costs_scope_growth": "Observado (filas) × Predicho (columnas). Activa en crecimiento, poda y asignación terminal. Los costos no uniformes se registran en el SHA-256 params_fingerprint.",
-        "wiz2_adv_costs_scope_terminal": "Observado (filas) × Predicho (columnas). Aplicada a asignación terminal por mínimo costo esperado (no altera estadísticos CHAID). Los costos no uniformes se registran en el SHA-256 params_fingerprint.",
+        "wiz2_adv_costs_scope_growth": "Observado (filas) × Predicho (columnas). Activa en crecimiento, poda y asignación terminal. Los costos no uniformes se registran en la huella criptográfica SHA-256.",
+        "wiz2_adv_costs_scope_terminal": "Observado (filas) × Predicho (columnas). Aplicada a asignación terminal por mínimo costo esperado (no altera estadísticos CHAID). Los costos no uniformes se registran en la huella criptográfica SHA-256.",
         "wiz2_adv_costs_symmetric": "Simétrica",
         "wiz2_adv_costs_copy_upper": "Copiar Superior → Inferior",
         "wiz2_adv_costs_copy_lower": "Copiar Inferior → Superior",
@@ -3810,7 +3883,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "wiz2_s3_stratify_disabled_no_weight_tip": "Seleccione una columna de peso en el Paso 2 para habilitar la estratificación por masa ponderada.",
         "wiz2_s3_stratify_disabled_none_tip": "La estratificación no aplica cuando el esquema es 'Sin validación (100% Entrenamiento)'.",
         "wiz2_s3_stratify_active_tip": "Equilibra train/test o pliegues CV por conteo físico de filas o por masa acumulada de pesos.",
-        "menu_model_grow_and_prune": "Crecer Árbol y Podar (1-SE)...",
+        "menu_model_grow_and_prune": "Crecer Árbol y Podar (1-SE)",
         "act_grow_prune_unsupported_engine_tip": "La poda automática 1-SE está disponible únicamente para los motores C&RT y QUEST.",
         "act_grow_prune_unvalidated_tip": "La poda automática 1-SE requiere validación Holdout o CV K-Fold (deshabilitada para 100% Entrenamiento).",
         "prune_btn_auto_se": "Auto-Podar (m-SE)",
@@ -3853,14 +3926,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_tree_remove_one_level": "Quitar Un Nivel del Árbol",
         "menu_tree_grow_branch": "Crecer Rama",
         "menu_tree_remove_branch": "Quitar Rama",
-        "menu_tree_select_surrogate": "Seleccionar Subrogado...",
+        "menu_tree_select_surrogate": "Seleccionar Subrogado",
         "menu_tree_move_left": "Mover Nodo a la Izquierda",
         "menu_tree_move_right": "Mover Nodo a la Derecha",
         "ctx_grow_one_level": "Crecer Nodo Un Nivel",
         "ctx_grow_branch": "Crecer Rama",
-        "ctx_select_predictor": "Seleccionar Predictor...",
-        "ctx_select_surrogate": "Seleccionar Subrogado...",
-        "ctx_define_split": "Definir División...",
+        "ctx_select_predictor": "Seleccionar Predictor",
+        "ctx_select_surrogate": "Seleccionar Subrogado",
+        "ctx_define_split": "Definir División",
         "ctx_move_left": "Mover Nodo a la Izquierda",
         "ctx_move_right": "Mover Nodo a la Derecha",
         "ctx_edit_locked_tip": "Cambie a la muestra Entrenamiento para realizar ediciones estructurales.",
@@ -3951,7 +4024,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "iedit_grow_no_split_body": (
             "No se pudo dividir el nodo automáticamente bajo los criterios de "
             "parada actuales ({detail}).\n\n"
-            "Utilice «Seleccionar predictor...» o «Definir división...» para "
+            "Utilice «Seleccionar predictor» o «Definir división» para "
             "aplicar un corte analítico manualmente."
         ),
         "iedit_grow_reason_rama_insuficiente": "observaciones insuficientes para cumplir el tamaño mínimo de rama",
@@ -4060,15 +4133,15 @@ _STRINGS: dict[str, dict[str, str]] = {
             "Reevalúe la validación antes de reportar."
         ),
         "mrm2_ecl_csv_hint": (
-            "Seleccione un CSV de cartera calificada con las columnas pd_current, lgd, ead, "
+            "Seleccione un archivo tabular de cartera puntuada con las columnas pd_current, lgd, ead, "
             "exposure_id, days_past_due y pd_initial para habilitar Calcular."
         ),
         "mrm2_cc_empty_hint": (
             "Configure Campeón, Retador y el conjunto de evaluación arriba y haga clic en "
             "Ejecutar para calcular las métricas comparativas."
         ),
-        "wiz2_s1_btn_configure_pop_ok": "Categorías incluidas...",
-        "wiz2_s1_btn_configure_pop_ok_fmt": "Categorías incluidas ({sel}/{total})...",
+        "wiz2_s1_btn_configure_pop_ok": "Categorías incluidas",
+        "wiz2_s1_btn_configure_pop_ok_fmt": "Categorías incluidas ({sel}/{total})",
         "wiz2_pop_dlg_title": "Filtro de población — Categorías incluidas",
         "wiz2_pop_dlg_search_placeholder": "Buscar valores...",
         "wiz2_pop_dlg_select_all": "Seleccionar todo",
@@ -4082,7 +4155,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "iedit_ord_col_n": "n",
         "iedit_ord_col_group": "Grupo",
         "iedit_ord_col_cut_below": "Corte debajo",
-        "mrm2_cc_btn_export_report": "Exportar reporte...",
+        "mrm2_cc_btn_export_report": "Exportar reporte",
         "mrm2_cc_export_dialog_title": "Exportar reporte de comparación",
         "mrm2_cc_export_filter": "Reporte CSV (*.csv);;Reporte Markdown (*.md)",
         "node_tip_predicted": "Predicho",
@@ -4151,7 +4224,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "dec81_gg_banking_interventions": "La justificación MRM es obligatoria (categoría y un motivo de al menos 10 caracteres) y se almacena en la pista de auditoría.",
         "dec81_gg_research_interventions": "La justificación es opcional (la categoría por defecto es Otra); las intervenciones se siguen registrando.",
         "dec81_gg_footer": "Los modelos cargados desde artefactos externos o heredados que relajan invariantes de BANKING se muestran como CUSTOM (no regulatorio) con un banner ámbar.",
-        "menu_help_academic_refs": "Referencias académicas y regulatorias...",
+        "menu_help_academic_refs": "Referencias académicas y regulatorias",
         "dec81_ar_title": "Referencias académicas y regulatorias",
         "dec81_ar_intro": "Fuentes primarias de los algoritmos, la estadística y los controles de gobernanza. Los enlaces abren el DOI oficial o la página del editor en su navegador.",
         "dec81_ar_search_placeholder": "Filtrar referencias (autor, año, tema)...",
@@ -4176,12 +4249,37 @@ _STRINGS: dict[str, dict[str, str]] = {
         "gains_copy_chart_roc": "Curva ROC",
         "gains_copy_chart_response": "Tasa de respuesta",
         "gains_copy_chart_lift": "Elevación (Lift)",
-        "explorer_ctx_rename_project": "Renombrar proyecto...",
-        "explorer_ctx_save_project_as": "Guardar proyecto como...",
+        "explorer_ctx_rename_project": "Renombrar proyecto",
+        "explorer_ctx_save_project_as": "Guardar proyecto como",
         "dlg_rename_project_title": "Renombrar proyecto",
         "dlg_rename_project_label": "Nombre del proyecto:",
         "dlg_rename_project_err_empty": "El nombre del proyecto no puede estar vacío.",
         "dlg_rename_project_err_max_len": "El nombre del proyecto debe tener como máximo {max_len} caracteres.",
+        "node_card_title_fmt": "Nodo {id}",
+        "node_card_col_category": "Categoría",
+        "uni_no_split_1_leaf": "Sin corte (1 hoja)",
+        "v2p_alert_none": "Ninguna",
+        "v2p_alert_warning": "Advertencia",
+        "v2p_alert_critical": "Crítica",
+        "v2p_sum_rpt_target_class_fmt": "{target} (clase={cls})",
+        "v2p_sum_scheme_holdout": "Holdout",
+        "v2p_sum_scheme_cv": "Validación cruzada (CV)",
+        "v2p_sum_scheme_none": "Sin validación",
+        "v2p_gov_label_banking": "BANKING — Validado MRM",
+        "v2p_gov_label_research": "RESEARCH — Exploratorio (No prudencial)",
+        "v2p_gov_label_custom_fmt": "CUSTOM — No regulatorio ({details})",
+        "menu_help_user_manual": "Manual de usuario",
+        "dec87_manual_title": "Manual de usuario de TreeGov",
+        "dec87_manual_search_placeholder": "Buscar en el manual (p. ej. Gini, PSI, CHAID, MCP)...",
+        "dec87_manual_btn_prev": "Anterior",
+        "dec87_manual_btn_next": "Siguiente",
+        "dec87_manual_matches_fmt": "{n} coincidencias",
+        "dec87_manual_matches_none": "Sin coincidencias",
+        "dec87_manual_btn_open_browser": "Abrir en navegador",
+        "dec87_manual_toc_header": "Contenido",
+        "dec87_manual_browser_fallback_title": "Manual de usuario sin conexión",
+        "dec87_manual_browser_fallback_body": "El sistema no pudo abrir el navegador automáticamente. El manual HTML5 sin conexión se guardó en:\n{path}",
+        "dec87_manual_doc_link_notice": "El documento de referencia '{name}' está disponible en el repositorio de documentación de TreeGov.",
     },
 }
 

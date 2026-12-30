@@ -231,7 +231,7 @@ _SHORTCUT_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         (
             "act_toggle_dock_project", "act_toggle_dock_hud",
             "act_window_close_tab", "act_window_next_tab", "act_window_prev_tab",
-            "act_cycle_focus", "act_shortcuts_help",
+            "act_cycle_focus", "act_user_manual", "act_shortcuts_help",
         ),
     ),
 )
@@ -508,7 +508,7 @@ ACADEMIC_REFERENCES: tuple[Reference, ...] = (
         _C_STATS, "Brier, G. W.", 1950,
         "Verification of forecasts expressed in terms of probability",
         "Monthly Weather Review 78(1), 1-3",
-        _DOI + "10.1175/1520-0493(1950)078<0001:VOFEIT>2.0.CO;2",
+        _DOI + "10.1175/1520-0493(1950)078%3C0001:VOFEIT%3E2.0.CO;2",
     ),
     Reference(
         _C_STATS, "Davis, J., & Goadrich, M.", 2006,
@@ -622,7 +622,8 @@ _CATEGORY_ORDER: tuple[str, ...] = (_C_CHAID, _C_CRT, _C_QUEST, _C_STATS)
 def _link(url: str) -> str:
     esc = html.escape(url, quote=True)
     if url.startswith(_DOI):
-        label = "doi:" + html.escape(url[len(_DOI):])
+        raw_doi = url[len(_DOI):].replace("%3C", "<").replace("%3E", ">")
+        label = "doi:" + html.escape(raw_doi)
     else:
         label = html.escape(tr("dec81_ar_open_source"))
     return f'<a href="{esc}">{label}</a>'

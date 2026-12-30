@@ -485,6 +485,7 @@ class WorkbenchShell(QMainWindow):
             apply_theme(theme, app); apply_palette(theme, app); app.setWindowIcon(load_brand_icon(theme=theme))
         self.retheme(theme)
         if (uni := getattr(self, "_univariate_window", None)) is not None: uni.set_theme(theme)
+        if (man := getattr(self, "_open_user_manual_dialog", None)) is not None: man.retheme(theme)
         self._settings.setValue("ui/v2/theme", theme)
         self._sync_from_coordinator()
 
@@ -505,6 +506,7 @@ class WorkbenchShell(QMainWindow):
         self._dock_left.setWindowTitle(left_title); self._dock_left_title.setText(left_title)
         self._dock_right.setWindowTitle(right_title); self._dock_right_title.setText(right_title)
         self._lbl_treemap_title.setText(tr("panel_tree_map"))
+        self._coordinator.retranslate_default_tree_names()
         self._menus.retranslate(self._mode); self._workspace.retranslate(self._mode); self._sync_from_coordinator()
 
     def _on_language_changed(self, lang: str) -> None: self.retranslate_ui(lang)

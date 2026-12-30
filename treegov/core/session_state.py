@@ -1032,7 +1032,9 @@ class Session:
             else st.population_ok_values
         )
         if population_col is not None:
-            ok_mask = df[population_col].isin(pop_ok).to_numpy()
+            ok_mask = _session_data._population_ok_mask(
+                df[population_col], pop_ok
+            )
             n_excluded = int((~ok_mask).sum())
             non_ok = df.loc[~ok_mask, population_col]
             vc = non_ok.value_counts()

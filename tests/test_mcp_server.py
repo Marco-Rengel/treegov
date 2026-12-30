@@ -91,7 +91,9 @@ def test_train_requires_partition():
 
 
 def test_mcp_path_confinement_and_extension_checks(tmp_path, monkeypatch):
-    """Path traversal, outside absolute paths and non-.csv files are rejected."""
+    """Path traversal, outside paths and non-Group-1 files are rejected; Group 1 formats load."""
+    import gzip
+
     allowed = tmp_path / "allowed"
     outside = tmp_path / "outside"
     allowed.mkdir()
@@ -100,10 +102,10 @@ def test_mcp_path_confinement_and_extension_checks(tmp_path, monkeypatch):
     server._session = None
 
     outside_csv = _make_csv(outside / "outside.csv")
-    for ext in (".txt", ".py", ".json"):
+    for ext in (".py", ".json", ".xls", ".exe"):
         bad_file = allowed / f"payload{ext}"
         bad_file.write_text("a,b\n1,2\n", encoding="utf-8")
-        with pytest.raises(ValueError, match=r"\.csv"):
+        with pytest.raises(ValueError, match="unsupported tabular file extension"):
             server.load_dataset(str(bad_file))
 
     with pytest.raises(ValueError, match="outside authorized root"):
@@ -111,6 +113,51 @@ def test_mcp_path_confinement_and_extension_checks(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="outside authorized root"):
         server.load_dataset(str(outside_csv))
+
+    # All 7 authorized Group 1 formats load cleanly inside TREEGOV_MCP_ROOT (DEC-85)
+    sample_df = pd.DataFrame(
+        {"edad": [25, 35, 45, 55] * 10, "y": [0, 0, 1, 1] * 10}
+    )
+    group1_files = {
+        ".csv": allowed / "g1.csv",
+        ".csv.gz": allowed / "g1.csv.gz",
+        ".tsv": allowed / "g1.tsv",
+        ".txt": allowed / "g1.txt",
+        ".xlsx": allowed / "g1.xlsx",
+        ".parquet": allowed / "g1.parquet",
+        ".feather": allowed / "g1.feather",
+    }
+    sample_df.to_csv(group1_files[".csv"], index=False)
+    with gzip.open(group1_files[".csv.gz"], "wt", encoding="utf-8", newline="") as fh:
+        sample_df.to_csv(fh, index=False)
+    sample_df.to_csv(group1_files[".tsv"], sep="\t", index=False)
+    sample_df.to_csv(group1_files[".txt"], sep="|", index=False)
+    sample_df.to_excel(group1_files[".xlsx"], index=False, engine="openpyxl")
+    sample_df.to_parquet(group1_files[".parquet"], index=False, engine="pyarrow")
+    sample_df.to_feather(group1_files[".feather"])
+
+    for ext, fpath in group1_files.items():
+        server.reset_session()
+        st = server.load_dataset(str(fpath))
+        assert st["state"] == "DATA_LOADED", f"Failed for {ext}"
+        assert st["n_rows"] == 40
+
+    # score_batch accepts .parquet output and rejects unsupported output extensions
+    server.fix_spec(
+        target="y",
+        target_class="1",
+        class_labels={"0": "Good", "1": "Bad"},
+        predictors=["edad"],
+    )
+    server.partition()
+    server.train(engine="CRT", max_depth=2, min_child_size=5)
+    pq_out = allowed / "scored_mcp.parquet"
+    res = server.score_batch(str(group1_files[".parquet"]), str(pq_out))
+    assert res["total_rows"] == 40
+    assert pq_out.exists()
+    with pytest.raises(ValueError, match="unsupported tabular file extension"):
+        server.score_batch(str(group1_files[".parquet"]), str(allowed / "bad.xlsx"))
+    server._session = None
 
 
 def test_mcp_train_rejects_invalid_governance_and_target_type(

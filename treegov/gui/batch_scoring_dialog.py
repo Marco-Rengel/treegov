@@ -283,7 +283,7 @@ class BatchScoringDialog(QDialog):
             self,
             tr("batch_input_dialog_title"),
             "",
-            tr("mrm2_batch_file_filter"),
+            tr("scoring_csv_filter"),
         )
         if path:
             self._input_edit.setText(os.path.normpath(path))
@@ -412,7 +412,7 @@ class BatchScoringDialog(QDialog):
             fp = self._stamp.params_fingerprint or "—"
             self._gov_banner.setProperty("severity", "ok")
             self._lbl_gov_msg.setText(
-                f"{self._stamp.canonical_label} · FP: {fp}"
+                f"{tr('v2p_gov_label_banking')} · FP: {fp}"
             )
         _repolish(self._gov_banner)
 

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from ._io_tabular import read_tabular_file
 from ._session_data import _is_non_01_binary
 from .chaid_engine import ChaidEngine
 from .ecl import ECLConfig, ECLSummary, calculate_ecl as run_calculate_ecl
@@ -53,7 +54,7 @@ def score_batch(
     chunksize: int = 50000,
     include_rules: bool = True,
 ) -> dict[str, Any]:
-    """Score an external CSV file in chunks using the active trained model."""
+    """Score an external Group 1 tabular file in chunks to CSV or Parquet."""
     tree = session.active_tree
     if tree is None:
         raise ValueError("[session] score_batch requires a trained model")
@@ -139,7 +140,7 @@ def calculate_ecl(
     pd_column: str = "pd_current",
     eir: float | None = None,
 ) -> dict[str, Any]:
-    """Compute an IFRS 9 ECL summary for an external CSV without mutating state."""
+    """Compute an IFRS 9 ECL summary for an external tabular file without mutating state."""
     if session.active_tree is None:
         raise ValueError("[session] calculate_ecl requires a trained model")
     mode = _effective_governance_mode(session)
@@ -148,7 +149,7 @@ def calculate_ecl(
             "[session] ECL_REQUIRES_BANKING: IFRS 9 ECL calculation is "
             f"restricted to BANKING governance mode (current mode: {mode})"
         )
-    df = pd.read_csv(csv_path, low_memory=False)
+    df = read_tabular_file(csv_path)
     summary: ECLSummary
     summary, _rows = run_calculate_ecl(
         df, pd_column=pd_column, config=ECLConfig(eir=eir)
@@ -251,7 +252,7 @@ def compare_champion_challenger(
         target_class=st.target_class,
     )
 
-    df_eval = pd.read_csv(evaluation_csv, low_memory=False)
+    df_eval = read_tabular_file(evaluation_csv)
     resolved_target = st.target if target is None else target
     request = ChampionChallengerRequest(
         champion=champion,

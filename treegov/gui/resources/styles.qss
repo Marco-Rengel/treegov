@@ -828,7 +828,7 @@ QLabel#emptyStateHint {
     font-size: 12.5px;
 }
 
-/* Inputs and keyboard accessibility focus rings (DEC-78) */
+/* Inputs and keyboard accessibility focus rings (DEC-78 / DEC-85) */
 QLineEdit,
 QComboBox {
     background-color: $SURFACE_ELEVATED;
@@ -836,6 +836,29 @@ QComboBox {
     border: 1px solid $BORDER_STRONG;
     border-radius: 4px;
     padding: 3px 8px;
+}
+
+QComboBox {
+    combobox-popup: 0;
+}
+
+QComboBox QAbstractItemView {
+    background-color: $SURFACE_ELEVATED;
+    color: $FG;
+    border: 1px solid $BORDER_STRONG;
+    selection-background-color: $ACCENT;
+    selection-color: $ACCENT_FG;
+    outline: none;
+    padding: 2px;
+}
+
+QComboBox QAbstractItemView::item {
+    min-height: 22px;
+    padding: 2px 8px;
+}
+
+QComboBox QAbstractItemView::item:disabled {
+    color: $DISABLED;
 }
 
 QLineEdit:hover,
@@ -1921,4 +1944,30 @@ QMessageBox QPushButton:default {
     background-color: $ACCENT;
     color: $ACCENT_FG;
     border-color: $ACCENT;
+}
+
+/* ===== DEC-90: Airy User Manual TOC Tree ===== */
+QTreeWidget#manualTocTree {
+    background-color: $SURFACE;
+    color: $FG;
+    border: 1px solid $BORDER;
+    border-radius: 6px;
+    padding: 6px 4px;
+    outline: none;
+    show-decoration-selected: 1;
+}
+
+QTreeWidget#manualTocTree::item {
+    padding: 5px 6px;
+    border: none;
+}
+
+QTreeWidget#manualTocTree::item:hover {
+    background-color: $SURFACE_HOVER;
+}
+
+QTreeWidget#manualTocTree::item:selected {
+    background-color: $ACCENT_SUBTLE;
+    color: $ACCENT;
+    font-weight: 600;
 }

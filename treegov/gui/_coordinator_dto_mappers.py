@@ -626,6 +626,7 @@ def build_gains_risks_dto(
     stamp: GovernanceStamp,
     hold_training_order: bool = False,
     validation_scheme: str = "holdout",
+    class_labels: Sequence[str] | None = None,
 ) -> GainsRisksSnapshotDTO:
     """Convert backend gains, confusion matrix, CV, and OOT dicts into a DTO."""
     gains_cols: tuple[str, ...] = ()
@@ -638,13 +639,26 @@ def build_gains_risks_dto(
     cm_labels: tuple[str, ...] = ()
     cm_mat: tuple[tuple[float, ...], ...] = ()
     if cm_raw:
-        if "matrix" in cm_raw:
+        raw_matrix = cm_raw.get("matrix") or cm_raw.get("confusion_matrix")
+        if raw_matrix:
             cm_labels = tuple(str(lbl) for lbl in cm_raw.get("class_labels", ()))  # type: ignore[union-attr]
+            if not cm_labels and class_labels:
+                cm_labels = tuple(str(lbl) for lbl in class_labels)
             cm_mat = tuple(
-                tuple(float(v) for v in r) for r in cm_raw["matrix"]  # type: ignore[index]
+                tuple(float(v) for v in r) for r in raw_matrix  # type: ignore[union-attr]
             )
         elif all(k in cm_raw for k in ("tn", "fp", "fn", "tp")):
-            cm_labels = ("Non-event", "Event")
+            cleaned_labels = tuple(
+                str(lbl).strip()
+                for lbl in (class_labels or ())
+                if str(lbl).strip()
+            )
+            if len(cleaned_labels) >= 2:
+                # TreeModel.class_labels[0] is the target/event class and [1] is non-event,
+                # matching cm_mat = ((tn, fp), (fn, tp)) where row/col 0 is non-event and 1 is event.
+                cm_labels = (cleaned_labels[1], cleaned_labels[0])
+            else:
+                cm_labels = ()
             cm_mat = (
                 (float(cm_raw["tn"]), float(cm_raw["fp"])),  # type: ignore[arg-type]
                 (float(cm_raw["fn"]), float(cm_raw["tp"])),  # type: ignore[arg-type]

@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.0.0rc10-0D47A1?style=flat-square" alt="Version v1.0.0rc10">
+  <img src="https://img.shields.io/badge/Version-v1.0.0rc11-0D47A1?style=flat-square" alt="Version v1.0.0rc11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2E7D32?style=flat-square" alt="License Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Tests-947%2F947%20passing-2E7D32?style=flat-square" alt="Tests 947/947 passing">
+  <img src="https://img.shields.io/badge/Tests-953%2F953%20passing-2E7D32?style=flat-square" alt="Tests 953/953 passing">
   <img src="https://img.shields.io/badge/MCP-45%20tools-1565C0?style=flat-square" alt="MCP 45 tools">
   <img src="https://img.shields.io/badge/Architecture-Clean--Room%20White--Box-37474F?style=flat-square" alt="Architecture Clean-Room White-Box">
 </p>
@@ -26,9 +26,10 @@
   <a href="#academic-references">References</a>
 </p>
 
-> **Regulatory Notice, 100% Local Privacy & Prudential vs. IFRS 9 PIT Boundary.** TreeGov is under technical Model Risk Management (MRM) validation. **Restricted use: technical MRM validation only — not certified for regulated banking production without independent institutional validation, formal approval, and integration into the institution's model governance framework.**
+> **Institutional MRM Governance, Local Privacy vs. MCP AI-Agent Boundary & Prudential vs. IFRS 9 PIT Scope.** TreeGov is a white-box analytical workbench designed to align with **SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, and **EBA/GL/2017/16**. As with any quantitative software, regulated production deployment of models built with TreeGov rests within each institution's independent validation and model governance framework.
 >
-> - **100% Local Data Privacy:** TreeGov is developed exclusively with public datasets (German Credit, UCI) and synthetic data; zero real data is ever transmitted to external AI APIs. In end use, datasets, training runs, and exports remain strictly on the analyst's machine with zero telemetry or remote calls. Treat `DEBUG` logs, exported HTML/Summary reports, and scored CSV files produced from real portfolios (which contain per-node PD estimates, segment counts, real column names, and file paths) as confidential institutional material.
+> - **Desktop Workbench (`treegov-gui`) and Python API — 100% Local Offline Execution:** TreeGov is developed exclusively with public datasets and synthetic data. In analytical use, both the Desktop Workbench and the Python API execute 100% locally and offline with zero telemetry and zero external network traffic — portfolio data never leaves the analyst's workstation. Treat `DEBUG` logs, exported HTML/Summary reports, `.tgproj` project files, and scored CSV files produced from live portfolios (which contain per-node PD estimates, segment counts, real column names, and file paths) as confidential institutional material.
+> - **Local MCP Server (`treegov-mcp`) & AI-Agent Governance:** The MCP server process runs strictly locally over `stdio` without outbound network access, **but** tool responses returned to an MCP client (such as column names, metrics, decision rules, or sample rows from `get_data_preview` and `get_node_cases`) enter the context of the LLM configured in that client. In regulated banking institutions, enabling AI agents and selecting local/on-premise models versus authorized corporate models is governed strictly by each institution's Technology and Information Security policies.
 > - **Generic Segment-Level PD, Prudential Floor & Institutional ECL Non-Replacement:** In `BANKING` mode (default), TreeGov estimates a **generic, segment-level statistical PD** (per-segment empirical default rate with Jeffreys Bayesian smoothing and the **BCBS CRE 32.4** prudential floor of $\ge 0.05\%$ / 5 bps for non-sovereign exposures) intended for IRB rank-ordering and risk segmentation — it is **not** a substitute for an institution's calibrated internal Through-the-Cycle (TTC) or Point-in-Time (PIT) PD models required under **IFRS 9 §5.5 / Appendix A**. Likewise, TreeGov's simplified single-period ECL calculator ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$) serves strictly as an **analytical reference and sensitivity estimator** to gauge the economic impact of a segmentation scheme; it is designed to **complement or feed** an institution's governed corporate Expected Credit Loss engine (lifetime PD curves, macroeconomic scenarios, and internal LGD/CCF/EAD models) via auditable rules — **never to replace it**.
 
 ---
@@ -67,14 +68,14 @@ flowchart TB
     G --> ARQ
     S --> ARQ
 
-    ARQ --> BE["<b>backend_v3</b><br/>Analytical layer<br/>zero GUI coupling"]
-    ARQ --> FE["<b>frontend_v3</b><br/>Presentation layer<br/>zero analytical math"]
-    ARQ --> MC["<b>mcp_v3</b><br/>MCP layer<br/>headless, zero GUI"]
+    ARQ --> BE["<b>treegov.core</b><br/>Analytical layer<br/>zero GUI coupling"]
+    ARQ --> FE["<b>treegov.gui</b><br/>Presentation layer<br/>zero analytical math"]
+    ARQ --> MC["<b>treegov.mcp</b><br/>MCP layer<br/>headless, zero GUI"]
 
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc10 (release candidate)<br/>🧪 947/947 PASSED · 47 SVGs + brand · 45 MCP tools · EN=1,610 == ES=1,610<br/>📅 27 Dec 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc11 (release candidate)<br/>🧪 953/953 PASSED · 47 SVG icons + brand · 45 MCP tools · EN=1,614 == ES=1,614<br/>📅 28 Dec 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -97,7 +98,7 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 - **The code:** every split criterion, variance estimator, p-value adjustment, and calibration metric is written explicitly in Python and cited to its primary academic publication.
 - **The decisions:** architectural invariants, numerical defaults, and methodological trade-offs are documented transparently in [docs/design_decisions.md](docs/design_decisions.md).
 - **The model:** every trained or manually edited tree carries an immutable SHA-256 configuration fingerprint (updated deterministically on every manual override) and an immutable governance stamp.
-- **The evidence:** transactional audit logging records each modeling step, backed by **`947` automated verification tests** (`49` suites) anchored to hand-verified mathematical oracles and `6` public UCI datasets.
+- **The evidence:** transactional audit logging records each modeling step, backed by **`953` automated verification tests** (`49` suites) anchored to hand-verified mathematical oracles and `6` public UCI datasets.
 
 ### Why TreeGov?
 
@@ -112,7 +113,7 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 
 ## Design principles
 
-1. **Strict Clean-Room separation of concerns:** The analytical engine (`backend_v3/`), desktop interface (`frontend_v3/`), and headless MCP server (`mcp_v3/`) are strictly decoupled and continuously verified by automated architectural checks. Every statistical calculation lives solely in the analytical engine with zero GUI coupling, guaranteeing identical numerical outputs across visual, Python, and MCP workflows.
+1. **Strict Clean-Room separation of concerns:** The canonical `treegov` package strictly decouples the analytical engine (`treegov/core/`), desktop interface (`treegov/gui/`), and headless MCP server (`treegov/mcp/`), verified continuously by automated architectural checks. Every statistical calculation lives solely in the analytical engine with zero GUI coupling, guaranteeing identical numerical outputs across visual, Python, and MCP workflows.
 2. **Interpreter-level white-box enforcement & numerical stability:** An interpreter-level safeguard prevents `12` third-party black-box machine learning libraries from being imported anywhere in the platform, ensuring that every number originates from auditable, peer-reviewed formulas: centered variance estimation (Chan, Golub & LeVeque 1983), numerically stable Citardauq quadratic roots for QUEST discriminant splits (Press et al. 2007), scale-invariant reliability-weighted variance (Kish 1965), overflow-free log-space Bonferroni adjustment, exact Hamilton-Hare stratified partitioning ($Q_j=N_j \cdot p_{\text{train}}$), and tie-preserving, row-order-invariant out-of-sample Hosmer-Lemeshow goodness-of-fit testing ($\text{df} = G_{\text{eff}}$, numerical floor $\varepsilon = 10^{-6}$).
 3. **Native MRM governance & anti-leakage discipline:** Model specifications are sealed into an immutable configuration and cryptographically fingerprinted with SHA-256 across hyperparameters, population filters, governance mode, and manual interventions. Missing-value imputation is fitted strictly on training folds (mean or median for continuous variables; deterministic training-set mode for ordinal and nominal predictors, with immediate rejection of non-finite values). TreeGov enforces a strict two-mode governance contract (`BANKING` and `RESEARCH`), stamped cryptographically into every model and export. Exploratory unpartitioned runs (100% training) display mandatory, non-dismissible MRM warnings, and interactive structural edits are logged to an immutable manual-override audit trail with ISO-8601 UTC timestamps, mandatory regulatory justification in `BANKING`, and reversible undo/redo snapshots.
 
@@ -127,20 +128,42 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 | **C&RT** | Breiman et al. (1984 §4.3.2–§4.3.3, §4.4, §5.3); Chan, Golub & LeVeque (1983) | — | Numerically stable **Gini**, **Twoing**, and **Ordered Twoing** (honoring natural ascending class order) criteria, generalized Gini and prior-weighted growth, persistent surrogate splits with scale-invariant **weighted surrogate agreement $\lambda_w$**, minimum parent and child size controls, and multiclass support ($K \ge 2$) |
 | **QUEST** | Loh & Shih (1997); Breiman et al. (1984 §4.4); Kish (1965); Press et al. (2007) | — | Unbiased Stage-1 predictor selection (ANOVA $F$, Brown-Forsythe, Levene, Pearson $\chi^2$), Kish scale-invariant reliability-weighted variance, Citardauq stable quadratic roots with cost- and prior-sensitive QDA log-odds shift ($K = 2$), and hybrid prior/cost-aware Gini sweep for multiclass targets ($K > 2$) |
 | **Active Costs, Class Priors & Altered Priors** | Breiman et al. (1984 §4.4) | SR 11-7 | Active $K \times K$ misclassification cost matrix, class priors (training empirical, equal, or user-defined vector), and altered priors governing tree growth, pruning, and Bayes minimum-expected-cost terminal assignment while **strictly preserving calibrated leaf PD estimates** and the Basel PD floor; sealed into the SHA-256 model fingerprint |
-| **Multiclass Support ($K \ge 2$)** | Hand & Till (2001) | — | End-to-end $K \ge 2$ classification (including text or non-integer class labels), canonically ordered gains table, multiclass Gini and pairwise KS statistics, and dynamic $K \times K$ classification matrices across the Desktop Workbench and HTML reports |
+| **Multiclass & Arbitrary Binary Support ($K \ge 2$)** | Hand & Till (2001) | — | End-to-end $K \ge 2$ classification including arbitrary non-null 2-class binary targets (e.g., `'Yes'`/`'No'`, `'no'`/`'yes'`, `1`/`2`) and text or non-integer multiclass labels, canonically ordered gains table, multiclass Gini and pairwise KS statistics, and dynamic $K \times K$ classification matrices across the Desktop Workbench and HTML reports |
 | **Sample Weighting & Weighted Stratification** | Heeringa et al. (2010); Graham (1969) | SR 11-7 | Observation weighting across split criteria, tree induction, **scale-invariant weighted surrogate agreement $\lambda_w$**, optional **weight-stratified Holdout and $K$-Fold partitioning** (LPT balancing with weight-drift diagnostics), OOS/OOT metrics, weighted binary gains, and stability monitoring |
 | **Population Filters** | — | SR 11-7 | Optional exclusion of indeterminate, insufficient-history, or no-performance observations prior to training, cryptographically recorded in the model fingerprint |
 | **Jeffreys Estimator & Prudential PD Floor** | Jeffreys (1946) | BCBS CRE 32.4 | Zero-event mitigation for low-default portfolios; TreeGov operates strictly under two official governance modes — **`BANKING`** (Jeffreys Bayesian smoothing and BCBS CRE 32.4 non-sovereign PD floor $\ge 0.05\%$) and **`RESEARCH`** (raw empirical frequencies $k/n$ with domain-neutral statistical terminology) — cryptographically sealed into the model's SHA-256 fingerprint |
 | **Stratified Partitioning, $K$-Fold CV & Exploratory Mode** | Kohavi (1995); Graham (1969) | SR 11-7 | Exact count-stratified Holdout via Hamilton-Hare quotas ($Q_j=N_j \cdot p_{\text{train}}$) or weight-stratified LPT partitioning (rejecting missing targets immediately), stratified $K$-Fold cross-validation, and exploratory unpartitioned mode (100% training, blocking out-of-sample evaluation while allowing external out-of-time validation, with permanent non-dismissible MRM warnings) |
-| **Anti-Leakage Imputation** | — | SR 11-7 / OCC 2011-12 | Statistics fitted strictly on training folds (mean or median for continuous variables; deterministic training-set mode for all ordinal and nominal predictors, rejecting $\pm\infty$ values immediately), propagated automatically as SQL `COALESCE` defaults to production rule exporters and saved `.tgproj` project files |
+| **Anti-Leakage Imputation & Large-CSV Type Consistency** | — | SR 11-7 / OCC 2011-12 | Statistics fitted strictly on training folds (mean or median for continuous variables; deterministic training-set mode for all ordinal and nominal predictors, rejecting $\pm\infty$ values immediately), deterministic full-scan loading (`low_memory=False`) and consistent categorical scalar normalization for large `> 100 MB` CSV portfolios, propagated automatically as SQL `COALESCE` defaults to production rule exporters and saved `.tgproj` project files |
 | **Interactive Tree Growth, Node-Level Editing & Automated 1-SE Pruning** | Breiman et al. (1984 §3.4.3, §11.5) | SR 11-7 / EBA | Full node-level interactive editing — interactive step-by-step tree construction starting from the root node, growing one level or a single branch, removing branches or levels, selecting alternative predictors or surrogates, manually defining continuous, ordinal, or nominal split rules, and reordering child nodes — with reversible undo/redo snapshots, strict protection of Testing/OOT holdout samples, and an immutable manual-override audit trail. Complemented by **automated cost-complexity pruning using Breiman's one-standard-error rule (1-SE / $m$-SE, Breiman et al., 1984)** (blocked in unpartitioned exploratory mode) and explicit reversible unpruning |
-| **OOS / OOT Validation** | Hanley & McNeil (1982); Hosmer & Lemeshow (1980); Hosmer, Lemeshow & Sturdivant (2013); Brier (1950); Massey (1951); Davis & Goadrich (2006) | Basel; SR 11-7 | Discrimination and calibration diagnostics: $\text{Gini} = 2 \cdot \text{AUC} - 1$, $\text{KS} = \max \lvert \text{TPR} - \text{FPR} \rvert$, tie-preserving row-order-invariant Hosmer-Lemeshow goodness-of-fit ($\text{df} = G_{\text{eff}}$, $\varepsilon = 10^{-6}$), Brier score, ROC/AUC, PR-AUC, weighted binary accuracy, and cross-validation-compatible out-of-time evaluation |
+| **OOS / OOT Validation** | Hanley & McNeil (1982); Hosmer & Lemeshow (1980); Hosmer, Lemeshow & Sturdivant (2013); Brier (1950); Massey (1951); Davis & Goadrich (2006) | Basel; SR 11-7 | Discrimination and calibration diagnostics: $\text{Gini} = 2 \cdot \text{AUC} - 1$, $\text{KS} = \max \lvert \text{TPR} - \text{FPR} \rvert$, tie-preserving row-order-invariant Hosmer-Lemeshow goodness-of-fit ($\text{df} = G_{\text{eff}}$, $\varepsilon = 10^{-6}$), Brier score, ROC/AUC, PR-AUC, weighted binary accuracy, configurable unseen-category handling (`exclude`, `majority`, `error`) across Holdout OOS, $K$-Fold CV, and OOT validation, and cross-validation-compatible out-of-time evaluation |
 | **Stability Monitoring (PSI / CSI / Gini Drop)** | Siddiqi (2006) | Basel / EBA | Leaf-level `PSI` and predictor-level `CSI` with validated smoothing guard, half-open intervals $(a, b]$, explicit missing-value category, constant-variable drift detection, and an undetermined Gini-drop guard whenever training Gini is non-positive |
 | **UCI Benchmark Validation** | UCI ML Repository | SR 11-7 | Reproducible benchmark suite anchored to `6` public UCI datasets (`German Credit`, `Car Evaluation`, `Balance Scale`, `Breast Cancer WDBC`, `Iris`, `Blood Transfusion`) and hand-verified statistical oracles |
-| **Massive Univariate Screening Studio** | — | SR 11-7 | Standalone master-detail workspace scalable to **1,000+ candidate predictors**, featuring two configuration tabs (`Variables` & `Parameters`, configurable Holdout % and CV folds) and two inspection tabs (`Bins / Leaves` & `Rule Preview`), leak-free per-fold imputed $K$-Fold CV, Holdout, or warned exploratory mode, cross-engine parameter isolation, binary and multiclass MRM guards, responsive background execution with cancellation, one-click promotion of any variable tree to the main workbench with full univariate provenance, and training-fitted logistic-regression feature exports (`pd_<var>`, `node_<var>`, `bin_<var>`, and $\text{logit}(p)$ as `logit_pd_<var>`, zero `WOE`/`IV`) to formula-safe CSV, Parquet, consolidated bin tables, bulk rules, and unified ANSI SQL |
+| **Massive Univariate Screening Studio** | — | SR 11-7 | Standalone master-detail workspace scalable to **1,000+ candidate predictors**, featuring two configuration tabs (`Variables` & `Parameters`, configurable Holdout % and CV folds) and two inspection tabs (`Bins / Leaves` & `Rule Preview`), leak-free per-fold imputed $K$-Fold CV, Holdout, or warned exploratory mode, cross-engine parameter isolation, binary and multiclass MRM guards, responsive background execution with cancellation, one-click promotion of any variable tree to the main workbench with full univariate provenance, and training-fitted logistic-regression feature exports (prefixes `pd`, `node`, `bin`, and $\text{logit}(p)$ with prefix `logit_pd` — e.g., `pd_age`, `logit_pd_age` — zero `WOE`/`IV`) to formula-safe CSV, Parquet, consolidated bin tables, bulk rules, and unified ANSI SQL |
 | **Governed Production Exports** | — | SR 11-7 / EBA | **6 rule formats** (`SQL CASE WHEN`, `SQL Selecting Cases`, `SQL Assigning Values`, `Python`, `Decision IF...THEN`, `Markdown`) with optional persistent surrogate cascades, human-readable category labels, training-set `COALESCE` defaults, explicit unseen-category policies (`exclude`, `majority`, `error`), verified numerical parity across SQL (SQLite), Python, and internal scoring, structured JSON and XML model exports with full governance metadata, and script-free HTML5 audit reports |
-| **Desktop Workbench (PySide6)** | — | SR 11-7 | Reproducible **`.tgproj` project files** (reopen saved projects and continue interactive editing without retraining), guided 5-step modeling wizard with a 2-column algorithm catalog and strict two-mode governance (`BANKING` / `RESEARCH`), dynamic engine parameter panels, interactive top-down or horizontal tree canvas with per-node Testing/OOT breakdowns and predicted-class highlighting, **5 executive MRM diagnostic charts** (Cumulative Gains, KS Curve, ROC/AUC & Gini, Response Rate, and Lift, with individual PNG copy and bidirectional Gains ↔ TreeMap sync), searchable Academic & Regulatory References, Keyboard Shortcuts, and Governance Guide help suite, Light/Dark themes, and exact bilingual EN/ES parity (`1,610 == 1,610`) |
+| **Desktop Workbench (PySide6)** | — | SR 11-7 | Reproducible **`.tgproj` project files** (reopen saved projects and continue interactive editing without retraining), guided 5-step modeling wizard with a 2-column algorithm catalog and strict two-mode governance (`BANKING` / `RESEARCH`), dynamic engine parameter panels, interactive top-down or horizontal tree canvas with per-node Testing/OOT breakdowns and predicted-class highlighting, **5 executive MRM diagnostic charts** (Cumulative Gains, KS Curve, ROC/AUC & Gini, Response Rate, and Lift, with individual PNG copy and bidirectional Gains ↔ TreeMap sync), searchable Academic & Regulatory References, Keyboard Shortcuts, and Governance Guide help suite, Light/Dark themes, and exact bilingual EN/ES parity (`1,614 == 1,614`) |
 | **Batch Scoring, Champion-Challenger & Simplified IFRS 9 ECL** | — | SR 11-7; IFRS 9 §5.5 | Chunked atomic batch scoring (with overwrite and in-place protection); isolated Champion-Challenger comparison over common routed populations (automatically flagging mixed-governance comparisons); and a strictly `BANKING`-only single-period Expected Credit Loss calculator ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$, deterministic Staging 1/2/3, non-negative effective interest rate discounting $\frac{1}{1 + \text{EIR}}$, mandatory Stage 3 $\text{PD} = 1.0$, and combined staged provision) |
+
+### Node Header Color Semantics
+
+In the interactive tree canvas (`treegov/gui/node_item.py`), node header coloring reflects the active governance mode:
+
+- **`BANKING` mode:** Node headers encode relative risk against the root portfolio event rate $r_0$:
+  - **Blue:** Root node (portfolio baseline reference $r_0$).
+  - **Green:** Low relative risk ($r < 0.7 \cdot r_0$).
+  - **Amber:** Moderate / baseline risk band ($0.7 \cdot r_0 \le r \le 1.3 \cdot r_0$).
+  - **Red:** Elevated relative risk ($r > 1.3 \cdot r_0$).
+- **`RESEARCH` mode:** All nodes (root and descendants) use a uniform neutral header without credit-risk traffic-light coloring.
+
+### Large-Scale Public Portfolio Empirical Validation
+
+Beyond the bundled `6`-dataset UCI regression suite, TreeGov has been verified live across four large-scale public credit, marketing, and insurance portfolios spanning `30,000` to `595,212` observations (`119.6 MB`). *Note: these public UCI/OpenML portfolios are downloaded locally for verification and are not redistributed inside this repository.*
+
+| Public Portfolio | Dimensions & Target | Engine & Mode | Runtime | OOS Discrimination |
+|---|---|---|---|---|
+| **Taiwan Credit Card Default** (OpenML #42477) | `30,000 × 25` | `CHAID_EXHAUSTIVE` ($G^2$, `BANKING`) | `2.8 s` | `AUC = 0.7668` · `Gini = 0.5336` · `KS = 0.3981` |
+| **Bank Marketing Full** (UCI #222) | `45,211 × 17` (`'no'`/`'yes'`) | `CHAID` (`RESEARCH`) | `0.8 s` | `AUC = 0.8010` · `Gini = 0.6020` · `KS = 0.4431` |
+| **Give Me Some Credit** (OpenML #46929) | `150,000 × 11` (`'No'`/`'Yes'`) | `QUEST` (`BANKING`) | `0.4 s` | `AUC = 0.8045` · `Gini = 0.6089` · `KS = 0.5033` |
+| **Porto Seguro Safe Driver** (OpenML #42742) | `595,212 × 58` (`119.6 MB`) | `C&RT` (10:1 costs + adjusted priors + 2 surrogates, `BANKING`) | Load `0.9 s` / Partition `1.3 s` / Train `14.4 s` / OOS `0.6 s` | `AUC = 0.5943` · `Gini = 0.1885` · `KS = 0.1539` |
 
 ---
 
@@ -151,17 +174,17 @@ In accordance with SR 11-7 conceptual soundness and transparent MRM disclosure, 
 1. **Generic Segment-Level PD vs. Institutional TTC/PIT Models & Single-Period ECL Scope:** In `BANKING` mode, TreeGov produces a **generic, segment-level statistical PD** (empirical segment default rate with Jeffreys Bayesian smoothing and the **BCBS CRE 32.4** floor of $\ge 0.05\%$ for non-sovereign exposures) for IRB rank-ordering and risk segmentation; it does **not** replace an institution's own calibrated internal Through-the-Cycle (TTC) or unfloored Point-in-Time (PIT) accounting PD models required under **IFRS 9 §5.5 / Appendix A**. Likewise, TreeGov's single-period, single-scenario ECL calculator ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$, deterministic Staging 1/2/3, optional $\frac{1}{1 + \text{EIR}}$ discounting) is strictly an **analytical reference and sensitivity estimator** to evaluate the economic impact of a segmentation scheme: regulated institutions rely on their own governed corporate Expected Credit Loss engines (multi-period lifetime PD curves, macroeconomic scenario weighting, and internal LGD/CCF/EAD models), which TreeGov is designed to **complement or feed** through auditable rules — **never to replace** (`docs/7.0_design_ifrs9.md` §5–§6; `docs/design_decisions.md` §29).
 2. **Continuous Regression Targets:** While the underlying CHAID (ANOVA $F$) and C&RT (centered variance) mathematical kernels support continuous response variables, the end-to-end modeling session, Desktop Workbench, and MRM validation pipeline are currently scoped to classification targets (binary and multiclass categorical outcomes, $K \ge 2$).
 3. **Direct Weight-Mass Scaling (No Complex-Survey Rao-Scott / DEFF Corrections):** Sample weights apply direct weight-mass moments without complex-survey design-effect (Rao-Scott / DEFF) adjustments (Heeringa et al. 2010 §5.3). Consequently, weighted Pearson $\chi^2$, Likelihood Ratio $G^2$, and weighted Hosmer-Lemeshow $\chi^2_{\text{HL}}$ scale linearly with mean weight $\bar{w}$: when raw monetary weights with large mean ($\bar{w} \gg 1$, e.g., EAD) are supplied, analysts should interpret $p_{\text{HL}}$ accordingly or supply unit-mean normalized weights ($\sum w_i = n$) when case-weight calibration inference is desired (`docs/methodology.md` §1.9bis, §8.9bis).
-4. **Deliberate Exclusion of `WOE` / `IV`:** TreeGov intentionally omits Weight of Evidence (`WOE`) and Information Value (`IV`) in favor of calibrated `pd_<var>` and boundary-safe `logit_pd_<var>` discretization. Because $\text{logit}(p) = \ln\left(\frac{p}{1 - p}\right)$ satisfies the exact identity $\text{WOE}_i = \text{logit}(p_i) - \text{logit}(p_0)$ (where $p_0$ is the portfolio baseline default rate), calibrated logit-PD discretization retains full mathematical equivalence with `WOE` up to an intercept shift while preventing target-rate leakage and preserving strict probability calibration (`docs/design_decisions.md` §39).
+4. **Deliberate Exclusion of `WOE` / `IV`:** TreeGov intentionally omits Weight of Evidence (`WOE`) and Information Value (`IV`) in favor of calibrated segment probabilities (prefix `pd`) and boundary-safe log-odds discretization (prefix `logit_pd`, e.g., `pd_age` and `logit_pd_age`). Because $\text{logit}(p) = \ln\left(\frac{p}{1 - p}\right)$ satisfies the exact identity $\text{WOE}_i = \text{logit}(p_i) - \text{logit}(p_0)$ (where $p_0$ is the portfolio baseline default rate), calibrated logit-PD discretization retains full mathematical equivalence with `WOE` up to an intercept shift while preventing target-rate leakage and preserving strict probability calibration (`docs/design_decisions.md` §39).
 
 ---
 
 ## Local MCP Layer (45 Tools)
 
-TreeGov exposes its analytical engine to LLM agents through the **Model Context Protocol (MCP)** over local `stdio` transport — completely headless (zero GUI dependencies), with zero telemetry and zero external data transmission.
+TreeGov exposes its analytical engine to LLM agents through the **Model Context Protocol (MCP)** over local `stdio` transport — completely headless (zero GUI dependencies), with zero telemetry and zero outbound network traffic from the server process itself. Note that tool responses returned to an MCP client enter the context of whichever LLM is configured in that client; in regulated banking environments, enabling AI agents and selecting local/on-premise versus corporately authorized models is governed strictly by each institution's Technology and Information Security policies.
 
-- **Complete Analytical Parity (`45` Synchronized Tools):** All **`45` tools** operate over the exact same analytical session used by the Desktop Workbench, covering engine discovery, full session reset for multi-dataset workflows, dataset variable profiling, stratified Holdout/$K$-Fold/exploratory partitioning (including weight-stratified balancing), all four decision-tree engines (with active misclassification costs and class priors), automated cost-complexity pruning using Breiman's one-standard-error rule (1-SE) and interactive cost-complexity pruning, interactive node-level editing (candidate inspection, targeted branch growth, manual split definition, child reordering, and undo/redo), OOS/OOT validation and PSI/CSI stability monitoring, all 6 governed rule formats, structured JSON and XML model exports, training-locked gains tables, Massive Univariate Screening and logistic-regression feature exports, batch scoring, Champion-Challenger comparison, and `BANKING`-only simplified IFRS 9 ECL.
-- **Local Security & Integrity Controls:** Strict filesystem confinement inside `TREEGOV_MCP_ROOT` (defaults to the current working directory) for CSV, Parquet, SQL, JSON, and XML artifacts; atomic write and overwrite/in-place protection across batch scoring and file exports; thread-safe request serialization across all `45` tools; strict integer schema typing (rejecting boolean-to-integer coercion) and strict finite-number JSON validation; clean pre-training guards and immediate parameter/governance checks; and interpreter-level black-box ML blocking active at startup.
-- **Installation & Invocation:** `pip install ".[mcp]"` and launch via `treegov-mcp`.
+- **Complete Analytical Parity (`45` Synchronized Tools):** All **`45` tools** operate over the exact same analytical session used by the Desktop Workbench, covering engine discovery (distinguishing mathematical capabilities from session-supported v1.0 target types), full session reset for multi-dataset workflows, dataset variable profiling, stratified Holdout/$K$-Fold/exploratory partitioning (including weight-stratified balancing), all four decision-tree engines (with active misclassification costs, class priors, and arbitrary 2-class binary targets), automated cost-complexity pruning using Breiman's one-standard-error rule (1-SE) and interactive cost-complexity pruning, interactive node-level editing (candidate inspection, targeted branch growth, manual split definition, child reordering, and undo/redo), OOS/OOT validation with configurable `unseen_policy` and PSI/CSI stability monitoring, all 6 governed rule formats, structured JSON and XML model exports, training-locked gains tables, Massive Univariate Screening and logistic-regression feature exports, batch scoring, Champion-Challenger comparison (`challenger - champion` deltas), and `BANKING`-only simplified IFRS 9 ECL.
+- **Local Security, Compact Payloads & Integrity Controls:** Strict filesystem confinement inside `TREEGOV_MCP_ROOT` (defaults to the current working directory) for CSV, Parquet, SQL, JSON, and XML artifacts; compact session responses stripping raw row-index arrays (`n_train`, `n_test`, `n_cv_folds`) so 500k+ portfolios stay cleanly within LLM context windows; atomic write and overwrite/in-place protection across batch scoring and file exports; thread-safe request serialization across all `45` tools; strict integer schema typing (rejecting boolean-to-integer coercion) and strict finite-number JSON validation; clean pre-training guards and immediate parameter/governance checks; and interpreter-level black-box ML blocking active at startup.
+- **Installation & Invocation:** `pip install --pre "treegov[mcp]"` and launch via `treegov-mcp`. Compatible with **Claude Desktop**, **Claude Code**, **Antigravity**, **OpenCode**, and any standard local `stdio` MCP client (see [docs/user_manual.md](docs/user_manual.md#13-local-mcp-server-treegov-mcp-45-tools--institutional-ai-governance) for exact client configuration and institutional Information Security guidance).
 
 ### Technology stack
 
@@ -169,44 +192,48 @@ TreeGov exposes its analytical engine to LLM agents through the **Model Context 
 |---|---|---|
 | **Runtime** | Python `>= 3.11` (verified on 3.11 / 3.12) | Core language runtime |
 | **Analytical core** | `numpy >= 1.24`, `pandas >= 2.0`, `scipy >= 1.10` (`scipy.stats`) | Explicit white-box numerical and statistical computation |
-| **Data ingestion & export** | `pyarrow >= 12.0`, `openpyxl >= 3.1` | Parquet (with governance metadata) and Excel (`.xlsx`) support |
-| **Desktop GUI** | `PySide6 >= 6.5` | Cross-platform Desktop Workbench (`frontend_v3/`) |
-| **Optional integrations** | `mcp >= 1.0.0, < 2.0.0`, `pytest >= 7.0` | Headless local MCP `stdio` server and test runner |
+| **Data ingestion & export** | `pyarrow >= 12.0`, `openpyxl >= 3.1` | 7 Group 1 input formats (`.csv`, `.csv.gz`, `.tsv`, `.txt`, `.xlsx`, `.parquet`, `.feather`) and atomic `.csv` / `.parquet` outputs |
+| **Desktop GUI** | `PySide6 >= 6.5` | Cross-platform Desktop Workbench (`treegov/gui/`) |
+| **Optional integrations** | `mcp >= 1.0.0, < 2.0.0`, `pytest >= 7.0` | Headless local MCP `stdio` server (`treegov/mcp/`) and test runner |
 
-**Blocked black-box ML libraries (`12` roots enforced at interpreter import time by `backend_v3/import_guard.py`):**
+**Blocked black-box ML libraries (`12` roots enforced at interpreter import time by `treegov/core/import_guard.py`):**
 `sklearn`, `scikit-learn`, `scikit_learn`, `statsmodels`, `xgboost`, `lightgbm`, `catboost`, `torch`, `optbinning`, `scorecardpy`, `tensorflow`, `keras`.
 
 ### Repository structure
 
 ```text
 TreeGov/
-├── backend_v3/                  # Pure white-box analytical engine (0 GUI deps, 0 black-box ML)
-│   ├── chaid_engine.py          # Classic CHAID (Pearson chi-square, G², Bonferroni) & Exhaustive CHAID
-│   ├── crt_engine.py            # C&RT (Gini, Twoing, Ordered Twoing, costs/priors, weighted surrogates)
-│   ├── quest_engine.py          # QUEST (unbiased Stage-1 tests, Citardauq QDA, multiclass Gini sweep)
-│   ├── statistics.py            # Explicit peer-reviewed statistical tests & numerical routines
-│   ├── splitting.py             # Stratified Holdout (Hamilton-Hare / LPT weight) & K-Fold CV
-│   ├── imputation.py            # Leakage-free training-only imputation
-│   ├── validation.py            # OOS/OOT metrics (Gini, KS, tie-preserving Hosmer-Lemeshow, Brier, ROC/PR)
-│   ├── pruning.py               # Cost-complexity pruning & automated 1-SE selection
-│   ├── stability.py             # PSI, CSI, and Gini-drop drift monitoring
-│   ├── exporters.py             # 6 governed rule formats (SQL, Python, IF...THEN, Markdown) & structured JSON/XML model exports
-│   ├── scoring.py               # Chunked atomic batch scoring & Champion-Challenger comparison
-│   ├── ecl.py                   # Simplified single-period IFRS 9 ECL calculator (BANKING only)
-│   ├── project_io.py            # Reproducible .tgproj project persistence
-│   ├── session_state.py         # Unified analytical session API (shared by GUI, Python, and MCP)
-│   └── import_guard.py          # Interpreter-level blocker for 12 black-box ML libraries
-├── frontend_v3/                 # Cross-platform PySide6 Desktop Workbench (zero analytical math logic)
-│   └── resources/               # 47 semantic SVG icons & Light/Dark brand identity assets
-├── mcp_v3/                      # Headless local stdio MCP adapter (45 analytical tools)
+├── treegov/                     # Canonical top-level Python package (import treegov)
+│   ├── __init__.py              # Public API exports (Session, FlowState, PredictorType, TargetType) & import_guard
+│   ├── cli.py                   # Headless CLI entry point (console script: treegov / python -m treegov)
+│   ├── core/                    # Pure white-box analytical engine (0 GUI deps, 0 black-box ML)
+│   │   ├── chaid_engine.py      # Classic CHAID (Pearson chi-square, G², Bonferroni) & Exhaustive CHAID
+│   │   ├── crt_engine.py        # C&RT (Gini, Twoing, Ordered Twoing, costs/priors, weighted surrogates)
+│   │   ├── quest_engine.py      # QUEST (unbiased Stage-1 tests, Citardauq QDA, multiclass Gini sweep)
+│   │   ├── statistics.py        # Explicit peer-reviewed statistical tests & numerical routines
+│   │   ├── splitting.py         # Stratified Holdout (Hamilton-Hare / LPT weight) & K-Fold CV
+│   │   ├── imputation.py        # Leakage-free training-only imputation & categorical normalization
+│   │   ├── validation.py        # OOS/OOT metrics (Gini, KS, tie-preserving Hosmer-Lemeshow, Brier, ROC/PR)
+│   │   ├── pruning.py           # Cost-complexity pruning & automated 1-SE selection
+│   │   ├── stability.py         # PSI, CSI, and Gini-drop drift monitoring
+│   │   ├── exporters.py         # 6 governed rule formats (SQL, Python, IF...THEN, Markdown) & JSON/XML model exports
+│   │   ├── scoring.py           # Chunked atomic batch scoring & Champion-Challenger comparison
+│   │   ├── ecl.py               # Simplified single-period IFRS 9 ECL calculator (BANKING only)
+│   │   ├── project_io.py        # Reproducible .tgproj project persistence
+│   │   ├── session_state.py     # Unified analytical session API (shared by GUI, Python, and MCP)
+│   │   └── import_guard.py      # Interpreter-level blocker for 12 black-box ML libraries
+│   ├── gui/                     # Cross-platform PySide6 Desktop Workbench (zero analytical math logic)
+│   │   ├── app.py               # Desktop Workbench entry point (console script: treegov-gui)
+│   │   └── resources/           # 47 semantic SVG icons & Light/Dark brand identity assets
+│   └── mcp/                     # Headless local stdio MCP adapter (45 analytical tools, zero GUI deps)
+│       └── entrypoint.py        # MCP server entry point (console script: treegov-mcp)
 ├── docs/                        # Methodology, API reference, governance decisions, security audit & banners
-├── tests/                       # 49 test suites (947/947 passing, hand-verified oracles, 1M benchmark)
+├── tests/                       # 49 test suites (953/953 passing, hand-verified oracles, 1M benchmark)
 ├── scripts/                     # Public UCI dataset download & reproducible validation utilities
 ├── CHANGELOG.md                 # Full chronological release and phase history
-├── treegov.py                   # Headless CLI entry point
-├── treegov_gui.py               # Desktop Workbench entry point
-├── treegov_mcp.py               # Local MCP stdio server entry point (console script: treegov-mcp)
-├── pyproject.toml               # Package metadata & optional [mcp]/[dev] dependencies (v1.0.0rc10)
+├── treegov_gui.py               # Thin local launcher delegating to treegov.gui.app:main
+├── treegov_mcp.py               # Thin local launcher delegating to treegov.mcp.entrypoint:main
+├── pyproject.toml               # Package metadata, console scripts & optional [mcp]/[dev] dependencies (v1.0.0rc11)
 ├── requirements.txt             # Working minimum pins (pyproject.toml is source of truth)
 ├── LICENSE                      # Apache License 2.0
 └── NOTICE.md                    # Legal notice and attribution
@@ -216,37 +243,39 @@ TreeGov/
 
 ## Quick start
 
-### 1. Installation
+### 1. Installation (PyPI)
 
 ```bash
-pip install -r requirements.txt
-# Optional local MCP adapter for LLM clients:
-pip install ".[mcp]"
+pip install --pre treegov
+# With the optional local MCP adapter for LLM clients:
+pip install --pre "treegov[mcp]"
 ```
+
+*(From a local source checkout: `pip install -e ".[mcp,dev]"`.)*
 
 ### 2. Desktop Workbench (PySide6)
 
 ```bash
-python treegov_gui.py
+treegov-gui
 ```
 
 ### 3. Headless CLI Demo
 
 ```bash
-python treegov.py
+treegov
 ```
 
 ### 4. Headless Python API
 
 ```python
-from backend_v3.session_state import Session
+from treegov import Session
 
 s = Session()
 s.load_dataset("data/credit_risk_dataset.csv")
 s.fix_spec(target="default", target_class=1, class_labels={1: "Default", 0: "Non-Default"})
 s.partition(train_frac=0.7, seed=42, scheme="holdout")
 s.train("CRT", max_depth=4, min_child_size=50, pd_floor=0.0005, apply_jeffreys=True)
-s.evaluate_oos()
+s.evaluate_oos(unseen_policy="exclude")
 
 print(s.active_tree.params_fingerprint)
 print(s.get_rules(format="sql", unseen_policy="majority", include_surrogates=True))
@@ -276,7 +305,7 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Expected: 947 passed, 0 failed
+# Expected: 953 passed, 0 failed
 ```
 
 ---
@@ -294,7 +323,7 @@ python -m pytest tests -q
 | **Extended Rules, Surrogates & Exploratory Mode** | Multi-variable role definition, persistent surrogate splits across `6` governed rule formats, training-locked gains ordering, and exploratory unpartitioned mode (100% training) with permanent MRM alerts | Completed |
 | **Massive Univariate Screening Studio & Brand Identity** | Standalone 1,000+ predictor master-detail screening studio, leak-free per-fold imputed $K$-Fold CV, calibrated logistic-regression feature exports (CSV, Parquet, ANSI SQL; zero `WOE`/`IV`), refined visual hierarchy, `RESEARCH` parity, and official brand identity | Completed |
 | **Extensible Engine Registry & Algorithmic Completeness** | Declarative white-box engine registry, CHAID $G^2$ / merged-group re-splitting / log-space Bonferroni, C&RT Twoing and Ordered Twoing, minimum parent size controls, active misclassification costs and class priors sealed in SHA-256 fingerprints, automated cost-complexity pruning under Breiman's one-standard-error rule (1-SE) and reversible unpruning, scale-invariant weighted surrogates $\lambda_w$, weight-stratified partitioning, dynamic engine parameter panels, and live summary metrics | Completed |
-| **Interactive Tree Growth, Reproducible Projects & Institutional Polish** | Step-by-step interactive tree construction from the root node, node-level growth, predictor/surrogate selection, manual split definition (continuous, ordinal, nominal), child reordering, training-set mode imputation for ordinal predictors, reversible undo/redo snapshots with canonical override fingerprinting, full `.tgproj` project persistence (reopen and edit without retraining), two-mode governance (`BANKING` / `RESEARCH`), 5 executive MRM diagnostic charts (Cumulative Gains, KS, ROC/AUC, Response Rate, Lift) with PNG copy and Gains ↔ TreeMap sync, 2-column algorithm catalog, institutional Help suite (`26+4` clickable references), 2-tab Univariate Studio, Light/Dark brand assets, **`v1.0.0rc10`**, **`947/947` passing** | Completed |
+| **Interactive Tree Growth, Large-Scale Hardening & Canonical `treegov` Package** | Step-by-step interactive tree construction from the root node, node-level growth, predictor/surrogate selection, manual split definition (continuous, ordinal, nominal), child reordering, training-set mode imputation for ordinal predictors, reversible undo/redo snapshots with canonical override fingerprinting, full `.tgproj` project persistence (reopen and edit without retraining), two-mode governance (`BANKING` / `RESEARCH`), 5 executive MRM diagnostic charts (Cumulative Gains, KS, ROC/AUC, Response Rate, Lift) with PNG copy and Gains ↔ TreeMap sync, 2-column algorithm catalog, institutional Help suite (`26+4` clickable references), 2-tab Univariate Studio, Light/Dark brand assets, large-scale 30k–595k portfolio hardening (arbitrary 2-class binary targets, configurable `unseen_policy` on OOS/CV/OOT, large-CSV `> 100 MB` type consistency, compact MCP session payloads), canonical `treegov/` package namespace (`treegov`, `treegov-gui`, `treegov-mcp`), bilingual EN/ES User Manual with automated screenshots, **`v1.0.0rc11`**, **`953/953` passing** | Completed |
 
 For the full chronological history by phase and release, see [CHANGELOG.md](CHANGELOG.md). For active roadmap items and deferred technical debt, see [docs/roadmap.md](docs/roadmap.md).
 
@@ -344,7 +373,8 @@ For the full chronological history by phase and release, see [CHANGELOG.md](CHAN
 
 | Document | Description |
 |---|---|
-| [CHANGELOG.md](CHANGELOG.md) | Full chronological release and phase history (`v1.0.0rc10`) |
+| [docs/user_manual.md](docs/user_manual.md) · [Español](docs/user_manual.es.md) | Complete 14-section bilingual User Manual: installation, Group 1 formats, Desktop Workbench tour, node color semantics, deep algorithm rationale, 5-step wizard, multiclass ($K \ge 3$), `RESEARCH` walkthrough, interactive editing, analytical sub-views & MRM thresholds, univariate studio, validation tools & FAQ, full menu/shortcut reference, local MCP setup (Claude Desktop, Claude Code, Antigravity, OpenCode), and complete `26 + 4` bibliography (28 EN + 28 ES screenshots) |
+| [CHANGELOG.md](CHANGELOG.md) | Full chronological release and phase history (`v1.0.0rc11`) |
 | [docs/philosophy.md](docs/philosophy.md) · [Español](docs/philosophy.es.md) | Governance-first principles, bimodal design, data privacy regimes, and MRM engineering discipline |
 | [docs/methodology.md](docs/methodology.md) | Explicit white-box statistical formulas and full academic/regulatory bibliography (`26` + `4`) |
 | [docs/api.md](docs/api.md) | Stable 1.x Python API, engine registry, unified session interface, `.tgproj` project persistence, and local MCP (`45` tools) |

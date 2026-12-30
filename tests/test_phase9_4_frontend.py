@@ -1881,7 +1881,7 @@ def test_dec80_pass2a_gains_2plus1_grid_subtabs_and_treemap_highlight(
             "Ganancias",
             "Gráficos (Lift · KS · ROC)",
             "Riesgos",
-            "Estabilidad OOS / OOT",
+            "Validación y Estabilidad",
         ]
         for btn in panel._sub_buttons:
             assert btn.focusPolicy() == Qt.FocusPolicy.NoFocus
@@ -1893,7 +1893,7 @@ def test_dec80_pass2a_gains_2plus1_grid_subtabs_and_treemap_highlight(
             "Gains",
             "Charts (Lift · KS · ROC)",
             "Risks",
-            "OOS / OOT Stability",
+            "Validation && Stability",
         ]
 
         # 3 + 2 balanced QGridLayout on GainsCharts (KPI strip row 0, 3 curves row 1, 2 curves row 2).
@@ -2068,12 +2068,12 @@ def test_dec80_pass2b_step2_pop_btn_step4_centered_bar_and_compact_options(
             btn = step2.findChild(QPushButton, "btnConfigurePopulationOk")
             assert btn is not None
             assert btn.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Minimum
-            assert btn.text() == "Categorías incluidas..."
+            assert btn.text() == "Categorías incluidas"
             step2._combo_population.setCurrentIndex(step2._combo_population.findData("pop_flag"))
-            assert btn.text() == "Categorías incluidas (3/3)..."
+            assert btn.text() == "Categorías incluidas (3/3)"
             set_language("en")
             step2.retranslate_ui()
-            assert btn.text() == "Included Categories (3/3)..."
+            assert btn.text() == "Included Categories (3/3)"
         finally:
             step2.close()
 
@@ -2633,7 +2633,7 @@ def test_dec81_pass1_population_filter_naming_and_localized_accept_button(
         assert tr("wizard_population_ok_title") == "Filtro de población"
         assert tr("wiz2_pop_dlg_title") == "Filtro de población — Categorías incluidas"
         assert tr("wiz2_s1_btn_configure_pop_ok_fmt").format(sel=2, total=4) == (
-            "Categorías incluidas (2/4)..."
+            "Categorías incluidas (2/4)"
         )
         assert tr("btn_accept") == "Aceptar"
         box_es = QMessageBox(
@@ -2648,7 +2648,7 @@ def test_dec81_pass1_population_filter_naming_and_localized_accept_button(
         assert tr("wizard_population_ok_title") == "Population Filter"
         assert tr("wiz2_pop_dlg_title") == "Population Filter — Included Categories"
         assert tr("wiz2_s1_btn_configure_pop_ok_fmt").format(sel=2, total=4) == (
-            "Included Categories (2/4)..."
+            "Included Categories (2/4)"
         )
         assert tr("btn_accept") == "OK"
         box_en = QMessageBox(
@@ -3013,8 +3013,8 @@ def test_dec81_pass3_brand_assets_and_round5_ux_closure(
             root_idx = shell.project_explorer.item_model.index(0, 0)
             p_menu = shell.project_explorer.build_context_menu(root_idx)
             p_texts = [a.text() for a in p_menu.actions() if not a.isSeparator()]
-            assert "Renombrar proyecto..." in p_texts
-            assert "Guardar proyecto como..." in p_texts
+            assert "Renombrar proyecto" in p_texts
+            assert "Guardar proyecto como" in p_texts
 
             ren_dlg = open_rename_project_dialog(shell, modal=False)
             assert ren_dlg is not None
@@ -3493,28 +3493,28 @@ def test_dec81_pass6_retire_split_polish_univariate_export_and_purge_brand_files
         # 2. UnivariateExportDialog dimensions, EN/ES BANKING/RESEARCH wording, and zero clipping at 680px.
         expected_labels = {
             ("en", "BANKING"): (
-                "pd_<var> — Governed Leaf PD",
-                "node_<var> — Terminal Node ID",
-                "bin_<var> — Segment Label",
-                "logit_pd_<var> — Log-odds ln(p / (1 - p))",
+                "Segment PD (prefix pd)",
+                "Terminal Node ID (prefix node)",
+                "Segment Label (prefix bin)",
+                "PD Logit — ln(p / (1 - p)) (prefix logit_pd)",
             ),
             ("en", "RESEARCH"): (
-                "p_<var> — Raw Leaf Probability",
-                "node_<var> — Terminal Node ID",
-                "bin_<var> — Segment Label",
-                "logit_<var> — Log-odds ln(p / (1 - p))",
+                "Raw Leaf Probability (prefix p)",
+                "Terminal Node ID (prefix node)",
+                "Segment Label (prefix bin)",
+                "Logit — ln(p / (1 - p)) (prefix logit)",
             ),
             ("es", "BANKING"): (
-                "pd_<var> — PD de hoja (gobernada)",
-                "node_<var> — ID de nodo terminal",
-                "bin_<var> — Etiqueta de segmento",
-                "logit_pd_<var> — Log-odds ln(p / (1 - p))",
+                "PD por segmento (prefijo pd)",
+                "ID de nodo terminal (prefijo node)",
+                "Etiqueta de tramo (prefijo bin)",
+                "Logit de PD — ln(p / (1 - p)) (prefijo logit_pd)",
             ),
             ("es", "RESEARCH"): (
-                "p_<var> — Probabilidad de hoja (cruda)",
-                "node_<var> — ID de nodo terminal",
-                "bin_<var> — Etiqueta de segmento",
-                "logit_<var> — Log-odds ln(p / (1 - p))",
+                "Probabilidad de hoja cruda (prefijo p)",
+                "ID de nodo terminal (prefijo node)",
+                "Etiqueta de tramo (prefijo bin)",
+                "Logit — ln(p / (1 - p)) (prefijo logit)",
             ),
         }
         for (lang, mode), (exp_pd, exp_node, exp_bin, exp_logit) in expected_labels.items():
@@ -3546,7 +3546,7 @@ def test_dec81_pass6_retire_split_polish_univariate_export_and_purge_brand_files
                 fm = dlg._chk_logit_pd.fontMetrics()
                 is_real_proportional_font = fm.horizontalAdvance("i") < fm.horizontalAdvance("W")
                 for chk in (dlg._chk_pd, dlg._chk_node, dlg._chk_bin, dlg._chk_logit_pd):
-                    assert len(chk.text()) <= 42, f"Checkbox label too wide: {chk.text()!r}"
+                    assert len(chk.text()) <= 52, f"Checkbox label too wide: {chk.text()!r}"
                     assert chk.width() >= 290, (
                         f"Insufficient checkbox width ({lang}/{mode}) at 680px: "
                         f"{chk.text()!r} width={chk.width()}"
@@ -3633,4 +3633,146 @@ def test_dec82_gui_act_export_model_json_and_xml_wiring(
         assert parsed["governance"]["governance_mode"] in ("BANKING", "RESEARCH", "CUSTOM")
     finally:
         shell.close()
+
+
+def test_block2b_binary_confusion_labels_stability_scopes_and_tree_name_retranslation(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """Block 2B: real binary class_labels in confusion matrix, descriptive OOS/CV/OOT
+    stability scopes, and Tree N <-> Arbol N auto-retranslation on language switch.
+    """
+    from treegov.gui._coordinator_dto_mappers import build_gains_risks_dto
+    from treegov.gui.gains_risks_panel import GainsRisksPanelV2
+    from treegov.gui.view_models import GovernanceStamp
+
+    prev_lang = get_language()
+    try:
+        # 1. Binary model with Spanish labels ("MALO", "BUENO") -> displays BUENO / MALO.
+        set_language("es")
+        csv_path = _write_sample_csv(tmp_path)
+        coord = SessionCoordinator()
+        tid = coord.open_dataset(str(csv_path), tree_name="Tree 1")
+        coord.run_wizard_pipeline(
+            tid,
+            {
+                "engine": "CRT",
+                "target": "default",
+                "target_class": 1,
+                "class_labels": {1: "MALO", 0: "BUENO"},
+                "predictors": ["income", "grade", "region"],
+                "scheme": "holdout",
+                "train_frac": 0.7,
+                "seed": 42,
+                "max_depth": 2,
+                "min_child_size": 10,
+                "apply_jeffreys": True,
+                "pd_floor": 0.0005,
+            },
+        )
+        coord.evaluate_oos(tid)
+        dto_real = coord.get_gains_risks(tid, sample="Testing")
+        assert dto_real.confusion_labels == ("BUENO", "MALO")
+
+        panel = GainsRisksPanelV2(theme="light")
+        try:
+            panel.set_snapshot(dto_real)
+            panel.select_subview("risks")
+            cm_tbl = panel._tbl_confusion
+            assert cm_tbl.horizontalHeaderItem(1).text() == "BUENO"
+            assert cm_tbl.horizontalHeaderItem(2).text() == "MALO"
+            assert cm_tbl.item(0, 0).text() == "BUENO"
+            assert cm_tbl.item(1, 0).text() == "MALO"
+
+            # Fallback labels when class_labels are absent respect active language & retranslate.
+            stamp = GovernanceStamp.from_summary_fields(
+                governance_mode="RESEARCH",
+                params_fingerprint="fp_block2b_fallback",
+                apply_jeffreys=False,
+                pd_floor=None,
+            )
+            dto_fallback = build_gains_risks_dto(
+                tree_id="t_fb",
+                eff_sample="Testing",
+                gains_by="leaf",
+                gains_raw=None,
+                cm_raw={"tn": 40, "fp": 5, "fn": 3, "tp": 12},
+                oos_oot={
+                    "oos": {"n_test": 60, "gini": 0.52},
+                    "oot": {
+                        "n_oot": 100,
+                        "metrics_oot": {"n_test": 95, "gini": 0.48},
+                    },
+                },
+                cv_raw={"scheme": "cv", "k": 5, "metrics_mean": {"gini": 0.50}},
+                stale_eval=False,
+                stamp=stamp,
+                class_labels=None,
+            )
+            assert dto_fallback.confusion_labels == ()
+
+            panel.set_snapshot(dto_fallback)
+            assert cm_tbl.horizontalHeaderItem(1).text() == "No evento"
+            assert cm_tbl.horizontalHeaderItem(2).text() == "Evento"
+            assert cm_tbl.item(0, 0).text() == "No evento"
+            assert cm_tbl.item(1, 0).text() == "Evento"
+
+            # Stability scopes & OOT evaluated count label in ES.
+            panel.select_subview("oos_oot")
+            st_tbl = panel._tbl_stability
+            es_rows = [
+                (st_tbl.item(r, 0).text(), st_tbl.item(r, 1).text(), st_tbl.item(r, 2).text())
+                for r in range(st_tbl.rowCount())
+            ]
+            assert any(sc == "Prueba (OOS)" for sc, _m, _v in es_rows)
+            assert any(sc == "Validación cruzada (CV)" for sc, _m, _v in es_rows)
+            assert any(
+                sc == "Fuera de tiempo (OOT)" and m == "Observaciones evaluadas (N)" and v == "95"
+                for sc, m, v in es_rows
+            )
+            assert not any(
+                sc == "Fuera de tiempo (OOT)" and m == "Observaciones de Prueba (N)"
+                for sc, m, _v in es_rows
+            )
+
+            # Switch to EN -> fallback confusion labels & stability scopes retranslate cleanly.
+            set_language("en")
+            panel.retranslate_ui()
+            assert cm_tbl.horizontalHeaderItem(1).text() == "Non-event"
+            assert cm_tbl.horizontalHeaderItem(2).text() == "Event"
+            en_rows = [
+                (st_tbl.item(r, 0).text(), st_tbl.item(r, 1).text(), st_tbl.item(r, 2).text())
+                for r in range(st_tbl.rowCount())
+            ]
+            assert any(sc == "Out-of-Sample (OOS)" for sc, _m, _v in en_rows)
+            assert any(sc == "Cross-Validation (CV)" for sc, _m, _v in en_rows)
+            assert any(
+                sc == "Out-of-Time (OOT)" and m == "Evaluated Observations (N)" and v == "95"
+                for sc, m, v in en_rows
+            )
+        finally:
+            panel.close()
+
+        # 2. Default Tree N <-> Arbol N retranslation leaves custom user-renamed titles intact.
+        set_language("en")
+        tid_custom = coord.create_tree_session("Credit Champion")
+        shell = WorkbenchShell(coordinator=coord, theme="light")
+        try:
+            assert shell._menus.sample_combo.minimumWidth() >= 168
+            shell.set_language_code("es")
+            names_es = {d.tree_id: d.name for d in coord.list_tree_summaries()}
+            assert names_es[tid] == "Árbol 1"
+            assert names_es[tid_custom] == "Credit Champion"
+            assert "Árbol 1" in shell.workspace.tree_tabs.tabText(0)
+            assert "Credit Champion" in shell.workspace.tree_tabs.tabText(1)
+
+            shell.set_language_code("en")
+            names_en = {d.tree_id: d.name for d in coord.list_tree_summaries()}
+            assert names_en[tid] == "Tree 1"
+            assert names_en[tid_custom] == "Credit Champion"
+            assert "Tree 1" in shell.workspace.tree_tabs.tabText(0)
+            assert "Credit Champion" in shell.workspace.tree_tabs.tabText(1)
+        finally:
+            shell.close()
+    finally:
+        set_language(prev_lang)
 

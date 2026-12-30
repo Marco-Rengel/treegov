@@ -477,6 +477,13 @@ def _format_cut_value(raw: object) -> str:
     return str(raw)
 
 
+def _localize_split_summary(raw_summary: str) -> str:
+    """Translate core 'No split (1 leaf)' summary strictly in the GUI display layer."""
+    if raw_summary == "No split (1 leaf)":
+        return tr("uni_no_split_1_leaf")
+    return raw_summary
+
+
 def _format_cuts(cut_points: object) -> str:
     """Format predictor cut_points sequence into readable semicolon-separated text."""
     if not isinstance(cut_points, Sequence) or isinstance(cut_points, (str, bytes)):
@@ -2813,12 +2820,13 @@ class UnivariateDialog(QMainWindow):
                 if is_error and dto.error_detail:
                     splits_text = f"Error: {dto.error_detail}"
                 elif dto.split_summary:
-                    splits_text = dto.split_summary
+                    splits_text = _localize_split_summary(dto.split_summary)
                 elif dto.cut_points:
                     splits_text = _format_cuts(dto.cut_points)
                 else:
                     splits_text = tr("mrm2_uni_no_cuts")
                 splits_item = QTableWidgetItem(splits_text)
+                splits_item.setData(_ROLE_RAW_CODE, dto.split_summary)
                 splits_item.setToolTip(splits_text)
 
                 self._table.setItem(row_idx, _COL_SELECT, chk_item)
@@ -2855,9 +2863,11 @@ class UnivariateDialog(QMainWindow):
     def _row_matches_filters(self, dto: UnivariateRowDTO) -> bool:
         search = self._edt_search.text().strip().casefold()
         if search:
+            loc_summary = _localize_split_summary(dto.split_summary).casefold()
             if (
                 search not in dto.predictor.casefold()
                 and search not in dto.split_summary.casefold()
+                and search not in loc_summary
             ):
                 return False
         if self._chk_leaves_ge2.isChecked() and dto.n_leaves < 2:
@@ -3011,6 +3021,7 @@ class UnivariateDialog(QMainWindow):
             visible_dtos, key=lambda d: (-self._metric_value(d), d.predictor)
         )
         chosen = {dto.predictor for dto in ranked[:limit]}
+        first_checked_item: QTableWidgetItem | None = None
         self._updating_table = True
         try:
             for row_idx in range(self._table.rowCount()):
@@ -3027,9 +3038,16 @@ class UnivariateDialog(QMainWindow):
                     else Qt.CheckState.Unchecked
                 )
                 chk_item.setCheckState(state)
+                if state == Qt.CheckState.Checked and first_checked_item is None:
+                    first_checked_item = chk_item
         finally:
             self._updating_table = False
         self._sync_selection_actions()
+        self._table.scrollToTop()
+        if first_checked_item is not None:
+            self._table.scrollToItem(
+                first_checked_item, QAbstractItemView.ScrollHint.EnsureVisible
+            )
 
     def _on_select_top_n(self) -> None:
         self.select_top_n(int(self._spin_top_n.value()))
@@ -3163,6 +3181,7 @@ class UnivariateDialog(QMainWindow):
             return
 
         mono_f = _mono_font(8.8)
+        mono_fm = QFontMetrics(mono_f)
         self._bins_table.setRowCount(len(bins))
         for idx, b in enumerate(bins):
             node_item = QTableWidgetItem(str(int(b.node_id)))
@@ -3184,6 +3203,9 @@ class UnivariateDialog(QMainWindow):
                 else f"{b.logit_pd:.4f}"
             )
             logit_item = QTableWidgetItem(logit_txt)
+            logit_item.setSizeHint(
+                QSize(max(88, mono_fm.horizontalAdvance(logit_txt) + 28), 24)
+            )
 
             for num_item in (n_item, pct_item, ev_item, pd_item, logit_item):
                 num_item.setTextAlignment(
@@ -3199,7 +3221,7 @@ class UnivariateDialog(QMainWindow):
             self._bins_table.setItem(idx, 5, pd_item)
             self._bins_table.setItem(idx, 6, logit_item)
 
-        # Keep numeric columns tight and Split Rule stretched (>= 110px) so all 7 columns fit
+        # Keep numeric columns tight, Split Rule stretched (>= 110px), and Logit unclipped
         self._bins_table.resizeColumnsToContents()
         bins_hdr = self._bins_table.horizontalHeader()
         numeric_w = sum(
@@ -3571,6 +3593,13 @@ class UnivariateDialog(QMainWindow):
                         label = tr(_MONO_KEY_MAP[code])
                         mono_item.setText(label)
                         mono_item.setToolTip(label)
+                splits_item = self._table.item(row_idx, _COL_SPLITS)
+                if splits_item is not None:
+                    raw_sum = str(splits_item.data(_ROLE_RAW_CODE) or "")
+                    if raw_sum == "No split (1 leaf)":
+                        loc_sum = _localize_split_summary(raw_sum)
+                        splits_item.setText(loc_sum)
+                        splits_item.setToolTip(loc_sum)
         finally:
             self._updating_table = False
 

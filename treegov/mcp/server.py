@@ -21,6 +21,10 @@ import numpy as np
 from mcp.server.fastmcp import FastMCP
 from pydantic import StrictInt
 
+from treegov.core._io_tabular import (
+    SUPPORTED_BATCH_OUTPUT_SUFFIXES,
+    SUPPORTED_TABULAR_SUFFIXES,
+)
 from treegov.core.session_state import Session, SessionState
 from treegov.core.tree_builder import BASEL_PD_FLOOR_MIN, classify_governance_mode
 from treegov.core.types import TargetType
@@ -42,7 +46,7 @@ def _get_session() -> Session:
 
 
 def _get_allowed_root() -> Path:
-    """Resolve the authorized directory for CSV access (TREEGOV_MCP_ROOT or CWD)."""
+    """Resolve the authorized directory for tabular file access (TREEGOV_MCP_ROOT or CWD)."""
     env_val = os.environ.get("TREEGOV_MCP_ROOT", "").strip()
     if env_val:
         root = Path(env_val).expanduser().resolve()
@@ -54,17 +58,20 @@ def _get_allowed_root() -> Path:
     return Path.cwd().resolve()
 
 
-def _resolve_csv_path(
+def _resolve_tabular_path(
     raw_path: str,
     *,
     must_exist: bool,
     forbid_existing: bool = False,
+    allowed_suffixes: tuple[str, ...] = SUPPORTED_TABULAR_SUFFIXES,
 ) -> Path:
-    """Validate and confine a CSV path strictly within the authorized root."""
+    """Validate and confine a Group 1 tabular path strictly within the authorized root."""
     if (
         not isinstance(raw_path, str)
         or not raw_path.strip()
         or "\x00" in raw_path
+        or "\r" in raw_path
+        or "\n" in raw_path
     ):
         raise ValueError("[mcp] invalid file path")
 
@@ -82,13 +89,23 @@ def _resolve_csv_path(
             f"[mcp] path outside authorized root: {raw_path!r}"
         ) from exc
 
-    if resolved.suffix.lower() != ".csv":
+    name_lower = resolved.name.lower()
+    if name_lower.endswith(".csv.gz"):
+        suffix_allowed = ".csv.gz" in allowed_suffixes
+    else:
+        suffix_allowed = (
+            resolved.suffix.lower() in allowed_suffixes
+            and resolved.suffix.lower() != ".csv.gz"
+        )
+    if not suffix_allowed:
+        allowed_str = ", ".join(allowed_suffixes)
         raise ValueError(
-            f"[mcp] only .csv files are allowed: {raw_path!r}"
+            f"[mcp] unsupported tabular file extension for {raw_path!r} "
+            f"(allowed: {allowed_str})"
         )
 
     if must_exist and not (resolved.exists() and resolved.is_file()):
-        raise ValueError(f"[mcp] CSV file does not exist: {raw_path!r}")
+        raise ValueError(f"[mcp] tabular file does not exist: {raw_path!r}")
 
     if forbid_existing:
         if not (resolved.parent.exists() and resolved.parent.is_dir()):
@@ -101,6 +118,21 @@ def _resolve_csv_path(
             )
 
     return resolved
+
+
+def _resolve_csv_path(
+    raw_path: str,
+    *,
+    must_exist: bool,
+    forbid_existing: bool = False,
+) -> Path:
+    """Compatibility alias delegating to ``_resolve_tabular_path`` (DEC-85)."""
+    return _resolve_tabular_path(
+        raw_path,
+        must_exist=must_exist,
+        forbid_existing=forbid_existing,
+        allowed_suffixes=SUPPORTED_TABULAR_SUFFIXES,
+    )
 
 
 def _atomic_write_utf8(target: Path, content: str) -> int:
@@ -337,8 +369,8 @@ def reset_session() -> dict:
 
 @app.tool()
 def load_dataset(csv_path: str) -> dict:
-    """Load a local CSV dataset."""
-    resolved = _resolve_csv_path(csv_path, must_exist=True)
+    """Load a local tabular dataset (.csv, .csv.gz, .tsv, .txt, .xlsx, .parquet, .feather)."""
+    resolved = _resolve_tabular_path(csv_path, must_exist=True)
     with _session_lock:
         return _sanitize_session_state(_get_session().load_dataset(str(resolved)))
 
@@ -1005,8 +1037,8 @@ def intervene_node(
 
 @app.tool()
 def load_oot(csv_path: str, time_col: str | None = None) -> dict:
-    """Load out-of-time cohort."""
-    resolved = _resolve_csv_path(csv_path, must_exist=True)
+    """Load an out-of-time cohort (.csv, .csv.gz, .tsv, .txt, .xlsx, .parquet, .feather)."""
+    resolved = _resolve_tabular_path(csv_path, must_exist=True)
     with _session_lock:
         return _sanitize_session_state(
             _get_session().load_oot(str(resolved), time_col=time_col)
@@ -1195,18 +1227,24 @@ def score_batch(
     chunksize: StrictInt = 50000,
     include_rules: bool = True,
 ) -> dict:
-    """Score a CSV file in chunks using the trained model."""
+    """Score a Group 1 tabular file in chunks using the trained model, writing .csv or .parquet."""
     chunksize = _validate_int(
         "chunksize", chunksize, min_val=1, max_val=1_000_000
     )
-    in_path = _resolve_csv_path(csv_path, must_exist=True)
-    out_path = _resolve_csv_path(
-        output_path, must_exist=False, forbid_existing=False
+    in_path = _resolve_tabular_path(csv_path, must_exist=True)
+    out_path = _resolve_tabular_path(
+        output_path,
+        must_exist=False,
+        forbid_existing=False,
+        allowed_suffixes=SUPPORTED_BATCH_OUTPUT_SUFFIXES,
     )
     if out_path == in_path:
         raise ValueError("[mcp] output_path cannot be identical to csv_path")
-    out_path = _resolve_csv_path(
-        output_path, must_exist=False, forbid_existing=True
+    out_path = _resolve_tabular_path(
+        output_path,
+        must_exist=False,
+        forbid_existing=True,
+        allowed_suffixes=SUPPORTED_BATCH_OUTPUT_SUFFIXES,
     )
     with _session_lock:
         return _jsonable(
@@ -1230,9 +1268,17 @@ def compare_champion_challenger(
     unseen_policy: str = "exclude",
     n_groups: StrictInt = 10,
 ) -> dict:
-    """Compare champion and challenger models on an evaluation CSV."""
+    """Compare champion and challenger models on an evaluation tabular file (.csv/.csv.gz/.tsv/.txt/.xlsx/.parquet/.feather).
+
+    All delta metrics (AUC, Gini, KS, PR-AUC, Brier, Brier Skill; equivalently
+    ``delta_auc``, ``delta_gini``, ``delta_ks``, ``delta_brier``, etc.) are
+    computed as ``challenger - champion``: a positive delta means Challenger
+    exceeds Champion and a negative delta means Champion exceeds Challenger
+    (note that for Brier score, lower is better, so a negative delta indicates
+    better calibration for Challenger).
+    """
     n_groups = _validate_int("n_groups", n_groups, min_val=3, max_val=100)
-    resolved = _resolve_csv_path(evaluation_csv, must_exist=True)
+    resolved = _resolve_tabular_path(evaluation_csv, must_exist=True)
     with _session_lock:
         return _jsonable(
             _get_session().compare_champion_challenger(
@@ -1256,12 +1302,12 @@ def calculate_ecl(
     pd_column: str = "pd_current",
     eir: float | None = None,
 ) -> dict:
-    """Calculate Expected Credit Loss (ECL) per IFRS 9 (BANKING mode only)."""
+    """Calculate Expected Credit Loss (ECL) per IFRS 9 on a Group 1 tabular file (BANKING mode only)."""
     if not isinstance(pd_column, str) or not pd_column.strip():
         raise ValueError("[mcp] pd_column must be a non-empty string")
     if eir is not None:
         eir = _validate_float("eir", eir, min_val=0.0)
-    resolved = _resolve_csv_path(csv_path, must_exist=True)
+    resolved = _resolve_tabular_path(csv_path, must_exist=True)
     with _session_lock:
         session = _get_session()
         if session.active_tree is None:

@@ -45,6 +45,12 @@ _ROLE_BADGES: dict[str, str] = {
     "oot": "[OOT]",
 }
 
+_SAMPLE_DISPLAY_KEYS: dict[str, str] = {
+    "Training": "menu_view_sample_train",
+    "Testing": "menu_view_sample_test",
+    "OOT": "menu_view_sample_oot",
+}
+
 
 def _format_display_value(val: object, precision: int | None) -> str:
     """Format cell for adaptive display without truncating to 2 decimals."""
@@ -249,9 +255,13 @@ class DataViewerV2(QWidget):
             scope = tr("v2p_data_scope_nodes").format(ids=ids_str)
         else:
             scope = tr("v2p_data_scope_all")
+        sample_key = _SAMPLE_DISPLAY_KEYS.get(self._page.active_sample)
+        sample_disp = (
+            tr(sample_key) if sample_key is not None else self._page.active_sample
+        )
         self._lbl_context.setText(
             tr("v2p_data_sample_fmt").format(
-                sample=self._page.active_sample,
+                sample=sample_disp,
                 scope=scope,
                 total=f"{self._page.total_rows:,}",
             )

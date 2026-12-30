@@ -93,6 +93,8 @@ _SAMPLE_TO_PARTITION: dict[str, str] = {
     "OOT": "oot",
 }
 
+_DEFAULT_TREE_NAME_RE = re.compile(r"^(?:Tree|Árbol)\s+(\d+)$")
+
 
 def _flow_to_literal(state: FlowState) -> str:
     if state is FlowState.EMPTY:
@@ -474,6 +476,28 @@ class SessionCoordinator(QObject):
         self._tree_dirty[tid] = True
         self._emit_session_context(tid)
         return norm
+
+    def retranslate_default_tree_names(self) -> int:
+        """Re-localize default generic tree titles (Tree N <-> Árbol N) on language switch."""
+        from treegov.gui.i18n import tr as _tr
+
+        updated = 0
+        for tid, current_name in list(self._tree_names.items()):
+            match = _DEFAULT_TREE_NAME_RE.match(current_name.strip())
+            if match is None:
+                continue
+            target_name = _tr("default_tree_name_fmt").format(n=int(match.group(1)))
+            if target_name == current_name:
+                continue
+            fold = target_name.casefold()
+            if any(
+                other_tid != tid and existing.strip().casefold() == fold
+                for other_tid, existing in self._tree_names.items()
+            ):
+                continue
+            self._tree_names[tid] = target_name
+            updated += 1
+        return updated
 
     def duplicate_tree(self, tree_id: str, new_name: str | None = None) -> str:
         src_id = self._resolve_tree_id(tree_id)
@@ -2786,6 +2810,12 @@ class SessionCoordinator(QObject):
         part = _SAMPLE_TO_PARTITION[eff_sample]
         by_param = "bucket" if gains_by in ("percentile", "bucket") else "leaf"
         vstat = session.get_validation_status()
+        active_tree = session.active_tree
+        tree_labels = (
+            getattr(active_tree, "class_labels", None)
+            if active_tree is not None
+            else None
+        )
         dto = build_gains_risks_dto(
             tree_id=tid,
             eff_sample=eff_sample,
@@ -2803,6 +2833,7 @@ class SessionCoordinator(QObject):
             stamp=self._stamp_for(tid),
             hold_training_order=bool(hold_training_order),
             validation_scheme=str(vstat.get("scheme") or "holdout"),
+            class_labels=tree_labels,
         )
         self.gains_risks_ready.emit(dto)
         return dto
