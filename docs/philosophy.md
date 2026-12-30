@@ -21,7 +21,7 @@ TreeGov's defining value-add is that it does not stop at reimplementing classica
 
 ## Technological Independence
 
-TreeGov is a modern **Clean-Room** mathematical reimplementation derived exclusively from peer-reviewed academic literature (`26` primary references, including Kass, 1980; Biggs et al., 1991; Breiman et al., 1984; Loh & Shih, 1997) and the documented methodology of classic visual decision-tree workstations, enriched natively from design time with `4` international regulatory standards (**SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, **EBA/GL/2017/16**, and **IFRS 9**). All of its statistical logic is white-box, guaranteeing algorithmic independence and maximum auditability: no third-party machine learning wrappers, no opaque heuristics, and every formula and prudential control explicit and traceable to its primary academic or regulatory source (`docs/design_decisions.md` §0.5).
+TreeGov is a modern **Clean-Room** mathematical reimplementation derived exclusively from peer-reviewed academic literature (Kass, 1980; Biggs et al., 1991; Breiman et al., 1984; Loh & Shih, 1997) and the documented methodology of classic visual decision-tree workstations. All of its statistical logic is white-box, guaranteeing algorithmic independence and maximum auditability: no third-party machine learning wrappers, no opaque heuristics, and every formula explicit and traceable to its primary source (`docs/design_decisions.md` §0.5). The full `26 + 4` academic and regulatory catalog is maintained in `README.md`, `docs/methodology.md`, and User Manual §15.
 
 ## Who It Serves & Applied Disciplines
 
@@ -38,18 +38,11 @@ TreeGov is a modern **Clean-Room** mathematical reimplementation derived exclusi
 
 TreeGov competes on statistical transparency, methodological rigor, and regulatory defensibility. Predictive accuracy remains important, but never at the expense of explainability and auditability. If a team needs raw black-box predictive power, it should use XGBoost or LightGBM. If it needs a decision-tree model that can be understood, challenged, reproduced, and defended before a risk committee, peer reviewer, or banking supervisor, it chooses TreeGov.
 
-## Regulatory References
-
-- **SR 11-7 / OCC 2011-12:** Supervisory Guidance on Model Risk Management (conceptual soundness, outcomes analysis, ongoing monitoring, and immutable governance documentation).
-- **Basel (BCBS CRE 32.4):** Prudential IRB PD floors ($\ge 0.05\%$ for non-sovereign exposures).
-- **EBA/GL/2017/16:** Guidelines on the specification, estimation, and validation of PD/LGD parameters.
-- **IFRS 9 §5.5 / Appendix A:** Deterministic staging and a single-period reference ECL calculator ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$) in `BANKING` mode. TreeGov's segment-level statistical PD (Jeffreys-smoothed and BCBS-floored) is distinct from an institution's calibrated internal TTC or unfloored PIT accounting PD, and its simplified ECL calculator is strictly an analytical sensitivity reference meant to complement or feed — never replace — a governed corporate ECL engine.
-
 ## Bimodal Philosophy — Regulated Banking vs. Open Research
 
 Governance modes in TreeGov are not cosmetic themes; they are explicit epistemological contracts enforced by the analytical engine and stamped cryptographically onto every model, table, and export across all six applied disciplines:
 
-- **`BANKING` (Prudential Default — Banking, Credit Bureaus, Credit Risk & Insurance):** Enforces Jeffreys Bayesian smoothing and the BCBS CRE 32.4 non-sovereign PD floor ($\ge 0.05\%$), mandates a regulatory category and written justification ($\ge 10$ characters) for every manual branch override, enables banking-specific reference workflows such as single-period IFRS 9 ECL, and applies relative-to-root risk coloring. Validators gain a structural guarantee that unfloored or unsmoothed trees cannot slip silently into regulated credit-risk governance.
+- **`BANKING` (Prudential Default — Banking, Credit Bureaus, Credit Risk & Insurance):** Enforces Jeffreys Bayesian smoothing and the BCBS CRE 32.4 non-sovereign PD floor ($\ge 0.05\%$), mandates a regulatory category and written justification ($\ge 10$ characters) for every manual branch override, enables banking-specific reference workflows such as single-period IFRS 9 ECL, and applies relative-to-root risk coloring. Validators gain a structural guarantee that unfloored or unsmoothed trees cannot slip silently into regulated credit-risk governance. Epistemologically, TreeGov's segment-level statistical PD is distinct from an institution's calibrated internal Through-the-Cycle (TTC) or unfloored **IFRS 9** Point-in-Time (PIT) accounting PD, and its single-period ECL calculator serves strictly as an analytical reference meant to complement or feed — never replace — a governed corporate ECL engine.
 - **`RESEARCH` (Pure Statistical Mode — Health, Economics, Marketing, Biology, Engineering & Academia):** Emits raw empirical probabilities ($k/n$) with zero Bayesian smoothing and zero prudential floor, switches labels across the workbench to domain-neutral statistical terminology, hides credit-risk traffic lights, and renders uniform neutral node styling. Researchers work directly on unmodified empirical frequencies without fighting banking jargon or prudential adjustments.
 
 This explicit two-mode contract prevents the two classic failure modes of dual-purpose analytical tools: a financial institution inadvertently deploying an unfloored statistical prototype, or a scientist unknowingly reporting Bayesian-smoothed and floored rates as raw empirical frequencies.
@@ -84,8 +77,6 @@ In end use, the analytical regime is strictly local, with a clear boundary betwe
 
 Practical confidentiality obligations remain explicit: `DEBUG` logs, exported HTML reports, `.tgproj` project files, rule exports, clipboard copies, and batch-scored CSV or Parquet files produced from live portfolios contain sensitive model and segment information and must be handled as confidential institutional material. Technical privacy and security controls are audited in `docs/security_audit.md`.
 
-*Note on population stability:* while model training may apply strict population filters (for example, excluding indeterminate or no-performance observations), stability monitoring (`PSI`/`CSI`) can and should be evaluated across the full incoming population to capture genuine distribution drift.
-
 ## How This Is Reflected in the Design
 
 These principles translate into four concrete, verifiable guarantees:
@@ -95,7 +86,7 @@ These principles translate into four concrete, verifiable guarantees:
 - **End-to-end governance & reproducibility:** Immutable specifications, SHA-256 fingerprints, training-only imputation, active costs and class priors, automated Breiman 1-SE pruning, reversible node-level editing with manual-override audit trails, and `.tgproj` project persistence preserve full reproducibility without retraining.
 - **Explicit bimodal validation:** Strict `BANKING` vs. `RESEARCH` contracts, Holdout and $K$-Fold cross-validation, and non-dismissible MRM warnings on unpartitioned exploratory runs ensure rigorous inference across banking, health, economics, marketing, biology, engineering, and academia.
 
-**Current Status:** Phases 0–9.4 completed (`v1.0.0rc12`, `991/991` verification tests across `51` suites, `45` MCP tools, embedded 15-section bilingual User Manual).
+For current release status, verification coverage, and the complete academic and regulatory catalog, see [README.md](../README.md).
 
 ---
 *[Leer en español](philosophy.es.md)*

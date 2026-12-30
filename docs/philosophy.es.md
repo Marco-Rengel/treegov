@@ -21,7 +21,7 @@ El valor diferencial definitorio de TreeGov es que no se limita a reimplementar 
 
 ## Independencia tecnológica
 
-TreeGov es una reimplementación matemática moderna en **Clean Room** derivada exclusivamente de literatura académica arbitrada (`26` referencias primarias, entre ellas Kass, 1980; Biggs et al., 1991; Breiman et al., 1984; Loh & Shih, 1997) y de la metodología documentada de las estaciones visuales clásicas de árboles de decisión, enriquecida nativamente desde el diseño con `4` estándares regulatorios internacionales (**SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, **EBA/GL/2017/16** e **IFRS 9**). Toda su lógica estadística es de caja blanca, garantizando independencia algorítmica y máxima auditabilidad: sin envoltorios externos de *machine learning*, sin heurísticas opacas y con cada fórmula y control prudencial explícito y trazable a su fuente académica o regulatoria primaria (`docs/design_decisions.md` §0.5).
+TreeGov es una reimplementación matemática moderna en **Clean Room** derivada exclusivamente de literatura académica arbitrada (Kass, 1980; Biggs et al., 1991; Breiman et al., 1984; Loh & Shih, 1997) y de la metodología documentada de las estaciones visuales clásicas de árboles de decisión. Toda su lógica estadística es de caja blanca, garantizando independencia algorítmica y máxima auditabilidad: sin envoltorios externos de *machine learning*, sin heurísticas opacas y con cada fórmula explícita y trazable a su fuente primaria (`docs/design_decisions.md` §0.5). El catálogo íntegro `26 + 4` de referencias académicas y regulatorias se mantiene en `README.es.md`, `docs/methodology.md` y el Manual de Usuario §15.
 
 ## ¿A quién sirve y qué disciplinas abarca?
 
@@ -38,18 +38,11 @@ TreeGov es una reimplementación matemática moderna en **Clean Room** derivada 
 
 TreeGov compite en transparencia estadística, rigor metodológico y defendibilidad regulatoria. La precisión predictiva sigue siendo importante, pero nunca a costa de la explicabilidad y la auditabilidad. Si un equipo necesita potencia predictiva bruta de caja negra, debe recurrir a XGBoost o LightGBM. Si necesita un árbol de decisión que pueda comprenderse, cuestionarse, reproducirse y defenderse ante un comité de riesgo, un revisor por pares o un supervisor bancario, elige TreeGov.
 
-## Referencias regulatorias
-
-- **SR 11-7 / OCC 2011-12:** Guía supervisora sobre Gestión del Riesgo de Modelos (solidez conceptual, análisis de resultados, monitoreo continuo y documentación inmutable de gobernanza).
-- **Basilea (BCBS CRE 32.4):** Pisos prudenciales IRB de PD ($\ge 0.05\%$ para exposiciones no soberanas).
-- **EBA/GL/2017/16:** Directrices sobre especificación, estimación y validación de parámetros PD/LGD.
-- **IFRS 9 §5.5 / Apéndice A:** Clasificación determinista por etapas y calculadora ECL de referencia a un periodo ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$) en modo `BANKING`. La PD estadística por segmento de TreeGov (con suavizado de Jeffreys y piso BCBS) es distinta de los modelos internos calibrados TTC o PIT sin piso de la entidad, y su calculadora ECL simplificada actúa estrictamente como referencia analítica de sensibilidad para complementar o alimentar — nunca reemplazar — el motor corporativo gobernado de pérdida esperada.
-
 ## Filosofía bimodal: banca regulada frente a investigación abierta
 
 Los modos de gobernanza en TreeGov no son temas cosméticos; son contratos epistemológicos explícitos aplicados por el motor analítico y sellados criptográficamente en cada modelo, tabla y exportación en las seis disciplinas aplicadas:
 
-- **`BANKING` (Predeterminado prudencial — Banca, burós de crédito, riesgo de crédito y seguros):** Aplica suavizado bayesiano de Jeffreys y el piso prudencial BCBS CRE 32.4 para exposiciones no soberanas ($\ge 0.05\%$), exige categoría regulatoria y justificación escrita ($\ge 10$ caracteres) en cada intervención manual de ramas, habilita flujos de referencia bancarios como el ECL IFRS 9 a un periodo y aplica coloreado de riesgo relativo a la raíz. El validador obtiene garantía estructural de que ningún árbol sin suavizado ni piso prudencial se filtre silenciosamente en la gobernanza crediticia regulada.
+- **`BANKING` (Predeterminado prudencial — Banca, burós de crédito, riesgo de crédito y seguros):** Aplica suavizado bayesiano de Jeffreys y el piso prudencial BCBS CRE 32.4 para exposiciones no soberanas ($\ge 0.05\%$), exige categoría regulatoria y justificación escrita ($\ge 10$ caracteres) en cada intervención manual de ramas, habilita flujos de referencia bancarios como el ECL IFRS 9 a un periodo y aplica coloreado de riesgo relativo a la raíz. El validador obtiene garantía estructural de que ningún árbol sin suavizado ni piso prudencial se filtre silenciosamente en la gobernanza crediticia regulada. Desde el punto de vista epistemológico, la PD estadística por segmento de TreeGov es distinta de los modelos internos calibrados Through-the-Cycle (TTC) o de la PD contable Point-in-Time (PIT) sin piso exigida por **IFRS 9**, y su calculadora ECL a un periodo actúa estrictamente como referencia analítica diseñada para complementar o alimentar — nunca reemplazar — el motor corporativo gobernado de pérdida esperada.
 - **`RESEARCH` (Modo estadístico puro — Salud, economía, mercadotecnia, biología, ingeniería y academia):** Emite probabilidades empíricas crudas ($k/n$) sin suavizado bayesiano ni piso prudencial, cambia las etiquetas de la estación de trabajo a terminología estadística neutra, suprime los semáforos crediticios y presenta encabezados uniformes neutros. Los investigadores trabajan directamente sobre frecuencias empíricas intactas sin jerga bancaria ni ajustes prudenciales.
 
 Este contrato explícito de dos modos previene los dos fallos clásicos de las herramientas analíticas duales: que una entidad financiera despliegue sin advertirlo un prototipo estadístico sin pisos prudenciales, o que un investigador reporte tasas suavizadas con Jeffreys y acotadas por piso como si fueran frecuencias empíricas puras.
@@ -84,8 +77,6 @@ En uso final, el régimen analítico es estrictamente local, con una frontera cl
 
 Las obligaciones prácticas de confidencialidad son explícitas: los registros `DEBUG`, los informes HTML exportados, los archivos de proyecto `.tgproj`, las exportaciones de reglas, las copias al portapapeles y los archivos CSV o Parquet de puntuación por lotes generados sobre carteras reales contienen información sensible del modelo y de los segmentos, y deben tratarse como material institucional confidencial. Los controles técnicos de privacidad y seguridad constan auditados en `docs/security_audit.md`.
 
-*Nota sobre estabilidad poblacional:* aunque el entrenamiento puede aplicar filtros poblacionales estrictos (por ejemplo, excluir observaciones indeterminadas o sin desempeño), el monitoreo de estabilidad (`PSI`/`CSI`) puede y debe evaluarse sobre la población total de admisión para capturar la deriva real de distribución.
-
 ## Cómo se refleja esto en el diseño
 
 Estos principios se traducen en cuatro garantías concretas y verificables:
@@ -95,7 +86,7 @@ Estos principios se traducen en cuatro garantías concretas y verificables:
 - **Gobernanza y reproducibilidad de extremo a extremo:** Especificaciones inmutables, huellas SHA-256, imputación exclusiva en entrenamiento, costes y probabilidades a priori activos, poda automatizada 1-SE de Breiman, edición reversible por nodo con bitácoras de intervención manual y persistencia `.tgproj` preservan la reproducibilidad completa sin necesidad de reentrenar.
 - **Validación bimodal explícita:** Los contratos estrictos `BANKING` frente a `RESEARCH`, el particionado *holdout* y la validación cruzada $K$-Fold, junto con advertencias MRM no descartables en corridas exploratorias sin partición, garantizan inferencia rigurosa en banca, salud, economía, mercadotecnia, biología, ingeniería y academia.
 
-**Estado actual:** Fases 0–9.4 completadas (`v1.0.0rc12`, `991/991` pruebas de verificación en `51` suites, `45` herramientas MCP, Manual de Usuario bilingüe de 15 secciones integrado).
+Para el estado actual de la versión, la cobertura de verificación y el catálogo completo de referencias académicas y regulatorias, consulte [README.es.md](../README.es.md).
 
 ---
 *[Read in English](philosophy.md)*
