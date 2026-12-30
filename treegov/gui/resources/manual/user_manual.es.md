@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-# Manual de Usuario de TreeGov (`v1.0.0rc11`)
+# Manual de Usuario de TreeGov (`v1.0.0rc12`)
 
 <p align="center">
   <a href="user_manual.md">English</a> | <strong>Español</strong><br/>
@@ -41,8 +41,8 @@ Sus flujos de gobernanza nativa están **diseñados para respaldar procesos de d
 
 | Campo | Especificación |
 |---|---|
-| **Versión del manual** | `v1.0.0rc11` |
-| **Versión compatible de TreeGov** | `v1.0.0rc11` |
+| **Versión del manual** | `v1.0.0rc12` |
+| **Versión compatible de TreeGov** | `v1.0.0rc12` |
 | **Estado de publicación** | Candidata a versión final — Pre-v1.0.0 |
 | **Repositorio** | [https://github.com/Marco-Rengel/treegov](https://github.com/Marco-Rengel/treegov) |
 | **Licencia** | Apache-2.0 |

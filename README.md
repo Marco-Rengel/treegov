@@ -1,22 +1,22 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/treegov_banner_dark.jpg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/treegov_banner_light.jpg">
-    <img src="docs/assets/treegov_banner_light.jpg" alt="TreeGov — Risk Segmentation Workbench" width="760">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Marco-Rengel/treegov/main/docs/assets/treegov_banner_dark.jpg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Marco-Rengel/treegov/main/docs/assets/treegov_banner_light.jpg">
+    <img src="https://raw.githubusercontent.com/Marco-Rengel/treegov/main/docs/assets/treegov_banner_light.jpg" alt="TreeGov — Risk Segmentation Workbench" width="760">
   </picture>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.0.0rc11-0D47A1?style=flat-square" alt="Version v1.0.0rc11">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2E7D32?style=flat-square" alt="License Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Version-v1.0.0rc12-0D47A1?style=flat-square" alt="Version v1.0.0rc12">
+  <a href="https://github.com/Marco-Rengel/treegov/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2E7D32?style=flat-square" alt="License Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Tests-953%2F953%20passing-2E7D32?style=flat-square" alt="Tests 953/953 passing">
+  <img src="https://img.shields.io/badge/Tests-991%2F991%20passing-2E7D32?style=flat-square" alt="Tests 991/991 passing">
   <img src="https://img.shields.io/badge/MCP-45%20tools-1565C0?style=flat-square" alt="MCP 45 tools">
   <img src="https://img.shields.io/badge/Architecture-Clean--Room%20White--Box-37474F?style=flat-square" alt="Architecture Clean-Room White-Box">
 </p>
 
 <p align="center">
-  <strong>English</strong> | <a href="README.es.md">Español</a><br/>
+  <strong>English</strong> | <a href="https://github.com/Marco-Rengel/treegov/blob/main/README.es.md">Español</a><br/>
   <a href="#executive-summary">Overview</a> ·
   <a href="#analytical--workbench-capabilities">Capabilities</a> ·
   <a href="#known-methodological-boundaries">Methodological Boundaries</a> ·
@@ -52,7 +52,7 @@ TreeGov starts from two convictions. First, quantitative specialists should devo
 
 Beyond embedding MRM controls inside the workbench, **the software itself is engineered under MRM discipline**: formal design audits before writing code, human-in-the-loop review, adversarial verification against hand-calculated mathematical oracles, and immutable traceability for every release. TreeGov is a strict **Clean-Room** reimplementation derived exclusively from peer-reviewed academic literature (Kass, Biggs et al., Breiman et al., Loh & Shih) and the documented methodology of classic visual decision-tree workstations, guaranteeing algorithmic independence and end-to-end auditability (`docs/design_decisions.md` §0.5).
 
-*Read the full project philosophy → [docs/philosophy.md](docs/philosophy.md) · [Español](docs/philosophy.es.md)*
+*Read the full project philosophy → [docs/philosophy.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.md) · [Español](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.es.md)*
 
 ```mermaid
 flowchart TB
@@ -75,7 +75,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc11 (release candidate)<br/>🧪 953/953 PASSED · 47 SVG icons + brand · 45 MCP tools · EN=1,614 == ES=1,614<br/>📅 28 Dec 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc12 (release candidate)<br/>🧪 991/991 PASSED · 47 SVG icons + brand · 45 MCP tools · EN=1,643 == ES=1,643<br/>📅 29 Dec 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -96,9 +96,9 @@ flowchart TB
 TreeGov is a desktop and programmatic decision-tree workbench engineered for **radical auditability**. Unlike general-purpose machine learning libraries where analysts operate inside opaque abstractions, every stage of the TreeGov modeling lifecycle produces verifiable, deterministic evidence for internal MRM validators and external supervisors:
 
 - **The code:** every split criterion, variance estimator, p-value adjustment, and calibration metric is written explicitly in Python and cited to its primary academic publication.
-- **The decisions:** architectural invariants, numerical defaults, and methodological trade-offs are documented transparently in [docs/design_decisions.md](docs/design_decisions.md).
+- **The decisions:** architectural invariants, numerical defaults, and methodological trade-offs are documented transparently in [docs/design_decisions.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/design_decisions.md).
 - **The model:** every trained or manually edited tree carries an immutable SHA-256 configuration fingerprint (updated deterministically on every manual override) and an immutable governance stamp.
-- **The evidence:** transactional audit logging records each modeling step, backed by **`953` automated verification tests** (`49` suites) anchored to hand-verified mathematical oracles and `6` public UCI datasets.
+- **The evidence:** transactional audit logging records each modeling step, backed by **`991` automated verification tests** (`49` suites) anchored to hand-verified mathematical oracles and `6` public UCI datasets.
 
 ### Why TreeGov?
 
@@ -140,7 +140,7 @@ TreeGov is a desktop and programmatic decision-tree workbench engineered for **r
 | **UCI Benchmark Validation** | UCI ML Repository | SR 11-7 | Reproducible benchmark suite anchored to `6` public UCI datasets (`German Credit`, `Car Evaluation`, `Balance Scale`, `Breast Cancer WDBC`, `Iris`, `Blood Transfusion`) and hand-verified statistical oracles |
 | **Massive Univariate Screening Studio** | — | SR 11-7 | Standalone master-detail workspace scalable to **1,000+ candidate predictors**, featuring two configuration tabs (`Variables` & `Parameters`, configurable Holdout % and CV folds) and two inspection tabs (`Bins / Leaves` & `Rule Preview`), leak-free per-fold imputed $K$-Fold CV, Holdout, or warned exploratory mode, cross-engine parameter isolation, binary and multiclass MRM guards, responsive background execution with cancellation, one-click promotion of any variable tree to the main workbench with full univariate provenance, and training-fitted logistic-regression feature exports (prefixes `pd`, `node`, `bin`, and $\text{logit}(p)$ with prefix `logit_pd` — e.g., `pd_age`, `logit_pd_age` — zero `WOE`/`IV`) to formula-safe CSV, Parquet, consolidated bin tables, bulk rules, and unified ANSI SQL |
 | **Governed Production Exports** | — | SR 11-7 / EBA | **6 rule formats** (`SQL CASE WHEN`, `SQL Selecting Cases`, `SQL Assigning Values`, `Python`, `Decision IF...THEN`, `Markdown`) with optional persistent surrogate cascades, human-readable category labels, training-set `COALESCE` defaults, explicit unseen-category policies (`exclude`, `majority`, `error`), verified numerical parity across SQL (SQLite), Python, and internal scoring, structured JSON and XML model exports with full governance metadata, and script-free HTML5 audit reports |
-| **Desktop Workbench (PySide6)** | — | SR 11-7 | Reproducible **`.tgproj` project files** (reopen saved projects and continue interactive editing without retraining), guided 5-step modeling wizard with a 2-column algorithm catalog and strict two-mode governance (`BANKING` / `RESEARCH`), dynamic engine parameter panels, interactive top-down or horizontal tree canvas with per-node Testing/OOT breakdowns and predicted-class highlighting, **5 executive MRM diagnostic charts** (Cumulative Gains, KS Curve, ROC/AUC & Gini, Response Rate, and Lift, with individual PNG copy and bidirectional Gains ↔ TreeMap sync), searchable Academic & Regulatory References, Keyboard Shortcuts, and Governance Guide help suite, Light/Dark themes, and exact bilingual EN/ES parity (`1,614 == 1,614`) |
+| **Desktop Workbench (PySide6)** | — | SR 11-7 | Reproducible **`.tgproj` project files** (reopen saved projects and continue interactive editing without retraining), guided 5-step modeling wizard with a 2-column algorithm catalog and strict two-mode governance (`BANKING` / `RESEARCH`), dynamic engine parameter panels, interactive top-down or horizontal tree canvas with per-node Testing/OOT breakdowns and predicted-class highlighting, **5 executive MRM diagnostic charts** (Cumulative Gains, KS Curve, ROC/AUC & Gini, Response Rate, and Lift, with individual PNG copy and bidirectional Gains ↔ TreeMap sync), searchable Academic & Regulatory References, Keyboard Shortcuts, and Governance Guide help suite, Light/Dark themes, and exact bilingual EN/ES parity (`1,643 == 1,643`) |
 | **Batch Scoring, Champion-Challenger & Simplified IFRS 9 ECL** | — | SR 11-7; IFRS 9 §5.5 | Chunked atomic batch scoring (with overwrite and in-place protection); isolated Champion-Challenger comparison over common routed populations (automatically flagging mixed-governance comparisons); and a strictly `BANKING`-only single-period Expected Credit Loss calculator ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$, deterministic Staging 1/2/3, non-negative effective interest rate discounting $\frac{1}{1 + \text{EIR}}$, mandatory Stage 3 $\text{PD} = 1.0$, and combined staged provision) |
 
 ### Node Header Color Semantics
@@ -184,7 +184,7 @@ TreeGov exposes its analytical engine to LLM agents through the **Model Context 
 
 - **Complete Analytical Parity (`45` Synchronized Tools):** All **`45` tools** operate over the exact same analytical session used by the Desktop Workbench, covering engine discovery (distinguishing mathematical capabilities from session-supported v1.0 target types), full session reset for multi-dataset workflows, dataset variable profiling, stratified Holdout/$K$-Fold/exploratory partitioning (including weight-stratified balancing), all four decision-tree engines (with active misclassification costs, class priors, and arbitrary 2-class binary targets), automated cost-complexity pruning using Breiman's one-standard-error rule (1-SE) and interactive cost-complexity pruning, interactive node-level editing (candidate inspection, targeted branch growth, manual split definition, child reordering, and undo/redo), OOS/OOT validation with configurable `unseen_policy` and PSI/CSI stability monitoring, all 6 governed rule formats, structured JSON and XML model exports, training-locked gains tables, Massive Univariate Screening and logistic-regression feature exports, batch scoring, Champion-Challenger comparison (`challenger - champion` deltas), and `BANKING`-only simplified IFRS 9 ECL.
 - **Local Security, Compact Payloads & Integrity Controls:** Strict filesystem confinement inside `TREEGOV_MCP_ROOT` (defaults to the current working directory) for CSV, Parquet, SQL, JSON, and XML artifacts; compact session responses stripping raw row-index arrays (`n_train`, `n_test`, `n_cv_folds`) so 500k+ portfolios stay cleanly within LLM context windows; atomic write and overwrite/in-place protection across batch scoring and file exports; thread-safe request serialization across all `45` tools; strict integer schema typing (rejecting boolean-to-integer coercion) and strict finite-number JSON validation; clean pre-training guards and immediate parameter/governance checks; and interpreter-level black-box ML blocking active at startup.
-- **Installation & Invocation:** `pip install --pre "treegov[mcp]"` and launch via `treegov-mcp`. Compatible with **Claude Desktop**, **Claude Code**, **Antigravity**, **OpenCode**, and any standard local `stdio` MCP client (see [docs/user_manual.md](docs/user_manual.md#13-local-mcp-server-treegov-mcp-45-tools--institutional-ai-governance) for exact client configuration and institutional Information Security guidance).
+- **Installation & Invocation:** `pip install --pre "treegov[mcp]"` and launch via `treegov-mcp`. Compatible with **Claude Desktop**, **Claude Code**, **Antigravity**, **OpenCode**, and any standard local `stdio` MCP client (see [docs/user_manual.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.md#13-local-mcp-server-treegov-mcp-45-tools--institutional-ai-governance) for exact client configuration and institutional Information Security guidance).
 
 ### Technology stack
 
@@ -228,12 +228,12 @@ TreeGov/
 │   └── mcp/                     # Headless local stdio MCP adapter (45 analytical tools, zero GUI deps)
 │       └── entrypoint.py        # MCP server entry point (console script: treegov-mcp)
 ├── docs/                        # Methodology, API reference, governance decisions, security audit & banners
-├── tests/                       # 49 test suites (953/953 passing, hand-verified oracles, 1M benchmark)
+├── tests/                       # 49 test suites (991/991 passing, hand-verified oracles, 1M benchmark)
 ├── scripts/                     # Public UCI dataset download & reproducible validation utilities
 ├── CHANGELOG.md                 # Full chronological release and phase history
 ├── treegov_gui.py               # Thin local launcher delegating to treegov.gui.app:main
 ├── treegov_mcp.py               # Thin local launcher delegating to treegov.mcp.entrypoint:main
-├── pyproject.toml               # Package metadata, console scripts & optional [mcp]/[dev] dependencies (v1.0.0rc11)
+├── pyproject.toml               # Package metadata, console scripts & optional [mcp]/[dev] dependencies (v1.0.0rc12)
 ├── requirements.txt             # Working minimum pins (pyproject.toml is source of truth)
 ├── LICENSE                      # Apache License 2.0
 └── NOTICE.md                    # Legal notice and attribution
@@ -305,7 +305,7 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Expected: 953 passed, 0 failed
+# Expected: 991 passed, 0 failed
 ```
 
 ---
@@ -323,9 +323,9 @@ python -m pytest tests -q
 | **Extended Rules, Surrogates & Exploratory Mode** | Multi-variable role definition, persistent surrogate splits across `6` governed rule formats, training-locked gains ordering, and exploratory unpartitioned mode (100% training) with permanent MRM alerts | Completed |
 | **Massive Univariate Screening Studio & Brand Identity** | Standalone 1,000+ predictor master-detail screening studio, leak-free per-fold imputed $K$-Fold CV, calibrated logistic-regression feature exports (CSV, Parquet, ANSI SQL; zero `WOE`/`IV`), refined visual hierarchy, `RESEARCH` parity, and official brand identity | Completed |
 | **Extensible Engine Registry & Algorithmic Completeness** | Declarative white-box engine registry, CHAID $G^2$ / merged-group re-splitting / log-space Bonferroni, C&RT Twoing and Ordered Twoing, minimum parent size controls, active misclassification costs and class priors sealed in SHA-256 fingerprints, automated cost-complexity pruning under Breiman's one-standard-error rule (1-SE) and reversible unpruning, scale-invariant weighted surrogates $\lambda_w$, weight-stratified partitioning, dynamic engine parameter panels, and live summary metrics | Completed |
-| **Interactive Tree Growth, Large-Scale Hardening & Canonical `treegov` Package** | Step-by-step interactive tree construction from the root node, node-level growth, predictor/surrogate selection, manual split definition (continuous, ordinal, nominal), child reordering, training-set mode imputation for ordinal predictors, reversible undo/redo snapshots with canonical override fingerprinting, full `.tgproj` project persistence (reopen and edit without retraining), two-mode governance (`BANKING` / `RESEARCH`), 5 executive MRM diagnostic charts (Cumulative Gains, KS, ROC/AUC, Response Rate, Lift) with PNG copy and Gains ↔ TreeMap sync, 2-column algorithm catalog, institutional Help suite (`26+4` clickable references), 2-tab Univariate Studio, Light/Dark brand assets, large-scale 30k–595k portfolio hardening (arbitrary 2-class binary targets, configurable `unseen_policy` on OOS/CV/OOT, large-CSV `> 100 MB` type consistency, compact MCP session payloads), canonical `treegov/` package namespace (`treegov`, `treegov-gui`, `treegov-mcp`), bilingual EN/ES User Manual with automated screenshots, **`v1.0.0rc11`**, **`953/953` passing** | Completed |
+| **Interactive Tree Growth, Large-Scale Hardening & Canonical `treegov` Package** | Step-by-step interactive tree construction from the root node, node-level growth, predictor/surrogate selection, manual split definition (continuous, ordinal, nominal), child reordering, training-set mode imputation for ordinal predictors, reversible undo/redo snapshots with canonical override fingerprinting, full `.tgproj` project persistence (reopen and edit without retraining), two-mode governance (`BANKING` / `RESEARCH`), 5 executive MRM diagnostic charts (Cumulative Gains, KS, ROC/AUC, Response Rate, Lift) with PNG copy and Gains ↔ TreeMap sync, 2-column algorithm catalog, institutional Help suite (`26+4` clickable references), 2-tab Univariate Studio, Light/Dark brand assets, large-scale 30k–595k portfolio hardening (arbitrary 2-class binary targets, configurable `unseen_policy` on OOS/CV/OOT, large-CSV `> 100 MB` type consistency, compact MCP session payloads), canonical `treegov/` package namespace (`treegov`, `treegov-gui`, `treegov-mcp`), bilingual EN/ES User Manual with automated screenshots, **`v1.0.0rc12`**, **`991/991` passing** | Completed |
 
-For the full chronological history by phase and release, see [CHANGELOG.md](CHANGELOG.md). For active roadmap items and deferred technical debt, see [docs/roadmap.md](docs/roadmap.md).
+For the full chronological history by phase and release, see [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md). For active roadmap items and deferred technical debt, see [docs/roadmap.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/roadmap.md).
 
 ---
 
@@ -373,19 +373,19 @@ For the full chronological history by phase and release, see [CHANGELOG.md](CHAN
 
 | Document | Description |
 |---|---|
-| [docs/user_manual.md](docs/user_manual.md) · [Español](docs/user_manual.es.md) | Complete 14-section bilingual User Manual: installation, Group 1 formats, Desktop Workbench tour, node color semantics, deep algorithm rationale, 5-step wizard, multiclass ($K \ge 3$), `RESEARCH` walkthrough, interactive editing, analytical sub-views & MRM thresholds, univariate studio, validation tools & FAQ, full menu/shortcut reference, local MCP setup (Claude Desktop, Claude Code, Antigravity, OpenCode), and complete `26 + 4` bibliography (28 EN + 28 ES screenshots) |
-| [CHANGELOG.md](CHANGELOG.md) | Full chronological release and phase history (`v1.0.0rc11`) |
-| [docs/philosophy.md](docs/philosophy.md) · [Español](docs/philosophy.es.md) | Governance-first principles, bimodal design, data privacy regimes, and MRM engineering discipline |
-| [docs/methodology.md](docs/methodology.md) | Explicit white-box statistical formulas and full academic/regulatory bibliography (`26` + `4`) |
-| [docs/api.md](docs/api.md) | Stable 1.x Python API, engine registry, unified session interface, `.tgproj` project persistence, and local MCP (`45` tools) |
-| [docs/design_decisions.md](docs/design_decisions.md) | Complete architectural and numerical decision log |
-| [docs/roadmap.md](docs/roadmap.md) | Active roadmap (`v1.0.0` Stable & PyPI), deferred technical debt, and post-v1.0 backlog |
-| [docs/security_audit.md](docs/security_audit.md) | Threat model, sensitive-data handling policy, and MCP/export security controls |
+| [docs/user_manual.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.md) · [Español](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.es.md) | Complete 14-section bilingual User Manual: installation, Group 1 formats, Desktop Workbench tour, node color semantics, deep algorithm rationale, 5-step wizard, multiclass ($K \ge 3$), `RESEARCH` walkthrough, interactive editing, analytical sub-views & MRM thresholds, univariate studio, validation tools & FAQ, full menu/shortcut reference, local MCP setup (Claude Desktop, Claude Code, Antigravity, OpenCode), and complete `26 + 4` bibliography (28 EN + 28 ES screenshots) |
+| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Full chronological release and phase history (`v1.0.0rc12`) |
+| [docs/philosophy.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.md) · [Español](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.es.md) | Governance-first principles, bimodal design, data privacy regimes, and MRM engineering discipline |
+| [docs/methodology.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/methodology.md) | Explicit white-box statistical formulas and full academic/regulatory bibliography (`26` + `4`) |
+| [docs/api.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/api.md) | Stable 1.x Python API, engine registry, unified session interface, `.tgproj` project persistence, and local MCP (`45` tools) |
+| [docs/design_decisions.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/design_decisions.md) | Complete architectural and numerical decision log |
+| [docs/roadmap.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/roadmap.md) | Active roadmap (`v1.0.0` Stable & PyPI), deferred technical debt, and post-v1.0 backlog |
+| [docs/security_audit.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/security_audit.md) | Threat model, sensitive-data handling policy, and MCP/export security controls |
 
 ---
 
 ## License & Contact
 
-Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+Licensed under the **Apache License 2.0** — see [LICENSE](https://github.com/Marco-Rengel/treegov/blob/main/LICENSE) and [NOTICE.md](https://github.com/Marco-Rengel/treegov/blob/main/NOTICE.md).
 
 **Author:** Marco Rengel — marcrengel@gmail.com — [github.com/Marco-Rengel](https://github.com/Marco-Rengel)

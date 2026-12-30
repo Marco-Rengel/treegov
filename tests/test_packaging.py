@@ -69,7 +69,7 @@ def test_canonical_entrypoints_and_launchers_exist_on_disk():
 
 
 def test_packages_declared():
-    """All 7 canonical packages are declared in [tool.setuptools].packages."""
+    """All 10 canonical packages are declared in [tool.setuptools].packages."""
     data = _load_pyproject()
     packages = data["tool"]["setuptools"].get("packages", [])
     expected = {
@@ -79,6 +79,9 @@ def test_packages_declared():
         "treegov.gui.resources",
         "treegov.gui.resources.icons",
         "treegov.gui.resources.brand",
+        "treegov.gui.resources.manual",
+        "treegov.gui.resources.manual.en",
+        "treegov.gui.resources.manual.es",
         "treegov.mcp",
     }
     assert set(packages) == expected, (

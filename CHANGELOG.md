@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.0.0rc12] — 2026-12-29 (PyPI Banner & Absolute Links Polish, `991/991` Test Badge Sync & Clean `setuptools` Manual Packaging)
+
+> Release candidate **`1.0.0rc12`** in `pyproject.toml` and `treegov/__init__.py` (`991/991` passing tests, `45 == 45` MCP tools, `47` exact icon SVGs, `EN=1,643 == ES=1,643`). Next milestone: PyPI `v1.0.0rc12` → `v1.0.0` Stable.
+
+- **Updated** `README.md` and `README.es.md` for clean PyPI project page rendering: replaced relative Light/Dark banner paths with absolute `raw.githubusercontent.com` URLs, converted all relative repository and documentation links (`LICENSE`, `README*.md`, `CHANGELOG.md`, `NOTICE.md`, `docs/...`) to absolute GitHub `blob/main` URLs (preserving same-page `#section` anchors), synced version badges and Mermaid status cards to `v1.0.0rc12`, `991/991` passing tests, `EN=1,643 == ES=1,643`, and `29 Dec 2026` / `29 dic 2026`.
+- **Declared** `"treegov.gui.resources.manual"`, `"treegov.gui.resources.manual.en"`, and `"treegov.gui.resources.manual.es"` explicitly in `[tool.setuptools].packages` (`pyproject.toml`) and `tests/test_packaging.py::test_packages_declared` to eliminate the 3 `setuptools` package-discovery warnings during wheel/sdist builds.
+- **Synced** version metadata to `1.0.0rc12` across `pyproject.toml`, `treegov/__init__.py`, `docs/user_manual.md`, `docs/user_manual.es.md`, and their packaged copies under `treegov/gui/resources/manual/`.
+
+---
+
 ## [1.0.0rc11] — 2026-12-28 (Unified Tabular Reader `DEC-85`, Canonical `treegov/` Package `DEC-84`, Large-Scale Hardening `DEC-83`, MCP Audit Closure `DEC-82` & Institutional Polish)
 
 > Release candidate **`1.0.0rc11`** in `pyproject.toml` and `treegov/__init__.py` (`989+` passing tests across `51` test files, `45 == 45` MCP tools, `47` exact icon SVGs, `EN=1,643 == ES=1,643`). Next milestone: PyPI `v1.0.0rc11` → `v1.0.0` Stable.

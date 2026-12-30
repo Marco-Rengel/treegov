@@ -1,22 +1,22 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/treegov_banner_dark.jpg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/treegov_banner_light.jpg">
-    <img src="docs/assets/treegov_banner_light.jpg" alt="TreeGov — Risk Segmentation Workbench" width="760">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Marco-Rengel/treegov/main/docs/assets/treegov_banner_dark.jpg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Marco-Rengel/treegov/main/docs/assets/treegov_banner_light.jpg">
+    <img src="https://raw.githubusercontent.com/Marco-Rengel/treegov/main/docs/assets/treegov_banner_light.jpg" alt="TreeGov — Risk Segmentation Workbench" width="760">
   </picture>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc11-0D47A1?style=flat-square" alt="Versión v1.0.0rc11">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Licencia-Apache--2.0-2E7D32?style=flat-square" alt="Licencia Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc12-0D47A1?style=flat-square" alt="Versión v1.0.0rc12">
+  <a href="https://github.com/Marco-Rengel/treegov/blob/main/LICENSE"><img src="https://img.shields.io/badge/Licencia-Apache--2.0-2E7D32?style=flat-square" alt="Licencia Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Pruebas-953%2F953%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 953/953 aprobadas">
+  <img src="https://img.shields.io/badge/Pruebas-991%2F991%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 991/991 aprobadas">
   <img src="https://img.shields.io/badge/MCP-45%20herramientas-1565C0?style=flat-square" alt="MCP 45 herramientas">
   <img src="https://img.shields.io/badge/Arquitectura-Clean--Room%20White--Box-37474F?style=flat-square" alt="Arquitectura Clean-Room White-Box">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> | <strong>Español</strong><br/>
+  <a href="https://github.com/Marco-Rengel/treegov/blob/main/README.md">English</a> | <strong>Español</strong><br/>
   <a href="#resumen-ejecutivo">Resumen</a> ·
   <a href="#capacidades-analíticas-y-de-la-estación-de-trabajo">Capacidades</a> ·
   <a href="#fronteras-metodológicas-conocidas">Fronteras Metodológicas</a> ·
@@ -52,7 +52,7 @@ TreeGov parte de dos convicciones. Primero, los especialistas cuantitativos debe
 
 Más allá de incorporar controles MRM dentro de la herramienta, **el propio software se construye bajo disciplina MRM**: auditorías formales de diseño antes de escribir código, supervisión humana en el circuito, verificación adversarial frente a oráculos matemáticos calculados a mano y trazabilidad inmutable en cada versión. TreeGov es una reimplementación estricta en **Clean Room** derivada exclusivamente de literatura académica arbitrada (Kass, Biggs et al., Breiman et al., Loh & Shih) y de la metodología documentada de las estaciones visuales clásicas de árboles de decisión, garantizando independencia algorítmica y auditabilidad extremo a extremo (`docs/design_decisions.md` §0.5).
 
-*Lea la filosofía completa del proyecto → [docs/philosophy.es.md](docs/philosophy.es.md) · [English](docs/philosophy.md)*
+*Lea la filosofía completa del proyecto → [docs/philosophy.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.es.md) · [English](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.md)*
 
 ```mermaid
 flowchart TB
@@ -75,7 +75,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc11 (release candidate)<br/>🧪 953/953 aprobadas · 47 iconos SVG + marca · 45 herramientas MCP · EN=1,614 == ES=1,614<br/>📅 28 dic 2026"]
+    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc12 (release candidate)<br/>🧪 991/991 aprobadas · 47 iconos SVG + marca · 45 herramientas MCP · EN=1,643 == ES=1,643<br/>📅 29 dic 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -96,9 +96,9 @@ flowchart TB
 TreeGov es una estación de trabajo gráfica y programática diseñada para la **auditabilidad radical**. A diferencia de las librerías generales de *machine learning* donde el analista opera dentro de abstracciones opacas, cada etapa del ciclo de vida del modelo en TreeGov genera evidencia determinista y verificable para validadores internos de MRM y supervisores externos:
 
 - **El código:** cada criterio de partición, estimador de varianza, ajuste de p-valor y métrica de calibración está escrito explícitamente en Python con su cita bibliográfica primaria.
-- **Las decisiones:** los invariantes arquitectónicos, valores por defecto numéricos y compromisos metodológicos constan de forma transparente en [docs/design_decisions.md](docs/design_decisions.md).
+- **Las decisiones:** los invariantes arquitectónicos, valores por defecto numéricos y compromisos metodológicos constan de forma transparente en [docs/design_decisions.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/design_decisions.md).
 - **El modelo:** cada árbol entrenado o intervenido manualmente porta una huella criptográfica SHA-256 inmutable (actualizada de forma determinista ante cada intervención manual) y un sello inmutable de gobernanza.
-- **La evidencia:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`953` pruebas automatizadas de verificación** (`49` suites) ancladas a oráculos matemáticos verificados a mano y `6` conjuntos de datos públicos de UCI.
+- **La evidencia:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`991` pruebas automatizadas de verificación** (`49` suites) ancladas a oráculos matemáticos verificados a mano y `6` conjuntos de datos públicos de UCI.
 
 ### ¿Por qué TreeGov?
 
@@ -140,7 +140,7 @@ TreeGov es una estación de trabajo gráfica y programática diseñada para la *
 | **Validación con Conjuntos de Datos UCI** | UCI ML Repository | SR 11-7 | Suite reproducible anclada a `6` conjuntos de datos públicos UCI (`German Credit`, `Car Evaluation`, `Balance Scale`, `Breast Cancer WDBC`, `Iris`, `Blood Transfusion`) y oráculos estadísticos verificados a mano |
 | **Estudio de Cribado Univariado Masivo** | — | SR 11-7 | Espacio de trabajo maestro-detalle autónomo escalable a **1,000+ predictores candidatos**, organizado en dos pestañas de configuración (`Variables` y `Parámetros`, con porcentaje *holdout* y pliegues de validación cruzada configurables) y dos pestañas de inspección (`Tramos / Hojas` y `Vista previa de regla`), con validación cruzada $K$-Fold libre de fugas con imputación por pliegue, *holdout* o modo exploratorio advertido, aislamiento paramétrico entre motores, guardas MRM binarias y multiclase, ejecución en segundo plano con cancelación, promoción en un clic a la estación principal con trazabilidad univariada y exportaciones ajustadas solo en entrenamiento para regresión logística (prefijos `pd`, `node`, `bin` y $\text{logit}(p)$ con prefijo `logit_pd` — por ejemplo `pd_edad`, `logit_pd_edad` — excluyendo `WOE`/`IV`) hacia CSV anti-fórmulas, Parquet, tabla consolidada de tramos, reglas masivas y ANSI SQL unificado |
 | **Exportaciones Productivas Gobernadas** | — | SR 11-7 / EBA | **6 formatos auditables de reglas** (`SQL CASE WHEN`, `SQL Selecting Cases`, `SQL Assigning Values`, `Python`, `Decision IF...THEN` y `Markdown`) con cascadas opcionales de subrogados persistentes, etiquetas legibles, valores `COALESCE` de entrenamiento, políticas explícitas para categorías no vistas (`exclude`, `majority`, `error`), paridad numérica verificada entre SQL (SQLite), Python y puntuación interna, exportaciones estructuradas de modelos en JSON y XML con metadatos completos de gobernanza e informes HTML5 sin scripts |
-| **Estación de trabajo de escritorio (PySide6)** | — | SR 11-7 | **Archivos de proyecto `.tgproj`** reproducibles (reabrir proyectos guardados y continuar editando sin necesidad de reentrenar), asistente guiado de modelado en 5 pasos con catálogo de algoritmos en 2 columnas y gobernanza estricta en 2 modos (`BANKING` / `RESEARCH`), paneles dinámicos de parámetros por motor, lienzo interactivo vertical u horizontal con desglose real por nodo en muestras de prueba/OOT y resaltado de clase predicha, **5 gráficos diagnósticos ejecutivos MRM** (Ganancias acumuladas, Curva KS, ROC/AUC y Gini, Tasa de respuesta y Lift, con copia individual en PNG y sincronización bidireccional Ganancias ↔ Mapa del Árbol), suite de Ayuda con Referencias Académicas y Regulatorias buscables, Atajos de teclado y Guía de gobernanza, temas Claro/Oscuro y paridad bilingüe exacta EN/ES (`1,614 == 1,614`) |
+| **Estación de trabajo de escritorio (PySide6)** | — | SR 11-7 | **Archivos de proyecto `.tgproj`** reproducibles (reabrir proyectos guardados y continuar editando sin necesidad de reentrenar), asistente guiado de modelado en 5 pasos con catálogo de algoritmos en 2 columnas y gobernanza estricta en 2 modos (`BANKING` / `RESEARCH`), paneles dinámicos de parámetros por motor, lienzo interactivo vertical u horizontal con desglose real por nodo en muestras de prueba/OOT y resaltado de clase predicha, **5 gráficos diagnósticos ejecutivos MRM** (Ganancias acumuladas, Curva KS, ROC/AUC y Gini, Tasa de respuesta y Lift, con copia individual en PNG y sincronización bidireccional Ganancias ↔ Mapa del Árbol), suite de Ayuda con Referencias Académicas y Regulatorias buscables, Atajos de teclado y Guía de gobernanza, temas Claro/Oscuro y paridad bilingüe exacta EN/ES (`1,643 == 1,643`) |
 | **Puntuación por Lotes, Champion-Challenger y ECL IFRS 9 Simplificado** | — | SR 11-7; IFRS 9 §5.5 | Puntuación atómica por bloques (*batch scoring*) con protección anti-sobrescritura y contra edición sobre el archivo de entrada; comparación aislada Champion-Challenger sobre población común enrutada (alertando automáticamente ante comparaciones de gobernanza mixta); y motor ECL exclusivo de `BANKING` a un periodo ($\text{ECL} = \text{PD} \times \text{LGD} \times \text{EAD}$, clasificación determinista en Etapas 1/2/3, descuento con tasa efectiva no negativa $\frac{1}{1 + \text{EIR}}$, $\text{PD} = 1.0$ obligatorio en Etapa 3 y provisión combinada por etapa) |
 
 ### Semántica de color en encabezados de nodo
@@ -184,7 +184,7 @@ TreeGov expone su motor analítico a agentes LLM mediante el estándar **Model C
 
 - **Paridad Analítica Completa (`45` herramientas sincronizadas):** Las **`45` herramientas** operan sobre la misma sesión analítica utilizada por la Estación de trabajo de escritorio, cubriendo descubrimiento de motores (distinguiendo capacidades matemáticas de tipos de objetivo soportados por la sesión v1.0), reinicio completo de sesión para flujos con múltiples conjuntos de datos, perfilado de variables, particionado estratificado (*holdout*, validación cruzada $K$-Fold y modo exploratorio, incluida estratificación ponderada), los cuatro motores de árboles (con costes de clasificación errónea, probabilidades a priori activos y objetivos binarios arbitrarios de 2 clases), poda coste-complejidad automatizada bajo la regla de un error estándar de Breiman (1-SE) y poda interactiva, edición interactiva por nodo (inspección de candidatos, crecimiento dirigido, definición manual de cortes, reordenamiento de hijos y deshacer/rehacer), validación OOS/OOT con `unseen_policy` configurable y monitoreo de estabilidad PSI/CSI, los 6 formatos gobernados de reglas, exportaciones estructuradas de modelos en JSON y XML, tablas de ganancias con orden bloqueado al entrenamiento, Estudio de Cribado Univariado Masivo y exportaciones para regresión logística, puntuación por lotes, comparación Champion-Challenger (diferencias `challenger - champion`) y cálculo ECL IFRS 9 exclusivo de `BANKING`.
 - **Seguridad Local, Respuestas Compactas y Controles de Integridad:** Confinamiento estricto del sistema de archivos bajo `TREEGOV_MCP_ROOT` (por defecto el directorio de trabajo actual) para artefactos CSV, Parquet, SQL, JSON y XML; respuestas compactas de estado de sesión que eliminan los arreglos crudos de índices de fila (`n_train`, `n_test`, `n_cv_folds`) para que carteras de más de 500,000 filas se mantengan dentro de la ventana de contexto del LLM; escritura atómica y protección contra sobrescritura y contra escritura sobre el archivo de entrada en puntuación por lotes y exportaciones; serialización segura ante concurrencia en las `45` herramientas; tipado estricto de enteros en el esquema (rechazando conversión silenciosa de booleanos a enteros) y validación estricta de números finitos en JSON; guardas limpias previas al entrenamiento y validación inmediata de parámetros y gobernanza; y activación desde el arranque del bloqueador de librerías ML de caja negra.
-- **Instalación e Invocación:** `pip install --pre "treegov[mcp]"` y ejecución mediante `treegov-mcp`. Compatible con **Claude Desktop**, **Claude Code**, **Antigravity**, **OpenCode** y cualquier cliente MCP local estándar sobre `stdio` (consulte [docs/user_manual.es.md](docs/user_manual.es.md#13-servidor-mcp-local-treegov-mcp-45-herramientas-y-gobernanza-institucional-de-ia) para la configuración exacta por cliente y lineamientos institucionales de Seguridad de la Información).
+- **Instalación e Invocación:** `pip install --pre "treegov[mcp]"` y ejecución mediante `treegov-mcp`. Compatible con **Claude Desktop**, **Claude Code**, **Antigravity**, **OpenCode** y cualquier cliente MCP local estándar sobre `stdio` (consulte [docs/user_manual.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.es.md#13-servidor-mcp-local-treegov-mcp-45-herramientas-y-gobernanza-institucional-de-ia) para la configuración exacta por cliente y lineamientos institucionales de Seguridad de la Información).
 
 ### Stack tecnológico
 
@@ -228,12 +228,12 @@ TreeGov/
 │   └── mcp/                     # Adaptador MCP local stdio headless (45 herramientas analíticas, cero GUI)
 │       └── entrypoint.py        # Punto de entrada del servidor MCP (comando: treegov-mcp)
 ├── docs/                        # Metodología, referencia API, decisiones de gobernanza, auditoría y banners
-├── tests/                       # 49 suites de pruebas (953/953 aprobadas, oráculos matemáticos, benchmark 1M)
+├── tests/                       # 49 suites de pruebas (991/991 aprobadas, oráculos matemáticos, benchmark 1M)
 ├── scripts/                     # Utilidades de descarga UCI y validación reproducible
 ├── CHANGELOG.md                 # Historial cronológico completo de versiones y fases
 ├── treegov_gui.py               # Lanzador local ligero que delega en treegov.gui.app:main
 ├── treegov_mcp.py               # Lanzador local ligero que delega en treegov.mcp.entrypoint:main
-├── pyproject.toml               # Metadatos, comandos de consola y dependencias opcionales [mcp]/[dev] (v1.0.0rc11)
+├── pyproject.toml               # Metadatos, comandos de consola y dependencias opcionales [mcp]/[dev] (v1.0.0rc12)
 ├── requirements.txt             # Versiones mínimas de trabajo (pyproject.toml es la fuente oficial)
 ├── LICENSE                      # Apache License 2.0
 └── NOTICE.md                    # Aviso legal y atribución
@@ -305,7 +305,7 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Resultado esperado: 953 passed, 0 failed
+# Resultado esperado: 991 passed, 0 failed
 ```
 
 ---
@@ -323,9 +323,9 @@ python -m pytest tests -q
 | **Reglas Extendidas, Subrogados y Modo Exploratorio** | Definición multivariable de roles, particiones sustitutas persistentes en `6` formatos gobernados de reglas, orden de ganancias bloqueado al entrenamiento y modo exploratorio sin partición (100% entrenamiento) con advertencias MRM permanentes | Completado |
 | **Estudio de Cribado Univariado Masivo e Identidad de Marca** | Estudio maestro-detalle autónomo para 1,000+ predictores, validación cruzada $K$-Fold libre de fugas con imputación por pliegue, exportaciones calibradas para regresión logística (CSV, Parquet y ANSI SQL; cero `WOE`/`IV`), jerarquía visual refinada, paridad en modo `RESEARCH` e identidad oficial de marca | Completado |
 | **Registro Extensible de Motores y Completitud Algorítmica** | Registro declarativo de motores de caja blanca, CHAID con $G^2$, re-partición de grupos fusionados y Bonferroni en espacio logarítmico, C&RT Twoing y Ordered Twoing, tamaño mínimo de nodo padre, costes de clasificación errónea y probabilidades a priori activos sellados en huella SHA-256, poda coste-complejidad automatizada bajo la regla de un error estándar de Breiman (1-SE) y reversión de poda, subrogados ponderados $\lambda_w$, estratificación por masa ponderada, paneles dinámicos de parámetros y métricas en vivo en Resumen | Completado |
-| **Crecimiento Interactivo, Endurecimiento a Gran Escala y Paquete Canónico `treegov`** | Construcción interactiva paso a paso desde el nodo raíz, crecimiento por nodo, selección de predictores y subrogados, definición manual de cortes (continuos, ordinales y nominales), reordenamiento de hijos, imputación por moda de entrenamiento para predictores ordinales, deshacer/rehacer reversible por instantáneas con huella determinista de intervenciones, persistencia completa en archivos `.tgproj` (reabrir y continuar editando sin reentrenar), gobernanza en dos modos (`BANKING` / `RESEARCH`), 5 gráficos diagnósticos ejecutivos MRM (Ganancias acumuladas, KS, ROC/AUC, Tasa de respuesta y Lift) con copia en PNG y sincronización Ganancias ↔ Mapa del Árbol, catálogo de algoritmos en 2 columnas, suite institucional de Ayuda (`26+4` referencias clicables), Estudio Univariado de 2 pestañas, activos oficiales Claro/Oscuro, endurecimiento para carteras de 30,000 a 595,000 filas (objetivos binarios arbitrarios de 2 clases, `unseen_policy` configurable en OOS/CV/OOT, consistencia de tipos en archivos CSV `> 100 MB`, respuestas compactas de sesión MCP), paquete canónico `treegov/` (`treegov`, `treegov-gui`, `treegov-mcp`), Manual de Usuario bilingüe EN/ES con capturas automatizadas, **`v1.0.0rc11`**, **`953/953` aprobadas** | Completado |
+| **Crecimiento Interactivo, Endurecimiento a Gran Escala y Paquete Canónico `treegov`** | Construcción interactiva paso a paso desde el nodo raíz, crecimiento por nodo, selección de predictores y subrogados, definición manual de cortes (continuos, ordinales y nominales), reordenamiento de hijos, imputación por moda de entrenamiento para predictores ordinales, deshacer/rehacer reversible por instantáneas con huella determinista de intervenciones, persistencia completa en archivos `.tgproj` (reabrir y continuar editando sin reentrenar), gobernanza en dos modos (`BANKING` / `RESEARCH`), 5 gráficos diagnósticos ejecutivos MRM (Ganancias acumuladas, KS, ROC/AUC, Tasa de respuesta y Lift) con copia en PNG y sincronización Ganancias ↔ Mapa del Árbol, catálogo de algoritmos en 2 columnas, suite institucional de Ayuda (`26+4` referencias clicables), Estudio Univariado de 2 pestañas, activos oficiales Claro/Oscuro, endurecimiento para carteras de 30,000 a 595,000 filas (objetivos binarios arbitrarios de 2 clases, `unseen_policy` configurable en OOS/CV/OOT, consistencia de tipos en archivos CSV `> 100 MB`, respuestas compactas de sesión MCP), paquete canónico `treegov/` (`treegov`, `treegov-gui`, `treegov-mcp`), Manual de Usuario bilingüe EN/ES con capturas automatizadas, **`v1.0.0rc12`**, **`991/991` aprobadas** | Completado |
 
-Para el historial cronológico completo por fase y versión, consulte [CHANGELOG.md](CHANGELOG.md). Para el plan activo y la deuda técnica diferida, consulte [docs/roadmap.md](docs/roadmap.md).
+Para el historial cronológico completo por fase y versión, consulte [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md). Para el plan activo y la deuda técnica diferida, consulte [docs/roadmap.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/roadmap.md).
 
 ---
 
@@ -373,19 +373,19 @@ Para el historial cronológico completo por fase y versión, consulte [CHANGELOG
 
 | Documento | Descripción |
 |---|---|
-| [docs/user_manual.es.md](docs/user_manual.es.md) · [English](docs/user_manual.md) | Manual de Usuario bilingüe completo en 14 secciones: instalación, formatos Grupo 1, recorrido visual de la Estación de trabajo, semántica de color por nodo, fundamentos algorítmicos, asistente en 5 pasos, multiclase ($K \ge 3$), demostración `RESEARCH`, edición interactiva, subvistas analíticas y umbrales MRM, estudio univariado, herramientas de validación y FAQ, referencia completa de menús/atajos, configuración MCP local (Claude Desktop, Claude Code, Antigravity, OpenCode) y bibliografía íntegra `26 + 4` (28 capturas EN + 28 ES) |
-| [CHANGELOG.md](CHANGELOG.md) | Historial cronológico completo por fases y versiones (`v1.0.0rc11`, en inglés) |
-| [docs/philosophy.es.md](docs/philosophy.es.md) · [English](docs/philosophy.md) | Principios de gobernanza nativa, diseño bimodal, privacidad y disciplina MRM |
-| [docs/methodology.md](docs/methodology.md) | Fórmulas estadísticas explícitas de caja blanca y bibliografía completa (`26` + `4`) |
-| [docs/api.md](docs/api.md) | API pública estable 1.x en Python, registro de motores, sesión unificada, archivos de proyecto `.tgproj` y MCP local (`45` herramientas) |
-| [docs/design_decisions.md](docs/design_decisions.md) | Registro completo de decisiones arquitectónicas y numéricas |
-| [docs/roadmap.md](docs/roadmap.md) | Hoja de ruta activa (`v1.0.0` estable y PyPI), deuda técnica diferida y plan posterior a v1.0 |
-| [docs/security_audit.md](docs/security_audit.md) | Modelo de amenazas, política de datos sensibles y controles de seguridad MCP/exportación |
+| [docs/user_manual.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.es.md) · [English](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.md) | Manual de Usuario bilingüe completo en 14 secciones: instalación, formatos Grupo 1, recorrido visual de la Estación de trabajo, semántica de color por nodo, fundamentos algorítmicos, asistente en 5 pasos, multiclase ($K \ge 3$), demostración `RESEARCH`, edición interactiva, subvistas analíticas y umbrales MRM, estudio univariado, herramientas de validación y FAQ, referencia completa de menús/atajos, configuración MCP local (Claude Desktop, Claude Code, Antigravity, OpenCode) y bibliografía íntegra `26 + 4` (28 capturas EN + 28 ES) |
+| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Historial cronológico completo por fases y versiones (`v1.0.0rc12`, en inglés) |
+| [docs/philosophy.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.es.md) · [English](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.md) | Principios de gobernanza nativa, diseño bimodal, privacidad y disciplina MRM |
+| [docs/methodology.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/methodology.md) | Fórmulas estadísticas explícitas de caja blanca y bibliografía completa (`26` + `4`) |
+| [docs/api.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/api.md) | API pública estable 1.x en Python, registro de motores, sesión unificada, archivos de proyecto `.tgproj` y MCP local (`45` herramientas) |
+| [docs/design_decisions.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/design_decisions.md) | Registro completo de decisiones arquitectónicas y numéricas |
+| [docs/roadmap.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/roadmap.md) | Hoja de ruta activa (`v1.0.0` estable y PyPI), deuda técnica diferida y plan posterior a v1.0 |
+| [docs/security_audit.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/security_audit.md) | Modelo de amenazas, política de datos sensibles y controles de seguridad MCP/exportación |
 
 ---
 
 ## Licencia y Contacto
 
-Licenciado bajo **Apache License 2.0** — ver [LICENSE](LICENSE) y [NOTICE.md](NOTICE.md).
+Licenciado bajo **Apache License 2.0** — ver [LICENSE](https://github.com/Marco-Rengel/treegov/blob/main/LICENSE) y [NOTICE.md](https://github.com/Marco-Rengel/treegov/blob/main/NOTICE.md).
 
 **Autor:** Marco Rengel — marcrengel@gmail.com — [github.com/Marco-Rengel](https://github.com/Marco-Rengel)
