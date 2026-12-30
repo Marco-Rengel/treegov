@@ -190,6 +190,14 @@ def psi_index(
         raise ValueError(
             f"[stability] vectores de longitud distinta: {exp.shape} vs {act.shape}"
         )
+    if not np.all(np.isfinite(exp)) or not np.all(np.isfinite(act)):
+        raise ValueError(
+            "[stability] expected and actual must contain only finite values"
+        )
+    if np.any(exp < 0.0) or np.any(act < 0.0):
+        raise ValueError(
+            "[stability] expected and actual must be non-negative (>= 0)"
+        )
     # Decision: NO renormalizacion tras el clip para PRESERVAR la senal de
     # los bins vacios en OOT; el error de escala es despreciable frente a
     # los umbrales 0.10/0.25 cuando los bins no estan vacios.

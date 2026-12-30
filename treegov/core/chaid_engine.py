@@ -789,10 +789,13 @@ class ChaidEngine:
                 raise ValueError(
                     f"[CHAID|{predictor!r}] y contains non-finite values"
                 )
+            w_tot = float(np.sum(w_eff))
+            y_mean = float(np.sum(w_eff * yv) / w_tot) if w_tot > 0.0 else 0.0
+            yv_c = yv - y_mean
             matrix = np.column_stack([
                 np.bincount(branch_of_row, weights=w_eff, minlength=r),
-                np.bincount(branch_of_row, weights=w_eff * yv, minlength=r),
-                np.bincount(branch_of_row, weights=w_eff * yv * yv, minlength=r),
+                np.bincount(branch_of_row, weights=w_eff * yv_c, minlength=r),
+                np.bincount(branch_of_row, weights=w_eff * yv_c * yv_c, minlength=r),
             ])
             groups = [(j,) for j in range(r)]
             res = self._f_from_sufficients(
@@ -1081,18 +1084,6 @@ class ChaidEngine:
         col = tabla.sum(axis=0, keepdims=True)
         return row * col / float(tabla.sum())
 
-    @staticmethod
-    def _group_sizes(
-        matrix: np.ndarray, groups: list[tuple[int, ...]], continuo: bool
-    ) -> np.ndarray:
-        """n por grupo. continuo=True: columna 0 de los suficientes (n, sum,
-        sumsq); continuo=False: suma total de la fila de la tabla c x K.
-        (El flag es explicito: una tabla categorica con K=3 clases tambien
-        tiene 3 columnas; NO es seguro inferir el layout por la forma.)"""
-        if continuo:
-            return np.array([matrix[list(g), 0].sum() for g in groups], dtype=float)
-        return np.array([matrix[list(g), :].sum() for g in groups], dtype=float)
-
     # ------------------------------------------------------------------
     # p-valores de par vectorizados
     # ------------------------------------------------------------------
@@ -1117,7 +1108,6 @@ class ChaidEngine:
         counts: np.ndarray | None = None,
     ) -> np.ndarray:
         """Matriz (r, r) de p-valores de par; -inf donde no elegible."""
-        r = len(groups)
         eligible = self._eligible_mask(groups, ordinal)
         if continuo:
             p = self._pair_pvalues_f(matrix, groups, counts)

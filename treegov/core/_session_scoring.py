@@ -12,8 +12,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
-import pandas as pd
-
 from ._io_tabular import read_tabular_file
 from ._session_data import _is_non_01_binary
 from .chaid_engine import ChaidEngine

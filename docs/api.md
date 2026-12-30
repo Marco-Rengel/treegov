@@ -11,7 +11,7 @@ underscore) are internal and may change without notice.
 
 - `from treegov import Session, FlowState, PredictorType, TargetType, __version__` —
   top-level canonical package (`treegov/__init__.py`) installing the white-box
-  `import_guard` automatically on import and owning `__version__ = "1.0.0rc11"`.
+  `import_guard` automatically on import and owning `__version__ = "1.0.0rc13"`.
 - Subpackages:
   - `treegov.core` — pure white-box analytical layer (`31` modules, `0` Qt imports).
   - `treegov.gui` — PySide6 Desktop Workbench (`53` live modules + `__main__.py`, `0` analytical math).
@@ -320,12 +320,28 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   `evaluate_oos`, `evaluate_oot`, `get_summary`, `get_node_cases`,
   `score_batch`, `compare_champion_challenger`, `export_to_*`, `get_rules`,
   `intervene_node`) operate on `active_tree`.
+- `Session.class_labels_dict -> dict[int | str, str]` — read-only property
+  returning a dictionary view (`dict(state.class_labels)`) mapping each target
+  class value to its human-readable label.
 - Nuevos campos de `SessionState` (Fase 2.1.b):
   - `validation_scheme: str = "holdout"`
   - `cv_k: int | None = None`
   - `cv_folds: tuple[tuple[tuple[int, ...], tuple[int, ...]], ...] = ()`
 - `Session.describe_dataset() -> (columns, types)` — read-only profile of
   the loaded dataset (types as `PredictorType.name` strings; Phase 2.1).
+- `Session.describe_target(target: str) -> dict` — read-only observed value
+  counts `{value: count}` for `target` sorted ascending (excluding `NaN`).
+  Raises `RuntimeError` if no dataset is loaded or `ValueError` if `target`
+  is not present in the loaded dataset.
+- `Session.describe_weight_column(col: str) -> dict` — read-only diagnostic
+  profile of a candidate sample-weight column returning
+  `{"exists": bool, "n": int, "n_nonpositive": int, "n_nan": int}`. Raises
+  `RuntimeError` if no dataset is loaded.
+- `Session.describe_population_column(col: str) -> dict` — read-only profile
+  of a candidate population-filter column returning
+  `{"exists": bool, "n": int, "values": tuple[tuple[str, int], ...]}` sorted by
+  `(-count, value_str)` (with `"<NaN>"` for missing values). Raises
+  `RuntimeError` if no dataset is loaded.
 - `Session.describe_all_variables(*, max_categories=200, promote_target=False) -> list[dict[str, object]]` — read-only JSON-safe profiling metadata for every column in the loaded dataset (Phase 9.1, 07/12/2026, `DEC-52`). Preserves original column names (`REM-04`), returns pure Python scalars/tuples (`name`, `role`, `inferred_type`, `current_level`, `n_total`, `n_valid`, `n_missing`, `n_unique`, `is_integer`, `min_val`, `max_val`, `valid_values` sorted by `(-count, value_str)`, `values_truncated`), optionally promotes the active target column to index 0, and never mutates `SessionState` or caches. Raises `RuntimeError` if no dataset is loaded.
 - `Session.get_data_preview(n_rows=50) -> dict` — read-only raw preview
   of the loaded CSV (no imputation, no encoding, no split):
@@ -427,6 +443,7 @@ Phase 7.0 public IFRS 9 / ECL contracts (hardened in Block 2C, 20/11/2026):
   — dataset partitioning (Phase 2.1.b; extended in Phase 9.1 `DEC-55` and Phase 9.3 `DEC-70`). `scheme="holdout"` (default) applies stratified train/test splitting; `scheme="cv"` applies stratified k-fold CV (`_X_train` = 100% of population-eligible data, `_X_test = None`, `cv_folds` populated); `scheme="none"` (`DEC-55`) assigns 100% of population-eligible rows to Training (`train_frac=1.0`, `n_test=0`, `test_idx=()`, `_X_test=None`), fits `TrainOnlyImputer` on Training, records `"validation_scheme": "none"` in `params_fingerprint`, disables `evaluate_oos()`, and preserves full `load_oot()`/`evaluate_oot()` support. `stratify_by ∈ {"count", "weight"}` (`DEC-70`) defaults to `"count"` (Hamilton-Hare physical counts, bit-identical to pre-9.3); `"weight"` requires an active `weight_col` under `holdout`/`cv` and applies deterministic scale-invariant LPT mass stratification (Graham 1969), recording `stratify_by` on `SessionState` and in `params_fingerprint`.
 - `Session.get_cv_report() -> dict | None` — read-only DTO of the latest computed cross-validation report (`None` if CV has not been evaluated). Structure: `{"scheme": "cv", "k": int, "metrics_mean": dict, "metrics_std": dict, "metrics_per_fold": list[dict]}`.
 - `Session.get_prune_sequence() -> list[dict[str, Any]]` — Read-only method that returns the cost-complexity pruning sequence for the trained model (`state.tree`). Each dictionary contains `alpha` (float), `n_leaves` (int), and `r_subtree` (float). Returns an empty list if the model has no internal nodes. (Phase 3.9; negative-zero clamped in Phase 9.3, `DEC-72`.)
+- `Session.get_unpruned_tree_stats() -> dict[str, Any] | None` — read-only summary statistics for the base unpruned tree $T_0$ (`state.tree`): `{"alpha": 0.0, "n_leaves": int, "r_subtree": float, "n_nodes": int, "is_base": True}`, or `None` when no tree is trained.
 - `Session.prune(alpha: float) -> SessionState` — applies cost-complexity
   pruning idempotently from the original `state.tree`, stores the result in
   `state.pruned_tree` (activating it via `Session.active_tree`), and
@@ -777,7 +794,7 @@ Headless `.tgproj` reproducible project manifest and full tree persistence (`0` 
   `install_import_guard()` (white-box guardrail) before importing
   `treegov.mcp.server`; requires the `[mcp]` extra.
 
-> **Stability (Phase 5.0.b, 01/11/2026; updated through `DEC-82..84` & `v1.0.0rc11`, 28/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `treegov.mcp.tools.TOOLS` (registry of **45** frozen `ToolDescriptor` entries), `treegov.mcp.tools.validate_registry_sync`, `treegov.mcp.dto._jsonable` (JSON-native converter, Invariant I-3), `treegov.mcp.server.app` (FastMCP stdio server), and `treegov.mcp.entrypoint.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install --pre "treegov[mcp]"`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
+> **Stability (Phase 5.0.b, 01/11/2026; updated through `DEC-82..91` & `v1.0.0rc13`, 30/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `treegov.mcp.tools.TOOLS` (registry of **45** frozen `ToolDescriptor` entries), `treegov.mcp.tools.validate_registry_sync`, `treegov.mcp.dto._jsonable` (JSON-native converter, Invariant I-3), `treegov.mcp.server.app` (FastMCP stdio server), and `treegov.mcp.entrypoint.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install --pre "treegov[mcp]"`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
 
 ## treegov.gui.view_models & treegov.gui.session_coordinator (Phase 8.0 — Waves 1–4 & Phases 9.1–9.4, Decoupled UI Boundary)
 
@@ -794,7 +811,7 @@ Internal presentation-layer boundary introduced in Phase 8.0 — Wave 1 (29/11/2
 Internal presentation-layer modules implementing the v2 GUI architecture across Phase 8.0 (`§34`–`§37`), Phase 9.1 (`§38`, `DEC-52..55`), Phase 9.2 (`§39`, `DEC-56..65`), Phase 9.3 (`§40`, `DEC-66..72`), and Phase 9.4 (`§41`, `DEC-73..81`; **`53` live modules** total in `treegov/gui/`). Strict per-file L0–L4 AST isolation (`tests/test_packaging.py::test_treegov_gui_strict_l0_l4_isolation` and `tests/test_gui_smoke.py`): zero `numpy`/`pandas`/`scipy` imports outside coordinator/mapper boundaries, zero production `assert` statements, zero inline hex colors outside `PALETTES`, and `treegov.core` imports restricted exclusively to `treegov/gui/__init__.py` (`import_guard`), `treegov/gui/app.py` (`log_config`), and `treegov/gui/session_coordinator.py` (`session_state`, `tree_builder`):
 
 - **Layer L0 — Bootstrap, Visual System, Duotone Iconography (`47` SVGs) & Official Brand Identity (`resources/brand/`), Tri-State i18n, and Clipboard (`6` modules):**
-  - `treegov.gui.__init__` — package version (`1.0.0rc11`) and automatic white-box `import_guard` installation.
+  - `treegov.gui.__init__` — package version (`1.0.0rc13`) and automatic white-box `import_guard` installation.
   - `treegov.gui.app` — QApplication bootstrap, global brand icon (`load_brand_icon`), `treegov.gui` excepthook, CI auto-quit, and default launch of `WorkbenchShell`.
   - `treegov.gui.theme` — exposes `SEMANTIC_TOKENS_V2` (WCAG 2.1 AA semantic tokens across `"light"` and `"dark"` in `PALETTES`, plus vector checkmark/radio/spinbox SVG token substitution), pure-Python contrast helpers `relative_luminance` and `contrast_ratio`, plus `available_themes()`, `render_stylesheet()`, `apply_theme()`, and `apply_palette()`.
   - `treegov.gui.icons` (`DEC-48`, `DEC-65`, `DEC-81`) — exposes `ALL_ICON_NAMES` (**`47`** exact duotone / semantic SVGs under `treegov/gui/resources/icons/`, verified by `test_svg_icons_inventory_47`), `BRAND_DIR` (`treegov/gui/resources/brand/`: tokenized 7-hollow-node `treegov_mark.svg`, official transparent Light/Dark lockups `treegov_logo.png` / `treegov_logo_dark.png`, and vector widget SVGs), HiDPI cached `load_icon(...) -> QIcon`, theme-aware brand helpers `load_brand_icon(theme="light") -> QIcon` and `load_brand_pixmap(...) -> QPixmap`, plus `clear_icon_cache()` and `icon_cache_size()`.
@@ -865,7 +882,8 @@ In particular:
 > **Amendment `DEC-82` (27/12/2026)**, **Amendment `DEC-83` (28/12/2026,
 > large-scale 30k–595k hardening)**, **Amendment `DEC-84` (28/12/2026,
 > canonical `treegov/` package namespace & console scripts `treegov` /
-> `treegov-gui` / `treegov-mcp`)**, and **Block 2A (`v1.0.0rc11`, 28/12/2026)**:
+> `treegov-gui` / `treegov-mcp`)**, and **Pre-v1.0.0 Audit Remediation
+> (`DEC-91`, `v1.0.0rc13`, 30/12/2026)**:
 > `treegov/core/_session_structure.py` (`30` `treegov/core/` modules, `0` Qt),
 > `Session.reset_session()`, `TreeBuilder` `prepare`/`grow_from` seam and
 > `max_depth=0`, `ORDINAL` mode imputation, `.tgproj` full tree persistence
@@ -880,9 +898,9 @@ In particular:
 > DTOs** in `treegov.gui.view_models`, **`53` live `treegov/gui/` modules** +
 > `__main__.py` (`workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`,
 > `_shell_menus.py = 543 L`), **`47` exact duotone SVGs** + official
-> transparent Light/Dark brand lockups & GitHub banners, **`EN=1,610 ==
-> ES=1,610`** parity (`0` duplicates), and **`952 passed, 0 failed`** (`49`
-> test files, `test_packaging.py` `8/8`, release candidate **`1.0.0rc11`**)
+> transparent Light/Dark brand lockups & GitHub banners, **`EN=1,643 ==
+> ES=1,643`** parity (`0` duplicates), and **`1,008 passed, 0 failed`** (`52`
+> test files, release candidate **`1.0.0rc13`**)
 > without breaking 1.x analytical compatibility.
 
 *Generated against the actual `__all__` of each module (verified at Phase

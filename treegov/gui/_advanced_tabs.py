@@ -1160,29 +1160,6 @@ class CostsTab(QWidget):
         finally:
             self._updating = False
 
-    def set_cost_matrix(self, cost_matrix: Sequence[Sequence[float]] | None) -> None:
-        """Update off-diagonal cost cells programmatically and emit status."""
-        k = len(self._labels)
-        valid_cm = (
-            cost_matrix is not None
-            and len(cost_matrix) == k
-            and all(len(row) == k for row in cost_matrix)
-        )
-        self._updating = True
-        try:
-            for i in range(k):
-                for j in range(k):
-                    if i == j:
-                        continue
-                    v = max(0.0, min(10000.0, float(cost_matrix[i][j]) if valid_cm else 1.0))  # type: ignore[index]
-                    if (it := self.tbl_costs.item(i, j)) is not None:
-                        it.setText(f"{v:.4f}")
-                    if (sp := self._spinboxes.get((i, j))) is not None:
-                        sp.setValue(v)
-        finally:
-            self._updating = False
-        self._emit_status()
-
     def _on_spin_changed(self, r: int, c: int, value: float) -> None:
         if self._updating or r == c:
             return

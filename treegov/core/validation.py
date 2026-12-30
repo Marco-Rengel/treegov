@@ -65,7 +65,6 @@ numpy/pandas/scipy.stats):
 
 from __future__ import annotations
 
-import logging
 import math
 from dataclasses import dataclass, replace
 
@@ -240,6 +239,10 @@ def predict_leaf_assignment(
             # NaN -> sin ruta (-1); un bin sin rama (no deberia ocurrir:
             # el motor cubre todos los bins) tambien queda sin ruta.
             vals = col.iloc[idx].to_numpy(dtype=float)
+            if np.any(np.isinf(vals)):
+                raise ValueError(
+                    f"[validation] non-finite values (+/-inf) in predictor {cfg.predictor!r}"
+                )
             valido = ~pd.isna(vals)
             rama_map = np.full(len(cfg.bin_edges) + 1, -1, dtype=int)
             for j, grupo in enumerate(cfg.branches or ()):
@@ -252,6 +255,10 @@ def predict_leaf_assignment(
             # NaN y bins sin rama quedan sin ruta (se resuelven abajo)
         elif cfg.threshold is not None:
             vals = col.iloc[idx].to_numpy(dtype=float)
+            if np.any(np.isinf(vals)):
+                raise ValueError(
+                    f"[validation] non-finite values (+/-inf) in predictor {cfg.predictor!r}"
+                )
             valido = ~pd.isna(vals)  # NaN -> sin ruta
             izq = valido & (vals <= float(cfg.threshold))
             der = valido & (vals > float(cfg.threshold))
@@ -513,7 +520,9 @@ def _binary_metrics(
         sub_p = ps[ini:fin]
         sub_y = ys[ini:fin]
         sub_w = ws[ini:fin]
-        n_g_w = max(float(sub_w.sum()), _HL_EPS)
+        n_g_w = float(sub_w.sum())
+        if n_g_w <= 0.0:
+            continue
         pi_g_raw = float((sub_w * sub_p).sum() / n_g_w)
         o_g = float((sub_w * sub_y).sum())
         if (pi_g_raw == 0.0 and o_g == 0.0) or (

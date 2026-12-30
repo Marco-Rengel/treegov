@@ -728,10 +728,11 @@ class TreeBuilder:
                 )
         if min_child_weight is not None and (
             isinstance(min_child_weight, bool)
+            or not math.isfinite(float(min_child_weight))
             or not float(min_child_weight) > 0.0
         ):
             raise ValueError(
-                f"min_child_weight debe ser float > 0 o None: "
+                f"min_child_weight must be a finite float > 0 or None: "
                 f"{min_child_weight!r}"
             )
         if weight_col is not None and (
@@ -848,6 +849,11 @@ class TreeBuilder:
             raise ValueError(
                 "[tree_builder] target constante (K=1 clase observada); un "
                 "arbol exige al menos 2 clases"
+            )
+        if self.pd_floor is not None and self.pd_floor >= 1.0 / K:
+            raise ValueError(
+                f"[tree_builder] pd_floor={self.pd_floor!r} must be strictly "
+                f"less than 1/K ({1.0 / K:.6g}) for K={K} classes"
             )
         class_to_index = {c: i for i, c in enumerate(ordered_classes)}
         if isinstance(yv.dtype, pd.CategoricalDtype) and yv.cat.ordered:
@@ -1004,10 +1010,32 @@ class TreeBuilder:
                 w_counts = np.bincount(Yn, weights=w[idx], minlength=K)
             w_events_tuple = tuple(float(c) for c in w_counts)
             if self.apply_jeffreys:
-                denom = float(w_counts.sum()) + K * 0.5
-                pd_j_tuple = tuple(
-                    float((k_c + 0.5) / denom) for k_c in w_counts
-                )
+                if self._weights is None:
+                    denom = float(n) + 0.5 * K
+                    pd_j_tuple = tuple(
+                        float((int(c) + 0.5) / denom) for c in counts
+                    )
+                else:
+                    w_node = w[idx]
+                    w_sum = float(w_counts.sum())
+                    if w_sum > 0.0:
+                        w_max = float(np.max(w_node))
+                        w_rel = w_node / w_max if w_max > 0.0 else w_node
+                        w_rel_sum = float(w_rel.sum())
+                        w_rel_sq_sum = float(np.sum(w_rel * w_rel))
+                        n_eff = (
+                            (w_rel_sum * w_rel_sum) / w_rel_sq_sum
+                            if w_rel_sq_sum > 0.0
+                            else float(n)
+                        )
+                        p_w = w_counts / w_sum
+                        denom = n_eff + 0.5 * K
+                        pd_j_tuple = tuple(
+                            float((n_eff * float(p_c) + 0.5) / denom)
+                            for p_c in p_w
+                        )
+                    else:
+                        pd_j_tuple = tuple(1.0 / K for _ in range(K))
             else:
                 n_tot_w = float(w_counts.sum())
                 pd_j_tuple = tuple(
@@ -1023,10 +1051,26 @@ class TreeBuilder:
                         p0 = 1.0 - p1
                     pd_f_tuple = (float(p0), float(p1))
                 else:
-                    temp = np.array(
-                        [max(self.pd_floor, p) for p in pd_j_tuple], dtype=float
-                    )
-                    pd_f_tuple = tuple(float(x) for x in (temp / temp.sum()))
+                    # Exact lower-bounded simplex projection via iterative
+                    # water-filling: pin components <= pd_floor and rescale
+                    # only free components to sum to 1 - n_pinned * pd_floor.
+                    probs = np.array(pd_j_tuple, dtype=float)
+                    floor = self.pd_floor
+                    pinned = np.zeros(K, dtype=bool)
+                    for _ in range(K):
+                        newly_pinned = (~pinned) & (probs <= floor)
+                        if not np.any(newly_pinned):
+                            break
+                        pinned |= newly_pinned
+                        probs[pinned] = floor
+                        free = ~pinned
+                        rem_mass = 1.0 - float(pinned.sum()) * floor
+                        free_sum = float(probs[free].sum())
+                        if free_sum > 0.0:
+                            probs[free] = probs[free] * (rem_mass / free_sum)
+                        elif np.any(free):
+                            probs[free] = rem_mass / float(free.sum())
+                    pd_f_tuple = tuple(float(x) for x in probs)
             else:
                 pd_f_tuple = pd_j_tuple
 

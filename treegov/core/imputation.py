@@ -176,6 +176,14 @@ class TrainOnlyImputer:
                 out[col] = _coerce_non_null_to_str(out[col])
             n_na = int(out[col].isna().sum())
             if n_na:
+                if isinstance(out[col].dtype, pd.CategoricalDtype):
+                    if fill not in out[col].cat.categories:
+                        try:
+                            out[col] = out[col].cat.add_categories([fill])
+                        except (TypeError, ValueError):
+                            out[col] = out[col].astype(
+                                float if col in spec.means else object
+                            )
                 out[col] = out[col].fillna(fill)
                 self._log.debug(
                     "[imputer] %r: imputed %d missing values with %r (train-only)",

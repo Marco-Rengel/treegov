@@ -218,7 +218,7 @@ def _compute_auto_prune_result(
             a_curr = max(alphas_seq[idx_m], 0.0)
             a_next = max(alphas_seq[idx_m + 1], 0.0)
             betas[idx_m] = math.sqrt(a_curr * a_next)
-        betas[n_cand - 1] = max(alphas_seq[n_cand - 1], 0.0)
+        betas[n_cand - 1] = math.inf
 
     root_full = tree.nodes[tree.root_id]
     w_full_root = (
@@ -293,11 +293,19 @@ def _compute_auto_prune_result(
         y_val_internal = session._translate_y_to_internal(y_val)
 
         for idx_m in range(n_cand):
-            fold_sub = (
-                fold_tree
-                if idx_m == 0
-                else pruner.prune(fold_tree, max(betas[idx_m] * scale, 0.0))
-            )
+            if idx_m == 0:
+                fold_sub = fold_tree
+            elif math.isinf(betas[idx_m]):
+                # Breiman et al. (1984) section 3.4.2: the final candidate
+                # (beta_max = +inf) evaluates directly on the collapsed root
+                # node of each fold tree.
+                fold_sub = (
+                    fold_tree
+                    if len(fold_tree.nodes) == 1
+                    else pruner._rebuild(fold_tree, {fold_tree.root_id: []}, math.inf)
+                )
+            else:
+                fold_sub = pruner.prune(fold_tree, max(betas[idx_m] * scale, 0.0))
             losses_m, w_r_m = pruner.compute_validation_losses(
                 fold_sub,
                 X_val_imp,

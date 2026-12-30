@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc12-0D47A1?style=flat-square" alt="Versión v1.0.0rc12">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc13-0D47A1?style=flat-square" alt="Versión v1.0.0rc13">
   <a href="https://github.com/Marco-Rengel/treegov/blob/main/LICENSE"><img src="https://img.shields.io/badge/Licencia-Apache--2.0-2E7D32?style=flat-square" alt="Licencia Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Pruebas-991%2F991%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 991/991 aprobadas">
+  <img src="https://img.shields.io/badge/Pruebas-1%2C008%2F1%2C008%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 1,008/1,008 aprobadas">
   <img src="https://img.shields.io/badge/MCP-45%20herramientas-1565C0?style=flat-square" alt="MCP 45 herramientas">
   <img src="https://img.shields.io/badge/Arquitectura-Clean--Room%20White--Box-37474F?style=flat-square" alt="Arquitectura Clean-Room White-Box">
 </p>
@@ -71,7 +71,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc12 (release candidate)<br/>🧪 4 motores de caja blanca · 991/991 pruebas · 45 herramientas MCP · Manual bilingüe EN/ES<br/>📅 29 dic 2026"]
+    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc13 (release candidate)<br/>🧪 4 motores de caja blanca · 1,008/1,008 pruebas · 45 herramientas MCP · Manual bilingüe EN/ES<br/>📅 30 dic 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -96,7 +96,7 @@ Cada etapa del ciclo de vida del modelo genera evidencia determinista y verifica
 - **El código y las fórmulas:** cada criterio de partición, estimador de varianza, ajuste de p-valor y métrica de calibración está escrito explícitamente en Python y citado a su publicación arbitrada primaria.
 - **Las decisiones metodológicas:** los valores por defecto numéricos, convenciones estadísticas y compromisos metodológicos constan con transparencia en [docs/design_decisions.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/design_decisions.md).
 - **La huella del modelo:** cada árbol entrenado o editado manualmente porta una huella criptográfica SHA-256 inmutable (actualizada de forma determinista ante cada intervención manual) y un sello criptográfico del modo de gobernanza.
-- **La evidencia empírica:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`991` pruebas automatizadas de verificación** en **`51` suites** ancladas a oráculos matemáticos verificados a mano y **`6` conjuntos de datos públicos UCI**.
+- **La evidencia empírica:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`1,008` pruebas automatizadas de verificación** en **`52` suites** ancladas a oráculos matemáticos verificados a mano y **`6` conjuntos de datos públicos UCI**.
 
 ### ¿Por qué TreeGov?
 
@@ -233,10 +233,10 @@ TreeGov/
 │   └── mcp/                     # Adaptador MCP local opcional (45 herramientas analíticas, cero acoplamiento GUI)
 │       └── entrypoint.py        # Punto de entrada del servidor MCP (treegov-mcp)
 ├── docs/                        # Manual de Usuario (EN/ES), metodología, referencia API, decisiones y auditoría de seguridad
-├── tests/                       # 51 suites de verificación (991/991 aprobadas, oráculos matemáticos, benchmark 1M)
+├── tests/                       # 52 suites de verificación (1,008/1,008 aprobadas, oráculos matemáticos, benchmark 1M)
 ├── scripts/                     # Utilidades de descarga UCI y validación reproducible
 ├── CHANGELOG.md                 # Historial cronológico completo de versiones y fases
-├── pyproject.toml               # Metadatos, comandos de consola y dependencias opcionales [mcp]/[dev] (v1.0.0rc12)
+├── pyproject.toml               # Metadatos, comandos de consola y dependencias opcionales [mcp]/[dev] (v1.0.0rc13)
 ├── LICENSE                      # Apache License 2.0
 └── NOTICE.md                    # Aviso legal y atribución
 ```
@@ -307,16 +307,16 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Resultado esperado: 991 passed, 0 failed
+# Resultado esperado: 1008 passed, 0 failed
 ```
 
 ---
 
 ## Estado del proyecto
 
-TreeGov se encuentra actualmente en **`v1.0.0rc12`** (*release candidate*), con todas sus capacidades estadísticas, de validación, gobernanza y modelado interactivo completadas y verificadas tanto en modo `BANKING` como en modo `RESEARCH`:
+TreeGov se encuentra actualmente en **`v1.0.0rc13`** (*release candidate*), con todas sus capacidades estadísticas, de validación, gobernanza y modelado interactivo completadas y verificadas tanto en modo `BANKING` como en modo `RESEARCH`:
 
-- **Cobertura de verificación:** **`991/991` pruebas automatizadas aprobadas** en **`51` suites**, ancladas a oráculos matemáticos verificados a mano y paridad numérica estricta entre la ejecución visual, Python, SQL (SQLite) y MCP.
+- **Cobertura de verificación:** **`1,008/1,008` pruebas automatizadas aprobadas** en **`52` suites**, ancladas a oráculos matemáticos verificados a mano y paridad numérica estricta entre la ejecución visual, Python, SQL (SQLite) y MCP.
 - **Validación empírica:** Verificado sobre **`6` conjuntos de datos públicos UCI** y **`4` carteras públicas a gran escala de crédito, mercadotecnia y seguros** de `30,000` a `595,212` observaciones (`119.6 MB`).
 - **Suite analítica completa:** Cuatro motores clásicos de caja blanca (**CHAID**, **Exhaustive CHAID**, **C&RT**, **QUEST**), costes y probabilidades a priori activos, poda automatizada 1-SE de Breiman, edición interactiva paso a paso por nodo con persistencia `.tgproj`, Estudio de Cribado Univariado Masivo (`1,000+` predictores), `6` formatos gobernados de exportación de reglas, puntuación por lotes, comparación Champion-Challenger y `45` herramientas MCP sincronizadas.
 - **Documentación bilingüe:** **Manual de Usuario bilingüe de 15 secciones** integrado (inglés y español) ilustrado con **`56` figuras** (`28` EN + `28` ES) y `26` referencias académicas + `4` estándares regulatorios.
@@ -370,7 +370,7 @@ Para el historial cronológico completo por fase y versión, consulte [CHANGELOG
 | Documento | Descripción |
 |---|---|
 | [docs/user_manual.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.es.md) · [English](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.md) | Manual de Usuario bilingüe completo en 15 secciones: instalación, formatos de datos admitidos, recorrido por la Estación de trabajo, semántica de color por nodo, fundamentos estadísticos de los algoritmos, asistente de modelado en 5 pasos, multiclase ($K \ge 3$), demostración `RESEARCH`, edición interactiva, gráficos diagnósticos y umbrales MRM, estudio de cribado univariado, validación y preguntas frecuentes, referencia de menús/atajos, configuración MCP local y bibliografía íntegra `26 + 4` (`56` figuras: 28 EN + 28 ES) |
-| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Historial cronológico completo por fases y versiones (`v1.0.0rc12`, en inglés) |
+| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Historial cronológico completo por fases y versiones (`v1.0.0rc13`, en inglés) |
 | [docs/philosophy.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.es.md) · [English](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.md) | Principios de gobernanza nativa, alcance multidisciplinario, diseño bimodal, regímenes de privacidad y disciplina MRM |
 | [docs/methodology.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/methodology.md) | Fórmulas estadísticas explícitas de caja blanca y bibliografía completa (`26` + `4`) |
 | [docs/api.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/api.md) | API pública estable 1.x en Python, sesión unificada, archivos de proyecto `.tgproj` y MCP local (`45` herramientas) |

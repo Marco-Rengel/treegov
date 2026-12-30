@@ -23,6 +23,7 @@ from .tree_builder import TreeModel, TreeNode, classify_governance_mode
 from .types import SplitConfig, SurrogateRule
 
 __all__ = [
+    "MAX_TGPROJ_BYTES",
     "PROJECT_FILE_SUFFIX",
     "PROJECT_SCHEMA_VERSION",
     "SUPPORTED_SCHEMA_VERSIONS",
@@ -38,6 +39,7 @@ __all__ = [
 PROJECT_SCHEMA_VERSION: str = "2.0"
 SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset({"1.0", "2.0"})
 PROJECT_FILE_SUFFIX: str = ".tgproj"
+MAX_TGPROJ_BYTES: int = 100 * 1024 * 1024
 
 _VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
     {"BANKING", "RESEARCH", "CUSTOM"}
@@ -1086,6 +1088,12 @@ def load_project(path: str | Path) -> dict[str, object]:
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(
             f"[project_io] project file not found: {target}"
+        )
+    file_size = target.stat().st_size
+    if file_size > MAX_TGPROJ_BYTES:
+        raise ValueError(
+            f"[project_io] project file exceeds maximum allowed size "
+            f"({file_size} > {MAX_TGPROJ_BYTES} bytes): {target}"
         )
     raw_bytes = target.read_bytes()
     if raw_bytes.startswith(b"\xef\xbb\xbf"):

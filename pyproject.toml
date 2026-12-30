@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
+requires = ["setuptools>=84.1.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "treegov"
-version = "1.0.0rc12"
+version = "1.0.0rc13"
 description = "Governed decision trees for credit risk — CHAID, C&RT, QUEST with native MRM/IFRS 9."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,7 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
-mcp = ["mcp>=1.0.0,<2.0.0"]
+mcp = ["mcp>=1.0.0,<2.0.0", "pydantic>=2.0"]
 
 [project.urls]
 Homepage = "https://github.com/Marco-Rengel/treegov"

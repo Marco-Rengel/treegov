@@ -659,8 +659,8 @@ consistent with the empirical prior. Documented in `quest_engine.py`.
 
 ### 3.7bis Weighted QUEST — weighted ANOVA/Brown-Forsythe, Kish QDA variance and Citardauq roots (Phase 3.2, Block 2E)
 
-Weighting affects both QUEST stages (`backend_v3/statistics.py` and
-`backend_v3/quest_engine.py`):
+Weighting affects both QUEST stages (`treegov/core/statistics.py` and
+`treegov/core/quest_engine.py`):
 
 **Stage 1 (variable selection).**
 - **Weighted one-way ANOVA F (`statistics.f_oneway`):** uses weighted class
@@ -674,8 +674,14 @@ Weighting affects both QUEST stages (`backend_v3/statistics.py` and
   tie tolerance `rel_tol=1e-12, abs_tol=1e-15` matching `np.median` under equal
   weights), forms `z_ij = |x_ij − median_w(x_k)|`, and applies weighted ANOVA F
   to `z`. Scale-invariant in `w`.
-- **Weighted Pearson χ²:** nominal predictors use the weighted contingency
-  table scheme of §1.9bis.
+- **Weighted Pearson χ² (scale-invariant via Kish $n_{\text{eff}}$, `DEC-91` / `AUD-21`):**
+  when `weights is not None`, nominal predictors in QUEST Stage 1 rescale the
+  node weights to Kish's effective sample size
+  `n_eff = W² / Σ_i w_i²` via `w_scaled = w_node · (n_eff / W)` before
+  forming the contingency table and computing `pearson_chi2`. This makes
+  Stage 1 nominal χ² **strictly scale-invariant** under `w → c · w` (matching
+  ANOVA F, Brown-Forsythe, and Stage 2 Kish variance) and reduces identically
+  to unweighted χ² when weights are uniform (`w_i ≡ c`).
 - **Non-hijacking under degenerate separation (Block 2E):** if a degenerate
   predictor yields `F = ∞`, Stage 1 prioritizes finite significant predictors
   first and logs `"no representable"` + returns `None` only when no finite
@@ -919,17 +925,20 @@ sovereign exposure must pass `pd_floor=0.0003` explicitly.
 
 ### 6.4. Governance modes
 
-TreeGov supports two modes (`backend_v3.types.GovernanceMode`):
+TreeGov operates strictly in **two official governance modes** (`treegov.core.types.GovernanceMode`):
 
 - **Banking (default):** Jeffreys estimator + PD Floor (BCBS CRE 32.4, non-sovereign).
 - **Research:** raw empirical PD (k/n) without Bayesian smoothing or
   floor, for non-banking domains (health, social sciences, marketing)
   where regulatory constraints do not apply.
 
-Intermediate combinations (e.g. Jeffreys without a floor) are reachable
-through the API; `TreeModel.params_fingerprint` labels the effective mode
-("BANKING" | "RESEARCH" | "CUSTOM"), so two trees trained under
-different governance never share the same fingerprint.
+`"CUSTOM"` is **not** a third official governance mode: it is an automatic
+non-regulatory audit label emitted when intermediate parameter combinations
+(e.g., Jeffreys smoothing without a regulatory floor, or a legacy floor below
+`0.0005`) are passed directly via the Python/MCP API. `TreeModel.params_fingerprint`
+records this effective governance classification (`"BANKING"` | `"RESEARCH"` | `"CUSTOM"`),
+so two trees trained under different governance settings never share the same
+fingerprint.
 
 ### 6.5 RESEARCH mode — raw PD without Jeffreys smoothing or floor
 
@@ -1029,44 +1038,62 @@ of London A*, 186(1007), 453-461.
 the phase design; `docs/design_decisions.md` §5.2 for the tuple-fields
 decision.
 
-### 6.7 Weighted Jeffreys estimator and strict governance classification (Phase 3.2, Block 2B)
+### 6.7 Weighted Jeffreys estimator (Kish $n_{\text{eff}}$), exact multiclass `pd_floor` simplex projection, and strict governance classification (Phase 3.2, Block 2B, `DEC-91`)
 
-When sample weights are provided (`TreeBuilder(..., weights=...)`), the
-multivariate Jeffreys estimator replaces raw counts `k_c` and `n` with the
-node's per-class weighted masses `W_c = Σ_{i: y_i = c} w_i` and total mass
-`W = Σ_c W_c` (`backend_v3/tree_builder.py`):
+When `apply_jeffreys=True` (`treegov/core/tree_builder.py`):
 
-    pd_jeffreys[c] = (W_c + 0.5) / (W + 0.5 · K)
+- **Unweighted (`weights=None`):** exact Dirichlet(0.5, …, 0.5) smoothing on
+  physical counts:
 
-With `weights=None`, `W_c = k_c` and `W = n` (exact bit-for-bit parity).
+      pd_jeffreys[c] = (k_c + 0.5) / (n + 0.5 · K)
 
-**Weight-scale sensitivity.** Because the symmetric Dirichlet(0.5, …, 0.5)
-pseudocount `0.5` is fixed on the count scale, weighted Jeffreys is **not**
-scale-invariant in `w`:
-- **Normalized weights (`Σ w_i = 1`, or `W ≪ 0.5 · K`):** the pseudocount
-  dominates and shrinks `pd_jeffreys[c]` strongly toward the uniform prior
-  `1 / K`.
-- **Large weights (`W ≫ n`):** the prior is attenuated and `pd_jeffreys[c]`
-  converges toward the unsmoothed weighted empirical rate `W_c / W`.
+- **Weighted (`weights is not None`, `DEC-91` / `AUD-13`):** compute weighted
+  empirical proportions `p_w[c] = W_c / W` (where `W_c = Σ_{i: y_i = c} w_i`,
+  `W = Σ_c W_c > 0`) and Kish's effective sample size
+  `n_eff = W² / Σ_{i ∈ node} w_i²`, then apply Jeffreys smoothing at the
+  effective sample size:
 
-Analysts using weighted `BANKING` models should scale weights deliberately
-(e.g., mean weight `1.0` so `W ≈ n`) when the intended Jeffreys shrinkage
-corresponds to effective sample size.
+      pd_jeffreys[c] = (n_eff · p_w[c] + 0.5) / (n_eff + 0.5 · K)
+
+**Mathematical invariants (`DEC-91` / `AUD-13`).**
+1. **Strict weight scale-invariance:** rescaling all weights by any constant
+   `c > 0` (`w → c · w`) leaves `p_w[c]`, `n_eff`, and `pd_jeffreys[c]`
+   strictly invariant.
+2. **Exact uniform-weight parity:** when weights are uniform (`w_i ≡ c > 0`),
+   `n_eff = n` and `n_eff · p_w[c] = k_c`, so `pd_jeffreys[c]` reduces
+   identically to `(k_c + 0.5) / (n + 0.5 · K)`.
+
+**Exact multiclass `pd_floor` simplex projection and feasibility guard (`DEC-91` / `AUD-14`).**
+- **Feasibility guard:** once the number of observed classes `K` is known,
+  `pd_floor` must satisfy `pd_floor < 1 / K` (raising `ValueError` otherwise,
+  since no probability simplex vector can have all `K` components `≥ 1 / K`
+  unless all equal `1 / K`).
+- **Binary (`K = 2`):** clamp `p_0 = max(pd_floor, p_0)`, `p_1 = 1 − p_0`,
+  and if `p_1 < pd_floor`, set `p_1 = pd_floor`, `p_0 = 1 − pd_floor`.
+- **Multiclass (`K ≥ 3`):** exact lower-bounded simplex projection via
+  iterative water-filling: pin all components `≤ pd_floor` to `pd_floor` and
+  rescale only the remaining free components (`> pd_floor`) to sum to
+  `1 − n_pinned · pd_floor`, repeating until every free component satisfies
+  `p_c ≥ pd_floor` (converges in at most `K` iterations). Guarantees
+  `min(pd_final) ≥ pd_floor` (up to machine epsilon) and
+  `|Σ_c pd_final[c] − 1| ≤ 1e-12`.
 
 **Strict governance classification (`classify_governance_mode`, Block 2B).**
-Effective governance is classified by a single source of truth
-(`backend_v3.tree_builder.classify_governance_mode`, with
+TreeGov operates strictly in **two official governance modes** (`BANKING` and
+`RESEARCH`). Effective governance is classified by a single source of truth
+(`treegov.core.tree_builder.classify_governance_mode`, with
 `BASEL_PD_FLOOR_MIN = 0.0005` and domain `pd_floor ∈ [0.0, 0.5)`):
 
-- **`BANKING`:** strictly requires `apply_jeffreys=True` **and**
+- **`BANKING` (official regulatory mode):** strictly requires `apply_jeffreys=True` **and**
   `pd_floor >= 0.0005` (BCBS CRE 32.4).
-- **`RESEARCH`:** strictly requires `apply_jeffreys=False` **and**
+- **`RESEARCH` (official non-regulatory mode):** strictly requires `apply_jeffreys=False` **and**
   `pd_floor is None`.
-- **`CUSTOM`:** any intermediate combination — including `pd_floor == 0.0` or
-  legacy Basel II `0.0 < pd_floor < 0.0005` (such as `0.0003` for sovereign
-  exposures).
+- **`"CUSTOM"` (automatic non-regulatory audit label, not a third official mode):**
+  emitted automatically as a fail-closed safeguard whenever intermediate parameter
+  combinations are passed via API — including `pd_floor == 0.0` or legacy Basel II
+  `0.0 < pd_floor < 0.0005` (such as `0.0003` for sovereign exposures).
 
-> See `docs/design_decisions.md` §13.5 and §28.
+> See `docs/design_decisions.md` §13.5, §28, and §51 (`DEC-91`).
 
 ---
 
@@ -1074,7 +1101,7 @@ Effective governance is classified by a single source of truth
 
 For a dataset with `N` observations, training fraction `train_frac ∈ (0, 1)`
 and target training size `N_train = round(N × train_frac)`
-(`backend_v3/splitting.py`):
+(`treegov/core/splitting.py`):
 
 Per stratum `j` (for every observed class in `y`):
 
@@ -1171,7 +1198,7 @@ Given a maximal tree $T_{\max}$ (step $m = 0$, $\alpha_0 = 0$) and its weak-link
 
 ### 7.2 Stratified k-fold cross-validation (Phase 2.1.b)
 
-`backend_v3.splitting.stratified_kfold(y, k, seed)` returns `k` disjoint
+`treegov.core.splitting.stratified_kfold(y, k, seed)` returns `k` disjoint
 `(train_idx, val_idx)` pairs. The stratification is the same Largest
 Remainder idea as §7, applied **inside each class across the `k` folds**
 (henceforth "Hamilton-Hare in k folds"):
@@ -1305,7 +1332,7 @@ where BS_ref = ȳ(1 − ȳ) is the Brier Score of the null model.
 
 **Citation:** Brier, G.W. (1950).
 
-### 8.5. PSI, CSI and Gini Drop (Phase 1.3 monitoring, `backend_v3/stability.py`)
+### 8.5. PSI, CSI and Gini Drop (Phase 1.3 monitoring, `treegov/core/stability.py`)
 
 **Population Stability Index (PSI)** over the tree-leaf distribution and
 **Characteristic Stability Index (CSI)** per covariate, always against the
@@ -1501,7 +1528,7 @@ The Hosmer-Lemeshow statistic (see §8.3) has the term:
 In practice, `π_g` can hit `0` or `1` (for example, a pure leaf under
 `RESEARCH` mode without Jeffreys smoothing or PD floor).
 
-**Formula and rules (Block 2F, `backend_v3/validation.py`).**
+**Formula and rules (Block 2F, `treegov/core/validation.py`).**
 
 1. **Tie-preserving grouping:** sorted predicted probabilities are partitioned
    into up to `n_groups` buckets while advancing every boundary past tied
@@ -1512,9 +1539,12 @@ In practice, `π_g` can hit `0` or `1` (for example, a pure leaf under
 3. **Exact extreme match:** if `(π_g == 0 and O_g == 0)` or
    `(π_g == 1 and O_g == N_g)`, the group contributes **`0.0`** exactly without
    warning.
-4. **Numerical clip (`_HL_EPS = 1e-6`):** otherwise, if `π_g < 1e-6` or
-   `π_g > 1 − 1e-6`, `π_g` is clipped to `[1e-6, 1 − 1e-6]` and an explicit
-   `WARNING` is emitted in the log.
+4. **Numerical clip (`_HL_EPS = 1e-6`, `DEC-91` / `AUD-17`):** otherwise, if
+   `π_g < 1e-6` or `π_g > 1 − 1e-6`, `π_g` is clipped to `[1e-6, 1 − 1e-6]`
+   and an explicit `WARNING` is emitted in the log. The group weight mass
+   `N_g^w = Σ_{i ∈ g} w_i` uses its true unclipped sum (skipping a group only
+   if `N_g^w <= 0`), so `_HL_EPS` never distorts small-weight cohorts
+   (`N_g^w < 1e-6`).
 
 **Rationale.** Replacing the legacy `1e-15` clip with `_HL_EPS = 1e-6`
 prevents artificial `~1e15` explosions when a `RESEARCH`-mode leaf predicts
@@ -1528,8 +1558,8 @@ Logistic Regression* (3rd ed.), §5.2.2. Wiley.
 
 ### 8.9bis Weighted validation metrics and check B2
 
-When sample weights `w_i > 0` are active (`backend_v3/validation.py`,
-`backend_v3/reporting.py`, `backend_v3/splitting.py`), all evaluation metrics
+When sample weights `w_i > 0` are active (`treegov/core/validation.py`,
+`treegov/core/reporting.py`, `treegov/core/splitting.py`), all evaluation metrics
 incorporate `w_i` consistently while preserving exact bit-for-bit parity when
 `weights=None` or `w_i ≡ 1`:
 
@@ -1791,7 +1821,7 @@ D20; see `docs/3.5_design_multiclass_weighted_reports.md` §3 and §5.
 
 ## 9. Simplified IFRS 9 / ECL and deterministic staging (Phase 7.0, Block 2C)
 
-`backend_v3.ecl.calculate_ecl` implements a **single-scenario, single-period**
+`treegov.core.ecl.calculate_ecl` implements a **single-scenario, single-period**
 expected credit loss calculation. It is anchored to IFRS 9, Section 5.5
 (impairment) and Appendix A (credit-impaired financial assets), and is
 deliberately narrower than a full accounting engine.
@@ -1878,7 +1908,7 @@ without documented reconciliation.
 
 **Citation:** IFRS 9 *Financial Instruments* (IASB), Section 5.5 —
 Impairment, and Appendix A. See `docs/design_decisions.md` §22.1, §22.2 and
-§29; `docs/api.md` (`backend_v3.ecl`, `Session.calculate_ecl`);
+§29; `docs/api.md` (`treegov.core.ecl`, `Session.calculate_ecl`);
 `docs/security_audit.md` §0 for the sensitivity of the resulting artefacts.
 
 ---

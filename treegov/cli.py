@@ -54,7 +54,6 @@ from treegov.core.import_guard import install_import_guard, is_installed
 
 install_import_guard()
 
-import numpy as np
 import pandas as pd
 
 from treegov.core.chaid_engine import ChaidEngine
