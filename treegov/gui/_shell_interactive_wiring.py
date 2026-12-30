@@ -92,23 +92,29 @@ class _StructuralEditCommand(QUndoCommand):
             if callable(self._on_applied):
                 self._on_applied()
             return
-        if not self._executed:
-            self._coord.edit_node_structure(
-                self._action,
-                self._node_id,
-                category=self._category,
-                reason=self._reason,
-                params=self._params,
-                tree_id=self._tid,
-            )
-            self._executed = True
-        else:
-            self._coord.redo_intervention(self._tid)
+        try:
+            if not self._executed:
+                self._coord.edit_node_structure(
+                    self._action,
+                    self._node_id,
+                    category=self._category,
+                    reason=self._reason,
+                    params=self._params,
+                    tree_id=self._tid,
+                )
+                self._executed = True
+            else:
+                self._coord.redo_intervention(self._tid)
+        except (KeyError, ValueError, RuntimeError):
+            return
         if callable(self._on_applied):
             self._on_applied()
 
     def undo(self) -> None:
-        self._coord.undo_intervention(self._tid)
+        try:
+            self._coord.undo_intervention(self._tid)
+        except (KeyError, ValueError, RuntimeError):
+            return
         if callable(self._on_applied):
             self._on_applied()
 

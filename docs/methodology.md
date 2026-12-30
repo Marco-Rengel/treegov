@@ -1038,7 +1038,7 @@ of London A*, 186(1007), 453-461.
 the phase design; `docs/design_decisions.md` §5.2 for the tuple-fields
 decision.
 
-### 6.7 Weighted Jeffreys estimator (Kish $n_{\text{eff}}$), exact multiclass `pd_floor` simplex projection, and strict governance classification (Phase 3.2, Block 2B, `DEC-91`)
+### 6.7 Weighted Jeffreys estimator (Kish $n_{\text{eff}}$), multiclass `pd_floor` proportional (KL / I-projection) rescaling, and strict governance classification (Phase 3.2, Block 2B, `DEC-91`, `DEC-92A`)
 
 When `apply_jeffreys=True` (`treegov/core/tree_builder.py`):
 
@@ -1063,19 +1063,21 @@ When `apply_jeffreys=True` (`treegov/core/tree_builder.py`):
    `n_eff = n` and `n_eff · p_w[c] = k_c`, so `pd_jeffreys[c]` reduces
    identically to `(k_c + 0.5) / (n + 0.5 · K)`.
 
-**Exact multiclass `pd_floor` simplex projection and feasibility guard (`DEC-91` / `AUD-14`).**
+**Multiclass `pd_floor` lower-bounded proportional (KL / I-projection) rescaling and feasibility guard (`DEC-91` / `AUD-14`, clarified in `DEC-92A` / `OC1-02`).**
 - **Feasibility guard:** once the number of observed classes `K` is known,
   `pd_floor` must satisfy `pd_floor < 1 / K` (raising `ValueError` otherwise,
   since no probability simplex vector can have all `K` components `≥ 1 / K`
   unless all equal `1 / K`).
 - **Binary (`K = 2`):** clamp `p_0 = max(pd_floor, p_0)`, `p_1 = 1 − p_0`,
   and if `p_1 < pd_floor`, set `p_1 = pd_floor`, `p_0 = 1 − pd_floor`.
-- **Multiclass (`K ≥ 3`):** exact lower-bounded simplex projection via
-  iterative water-filling: pin all components `≤ pd_floor` to `pd_floor` and
-  rescale only the remaining free components (`> pd_floor`) to sum to
-  `1 − n_pinned · pd_floor`, repeating until every free component satisfies
-  `p_c ≥ pd_floor` (converges in at most `K` iterations). Guarantees
-  `min(pd_final) ≥ pd_floor` (up to machine epsilon) and
+- **Multiclass (`K ≥ 3`):** iterative lower-bounded proportional (KL /
+  I-projection) rescaling onto the lower-bounded simplex (not Euclidean L2
+  water-filling): pin all components `≤ pd_floor` to `pd_floor` and
+  proportionally rescale only the remaining free components (`> pd_floor`) to
+  sum to `1 − n_pinned · pd_floor`, repeating until every free component
+  satisfies `p_c ≥ pd_floor` (converges in at most `K` iterations). This
+  preserves exact relative odds (`p_i / p_j`) among free classes while
+  guaranteeing `min(pd_final) ≥ pd_floor` (up to machine epsilon) and
   `|Σ_c pd_final[c] − 1| ≤ 1e-12`.
 
 **Strict governance classification (`classify_governance_mode`, Block 2B).**

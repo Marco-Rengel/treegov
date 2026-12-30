@@ -673,11 +673,31 @@ def _format_inline(
     working = _INLINE_IMAGE_RE.sub(_img_sub, working)
 
     # 4. Inline links.
+    _GITHUB_DOCS_BASE = "https://github.com/Marco-Rengel/treegov/blob/main/docs/"
+    _REPO_DOC_NAMES = frozenset(
+        {
+            "methodology.md",
+            "api.md",
+            "security_audit.md",
+            "philosophy.md",
+            "philosophy.es.md",
+            "design_decisions.md",
+        }
+    )
+
     def _link_sub(match: re.Match[str]) -> str:
         label = _format_inline(
             match.group(1), base_dir, theme=theme, standalone=standalone
         )
-        href = html.escape(_sanitize_href(match.group(2)), quote=True)
+        raw_href = match.group(2).strip()
+        if standalone and raw_href and not raw_href.startswith(("#", "http://", "https://", "mailto:")):
+            base_part, sep, anchor = raw_href.partition("#")
+            norm_part = base_part.lstrip("./")
+            if norm_part.startswith("docs/"):
+                norm_part = norm_part[5:]
+            if norm_part in _REPO_DOC_NAMES:
+                raw_href = f"{_GITHUB_DOCS_BASE}{norm_part}{sep}{anchor}"
+        href = html.escape(_sanitize_href(raw_href), quote=True)
         return _stash(f'<a href="{href}">{label}</a>')
 
     working = _INLINE_LINK_RE.sub(_link_sub, working)
@@ -1431,7 +1451,7 @@ def render_manual_html(
     base_dir: Path | None = None,
     content_width_px: int | None = None,
 ) -> RenderedManual:
-    """Compile the bilingual TreeGov User Manual into clean zero-JS HTML5."""
+    """Compile the bilingual TreeGov User Manual into HTML5 (DEC-90 §50.3: zero scripts in Qt; 1 offline Scroll-Spy script in standalone)."""
     norm_lang = _normalize_lang(lang)
     norm_theme = _normalize_theme(theme)
     source_path = resolve_manual_source(norm_lang)
@@ -1563,7 +1583,7 @@ def export_offline_browser_html(
     *,
     output_dir: Path | None = None,
 ) -> Path:
-    """Compile and atomically write the standalone zero-JS HTML5 manual for local browsing."""
+    """Compile and atomically write the standalone offline HTML5 manual (1 self-contained Scroll-Spy script, zero network calls; DEC-90 §50.3)."""
     norm_lang = _normalize_lang(lang)
     rendered = render_manual_html(lang=norm_lang, theme=theme, standalone=True)
     target_dir = (
@@ -1823,7 +1843,7 @@ class UserManualDialog(QDialog):
         return self._browser.find(query, flags)
 
     def open_in_browser(self) -> Path | None:
-        """Export standalone zero-JS HTML5 manual and open it in the default browser."""
+        """Export standalone offline HTML5 manual (DEC-90 §50.3) and open it in the default browser."""
         try:
             out_path = export_offline_browser_html(
                 lang=get_language(),

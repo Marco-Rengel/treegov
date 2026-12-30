@@ -101,14 +101,11 @@ class WorkbenchShell(QMainWindow):
         self._last_ctx: ActionContext | None = None
         self._active_wizard: object | None = None
 
-        self._undo_stack = QUndoStack(self)
-        self._undo_stack.canUndoChanged.connect(lambda _f: self._sync_from_coordinator())
-        self._undo_stack.canRedoChanged.connect(lambda _f: self._sync_from_coordinator())
+        self._undo_stacks: dict[str, QUndoStack] = {}; self._fallback_undo_stack = QUndoStack(self)
+        self._fallback_undo_stack.canUndoChanged.connect(lambda _f: self._sync_from_coordinator()); self._fallback_undo_stack.canRedoChanged.connect(lambda _f: self._sync_from_coordinator())
         self._registry = ActionRegistry(self, theme=self._theme, mode=self._mode)
 
-        self.setObjectName("workbenchShell")
-        self.resize(1366, 768)
-        self.setMinimumSize(1024, 640)
+        self.setObjectName("workbenchShell"); self.resize(1366, 768); self.setMinimumSize(1024, 640)
 
         self._menus = ShellMenuController(self, self._registry, initial_theme=self._theme, initial_mode=self._mode)
         self._workspace = ShellWorkspace(
@@ -142,6 +139,17 @@ class WorkbenchShell(QMainWindow):
     def tree_map(self) -> TreeMapV2Widget: return self._tree_map
     @property
     def workspace(self) -> ShellWorkspace: return self._workspace
+    def _stack_for_tree(self, tree_id: str | None) -> QUndoStack:
+        if tree_id is None: return self._fallback_undo_stack
+        if (st := self._undo_stacks.get(tree_id)) is None:
+            st = QUndoStack(self); st.canUndoChanged.connect(lambda _f: self._sync_from_coordinator()); st.canRedoChanged.connect(lambda _f: self._sync_from_coordinator()); self._undo_stacks[tree_id] = st
+        return st
+    def _clear_all_undo_stacks(self) -> None:
+        for st in (*self._undo_stacks.values(), self._fallback_undo_stack):
+            st.blockSignals(True); st.clear(); st.blockSignals(False)
+        self._undo_stacks.clear()
+    @property
+    def _undo_stack(self) -> QUndoStack: return self._stack_for_tree(self._coordinator.active_tree_id)
     @property
     def undo_stack(self) -> QUndoStack: return self._undo_stack
     @property
@@ -266,10 +274,11 @@ class WorkbenchShell(QMainWindow):
         raw_ctx = self._coordinator.build_action_context(active_id)
         active_summary = next((s for s in summaries if s.tree_id == active_id), None)
         eff_mode = raw_ctx.governance_mode if active_summary is not None else self._mode
+        can_edit_sample = (self._active_sample == "Training") and (active_id is not None)
         merged_ctx = replace(
             raw_ctx, governance_mode=eff_mode,  # type: ignore[arg-type]
-            can_undo=raw_ctx.can_undo or self._undo_stack.canUndo(),
-            can_redo=raw_ctx.can_redo or self._undo_stack.canRedo(),
+            can_undo=can_edit_sample and (raw_ctx.can_undo or self._undo_stack.canUndo()),
+            can_redo=can_edit_sample and (raw_ctx.can_redo or self._undo_stack.canRedo()),
         )
         if active_summary is None or active_summary.flow_state not in {"TRAINED", "OOT_READY"}:
             self._workspace.clear_model_views()
@@ -334,9 +343,7 @@ class WorkbenchShell(QMainWindow):
         old_name = {d.tree_id: d.name for d in self._coordinator.list_tree_summaries()}.get(tree_id, "")
         if old_name and old_name != new_name:
             try: self._undo_stack.push(_RenameTreeCommand(self._coordinator, tree_id, old_name, new_name, self._sync_from_coordinator))
-            except ValueError as exc:
-                self._show_status_message(str(exc))
-                self._sync_from_coordinator()
+            except ValueError as exc: self._show_status_message(str(exc)); self._sync_from_coordinator()
 
     def _on_explorer_tree_duplicate(self, tree_id: str) -> None:
         try: self._coordinator.select_active_tree(self._coordinator.duplicate_tree(tree_id))
@@ -347,6 +354,7 @@ class WorkbenchShell(QMainWindow):
         if ConfirmDestructiveDialog.confirm(self, tr("dlg_delete_tree_title"), tr("dlg_delete_tree_body").format(name=name), confirm_label=tr("dlg_btn_delete")):
             try:
                 self._coordinator.delete_tree(tree_id)
+                if (st := self._undo_stacks.pop(tree_id, None)) is not None: st.clear()
                 if not self._coordinator.list_tree_summaries(): self._governance_active = False; self._properties_hud.clear(); self._sync_from_coordinator()
             except KeyError as exc: self._show_status_message(str(exc))
 
@@ -356,25 +364,19 @@ class WorkbenchShell(QMainWindow):
             if not ConfirmDestructiveDialog.confirm(self, tr("menu_file_new_project"), tr("dlg_new_project_body"), confirm_label=tr("dlg_btn_continue")):
                 return
         close_all_auxiliary_windows(self); self._coordinator.close_project()
-        self._governance_active = False; self._undo_stack.clear(); self._properties_hud.clear(); self._sync_from_coordinator()
+        self._governance_active = False; self._clear_all_undo_stacks(); self._properties_hud.clear(); self._sync_from_coordinator()
 
     def save_project_to(self, path: str | Path) -> bool:
         try:
-            self._coordinator.save_project(path)
-            self._show_status_message(tr("msg_project_saved").format(name=Path(path).name))
-            return True
-        except (ValueError, OSError) as exc:
-            self._show_status_message(tr("msg_project_save_failed").format(error=exc))
-            return False
+            self._coordinator.save_project(path); self._show_status_message(tr("msg_project_saved").format(name=Path(path).name)); return True
+        except (ValueError, OSError) as exc: self._show_status_message(tr("msg_project_save_failed").format(error=exc)); return False
 
     def open_project_from(self, path: str | Path) -> bool:
         try:
-            close_all_auxiliary_windows(self); self._coordinator.open_project(path)
-            self._governance_active = any(
-                s.flow_state in {"TRAINED", "OOT_READY"} for s in self._coordinator.list_tree_summaries()
-            )
-            self._undo_stack.clear()
-            self._sync_from_coordinator()
+            self._coordinator.open_project(path)
+            close_all_auxiliary_windows(self)
+            self._governance_active = any(s.flow_state in {"TRAINED", "OOT_READY"} for s in self._coordinator.list_tree_summaries())
+            self._clear_all_undo_stacks(); self._sync_from_coordinator()
             self._show_status_message(tr("msg_project_opened").format(name=Path(path).name))
             return True
         except (ValueError, OSError, KeyError) as exc:
@@ -475,7 +477,9 @@ class WorkbenchShell(QMainWindow):
         active_id = self._coordinator.active_tree_id
         others = [d.tree_id for d in self._coordinator.list_tree_summaries() if d.tree_id != active_id]
         if others and ConfirmDestructiveDialog.confirm(self, tr("menu_window_close_others"), tr("dlg_close_others_body").format(n=len(others)), confirm_label=tr("dlg_btn_close_tabs")):
-            for tid in others: self._coordinator.delete_tree(tid)
+            for tid in others:
+                self._coordinator.delete_tree(tid)
+                if (st := self._undo_stacks.pop(tid, None)) is not None: st.clear()
 
     def set_theme(self, theme: str) -> None:
         if theme not in available_themes(): raise ValueError(f"Unknown theme: {theme!r} (available: {available_themes()})")
@@ -539,4 +543,4 @@ class WorkbenchShell(QMainWindow):
             self._bus_connected = False
         for w in (self._project_explorer, self._tree_map, self._properties_hud, self._workspace): w._detach_bus()
     def closeEvent(self, event: QCloseEvent) -> None:
-        close_all_auxiliary_windows(self); self._save_layout_settings(); self._detach_bus(); self._coordinator.wait_for_tasks(2000); super().closeEvent(event)
+        close_all_auxiliary_windows(self); self._clear_all_undo_stacks(); self._save_layout_settings(); self._detach_bus(); self._coordinator.wait_for_tasks(2000); super().closeEvent(event)

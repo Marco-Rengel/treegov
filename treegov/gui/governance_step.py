@@ -288,6 +288,12 @@ class GovernanceStep(QWizardPage):
         grid.setColumnStretch(1, 1)
         card_layout.addLayout(grid)
         layout.addWidget(self._summary_card)
+        self._lbl_validation_error = QLabel()
+        self._lbl_validation_error.setObjectName("wizardErrorLabel")
+        self._lbl_validation_error.setProperty("role", "error")
+        self._lbl_validation_error.setWordWrap(True)
+        self._lbl_validation_error.setVisible(False)
+        layout.addWidget(self._lbl_validation_error)
         layout.addStretch(1)
 
         # Signal wiring.
@@ -389,7 +395,7 @@ class GovernanceStep(QWizardPage):
             self._validation_scheme = str(validation_scheme).strip().lower()
         if class_labels is not None:
             new_labels = tuple(str(c) for c in class_labels)
-            if len(new_labels) >= 2 and len(new_labels) != len(self._class_labels):
+            if len(new_labels) >= 2 and new_labels != self._class_labels:
                 self._cost_matrix = None
                 self._priors_vector = ()
                 if self._priors_mode == "custom":
@@ -570,6 +576,12 @@ class GovernanceStep(QWizardPage):
 
         mode = self.governance_mode()
         self._sum_vals["governance"].setText(tr(_PILL_KEY_BY_MODE[mode]))
+
+    def set_validation_error(self, message: str) -> None:
+        """Display or clear an inline validation error message on the Governance page."""
+        text = str(message or "").strip()
+        self._lbl_validation_error.setText(text)
+        self._lbl_validation_error.setVisible(bool(text))
 
     def isComplete(self) -> bool:
         return True

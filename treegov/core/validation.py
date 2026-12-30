@@ -524,21 +524,23 @@ def _binary_metrics(
         if n_g_w <= 0.0:
             continue
         pi_g_raw = float((sub_w * sub_p).sum() / n_g_w)
-        o_g = float((sub_w * sub_y).sum())
-        if (pi_g_raw == 0.0 and o_g == 0.0) or (
-            pi_g_raw == 1.0 and o_g == n_g_w
+        y_bar_g = float((sub_w * sub_y).sum() / n_g_w)
+        if (pi_g_raw == 0.0 and y_bar_g == 0.0) or (
+            pi_g_raw == 1.0 and y_bar_g == 1.0
         ):
             continue
         if pi_g_raw < _HL_EPS or pi_g_raw > 1.0 - _HL_EPS:
             pi_g = min(max(pi_g_raw, _HL_EPS), 1.0 - _HL_EPS)
             log.warning(
-                "[validation] Hosmer-Lemeshow: grupo %d con pi_g=%.6g "
-                "recortado a [%.0e, 1-%.0e]",
+                "[validation] Hosmer-Lemeshow: group %d with pi_g=%.6g "
+                "clipped to [%.0e, 1-%.0e]",
                 g, pi_g_raw, _HL_EPS, _HL_EPS,
             )
         else:
             pi_g = pi_g_raw
-        hl_h += (o_g - n_g_w * pi_g) ** 2 / (n_g_w * pi_g * (1.0 - pi_g))
+        denom = pi_g * (1.0 - pi_g)
+        if denom > 0.0:
+            hl_h += n_g_w * (y_bar_g - pi_g) ** 2 / denom
     hl_df = g_eff
     hl_p = float(_chi2_dist.sf(hl_h, hl_df))
 

@@ -156,16 +156,17 @@ class UnivariateExportDialog(QDialog):
             except (KeyError, ValueError, RuntimeError):
                 pass
         return GovernanceStamp.from_summary_fields(
-            governance_mode="BANKING",
+            governance_mode="RESEARCH",
             params_fingerprint="",
-            apply_jeffreys=True,
-            pd_floor=0.0005,
+            apply_jeffreys=False,
+            pd_floor=None,
         )
 
     def _resolve_context_meta(
         self, eval_meta: Mapping[str, object] | None
     ) -> dict[str, object]:
         meta: dict[str, object] = dict(eval_meta) if eval_meta else {}
+        resolved = bool(eval_meta)
         if (
             not self._project_study
             and self._coordinator is not None
@@ -177,8 +178,17 @@ class UnivariateExportDialog(QDialog):
                 meta.setdefault("has_oos", bool(ctx.has_oos))
                 meta.setdefault("has_oot", bool(ctx.has_oot))
                 meta.setdefault("is_binary", ctx.target_type != "multiclass")
+                resolved = True
             except (KeyError, ValueError, RuntimeError):
                 pass
+        if not resolved:
+            meta["validation_scheme"] = "none"
+            meta["has_oos"] = False
+            meta["has_oot"] = False
+            meta["is_binary"] = False
+            meta["is_unvalidated"] = True
+            meta["context_missing"] = True
+            return meta
         scheme = str(meta.get("validation_scheme") or "holdout").strip().lower()
         meta["validation_scheme"] = scheme
         meta["has_oos"] = bool(meta.get("has_oos", scheme == "holdout"))
@@ -187,6 +197,7 @@ class UnivariateExportDialog(QDialog):
         meta["is_unvalidated"] = bool(
             meta.get("is_unvalidated", scheme == "none")
         )
+        meta["context_missing"] = False
         return meta
 
     @property
@@ -496,6 +507,9 @@ class UnivariateExportDialog(QDialog):
         self._chk_logit_pd.setEnabled(is_binary)
         if not is_binary:
             self._chk_logit_pd.setChecked(False)
+        if self._context_meta.get("context_missing"):
+            self._lbl_error.setText(tr("uni_export_err_no_coordinator"))
+            self._lbl_error.setVisible(True)
 
     def _on_format_changed(self) -> None:
         fmt = str(self._combo_format.currentData() or "csv")

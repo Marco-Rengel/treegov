@@ -946,6 +946,15 @@ class UnivariateDialog(QMainWindow):
 
     def _active_governance_mode(self) -> str:
         """Return active governance mode normalized to BANKING, RESEARCH, or CUSTOM."""
+        if self._rows:
+            loaded_raw = (
+                self._eval_meta.get("governance_mode")
+                or self._stamp.governance_mode
+            )
+            if loaded_raw:
+                loaded = str(loaded_raw).strip().upper()
+                if loaded in ("BANKING", "RESEARCH", "CUSTOM"):
+                    return loaded
         raw = str(
             self._combo_governance.currentData()
             or self._eval_meta.get("governance_mode")
@@ -2530,7 +2539,6 @@ class UnivariateDialog(QMainWindow):
     def _on_worker_failed(self, message: str) -> None:
         self._lbl_error.setText(str(message))
         self._lbl_error.setVisible(True)
-        self.set_data(())
         self._show_inline_status(tr("uni_status_failed"))
 
     def _on_worker_finished(self) -> None:
@@ -2539,8 +2547,10 @@ class UnivariateDialog(QMainWindow):
             try:
                 if thread.isRunning():
                     thread.quit()
-                thread.wait(2000)
-                thread.deleteLater()
+                if thread.wait(2000):
+                    thread.deleteLater()
+                else:
+                    thread.finished.connect(thread.deleteLater)
             except RuntimeError:
                 pass
         self._worker_thread = None
@@ -2658,7 +2668,7 @@ class UnivariateDialog(QMainWindow):
                 "validation_warning": first.validation_warning,
                 "governance_mode": first.governance_mode,
             }
-        if self._coordinator is None and self._eval_meta.get("governance_mode"):
+        if self._eval_meta.get("governance_mode"):
             meta_gov = str(self._eval_meta["governance_mode"]).strip().upper()
             meta_gov_idx = self._combo_governance.findData(meta_gov)
             if meta_gov_idx >= 0:
@@ -2667,6 +2677,7 @@ class UnivariateDialog(QMainWindow):
                     self._combo_governance.setCurrentIndex(meta_gov_idx)
                 finally:
                     self._combo_governance.blockSignals(False)
+            self._refresh_governance_terminology()
 
         self._updating_table = True
         try:

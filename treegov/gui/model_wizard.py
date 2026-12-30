@@ -313,9 +313,12 @@ class ModelWizard(QWizard):
             if not self.page_predictors.validatePage():
                 return False
         elif cur_id == self._page_id_governance:
-            if self.validate_selection():
+            errs = self.validate_selection()
+            if errs:
                 self.page_predictors.validatePage()
+                self.page_governance.set_validation_error("\n".join(errs))
                 return False
+            self.page_governance.set_validation_error("")
             if not self.page_validation.validatePage():
                 return False
             if not self.page_governance.validatePage():
@@ -324,9 +327,12 @@ class ModelWizard(QWizard):
 
     def accept(self) -> None:
         """Enforce shared validator and governance confirmation on Finish (DEC-02)."""
-        if self.validate_selection():
+        errs = self.validate_selection()
+        if errs:
             self.page_predictors.validatePage()
+            self.page_governance.set_validation_error("\n".join(errs))
             return
+        self.page_governance.set_validation_error("")
         if not self.page_validation.validatePage():
             return
         if not self.page_governance.validatePage():

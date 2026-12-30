@@ -1057,6 +1057,12 @@ def save_project(manifest: Mapping[str, object], path: str | Path) -> Path:
         json.dumps(normalized, allow_nan=False, ensure_ascii=False, indent=2)
         + "\n"
     )
+    payload_bytes = len(payload_text.encode("utf-8"))
+    if payload_bytes > MAX_TGPROJ_BYTES:
+        raise ValueError(
+            f"[project_io] serialized project exceeds maximum allowed size "
+            f"({payload_bytes} > {MAX_TGPROJ_BYTES} bytes)"
+        )
 
     tmp_path: str | None = None
     try:

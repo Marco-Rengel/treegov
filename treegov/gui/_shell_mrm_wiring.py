@@ -104,17 +104,23 @@ class _PruneTreeCommand(QUndoCommand):
         self._on_applied = on_applied
 
     def redo(self) -> None:
-        snap = self._coord.prune_tree(self._new, tree_id=self._tid)
+        try:
+            snap = self._coord.prune_tree(self._new, tree_id=self._tid)
+        except (KeyError, ValueError, RuntimeError):
+            return
         if callable(self._on_applied):
             self._on_applied(self._new, snap)
 
     def undo(self) -> None:
-        if not self._prev_was_pruned:
-            snap = self._coord.unprune_tree(tree_id=self._tid)
-            if callable(self._on_applied):
-                self._on_applied(0.0, snap)
+        try:
+            if not self._prev_was_pruned:
+                snap = self._coord.unprune_tree(tree_id=self._tid)
+                if callable(self._on_applied):
+                    self._on_applied(0.0, snap)
+                return
+            snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
+        except (KeyError, ValueError, RuntimeError):
             return
-        snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
         if callable(self._on_applied):
             self._on_applied(self._prev, snap)
 
@@ -139,17 +145,23 @@ class _UnpruneTreeCommand(QUndoCommand):
         self._on_applied = on_applied
 
     def redo(self) -> None:
-        snap = self._coord.unprune_tree(tree_id=self._tid)
+        try:
+            snap = self._coord.unprune_tree(tree_id=self._tid)
+        except (KeyError, ValueError, RuntimeError):
+            return
         if callable(self._on_applied):
             self._on_applied(0.0, snap)
 
     def undo(self) -> None:
-        if self._prev_was_pruned:
-            snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
-            if callable(self._on_applied):
-                self._on_applied(self._prev, snap)
+        try:
+            if self._prev_was_pruned:
+                snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
+                if callable(self._on_applied):
+                    self._on_applied(self._prev, snap)
+                return
+            snap = self._coord.unprune_tree(tree_id=self._tid)
+        except (KeyError, ValueError, RuntimeError):
             return
-        snap = self._coord.unprune_tree(tree_id=self._tid)
         if callable(self._on_applied):
             self._on_applied(0.0, snap)
 
@@ -176,18 +188,24 @@ class _AutoPruneTreeCommand(QUndoCommand):
         self._on_applied = on_applied
 
     def redo(self) -> None:
-        dto = self._coord.auto_prune(self._tid, se_multiplier=self._se)
-        snap = self._coord.get_tree_snapshot(self._tid)
+        try:
+            dto = self._coord.auto_prune(self._tid, se_multiplier=self._se)
+            snap = self._coord.get_tree_snapshot(self._tid)
+        except (KeyError, ValueError, RuntimeError):
+            return
         if callable(self._on_applied):
             self._on_applied(dto.selected_alpha, snap)
 
     def undo(self) -> None:
-        if not self._prev_was_pruned:
-            snap = self._coord.unprune_tree(tree_id=self._tid)
-            if callable(self._on_applied):
-                self._on_applied(0.0, snap)
+        try:
+            if not self._prev_was_pruned:
+                snap = self._coord.unprune_tree(tree_id=self._tid)
+                if callable(self._on_applied):
+                    self._on_applied(0.0, snap)
+                return
+            snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
+        except (KeyError, ValueError, RuntimeError):
             return
-        snap = self._coord.prune_tree(self._prev, tree_id=self._tid)
         if callable(self._on_applied):
             self._on_applied(self._prev, snap)
 

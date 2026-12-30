@@ -172,7 +172,7 @@ def test_help_menu_user_manual_action_empty_and_trained(tmp_path: Path) -> None:
 def test_render_manual_html_sections_images_brand_icons_math_zero_js(
     lang: str, theme: str, standalone: bool
 ) -> None:
-    """Rendered manual HTML has 15 sections, 28 PNGs, Light/Dark logo, theme icons, zero JS, crisp math."""
+    """Rendered manual HTML has 15 sections, 29 PNGs, Light/Dark logo, theme icons, zero JS, crisp math."""
     _get_app()
     rendered = render_manual_html(lang=lang, theme=theme, standalone=standalone)
     h2_entries = [e for e in rendered.toc if e.level == 2]
@@ -217,11 +217,11 @@ def test_render_manual_html_sections_images_brand_icons_math_zero_js(
     assert len(icon_srcs) >= 80
     assert all(src.startswith("data:image/png;base64,") for src in icon_srcs)
 
-    # Theme-matched TreeGov brand logo and all 28 figure PNGs.
+    # Theme-matched TreeGov brand logo and all 29 figure PNGs.
     logo_uris = _BRAND_LOGO_SRC_RE.findall(rendered.html)
     assert len(logo_uris) == 1
     fig_uris = _FIGURE_IMG_SRC_RE.findall(rendered.html)
-    assert len(fig_uris) == 28
+    assert len(fig_uris) == 29
 
     if standalone:
         # 100% portable standalone HTML5: base64 PNG data URIs, ZERO file:/// or local paths.
@@ -421,7 +421,7 @@ def test_user_manual_dialog_search_and_offline_browser_export(tmp_path: Path) ->
             assert len(logo_srcs) == 1
             assert logo_srcs[0].startswith("data:image/png;base64,")
             uris = _FIGURE_IMG_SRC_RE.findall(html_out)
-            assert len(uris) == 28
+            assert len(uris) == 29
             assert all(u.startswith("data:image/png;base64,") for u in uris)
 
             # Dialog open_in_browser calls QDesktopServices.openUrl with local file URL.

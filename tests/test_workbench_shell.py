@@ -1422,7 +1422,7 @@ def test_dec81_help_menu_suite_toolbar_spacers_and_canvas_noframe(tmp_path: Path
         shell.show()
         app.processEvents()
 
-        # Help menu order: user_manual, sep, shortcuts, governance_guide, academic_refs, sep, about.
+        # Help menu order (DEC-92A): user_manual, sep, shortcuts, governance_guide, node_colors_guide, academic_refs, sep, about.
         help_menu = shell.findChild(QMenu, "menu_help")
         assert help_menu is not None
         ids = [a.objectName() for a in help_menu.actions() if not a.isSeparator()]
@@ -1430,6 +1430,7 @@ def test_dec81_help_menu_suite_toolbar_spacers_and_canvas_noframe(tmp_path: Path
             "act_user_manual",
             "act_shortcuts_help",
             "act_governance_guide",
+            "act_node_colors_guide",
             "act_academic_refs",
             "act_about",
         ]

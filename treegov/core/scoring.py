@@ -130,19 +130,27 @@ def _sanitize_csv_formula_cell(value: object) -> object:
 def _sanitize_csv_chunk(df: pd.DataFrame) -> pd.DataFrame:
     """Protect headers and string/object/categorical columns against CSV formula injection."""
     safe = df.copy()
-    safe.columns = [
+    sanitized_columns = [
         _sanitize_csv_formula_cell(col) if isinstance(col, str) else col
         for col in safe.columns
     ]
-    for col in safe.columns:
-        series = safe[col]
+    if safe.shape[1] == 0:
+        safe.columns = sanitized_columns
+        return safe
+    new_cols: list[pd.Series] = []
+    for idx in range(safe.shape[1]):
+        series = safe.iloc[:, idx]
         if isinstance(series.dtype, pd.CategoricalDtype):
-            safe[col] = series.astype(object).map(_sanitize_csv_formula_cell)
+            new_cols.append(series.astype(object).map(_sanitize_csv_formula_cell))
         elif pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(
             series
         ):
-            safe[col] = series.map(_sanitize_csv_formula_cell)
-    return safe
+            new_cols.append(series.map(_sanitize_csv_formula_cell))
+        else:
+            new_cols.append(series)
+    out = pd.concat(new_cols, axis=1)
+    out.columns = sanitized_columns
+    return out
 
 
 def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:

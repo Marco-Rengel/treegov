@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -45,13 +45,14 @@ from treegov.gui.action_registry import (
 )
 from treegov.gui.i18n import disconnect_language_bus, language_bus, tr, tr_term
 from treegov.gui.icons import load_brand_icon
-from treegov.gui.theme import available_themes
+from treegov.gui.theme import PALETTES, available_themes
 
 __all__ = [
     "ACADEMIC_REFERENCES",
     "AcademicReferencesDialog",
     "GovernanceGuideDialog",
     "KeyboardShortcutsDialog",
+    "NodeColorsGuideDialog",
     "REGULATORY_REFERENCES",
     "Reference",
     "RegulatoryReference",
@@ -60,6 +61,7 @@ __all__ = [
     "open_academic_references_dialog",
     "open_governance_guide_dialog",
     "open_keyboard_shortcuts_dialog",
+    "open_node_colors_guide_dialog",
     "show_info_message",
 ]
 
@@ -383,6 +385,139 @@ class GovernanceGuideDialog(_HelpDialog):
     def showEvent(self, event: Any) -> None:
         super().showEvent(event)
         self._table.resizeRowsToContents()
+
+
+# =========================================================================
+# 2b. Node colors guide (DEC-92A)
+# =========================================================================
+
+_BANKING_COLOR_ROWS: tuple[tuple[str, str, str, str], ...] = (
+    ("ACCENT", "dec92_nc_blue_label", "dec92_nc_blue_band", "dec92_nc_blue_meaning"),
+    ("STATUS_OK", "dec92_nc_green_label", "dec92_nc_green_band", "dec92_nc_green_meaning"),
+    ("STATUS_WARN", "dec92_nc_amber_label", "dec92_nc_amber_band", "dec92_nc_amber_meaning"),
+    ("STATUS_CRIT", "dec92_nc_red_label", "dec92_nc_red_band", "dec92_nc_red_meaning"),
+)
+
+
+def _swatch_icon(fill_color: str, border_color: str) -> QIcon:
+    """Render a crisp 16x16 rounded color badge using theme palette tokens."""
+    pm = QPixmap(16, 16)
+    pm.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(QColor(fill_color))
+    painter.setPen(QColor(border_color))
+    painter.drawRoundedRect(1, 1, 13, 13, 3, 3)
+    painter.end()
+    return QIcon(pm)
+
+
+class NodeColorsGuideDialog(_HelpDialog):
+    """Read-only visual reference for BANKING and RESEARCH node header colors (DEC-92A)."""
+
+    def __init__(self, *, theme: str | None = None, parent: QWidget | None = None) -> None:
+        super().__init__("nodeColorsGuideDialog", theme=theme, min_size=(760, 500), parent=parent)
+        self._intro = _intro_label(self)
+        self._root.addWidget(self._intro)
+
+        self._lbl_banking = QLabel(self)
+        self._lbl_banking.setObjectName("lblNodeColorsBankingHeading")
+        bold = self._lbl_banking.font()
+        bold.setBold(True)
+        self._lbl_banking.setFont(bold)
+        self._root.addWidget(self._lbl_banking)
+
+        self._banking_table = _readonly_table("tblNodeColorsBanking", 3, self)
+        self._root.addWidget(self._banking_table, 2)
+
+        self._lbl_examples = _intro_label(self)
+        self._lbl_examples.setObjectName("lblNodeColorsExamples")
+        self._root.addWidget(self._lbl_examples)
+
+        self._lbl_research = QLabel(self)
+        self._lbl_research.setObjectName("lblNodeColorsResearchHeading")
+        self._lbl_research.setFont(bold)
+        self._root.addWidget(self._lbl_research)
+
+        self._research_table = _readonly_table("tblNodeColorsResearch", 3, self)
+        self._research_table.setMaximumHeight(96)
+        self._root.addWidget(self._research_table, 1)
+
+        self._finish_layout()
+
+    @property
+    def banking_table(self) -> QTableWidget:
+        """Return the BANKING color legend table."""
+        return self._banking_table
+
+    @property
+    def research_table(self) -> QTableWidget:
+        """Return the RESEARCH neutral legend table."""
+        return self._research_table
+
+    def _populate_tables(self) -> None:
+        pal = PALETTES[self._theme]
+        border = pal["BORDER_STRONG"]
+        headers = [
+            tr("dec92_nc_col_color"),
+            tr("dec92_nc_col_band"),
+            tr("dec92_nc_col_meaning"),
+        ]
+        bold = self._banking_table.font()
+        bold.setBold(True)
+
+        self._banking_table.clear()
+        self._banking_table.setRowCount(len(_BANKING_COLOR_ROWS))
+        self._banking_table.setHorizontalHeaderLabels(headers)
+        bhdr = self._banking_table.horizontalHeader()
+        bhdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        bhdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        bhdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        for row_idx, (token, lbl_key, band_key, mean_key) in enumerate(_BANKING_COLOR_ROWS):
+            swatch_item = QTableWidgetItem(_swatch_icon(pal[token], border), tr(lbl_key))
+            swatch_item.setFont(bold)
+            self._banking_table.setItem(row_idx, 0, swatch_item)
+            self._banking_table.setItem(row_idx, 1, QTableWidgetItem(tr(band_key)))
+            self._banking_table.setItem(row_idx, 2, QTableWidgetItem(tr(mean_key)))
+        self._banking_table.resizeRowsToContents()
+
+        self._research_table.clear()
+        self._research_table.setRowCount(1)
+        self._research_table.setHorizontalHeaderLabels(headers)
+        rhdr = self._research_table.horizontalHeader()
+        rhdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        rhdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        rhdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        neutral_item = QTableWidgetItem(
+            _swatch_icon(pal["SURFACE_SUBTLE"], border), tr("dec92_nc_neutral_label")
+        )
+        neutral_item.setFont(bold)
+        self._research_table.setItem(0, 0, neutral_item)
+        self._research_table.setItem(0, 1, QTableWidgetItem(tr("dec92_nc_neutral_band")))
+        self._research_table.setItem(0, 2, QTableWidgetItem(tr("dec92_nc_neutral_meaning")))
+        self._research_table.resizeRowsToContents()
+
+    def retheme(self, theme: str) -> None:
+        """Update window icon and repaint all swatch badges from PALETTES[theme]."""
+        if theme not in available_themes():
+            raise ValueError(f"Unknown theme: {theme!r}")
+        self._theme = theme
+        self.setWindowIcon(load_brand_icon(theme=theme))
+        self._populate_tables()
+
+    def retranslate_ui(self) -> None:
+        super().retranslate_ui()
+        self.setWindowTitle(tr("dec92_nc_title"))
+        self._intro.setText(tr("dec92_nc_intro"))
+        self._lbl_banking.setText(tr("dec92_nc_section_banking"))
+        self._lbl_examples.setText(tr("dec92_nc_examples"))
+        self._lbl_research.setText(tr("dec92_nc_section_research"))
+        self._populate_tables()
+
+    def showEvent(self, event: Any) -> None:
+        super().showEvent(event)
+        self._banking_table.resizeRowsToContents()
+        self._research_table.resizeRowsToContents()
 
 
 # =========================================================================
@@ -763,6 +898,14 @@ def open_keyboard_shortcuts_dialog(shell: Any, *, modal: bool = True) -> Keyboar
 def open_governance_guide_dialog(shell: Any, *, modal: bool = True) -> GovernanceGuideDialog:
     """Open Help > Governance Modes Guide."""
     dlg = GovernanceGuideDialog(theme=_shell_theme(shell), parent=shell)
+    if modal:
+        dlg.exec()
+    return dlg
+
+
+def open_node_colors_guide_dialog(shell: Any, *, modal: bool = True) -> NodeColorsGuideDialog:
+    """Open Help > Node Colors Guide (DEC-92A)."""
+    dlg = NodeColorsGuideDialog(theme=_shell_theme(shell), parent=shell)
     if modal:
         dlg.exec()
     return dlg

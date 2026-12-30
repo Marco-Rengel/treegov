@@ -114,6 +114,7 @@ class ECLDialog(QDialog):
         self._bus_connected = True
 
     def _resolve_stamp(self, stamp: GovernanceStamp | None) -> GovernanceStamp:
+        self._context_unresolved = False
         if stamp is not None:
             return stamp
         if self._coordinator is not None and hasattr(
@@ -123,11 +124,12 @@ class ECLDialog(QDialog):
                 return self._coordinator.get_governance_stamp(self._tree_id)
             except (KeyError, ValueError, RuntimeError):
                 pass
+        self._context_unresolved = True
         return GovernanceStamp.from_summary_fields(
-            governance_mode="BANKING",
+            governance_mode="RESEARCH",
             params_fingerprint="",
-            apply_jeffreys=True,
-            pd_floor=0.0005,
+            apply_jeffreys=False,
+            pd_floor=None,
         )
 
     def _resolve_stale(self, supplied: bool | None) -> bool:
@@ -336,8 +338,13 @@ class ECLDialog(QDialog):
         self._pd_edit.textChanged.connect(self._sync_calculate_button)
 
     def _apply_banking_gate(self) -> None:
-        allowed = self.is_banking_allowed
+        allowed = self.is_banking_allowed and not getattr(
+            self, "_context_unresolved", False
+        )
         self._blocked_banner.setVisible(not allowed)
+        if getattr(self, "_context_unresolved", False):
+            self._lbl_error.setText(tr("ecl_disabled_custom_tooltip"))
+            self._lbl_error.setVisible(True)
         for widget in (
             self._csv_edit,
             self._btn_browse,

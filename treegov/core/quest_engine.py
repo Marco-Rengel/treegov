@@ -232,24 +232,22 @@ class QuestEngine:
         cost_matrix: Sequence[Sequence[float]] | None = None,
         adjust_priors_by_costs: bool = False,
     ) -> SplitConfig | None:
-        """QUEST completo en un nodo: seleccion de variable + corte.
+        """Run full QUEST evaluation on a node: variable selection + split point.
 
-        Nota Bonferroni: J = len(spec) = TODOS los predictores declarados por
-        el llamador, incluidos los descartados por datos insuficientes
-        (criterio conservador: la correccion cubre la familia de tests que se
-        INTENTARON, no solo los computados).
+        Bonferroni note: J = len(spec) counts ALL predictors declared by the
+        caller, including those skipped for insufficient data (conservative
+        family-wise correction across every attempted test).
 
-        weights (keyword-only, Fase 3.2.d): pesos por muestra 1D, finitos,
-        estrictamente positivos, longitud = len(X). Con pesos, el ANOVA y el
-        desempate de varianzas (Brown & Forsythe 1974; Levene 1960) aplican
-        masa ponderada directa sin correccion Rao-Scott/DEFF (Heeringa, West
-        & Berglund 2010, §5.3) y la chi2 de Pearson recibe una tabla con sumas
-        de pesos (sensible a la escala, ibid. §5.4: comportamiento correcto,
-        no se normaliza). La varianza ponderada del QDA usa el divisor
-        insesgado de pesos de confiabilidad de Kish W_k - sum(w_i^2)/W_k
-        (Kish 1965, Survey Sampling), invariante a escala y seguro para pesos
-        normalizados. Con weights=None, el comportamiento es identico bit a
-        bit al previo.
+        weights (keyword-only, Phase 3.2.d / AUD-21): 1-D strictly positive
+        finite sample weights of length len(X). Under weights, Stage 1 ANOVA
+        and Levene/Brown-Forsythe variance tie-breakers use weighted sums of
+        squares, while the Stage 1 nominal Pearson chi-square contingency table
+        scales node weights by max-normalized Kish effective sample size
+        n_eff = W^2 / sum(w_i^2) (AUD-21), making Stage 1 strictly scale-
+        invariant under w -> c * w and identical to unweighted chi-square under
+        uniform weights. Stage 2 QDA variance uses Kish's unbiased reliability
+        weight divisor W_k - sum(w_i^2)/W_k (Kish 1965), also scale-invariant.
+        With weights=None, behavior is bit-for-bit identical to unweighted QUEST.
         """
         if not spec:
             raise ValueError("[QUEST] spec vacio: nada que evaluar")

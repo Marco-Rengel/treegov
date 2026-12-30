@@ -36,6 +36,7 @@ from treegov.gui.i18n import tr
 from treegov.gui.help_dialogs import (
     localize_button_box, open_academic_references_dialog,
     open_governance_guide_dialog, open_keyboard_shortcuts_dialog,
+    open_node_colors_guide_dialog,
 )
 from treegov.gui.icons import load_brand_icon, load_brand_lockup_pixmap
 from treegov.gui.model_wizard import ModelWizard
@@ -46,7 +47,7 @@ from treegov.gui.user_manual_dialog import UserManualDialog
 __all__ = [
     "AboutTreeGovDialog", "apply_wizard_spec",
     "open_academic_references_dialog", "open_governance_guide_dialog",
-    "open_keyboard_shortcuts_dialog",
+    "open_keyboard_shortcuts_dialog", "open_node_colors_guide_dialog",
     "build_dataset_meta_from_coordinator", "close_all_auxiliary_windows",
     "close_all_trees", "close_project", "close_univariate_trees",
     "export_destination", "launch_model_wizard", "open_about_dialog",
@@ -406,7 +407,11 @@ def launch_model_wizard(shell: Any, *, new_tree: bool = False) -> ModelWizard | 
         )
         if not path:
             return None
-        tid = coord.open_dataset(path, tree_name=shell._next_default_tree_name())
+        try:
+            tid = coord.open_dataset(path, tree_name=shell._next_default_tree_name())
+        except (ValueError, OSError) as exc:
+            shell._show_status_message(str(exc))
+            return None
 
     meta = build_dataset_meta_from_coordinator(coord, tid)
 
