@@ -16,7 +16,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget,
+    QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
 from treegov.gui import __version__ as _APP_VERSION
@@ -41,6 +41,7 @@ from treegov.gui.icons import load_brand_icon, load_brand_lockup_pixmap
 from treegov.gui.model_wizard import ModelWizard
 from treegov.gui.terminal_rule_dialog import TerminalRuleSelectionDialog
 from treegov.gui.theme import available_themes
+from treegov.gui.user_manual_dialog import UserManualDialog
 
 __all__ = [
     "AboutTreeGovDialog", "apply_wizard_spec",
@@ -55,7 +56,8 @@ __all__ = [
     "open_manual_override_dialog", "open_prune_dialog",
     "open_rename_project_dialog",
     "open_select_terminal_rule_dialog", "open_univariate_dialog",
-    "open_univariate_export_dialog", "refresh_all_panels", "show_cv_results",
+    "open_univariate_export_dialog", "open_user_manual_dialog",
+    "refresh_all_panels", "show_cv_results",
     "show_tree_tab_context_menu", "wire_v2_panels",
 ]
 
@@ -342,7 +344,11 @@ def refresh_all_panels(shell: Any, tree_id: str | None = None) -> None:
 
 
 def apply_wizard_spec(
-    shell: Any, tree_id: str, spec: Mapping[str, object]
+    shell: Any,
+    tree_id: str,
+    spec: Mapping[str, object],
+    *,
+    interactive: bool = False,
 ) -> None:
     """Run wizard pipeline, evaluate OOS or K-fold CV (skipped when scheme='none'), and refresh."""
     coord = shell.coordinator
@@ -361,8 +367,14 @@ def apply_wizard_spec(
             shell._mode = snap.stamp.governance_mode
         shell._sync_from_coordinator()
         refresh_all_panels(shell, tree_id)
-    except (KeyError, ValueError, RuntimeError) as exc:
+    except (KeyError, ValueError, RuntimeError, TypeError) as exc:
         shell._show_status_message(str(exc))
+        if interactive:
+            QMessageBox.warning(
+                shell,
+                tr("wizard_train_error_title"),
+                tr("wizard_train_error_body").format(error=str(exc)),
+            )
 
 
 def show_cv_results(shell: Any) -> None:
@@ -433,7 +445,7 @@ def launch_model_wizard(shell: Any, *, new_tree: bool = False) -> ModelWizard | 
             else:
                 target_tid = coord.create_tree_session(shell._next_default_tree_name())
                 coord.select_active_tree(target_tid)
-        apply_wizard_spec(shell, target_tid, spec)
+        apply_wizard_spec(shell, target_tid, spec, interactive=True)
 
     wiz.finished_with_spec.connect(_on_finished)
     shell._active_wizard = wiz
@@ -988,3 +1000,39 @@ def open_about_dialog(shell: Any) -> int:
     theme = getattr(shell, "current_theme", available_themes()[0])
     dlg = AboutTreeGovDialog(theme=theme, parent=shell)
     return dlg.exec()
+
+
+def open_user_manual_dialog(shell: Any, *, modal: bool = False) -> UserManualDialog:
+    """Open or raise the non-modal offline bilingual User Manual viewer (DEC-87)."""
+    theme = str(getattr(shell, "current_theme", available_themes()[0]))
+    existing = getattr(shell, "_open_user_manual_dialog", None)
+    if isinstance(existing, UserManualDialog):
+        try:
+            if existing.isVisible():
+                if existing.current_theme != theme:
+                    existing.retheme(theme)
+                if existing.isMinimized():
+                    existing.showNormal()
+                existing.show()
+                existing.raise_()
+                existing.activateWindow()
+                return existing
+        except RuntimeError:
+            pass
+        setattr(shell, "_open_user_manual_dialog", None)
+
+    dlg = UserManualDialog(theme=theme, parent=shell)
+    setattr(shell, "_open_user_manual_dialog", dlg)
+
+    def _clear_manual_ref(_result: int = 0) -> None:
+        if getattr(shell, "_open_user_manual_dialog", None) is dlg:
+            setattr(shell, "_open_user_manual_dialog", None)
+
+    dlg.finished.connect(_clear_manual_ref)
+    if modal:
+        dlg.exec()
+    else:
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+    return dlg

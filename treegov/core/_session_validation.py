@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from ._session_data import _cell_native, _is_non_01_binary
+from ._io_tabular import read_tabular_file
+from ._session_data import _cell_native, _is_non_01_binary, _population_ok_mask
 from .imputation import TrainOnlyImputer
 from .log_config import get_logger
 from .reporting import build_oos_oot_report
@@ -315,32 +316,49 @@ def get_cv_report(session: Session) -> dict | None:
 def load_oot(
     session: Session, csv_path: str, *, time_col: str | None = None
 ) -> SessionState:
-    """Transition TRAINED -> OOT_LOADED under strict validate-then-commit."""
+    """Load an OOT cohort from TRAINED, OOT_LOADED, or OOT_EVALUATED atomically."""
     from .session_state import FlowState
 
-    session._require(FlowState.TRAINED, "load_oot")
+    allowed_states = (
+        FlowState.TRAINED,
+        FlowState.OOT_LOADED,
+        FlowState.OOT_EVALUATED,
+    )
+    if session._state.state not in allowed_states:
+        raise ValueError(
+            f"[session] illegal transition 'load_oot' in state "
+            f"{session._state.state.name} "
+            "(requires TRAINED, OOT_LOADED, or OOT_EVALUATED)"
+        )
     st = session._state
     if st.spec is None or st.target is None:
         raise RuntimeError("[session] load_oot called without spec or target")
     if not os.path.isfile(csv_path):
         raise FileNotFoundError(f"[session] OOT file not found: {csv_path}")
-    df_oot = pd.read_csv(csv_path, low_memory=False)
+    df_oot = read_tabular_file(csv_path)
     if df_oot.shape[0] == 0:
         raise ValueError(f"[session] empty OOT dataset: {csv_path}")
 
-    spec_keys = set(dict(st.spec).keys())
-    expected = spec_keys | {st.target} | ({time_col} if time_col else set())
-    if session._w_col is not None:
-        expected = expected | {session._w_col}
-    if session._pop_col is not None:
-        expected = expected | {session._pop_col}
+    spec_order = list(dict(st.spec).keys())
+    required_ordered: list[str] = list(spec_order)
+    for opt_col in (st.target, time_col, session._w_col, session._pop_col):
+        if opt_col is not None and opt_col not in required_ordered:
+            required_ordered.append(opt_col)
+    expected = set(required_ordered)
     got_keys = set(df_oot.columns)
-    if got_keys != expected:
+    missing = sorted(expected - got_keys)
+    extra = sorted(got_keys - expected)
+    if missing:
         raise ValueError(
-            f"[session] OOT columns differ from spec+target: "
-            f"missing={sorted(expected - got_keys)} "
-            f"extra={sorted(got_keys - expected)}"
+            f"[session] OOT is missing required columns: missing={missing}"
         )
+    if extra:
+        session._log.info(
+            "[session] load_oot: ignoring %d extra unreferenced column(s): %r",
+            len(extra),
+            extra,
+        )
+    df_oot = df_oot[required_ordered].copy()
     if not df_oot[st.target].notna().all():
         raise ValueError(f"[session] OOT target contains NaN: {st.target!r}")
     if (
@@ -366,10 +384,8 @@ def load_oot(
         )
 
     if session._pop_col is not None:
-        pop_ok_mask = (
-            df_oot[session._pop_col]
-            .isin(session._pop_ok_values or ())
-            .to_numpy()
+        pop_ok_mask = _population_ok_mask(
+            df_oot[session._pop_col], session._pop_ok_values
         )
         n_excl_oot = int((~pop_ok_mask).sum())
         non_ok_oot = df_oot.loc[~pop_ok_mask, session._pop_col]
@@ -449,6 +465,8 @@ def load_oot(
         f"load_oot:{os.path.basename(csv_path)}|n={len(df_oot)}"
         f"|temporal_verified={temporal_ok}"
     )
+    if extra:
+        evento += f"|extra_cols_ignored={len(extra)}"
     if session._w_col is not None:
         evento += "|weighted=true"
     if session._pop_col is not None:
@@ -467,6 +485,7 @@ def load_oot(
         n_oot=int(len(df_oot)),
         temporal_verified=temporal_ok,
         oot_source="external-file",
+        oot_report=None,
         n_excluded_population_oot=n_excl_oot,
         population_breakdown_oot=breakdown_oot,
     )

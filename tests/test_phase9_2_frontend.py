@@ -1776,8 +1776,8 @@ def test_dec64_research_terminology_parity_and_export_labels(
             modal=False,
         )
         assert isinstance(exp_res, UnivariateExportDialog)
-        assert exp_res._chk_pd.text() == "p_<var> — Raw Leaf Probability"
-        assert exp_res._chk_logit_pd.text() == "logit_<var> — Log-odds ln(p / (1 - p))"
+        assert exp_res._chk_pd.text() == "Raw Leaf Probability (prefix p)"
+        assert exp_res._chk_logit_pd.text() == "Logit — ln(p / (1 - p)) (prefix logit)"
         exp_res.close()
 
         # Run in BANKING and verify governed PD label
@@ -1793,8 +1793,8 @@ def test_dec64_research_terminology_parity_and_export_labels(
             modal=False,
         )
         assert isinstance(exp_bank, UnivariateExportDialog)
-        assert exp_bank._chk_pd.text() == "pd_<var> — Governed Leaf PD"
-        assert exp_bank._chk_logit_pd.text() == "logit_pd_<var> — Log-odds ln(p / (1 - p))"
+        assert exp_bank._chk_pd.text() == "Segment PD (prefix pd)"
+        assert exp_bank._chk_logit_pd.text() == "PD Logit — ln(p / (1 - p)) (prefix logit_pd)"
         exp_bank.close()
         dlg.close()
     finally:
@@ -2152,3 +2152,142 @@ def test_dec81_pass2_univariate_zero_inheritance_explicit_engine_split_and_ks_au
         shell.deleteLater()
         set_language(prev_lang)
         language_bus.language_changed.emit(prev_lang)
+
+
+def test_dec86_univariate_studio_es_localization_and_core_preservation(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """DEC-86: GUI translates 'No split (1 leaf)' in ES while core backend stays unchanged."""
+    import pandas as pd
+
+    from treegov.core.session_state import Session
+    from treegov.core.types import PredictorType
+
+    prev_lang = get_language()
+    set_language("en")
+    language_bus.language_changed.emit("en")
+
+    # 1. Core backend MUST still return canonical English 'No split (1 leaf)'
+    csv_const = tmp_path / "uni_const.csv"
+    df_const = pd.DataFrame(
+        {
+            "target": [0, 1] * 100,
+            "const_x": [1.0] * 200,
+        }
+    )
+    df_const.to_csv(csv_const, index=False)
+    sess = Session()
+    sess.load_dataset(str(csv_const))
+    sess.fix_spec(
+        "target",
+        {"const_x": PredictorType.CONTINUOUS},
+        target_class=1,
+        class_labels={1: "1", 0: "0"},
+    )
+    sess.partition(scheme="holdout", train_frac=0.7, seed=42)
+    core_rows = sess.run_univariate_study(
+        predictors=["const_x"],
+        method="CRT",
+        max_depth=2,
+        validation_scheme="holdout",
+    )
+    assert len(core_rows) == 1
+    assert core_rows[0]["split_summary"] == "No split (1 leaf)"
+
+    # 2. GUI UnivariateDialog displays localized 'Sin corte (1 hoja)' in ES and 'No split (1 leaf)' in EN
+    dlg = UnivariateDialog(
+        rows=[
+            UnivariateRowDTO(
+                predictor="const_x",
+                predictor_type="CONTINUOUS",
+                gini=0.0,
+                ks=0.0,
+                auc=0.5,
+                gini_std=None,
+                ks_std=None,
+                n_leaves=1,
+                max_depth_actual=0,
+                cut_points=(),
+                split_summary="No split (1 leaf)",
+                monotonicity_flag="SINGLE_LEAF",
+                eval_basis="oos",
+                is_unvalidated=False,
+                validation_warning=None,
+                governance_mode="BANKING",
+                params_fingerprint="fp_dec86_const",
+                status="no_split",
+                error_detail=None,
+            )
+        ],
+        eval_meta={"eval_basis": "oos", "is_unvalidated": False},
+        theme="light",
+    )
+    try:
+        assert dlg.table.item(0, 8).text() == "No split (1 leaf)"
+
+        set_language("es")
+        language_bus.language_changed.emit("es")
+        qapp.processEvents()
+        assert dlg.table.item(0, 8).text() == "Sin corte (1 hoja)"
+        assert dlg._btn_open_selected.text() == "Abrir árbol(es) seleccionado(s) en la estación"
+        assert "Prueba fuera de muestra (Holdout)" in dlg._lbl_eval_banner.text()
+
+        set_language("en")
+        language_bus.language_changed.emit("en")
+        qapp.processEvents()
+        assert dlg.table.item(0, 8).text() == "No split (1 leaf)"
+        assert "OOS Holdout" in dlg._lbl_eval_banner.text()
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+        set_language(prev_lang)
+        language_bus.language_changed.emit(prev_lang)
+
+
+def test_univariate_select_top_n_scrolls_to_top(qapp: QApplication) -> None:
+    """DEC-90 addendum: select_top_n resets vertical scroll bar to top so Top-N rows are visible."""
+    rows = [
+        UnivariateRowDTO(
+            predictor=f"feat_{i:02d}",
+            predictor_type="CONTINUOUS",
+            gini=round(0.60 - i * 0.015, 4),
+            ks=round(0.45 - i * 0.01, 4),
+            auc=round(0.80 - i * 0.0075, 4),
+            gini_std=None,
+            ks_std=None,
+            n_leaves=3,
+            max_depth_actual=2,
+            cut_points=((f"feat_{i:02d}", 10.0),),
+            split_summary="<= 10 | > 10",
+            monotonicity_flag="MONOTONIC_INC",
+            eval_basis="oos",
+            is_unvalidated=False,
+            validation_warning=None,
+            governance_mode="BANKING",
+            params_fingerprint="fp_dec90_scroll",
+            status="ok",
+            error_detail=None,
+        )
+        for i in range(30)
+    ]
+    dlg = UnivariateDialog(
+        rows=rows,
+        eval_meta={"eval_basis": "oos", "is_unvalidated": False},
+        theme="light",
+    )
+    try:
+        dlg.resize(1000, 580)
+        dlg.show()
+        qapp.processEvents()
+        dlg.table.scrollToBottom()
+        qapp.processEvents()
+        assert dlg.table.verticalScrollBar().maximum() > 0
+        assert dlg.table.verticalScrollBar().value() > 0
+
+        dlg.select_top_n(3)
+        qapp.processEvents()
+        assert dlg.table.verticalScrollBar().value() == 0
+        assert dlg.selected_predictors() == ("feat_00", "feat_01", "feat_02")
+    finally:
+        dlg.close()
+        dlg.deleteLater()

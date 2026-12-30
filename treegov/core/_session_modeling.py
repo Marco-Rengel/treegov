@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from ._session_data import _is_non_01_binary
+from ._session_data import _is_non_01_binary, _population_ok_mask
 from .chaid_engine import ChaidEngine
 from .engine_registry import get_engine_descriptor, instantiate_engine
 from .imputation import TrainOnlyImputer
@@ -77,10 +77,8 @@ def partition(
 
     spec_d = dict(st.spec)
     if session._pop_col is not None:
-        ok_mask = (
-            df[session._pop_col]
-            .isin(session._pop_ok_values or ())
-            .to_numpy()
+        ok_mask = _population_ok_mask(
+            df[session._pop_col], session._pop_ok_values
         )
         n_excluded = int((~ok_mask).sum())
         non_ok = df.loc[~ok_mask, session._pop_col]
@@ -187,10 +185,8 @@ def _partition_cv(
     spec_d = dict(st.spec)
 
     if session._pop_col is not None:
-        ok_mask = (
-            df[session._pop_col]
-            .isin(session._pop_ok_values or ())
-            .to_numpy()
+        ok_mask = _population_ok_mask(
+            df[session._pop_col], session._pop_ok_values
         )
         n_excluded = int((~ok_mask).sum())
         non_ok = df.loc[~ok_mask, session._pop_col]
@@ -291,10 +287,8 @@ def _partition_none(session: Session, *, seed: int) -> SessionState:
     spec_d = dict(st.spec)
 
     if session._pop_col is not None:
-        ok_mask = (
-            df[session._pop_col]
-            .isin(session._pop_ok_values or ())
-            .to_numpy()
+        ok_mask = _population_ok_mask(
+            df[session._pop_col], session._pop_ok_values
         )
         n_excluded = int((~ok_mask).sum())
         non_ok = df.loc[~ok_mask, session._pop_col]

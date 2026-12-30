@@ -423,7 +423,9 @@ def _build_summary_sections(
         t_disp = str(target)
         t_cls = mp.get("target_class")
         if not _is_empty(t_cls):
-            t_disp = f"{t_disp} (class={t_cls})"
+            t_disp = tr("v2p_sum_rpt_target_class_fmt").format(
+                target=t_disp, cls=t_cls
+            )
             consumed_mp.add("target_class")
         sec1_rows.append((tr("v2p_sum_rpt_target"), t_disp))
         consumed_ds.add("target")
@@ -503,11 +505,15 @@ def _build_summary_sections(
             (tr("unvalidated_summary_status_lbl"), tr("unvalidated_summary_status_val"))
         )
     if not _is_empty(scheme):
-        scheme_disp = (
-            tr("step3_scheme_none")
-            if str(scheme).strip().lower() == "none"
-            else str(scheme)
-        )
+        scheme_low = str(scheme).strip().lower()
+        if scheme_low == "holdout":
+            scheme_disp = tr("v2p_sum_scheme_holdout")
+        elif scheme_low == "cv":
+            scheme_disp = tr("v2p_sum_scheme_cv")
+        elif scheme_low == "none":
+            scheme_disp = tr("v2p_sum_scheme_none")
+        else:
+            scheme_disp = str(scheme)
         sec2_rows.append((tr("v2p_sum_rpt_scheme"), scheme_disp))
         consumed_vi.add("scheme")
 
@@ -564,8 +570,15 @@ def _build_summary_sections(
             sec2_rows.append((str(k), str(v)))
 
     # --- Section 3: GOVERNANCE & CALIBRATION -------------------------------
+    if mode == "BANKING":
+        gov_disp = tr("v2p_gov_label_banking")
+    elif mode == "RESEARCH":
+        gov_disp = tr("v2p_gov_label_research")
+    else:
+        details = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
+        gov_disp = tr("v2p_gov_label_custom_fmt").format(details=details)
     sec3_rows: list[tuple[str, str]] = [
-        (tr("v2p_sum_rpt_gov_mode"), stamp.canonical_label),
+        (tr("v2p_sum_rpt_gov_mode"), gov_disp),
     ]
     consumed_ga: set[str] = set(_PRUDENTIAL_KEYS)
 

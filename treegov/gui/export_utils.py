@@ -27,6 +27,7 @@ from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import QWidget
 
 from treegov.gui.clipboard_utils import sanitize_spreadsheet_cell
+from treegov.gui.i18n import tr
 from treegov.gui.rules_panel import RulesExportPackager
 from treegov.gui.summary_panel import format_summary_markdown
 from treegov.gui.view_models import (
@@ -338,23 +339,26 @@ def export_risk_table(dto: GainsRisksSnapshotDTO, path: str | Path) -> Path:
         rows.append(("Risk", "risk_estimate", dto.risk_estimate))
     if dto.risk_se is not None:
         rows.append(("Risk", "risk_se", dto.risk_se))
-    for r_idx, row in enumerate(dto.confusion_matrix):
-        r_lbl = (
-            dto.confusion_labels[r_idx]
-            if r_idx < len(dto.confusion_labels)
-            else str(r_idx)
+    cm_labels = (
+        dto.confusion_labels
+        if dto.confusion_labels
+        else (
+            (tr("term_research_no_event"), tr("term_research_event"))
+            if len(dto.confusion_matrix) == 2
+            else ()
         )
+    )
+    for r_idx, row in enumerate(dto.confusion_matrix):
+        r_lbl = cm_labels[r_idx] if r_idx < len(cm_labels) else str(r_idx)
         for c_idx, val in enumerate(row):
-            c_lbl = (
-                dto.confusion_labels[c_idx]
-                if c_idx < len(dto.confusion_labels)
-                else str(c_idx)
-            )
+            c_lbl = cm_labels[c_idx] if c_idx < len(cm_labels) else str(c_idx)
             rows.append(("Confusion", f"{r_lbl}->{c_lbl}", val))
     for k, v in dto.oos_metrics:
-        rows.append(("OOS", k, v))
+        rows.append((tr("v2p_stab_scope_oos"), k, v))
+    for k, v in dto.cv_folds_summary:
+        rows.append((tr("v2p_stab_scope_cv"), k, v))
     for k, v in dto.oot_stability:
-        rows.append(("OOT", k, v))
+        rows.append((tr("v2p_stab_scope_oot"), k, v))
 
     suffix = Path(path).suffix.lower()
     if suffix == ".html":

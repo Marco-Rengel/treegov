@@ -142,6 +142,7 @@ class ActionPolicy:
             "act_theme_dark",
             "act_lang_en",
             "act_lang_es",
+            "act_user_manual",
             "act_shortcuts_help",
             "act_governance_guide",
             "act_academic_refs",
@@ -711,6 +712,7 @@ STANDARD_SHELL_SPECS: tuple[ActionSpec, ...] = (
     ActionSpec("act_window_next_tab", text_key="menu_window_next_tree", shortcut="Ctrl+Tab"),
     ActionSpec("act_window_prev_tab", text_key="menu_window_prev_tree", shortcut="Ctrl+Shift+Tab"),
     # Help
+    ActionSpec("act_user_manual", text_key="menu_help_user_manual", shortcut="Shift+F1"),
     ActionSpec("act_shortcuts_help", text_key="menu_help_shortcuts", shortcut="F1"),
     ActionSpec("act_governance_guide", text_key="menu_help_governance_guide"),
     ActionSpec("act_academic_refs", text_key="menu_help_academic_refs"),

@@ -131,7 +131,7 @@ def test_score_batch_missing_columns():
             scoring_path, index=False
         )
 
-        with pytest.raises(ValueError, match="columnas predictoras ausentes"):
+        with pytest.raises(ValueError, match="missing predictor columns"):
             s.score_batch(str(scoring_path), str(tmp_path / "missing_out.csv"))
 
 

@@ -28,7 +28,7 @@ from treegov.gui._shell_mrm_wiring import (
 from treegov.gui._shell_wiring import (
     close_all_trees, close_project, close_univariate_trees,
     open_about_dialog, open_academic_references_dialog,
-    open_governance_guide_dialog, open_keyboard_shortcuts_dialog,
+    open_governance_guide_dialog, open_keyboard_shortcuts_dialog, open_user_manual_dialog,
 )
 from treegov.gui.action_registry import (
     ActionRegistry, EXPORT_ACTION_IDS, STANDARD_SHELL_SPECS, SUBTAB_ACTION_IDS,
@@ -199,6 +199,7 @@ class ShellMenuController:
             "act_close_all_trees": lambda _c=False: close_all_trees(h),
             "act_window_next_tab": lambda _c=False: h._workspace.step_tree_tab(1),
             "act_window_prev_tab": lambda _c=False: h._workspace.step_tree_tab(-1),
+            "act_user_manual": lambda _c=False: open_user_manual_dialog(self._window),
             "act_shortcuts_help": lambda _c=False: open_keyboard_shortcuts_dialog(self._window),
             "act_governance_guide": lambda _c=False: open_governance_guide_dialog(self._window),
             "act_academic_refs": lambda _c=False: open_academic_references_dialog(self._window),
@@ -353,7 +354,7 @@ class ShellMenuController:
         self._menu_help = mb.addMenu("")
         self._menu_help.setObjectName("menu_help")
         _populate_menu(self._menu_help, reg, (
-            "act_shortcuts_help", "act_governance_guide", "act_academic_refs", None, "act_about",
+            "act_user_manual", None, "act_shortcuts_help", "act_governance_guide", "act_academic_refs", None, "act_about",
         ))
 
     def _make_toolbar(self, title: str, obj_name: str) -> QToolBar:
@@ -374,7 +375,7 @@ class ShellMenuController:
             tb1.addSeparator() if item is None else tb1.addAction(reg[item])
         self._sample_combo = QComboBox(tb1)
         self._sample_combo.setObjectName("sampleToolbarCombo")
-        self._sample_combo.setMinimumWidth(122); self._sample_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._sample_combo.setMinimumWidth(168); self._sample_combo.setMaxVisibleItems(10); self._sample_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._sample_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         for sample_val in ("Training", "Testing", "OOT"): self._sample_combo.addItem(sample_val, sample_val)
         self._sample_combo.currentIndexChanged.connect(self._on_sample_combo_changed)
@@ -406,7 +407,7 @@ class ShellMenuController:
             tb2.addSeparator() if item is None else tb2.addAction(reg[item])
         self._zoom_combo = QComboBox(tb2)
         self._zoom_combo.setObjectName("zoomCombo")
-        self._zoom_combo.setFixedWidth(70)
+        self._zoom_combo.setFixedWidth(84); self._zoom_combo.setMaxVisibleItems(10)
         self._zoom_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self._populate_zoom_combo(self._zoom_pct)
         self._zoom_combo.currentIndexChanged.connect(self._on_zoom_index_changed)

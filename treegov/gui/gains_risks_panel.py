@@ -191,6 +191,7 @@ _N_CUM_ALIASES: tuple[str, ...] = ("n_cum", "cum_n")
 _INT_METRIC_KEYS: frozenset[str] = frozenset(
     {
         "n_test",
+        "n_eval_oot",
         "n_events",
         "hl_df",
         "hl_groups",
@@ -206,6 +207,7 @@ _INT_METRIC_KEYS: frozenset[str] = frozenset(
 
 _STABILITY_METRIC_I18N: dict[str, str] = {
     "n_test": "v2p_metric_n_test",
+    "n_eval_oot": "v2p_metric_n_eval_oot",
     "n_events": "v2p_metric_n_events",
     "auc": "v2p_metric_auc",
     "gini": "v2p_metric_gini",
@@ -759,6 +761,20 @@ def _translate_stability_flag(raw_flag: object, mode: str) -> str:
     return tr_term(concept, mode)
 
 
+def _translate_degradation_alert(raw_alert: object, mode: str) -> str:
+    """Localize degradation alert values (NONE / WARNING / CRITICAL)."""
+    norm = str(raw_alert or "").strip().upper()
+    alert_map = {
+        "NONE": "v2p_alert_none",
+        "WARNING": "v2p_alert_warning",
+        "CRITICAL": "v2p_alert_critical",
+    }
+    i18n_key = alert_map.get(norm)
+    if i18n_key is not None:
+        return tr(i18n_key)
+    return _translate_stability_flag(raw_alert, mode)
+
+
 def _format_stability_value(
     raw_key: str, val: object, mode: str
 ) -> tuple[str, bool]:
@@ -768,7 +784,9 @@ def _format_stability_value(
         return "—", False
     if isinstance(val, bool):
         return (tr("summary_yes") if val else tr("summary_no")), False
-    if "flag" in kl or "alert" in kl:
+    if "alert" in kl:
+        return _translate_degradation_alert(val, mode), False
+    if "flag" in kl:
         return _translate_stability_flag(val, mode), False
     if kl in _INT_METRIC_KEYS:
         return _fmt_plain_int(val), True
@@ -1785,8 +1803,16 @@ class GainsRisksPanelV2(QWidget):
             )
             self._risk_summary_card.setVisible(True)
 
-        if dto.confusion_labels and dto.confusion_matrix:
-            labels = list(dto.confusion_labels)
+        if dto.confusion_matrix:
+            if dto.confusion_labels:
+                labels = list(dto.confusion_labels)
+            elif len(dto.confusion_matrix) == 2:
+                labels = [
+                    tr("term_research_no_event"),
+                    tr("term_research_event"),
+                ]
+            else:
+                labels = [str(i) for i in range(len(dto.confusion_matrix))]
             self._tbl_confusion.setColumnCount(len(labels) + 1)
             self._tbl_confusion.setHorizontalHeaderLabels(
                 [tr("v2p_gains_risks_corner")] + labels
@@ -1814,15 +1840,19 @@ class GainsRisksPanelV2(QWidget):
 
         # 3. OOS / OOT Stability (localized readable labels, clean ints & 4dp reals).
         stab_rows: list[tuple[str, str, str, bool]] = []
+        oos_scope = tr("v2p_stab_scope_oos")
+        cv_scope = tr("v2p_stab_scope_cv")
+        oot_scope = tr("v2p_stab_scope_oot")
         for k, v in dto.oos_metrics:
             disp, is_num = _format_stability_value(str(k), v, mode)
-            stab_rows.append(("OOS", _humanize_metric_key(str(k)), disp, is_num))
+            stab_rows.append((oos_scope, _humanize_metric_key(str(k)), disp, is_num))
         for k, v in dto.cv_folds_summary:
             disp, is_num = _format_stability_value(str(k), v, mode)
-            stab_rows.append(("CV", _humanize_metric_key(str(k)), disp, is_num))
+            stab_rows.append((cv_scope, _humanize_metric_key(str(k)), disp, is_num))
         for k, v in _flatten_oot_entries(dto.oot_stability):
-            disp, is_num = _format_stability_value(str(k), v, mode)
-            stab_rows.append(("OOT", _humanize_metric_key(str(k)), disp, is_num))
+            metric_key = "n_eval_oot" if str(k).strip().lower() == "n_test" else str(k)
+            disp, is_num = _format_stability_value(metric_key, v, mode)
+            stab_rows.append((oot_scope, _humanize_metric_key(metric_key), disp, is_num))
 
         is_unvalidated = dto.validation_scheme == "none"
         self._stability_unvalidated_banner.setVisible(is_unvalidated)

@@ -844,6 +844,46 @@ def test_phase9_2i_split_block_centering_and_collapse_bar_clearance(
         assert img.pixelColor(probe_x, bar_mid_y).name().upper() == "#FFFFFF"
 
 
+def test_dec86_node_cards_localized_en_es_and_live_switch(
+    qapp: QApplication,
+) -> None:
+    """DEC-86: Tree node cards localize Node {id} / Category in EN and ES."""
+    from treegov.gui.i18n import get_language, language_bus, set_language, tr
+
+    prev_lang = get_language()
+    snap = _make_snapshot()
+    canvas = TreeCanvas(theme="light")
+    try:
+        set_language("en")
+        language_bus.language_changed.emit("en")
+        canvas.set_snapshot(snap)
+        assert canvas._node_items[0].header_text() == "Node 0"
+        assert tr("node_card_col_category") == "Category"
+
+        set_language("es")
+        language_bus.language_changed.emit("es")
+        qapp.processEvents()
+        assert canvas._node_items[0].header_text() == "Nodo 0"
+        assert tr("node_card_col_category") == "Categoría"
+
+        # Painting in Spanish succeeds cleanly with zero exceptions.
+        img = QImage(int(NODE_W), int(NODE_H), QImage.Format.Format_ARGB32)
+        img.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(img)
+        canvas._node_items[0].paint(painter, None, None)
+        painter.end()
+
+        set_language("en")
+        language_bus.language_changed.emit("en")
+        qapp.processEvents()
+        assert canvas._node_items[0].header_text() == "Node 0"
+    finally:
+        canvas.close()
+        canvas.deleteLater()
+        set_language(prev_lang)
+        language_bus.language_changed.emit(prev_lang)
+
+
 def test_ola3b_ast_guardrails() -> None:
     hex_re = re.compile(r"#[0-9A-Fa-f]{6}\b")
     theme_light_re = re.compile(r'theme\s*=\s*["\']light["\']')

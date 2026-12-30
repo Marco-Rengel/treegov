@@ -362,7 +362,7 @@ def test_rem15_dec12_dec31_action_policy_matrix(tmp_path: Path):
         assert reg["act_load_oot"].isEnabled()
         assert reg["act_batch_scoring"].isEnabled()
         assert reg["act_champion_challenger"].isEnabled()
-        assert reg["act_batch_scoring"].text() == "Batch Prediction..."
+        assert reg["act_batch_scoring"].text() == "Batch Prediction"
         assert shell.top_level_menus[4].title() == "Analysis"
 
         # RESEARCH with >0 overrides (DEC-31): Audit Trail revealed as Edit History
@@ -375,7 +375,7 @@ def test_rem15_dec12_dec31_action_policy_matrix(tmp_path: Path):
         )
         assert reg["act_view_audit_trail"].isVisible()
         assert reg["act_view_audit_trail"].isEnabled()
-        assert reg["act_view_audit_trail"].text() == "Edit History (Manual Edits)..."
+        assert reg["act_view_audit_trail"].text() == "Edit History (Manual Edits)"
 
         # CUSTOM (CB-S2-04): ECL visible-disabled with regulatory tooltip; Audit Trail visible
         custom_stamp = GovernanceStamp.from_summary_fields(
@@ -693,7 +693,7 @@ def test_multitree_tgproj_theme_language_custom_banner_and_bus_cleanup(tmp_path:
         )
         hud.set_governance(res_one, has_model=True)
         assert not hud.audit_button.isHidden()
-        assert hud.audit_button.text() == "Edit History (Manual Edits)..."
+        assert hud.audit_button.text() == "Edit History (Manual Edits)"
 
         # Close and verify zero language_bus leaks (MAY-04)
         shell.close()
@@ -1384,7 +1384,7 @@ def test_hotfix_about_dialog_executive_card_en_es():
                     "Marco Rengel",
                     "marcrengel@gmail.com",
                     "https://github.com/Marco-Rengel/treegov",
-                    "1.0.0rc10",
+                    "1.0.0rc11",
                     "Apache 2.0",
                     "SR 11-7",
                     "BCBS CRE 32.4",
@@ -1420,11 +1420,12 @@ def test_dec81_help_menu_suite_toolbar_spacers_and_canvas_noframe(tmp_path: Path
         shell.show()
         app.processEvents()
 
-        # Help menu order: shortcuts, governance_guide, academic_refs, sep, about.
+        # Help menu order: user_manual, sep, shortcuts, governance_guide, academic_refs, sep, about.
         help_menu = shell.findChild(QMenu, "menu_help")
         assert help_menu is not None
         ids = [a.objectName() for a in help_menu.actions() if not a.isSeparator()]
         assert ids == [
+            "act_user_manual",
             "act_shortcuts_help",
             "act_governance_guide",
             "act_academic_refs",
@@ -1587,3 +1588,85 @@ def test_dec81_pass2_explorer_project_name_univariate_banner_and_tab_menu_guards
             shell2.deleteLater()
     finally:
         set_language(prev_lang)
+
+
+def test_dec85_sample_toolbar_combo_popup_fits_all_items_without_clipping(
+    tmp_path: Path,
+) -> None:
+    """DEC-85: sampleToolbarCombo and zoomCombo popups fit all items with no vertical scrollbar."""
+    from treegov.gui.theme import apply_palette, apply_theme
+
+    app = _get_app()
+    for theme_name in ("light", "dark"):
+        apply_theme(theme_name, app)
+        apply_palette(theme_name, app)
+        shell = WorkbenchShell(settings=_make_settings(tmp_path), theme=theme_name)
+        try:
+            shell.show()
+            app.processEvents()
+            sample_cb = shell._menus.sample_combo
+            zoom_cb = shell._menus.zoom_combo
+            assert sample_cb.count() == 3
+            assert sample_cb.maxVisibleItems() >= 5
+            assert zoom_cb.maxVisibleItems() >= 8
+            assert zoom_cb.width() >= 84
+
+            sample_cb.showPopup()
+            app.processEvents()
+            view = sample_cb.view()
+            assert view is not None
+            total_rows_h = sum(view.sizeHintForRow(i) for i in range(sample_cb.count()))
+            assert view.height() >= total_rows_h
+            assert not view.verticalScrollBar().isVisible()
+            sample_cb.hidePopup()
+        finally:
+            shell.close()
+            shell.deleteLater()
+            app.processEvents()
+
+
+def test_dec85_apply_wizard_spec_warning_dialog_interactive_vs_headless(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEC-85 addendum: interactive wizard failures show QMessageBox.warning; headless stays non-blocking."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from treegov.gui._shell_wiring import apply_wizard_spec
+
+    app = _get_app()
+    shell = WorkbenchShell(settings=_make_settings(tmp_path))
+    warnings_shown: list[tuple[str, str]] = []
+
+    def _fake_warning(parent, title, text, *args, **kwargs):
+        warnings_shown.append((str(title), str(text)))
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(_fake_warning))
+    try:
+        shell.show()
+        app.processEvents()
+        assert shell._menus.zoom_combo.width() >= 84
+
+        def _boom(_tid, _spec):
+            raise ValueError("synthetic wizard training failure")
+
+        monkeypatch.setattr(shell.coordinator, "run_wizard_pipeline", _boom)
+
+        # Headless / programmatic default (interactive=False) stays non-blocking.
+        apply_wizard_spec(shell, "t1", {"scheme": "holdout"})
+        assert warnings_shown == []
+        assert "synthetic wizard training failure" in shell.statusBar().currentMessage()
+
+        # Interactive wizard Finish (interactive=True) displays a localized warning dialog.
+        apply_wizard_spec(shell, "t1", {"scheme": "holdout"}, interactive=True)
+        assert len(warnings_shown) == 1
+        title, body = warnings_shown[0]
+        assert title == tr("wizard_train_error_title")
+        assert "synthetic wizard training failure" in body
+        assert body == tr("wizard_train_error_body").format(
+            error="synthetic wizard training failure"
+        )
+    finally:
+        shell.close()
+        shell.deleteLater()
+        app.processEvents()

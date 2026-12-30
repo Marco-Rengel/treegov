@@ -9104,6 +9104,230 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Cross-References**: `CHANGELOG.md`; `README.md`; `README.es.md`; `docs/philosophy.md`; `docs/philosophy.es.md`; `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.12); `docs/design_decisions.md` (§42); `docs/api.md`; `docs/security_audit.md`; `docs/roadmap.md`; `docs/estado_proyecto.md`; `docs/contexto_para_nueva_sesion.md`; `docs/prompt_para_asistente.md`; `AGENTS.md`.
 
+---
+
+### 28/12/2026 — Enmienda `DEC-83`: Endurecimiento a Gran Escala y Verificación en Vivo 30k–595k (`fix/large-scale-audit-dec83`, commits `801f444` / `5cec6ca`)
+
+**Estado**: ✅ Completado e integrado en `main` (`5cec6ca`).
+
+**Artefactos tocados**:
+- `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.13), `docs/design_decisions.md` (§43).
+- Núcleo analítico y MCP (posteriormente reubicados bajo `treegov/core/` y `treegov/mcp/` en `DEC-84`): `server.py`, `_session_data.py`, `_session_modeling.py`, `_session_validation.py`, `_session_interventions.py`, `_session_univariate.py`, `_session_scoring.py`, `session_state.py`, `tree_builder.py`, `imputation.py`, `scoring.py`, `engine_registry.py`, `validation.py`, más `+5` pruebas de regresión en `tests/test_phase9_4_backend_mcp.py`.
+
+**Hallazgos y remediaciones (`OP-1`–`OP-5`)**:
+1. **`OP-1` (Estado compacto MCP):** `_sanitize_session_state(...)` elimina `train_idx`, `test_idx` y `cv_folds` de todas las herramientas MCP que devuelven `SessionState`, sustituyéndolos por conteos escalares compactos (`n_train`, `n_test`, `n_cv_folds`) para mantener acotadas las carteras de > 500k filas.
+2. **`OP-2` (Consistencia en CSV > 100 MB):** `low_memory=False` en lecturas CSV completas, normalización categórica consistente a `str` para columnas `NOMINAL` y `ORDINAL` no numéricas con tipos mixtos en `TrainOnlyImputer`, y lectura `dtype=str` en `scoring.py`.
+3. **`OP-3` (`unseen_policy` en OOS/CV/OOT):** parámetro configurable `unseen_policy="exclude"` (`"exclude" | "majority" | "error"`) en `Session.evaluate_oos`, CV $K$-Fold, `Session.evaluate_oot` y herramientas MCP equivalentes, registrando `unseen_excluded=<n>` en bitácora.
+4. **`OP-4` (Objetivos binarios arbitrarios de 2 clases):** soporte extremo a extremo para objetivos binarios no nulos distintos de `{0, 1}` (p. ej. `'No'/'Yes'`, `'no'/'yes'`, `1/2`) preservando paridad bit a bit en `{0, 1}`.
+5. **`OP-5` (Alcance de sesión en `list_engines` e inglés consistente):** adición de `session_supported_target_types` en `descriptor_to_dict()` y unificación al inglés de etiquetas residuales de validación/bitácora.
+6. **Verificación empírica en vivo (Antigravity y OpenCode, carteras públicas descargadas localmente y no redistribuidas):**
+   - *Taiwan Credit Card Default* (OpenML #42477, `30,000 × 25`): `CHAID_EXHAUSTIVE` ($G^2$, `BANKING`), `2.8 s`, OOS `AUC = 0.7668`, `Gini = 0.5336`, `KS = 0.3981`.
+   - *Bank Marketing Full* (UCI #222, `45,211 × 17`, `'no'/'yes'`): `CHAID` (`RESEARCH`), `0.8 s`, OOS `AUC = 0.8010`, `Gini = 0.6020`, `KS = 0.4431`.
+   - *Give Me Some Credit* (OpenML #46929, `150,000 × 11`, `'No'/'Yes'`): `QUEST` (`BANKING`), `0.4 s`, OOS `AUC = 0.8045`, `Gini = 0.6089`, `KS = 0.5033`.
+   - *Porto Seguro Safe Driver* (OpenML #42742, `595,212 × 58`, `119.6 MB`): `C&RT` (costes 10:1 + *priors* ajustados + 2 subrogados, `BANKING`), Carga `0.9 s` / Partición `1.3 s` / Entrenamiento `14.4 s` / OOS `0.6 s`, OOS `AUC = 0.5943`, `Gini = 0.1885`, `KS = 0.1539`.
+
+**Pruebas**: **`952 passed, 0 failed`** (`49` archivos de prueba, `45 == 45` herramientas MCP).
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§43); `docs/api.md`; `docs/security_audit.md`; `README.md`; `README.es.md`; `CHANGELOG.md`.
+
+---
+
+### 28/12/2026 — Limpieza de Higiene del Repositorio Público (`chore/repo-cleanup-v1`, commits `0b4c260` / `e06b5ce`)
+
+**Estado**: ✅ Completado e integrado en `main` (`e06b5ce`).
+
+**Artefactos tocados**: `.gitignore`, `AGENTS.md`, retiro de configuraciones/notas locales de IA del índice Git y eliminación del script obsoleto `scripts/fetch_icons.py`.
+
+**Hallazgos**: consolidación de `AGENTS.md` como guía operativa única de contribuidores y saneamiento del árbol público del repositorio sin alterar código productivo ni pruebas.
+
+**Pruebas**: **`952 passed, 0 failed`** (`49` archivos de prueba).
+
+**Referencias cruzadas**: `AGENTS.md`; `CHANGELOG.md`; `docs/roadmap.md`.
+
+---
+
+### 28/12/2026 — Enmienda `DEC-84`: Paquete Canónico `treegov/` y Puntos de Entrada PyPI (`refactor/treegov-package-dec84`, commits `c09d4d4` / `1624c87`)
+
+**Estado**: ✅ Completado e integrado en `main` (`1624c87`).
+
+**Artefactos tocados**:
+- `treegov/__init__.py`, `treegov/__main__.py`, `treegov/cli.py`, `treegov/core/` (`30` módulos), `treegov/gui/` (`53` módulos + `__main__.py` + `resources/`), `treegov/mcp/` (`4` módulos + `entrypoint.py` + `__main__.py`), `treegov_gui.py`, `treegov_mcp.py`, `pyproject.toml`, `tests/` (`49` suites, renombrado de 6 suites `_v2.py` y `test_packaging.py`), `docs/design_decisions.md` (§44), `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.14), `AGENTS.md`.
+
+**Hallazgos**: consolidación en un único paquete superior `treegov/` eliminando prefijos históricos (`backend_v3`, `frontend_v3`, `mcp_v3`) y sufijos `_v2.py`, añadiendo los tres comandos de consola PyPI (`treegov`, `treegov-gui`, `treegov-mcp`) y garantizando cero sombreado del SDK externo `mcp` con paridad total de aislamiento AST L0–L4, `45 == 45` herramientas MCP, `47` iconos SVG y `EN=1,610 == ES=1,610`.
+
+**Pruebas**: **`952 passed, 0 failed`** (`49` archivos de prueba, `test_packaging.py` `8/8`).
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§44); `pyproject.toml`; `docs/api.md`; `AGENTS.md`; `CHANGELOG.md`.
+
+---
+
+### 28/12/2026 — Bloque 2A: Pulido Institucional, Etiquetas Descriptivas de Menú `Validation & MRM`, Cierre Documental `DEC-83`/`DEC-84` y Corte `v1.0.0rc11` (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos).
+
+**Artefactos tocados**:
+- *Código y pruebas (`6` archivos):* `treegov/gui/i18n.py` (etiquetas descriptivas EN/ES para el menú `Validation & MRM` y ayudas emparejadas, paridad exacta `EN=1,610 == ES=1,610`, `0` duplicados), `treegov/mcp/server.py` y `treegov/mcp/tools.py` (convención explícita `challenger - champion` en `compare_champion_challenger`), `pyproject.toml` (`1.0.0rc11`), `treegov/__init__.py` (`__version__ = "1.0.0rc11"`), `tests/test_workbench_shell.py` (aserto de versión `1.0.0rc11`).
+- *Documentación pública y de gobernanza (`10` archivos):* `README.md`, `README.es.md`, `docs/philosophy.md`, `docs/philosophy.es.md`, `docs/security_audit.md`, `docs/api.md`, `docs/audit_log.md`, `docs/roadmap.md`, `CHANGELOG.md`, `AGENTS.md`.
+
+**Invariantes verificados**:
+1. **Suite completa:** **`952 passed, 0 failed`** en `49` archivos de prueba (`$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`), incluyendo `test_packaging.py`, `test_workbench_shell.py`, `test_phase9_4_backend_mcp.py` y `test_phase9_4_frontend.py`.
+2. **Paridad y metadatos:** `treegov.__version__ == pyproject.toml == "1.0.0rc11"`, `45 == 45` herramientas MCP, `47` iconos SVG exactos, `EN=1,610 == ES=1,610` (`0` duplicados), `0` `assert` en producción, presupuestos de líneas de shell respetados (`workbench_shell.py <= 550`, `_shell_workspace.py <= 500`, `_shell_menus.py <= 545`).
+3. **Higiene editorial y Clean Room (`DEC-29`):** `0` menciones prohibidas, `0` BOM / `0` CRLF en todos los archivos modificados; paridad H2 exacta en `README.md`/`README.es.md` (`13 == 13`) y `docs/philosophy.md`/`docs/philosophy.es.md` (`13 == 13`); `26` referencias académicas y `4` regulatorias intactas; `docs/security_audit.md` 100% en inglés (Opción B en §4 + frontera MCP/LLM en §8).
+
+**Pruebas**: **`952 passed, 0 failed`** (`49` archivos de prueba, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+
+**Referencias cruzadas**: `README.md`; `README.es.md`; `docs/philosophy.md`; `docs/philosophy.es.md`; `docs/security_audit.md`; `docs/api.md`; `docs/roadmap.md`; `CHANGELOG.md`; `AGENTS.md`.
+
+---
+
+### 28/12/2026 — Bloque 2B: Corrección Retrospectiva GUI (Etiquetas Reales y Nombres Descriptivos), Captura Automatizada de Pantalla y Manual de Usuario Bilingüe EN/ES (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos).
+
+**Artefactos tocados y creados**:
+- *Correcciones GUI y pruebas (`11` archivos):* `treegov/gui/_coordinator_dto_mappers.py`, `treegov/gui/session_coordinator.py`, `treegov/gui/gains_risks_panel.py`, `treegov/gui/export_utils.py`, `treegov/gui/data_viewer.py`, `treegov/gui/_shell_menus.py`, `treegov/gui/workbench_shell.py`, `treegov/gui/project_explorer.py`, `treegov/gui/_shell_workspace.py`, `treegov/gui/i18n.py` (`EN=1,614 == ES=1,614`, `0` duplicados), `tests/test_panels_and_workbench.py`, `tests/test_phase9_4_frontend.py`.
+- *Capturas automatizadas (`7` archivos):* `scripts/capture_manual_screenshots.py` y `6` figuras PNG reproducibles bajo `docs/assets/manual/` (`01_workbench_light_tree.png` a `06_workbench_dark_mode.png`, `~694 KB` totales) generadas sobre el fixture público UCI `german_credit.csv` en modo `offscreen`.
+- *Manual de Usuario bilingüe y enlaces (`6` archivos):* `docs/user_manual.md`, `docs/user_manual.es.md` (paridad H2 exacta `7 == 7` con las `6` capturas incrustadas), `README.md`, `README.es.md`, `CHANGELOG.md`, `docs/audit_log.md`.
+
+**Hallazgos y remediaciones**:
+1. La Matriz de Clasificación Errónea binaria utiliza las etiquetas reales `TreeModel.class_labels` en orden `((tn, fp), (fn, tp))` (no evento en fila/columna 0, evento en fila/columna 1) y recurre dinámicamente a `term_research_no_event` / `term_research_event` al cambiar de idioma cuando no existen etiquetas personalizadas.
+2. Se sustituyeron siglas escuetas (`OOS`, `CV`, `OOT`) por rótulos descriptivos localizados EN/ES en estabilidad, muestras, visor de datos, resúmenes y exportaciones; se diferenció el conteo de observaciones evaluadas en OOT frente a observaciones de prueba; se amplió `#sampleToolbarCombo` (`168 px`) evitando recortes; y se añadió retraducción automática de títulos genéricos (`Tree N` ↔ `Árbol N`) respetando nombres personalizados.
+
+**Pruebas**: **`953 passed, 0 failed`** (`49` archivos de prueba, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`).
+
+**Referencias cruzadas**: `docs/user_manual.md`; `docs/user_manual.es.md`; `scripts/capture_manual_screenshots.py`; `README.md`; `README.es.md`; `CHANGELOG.md`.
+
+---
+
+### 28/12/2026 — Enmienda `DEC-85`: Lector Tabular Unificado Grupo 1, Endurecimiento OOT y Corrección de Desplegable de Muestra (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos; `0` dependencias nuevas en `pyproject.toml`).
+
+**Artefactos tocados y creados**:
+- *Diseño-primero y documentación técnica (`5` archivos):* `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.15), `docs/design_decisions.md` (§45), `docs/api.md`, `docs/audit_log.md`, `CHANGELOG.md`.
+- *Núcleo analítico (`5` archivos):* nuevo `treegov/core/_io_tabular.py` (7 formatos Grupo 1: `.csv`, `.csv.gz`, `.tsv`, `.txt`, `.xlsx`, `.parquet`, `.feather`; sniffing de separadores `,`/`;`/`\t`/`|`, fallback `utf-8-sig` → `latin-1`, `low_memory=False`, streaming por lotes con cierre determinista en Windows), `treegov/core/_session_data.py`, `treegov/core/_session_validation.py` (tolerancia a columnas extra en OOT con registro `extra_cols_ignored=<n>`, rechazo estricto de faltantes, recarga OOT atómica desde `{TRAINED, OOT_LOADED, OOT_EVALUATED}`), `treegov/core/scoring.py` (salida atómica `.csv` anti-fórmula + `.parquet` en streaming por lotes, mensajes 100% en inglés), `treegov/core/_session_scoring.py`.
+- *MCP y GUI (`7` archivos):* `treegov/mcp/server.py` (`_resolve_tabular_path` con soporte `.csv.gz` y salida `.csv`/`.parquet`, `45 == 45`), `treegov/mcp/tools.py`, `treegov/gui/_shell_mrm_wiring.py` (`QMessageBox.warning` visible en fallos interactivos de carga OOT), `treegov/gui/batch_scoring_dialog.py`, `treegov/gui/i18n.py` (filtros Grupo 1 alineados EN/ES sin `*.xls`, `EN=1,616 == ES=1,616`, `0` duplicados), `treegov/gui/resources/styles.qss` y `treegov/gui/_shell_menus.py` (`combobox-popup: 0`, vista emergente estilizada y `setMaxVisibleItems(10)` en `#sampleToolbarCombo` y `#zoomCombo`).
+- *Pruebas de regresión (`6` archivos):* nueva suite `tests/test_tabular_io.py`, más actualizaciones en `tests/test_scoring.py`, `tests/test_champion_challenger.py`, `tests/test_mcp_server.py`, `tests/test_mrm_dialogs.py`, `tests/test_workbench_shell.py`.
+
+**Invariantes verificados**:
+1. **Suite completa:** **`966 passed, 0 failed`** en `50` archivos de prueba (`$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`), más `tests/test_packaging.py` **`8 passed`** (`exit 0`).
+2. **Paridad, presupuestos e higiene:** `treegov.__version__ == pyproject.toml == "1.0.0rc11"`, `0` dependencias nuevas, `EN=1,616 == ES=1,616` (`0` duplicados), `45 == 45` herramientas MCP, `47` SVGs exactos, `workbench_shell.py = 541 <= 550`, `_shell_workspace.py = 455 <= 500`, `_shell_menus.py = 543 <= 545`, `0` `assert` en producción, `0` imports Qt en `treegov/core` y `treegov/mcp`, `0` Clean Room hits, `0` BOM / `0` CRLF.
+
+**Addendum quirúrgico `DEC-85` (28/12/2026 — validación GUI en vivo):**
+- *Filtro de población numérico (`treegov/core/_session_data.py`, `_session_modeling.py`, `_session_validation.py`, `session_state.py`):* Se incorporó `_population_ok_mask(series, ok_values)` para comparar por representación canónica `str(v)` (alineada con `describe_population_column`) y equivalencia entera finita (`1` ↔ `1.0`) en columnas numéricas (`int64`/`float64`), preservando siempre `False` en nulos (`NaN`/`pd.NA`) y coincidencia exacta en columnas de texto a través de `fix_spec`, `_population_ok_indices`, `partition` (`holdout`/`cv`/`none`), `load_oot` y rehidratación `.tgproj`.
+- *Diálogo visible ante fallo del asistente (`treegov/gui/_shell_wiring.py`, `treegov/gui/i18n.py`):* Se añadió `interactive: bool = False` a `apply_wizard_spec` (activado desde `launch_model_wizard`) para mostrar `QMessageBox.warning` localizado (`wizard_train_error_title`, `wizard_train_error_body`, paridad `EN=1,618 == ES=1,618`) además de la barra de estado, manteniendo las rutas programáticas/headless no bloqueantes.
+- *Ancho de `#zoomCombo` (`treegov/gui/_shell_menus.py`):* Se amplió de `70 px` a `84 px` (`0` líneas añadidas; `543 <= 545`) evitando el recorte de `100%`–`300%` en Windows.
+- *Pruebas de regresión:* Ampliadas `tests/test_tabular_io.py` (filtro de población numérico `int64`/`float64` extremo a extremo con OOT mixto) y `tests/test_workbench_shell.py` (`apply_wizard_spec` interactivo vs. no bloqueante y ancho `#zoomCombo >= 84`). Suite completa verificada: **`972 passed, 0 failed`** (`50` archivos de prueba, `EN=1,618 == ES=1,618`, `0` duplicados, `45 == 45` herramientas MCP, `47` SVGs, `_shell_menus.py = 543 <= 545`).
+
+**Referencias cruzadas**: `docs/9.0_design_phase9_mrm_and_interactive_workbench.md` (§6.15); `docs/design_decisions.md` (§45); `docs/api.md`; `CHANGELOG.md`.
+
+---
+
+### 29/12/2026 — Manual de Usuario Bilingüe Completo (10 Secciones) y Suite Automatizada de Capturas EN/ES (`26 + 26`) (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos; cero cambios en código productivo bajo `treegov/`).
+
+**Artefactos tocados y creados**:
+- *Suite automatizada de capturas (`53` archivos):* refactorización integral de `scripts/capture_manual_screenshots.py` para generar de forma reproducible en modo `offscreen` **`26` figuras PNG en inglés (`docs/assets/manual/en/01..26_*.png`)** y **`26` figuras PNG equivalentes en español (`docs/assets/manual/es/01..26_*.png`)** a partir del fixture público UCI `tests/fixtures/uci/german_credit/german_credit.csv` (con cohortes OOT, puntuación por lotes y ECL IFRS 9 derivadas exclusivamente dentro de `TemporaryDirectory`, rutas limpias de sala limpia y retiro de las 6 capturas planas heredadas en `docs/assets/manual/`).
+- *Manual de Usuario bilingüe y sincronización documental (`6` archivos):* ampliación integral a **10 secciones H2 con paridad exacta `10 == 10`** en `docs/user_manual.md` y `docs/user_manual.es.md` cubriendo el 100% de formatos Grupo 1 (`DEC-85`), Estación de trabajo Claro/Oscuro/`RESEARCH`, semántica de color `BANKING`/`RESEARCH`, asistente en 5 pasos y opciones avanzadas, 9 acciones de edición interactiva + poda CCP/1-SE + proyectos `.tgproj`, las 5 subvistas analíticas y 7 exportaciones, Estudio de Cribado Univariado Masivo y exportación de variables, herramientas MRM (Puntuación por lotes, Champion-Challenger, ECL IFRS 9 y Bitácora de auditoría), referencia completa de los 7 menús y atajos de teclado, y catálogo íntegro de las 45 herramientas MCP; sincronización mínima de formatos Grupo 1 y enlaces del manual en `README.md`, `README.es.md`, `CHANGELOG.md` y `docs/audit_log.md`.
+
+**Invariantes verificados**:
+1. **Capturas y enlaces:** `26` PNG en `docs/assets/manual/en/`, `26` PNG en `docs/assets/manual/es/`, `0` PNG planos huérfanos en `docs/assets/manual/`, `0` enlaces rotos de imágenes o archivos relativos en `docs/user_manual.md`, `docs/user_manual.es.md`, `README.md` y `README.es.md`; inspección visual verificada sin recortes ni rutas locales personales.
+2. **Paridad e higiene editorial:** paridad exacta H2 `10 == 10` entre `docs/user_manual.md` y `docs/user_manual.es.md` y `13 == 13` entre `README.md` y `README.es.md`; `0` tokens prohibidos, `0` pipes crudos sin escapar en tablas Markdown, `0` BOM y `0` CRLF en todos los documentos modificados.
+3. **Regresión de empaquetado y scripts:** `pytest -q tests/test_packaging.py tests/test_scripts.py` verde (`0` fallos).
+
+**Referencias cruzadas**: `docs/user_manual.md`; `docs/user_manual.es.md`; `scripts/capture_manual_screenshots.py`; `README.md`; `README.es.md`; `CHANGELOG.md`.
+
+---
+
+### 29/12/2026 — Enmienda `DEC-86`: Remediación de 10 Zonas Grises de UI (Auditoría Visual) y Refresco Bilingüe de 52 Capturas (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos; cero cambios en `treegov/core/` y `treegov/mcp/`).
+
+**Alcance (10 hallazgos de auditoría visual sobre las 26 capturas EN + 26 capturas ES):**
+1. Resumen de Puntuación por lotes (`batch_scoring_dialog.py`, `i18n.py`): reemplazo de `leaf_id, pd_1` por las columnas reales reservadas `treegov_leaf_id, treegov_pd, treegov_pd_vector`.
+2. Etiquetas multi-formato Grupo 1 (`i18n.py`, `batch_scoring_dialog.py`, `champion_challenger_dialog.py`, `ecl_dialog.py`): sustitución de rótulos exclusivos de CSV por etiquetas neutrales (`Archivo de entrada/salida/evaluación/cartera puntuada` y guía tabular).
+3. Etiqueta de variable objetivo (`i18n.py`): reemplazo de `Target (binary 0/1):` / `Objetivo (binario 0/1):` por `Target variable:` / `Variable objetivo:` en ModelWizard Pasos 2 y 5.
+4. Tarjetas de nodos localizadas (`node_item.py`, `i18n.py`): reemplazo de `Node {id}` y `Category` por `tr(...)` (`Nodo {id}` / `Categoría` en ES, preservando `Node {id}` / `Category` en EN y retraducción en vivo).
+5. Pestaña `Prob. a priori` y prosa natural en `AdvancedOptionsDialog` (`i18n.py`): traducción de `Priors` → `Prob. a priori` en ES y sustitución del identificador técnico `SHA-256 params_fingerprint` por prosa natural.
+6. Pulido español y ancho de inspector en `UnivariateDialog` (`univariate_dialog.py`, `i18n.py`): traducción estrictamente en capa GUI de `"No split (1 leaf)"` → `"Sin corte (1 hoja)"` sin modificar `treegov/core/`, reemplazo de `Workbench` por `la estación`, localización de la banda `Holdout` y holgura suficiente en la columna `Logit` del inspector `Tramos / Hojas`.
+7. Pulido español en `SummaryPanelV2`, `GainsRisksPanelV2` y `UnivariateExportDialog` (`gains_risks_panel.py`, `summary_panel.py`, `univariate_export_dialog.py`, `i18n.py`): localización de alertas de degradación (`NONE`/`WARNING`/`CRITICAL`), `(clase=1)`, esquema de validación, estado de gobernanza `BANKING — Validado MRM`, y unificación a `PD contables Point-in-Time (PIT) bajo IFRS 9` con texto plano en el aviso de exportación.
+8. Convención explícita de signo en `ChampionChallengerDialog` (`champion_challenger_dialog.py`, `i18n.py`): encabezado `Delta (Challenger − Champion)` / `Delta (Retador − Campeón)` con ajuste de ancho sin truncamiento.
+9. Botón sin recorte en HUD derecho (`i18n.py`, `properties_hud.py`): `View Audit Trail...` / `Ver bitácora de auditoría...`.
+10. Coherencia en captura `11_dialog_select_predictor.png` (`scripts/capture_manual_screenshots.py`): justificación MRM alineada con `savings_status` (fila resaltada) en EN y ES, refresco íntegro de las 52 capturas EN/ES (`26 EN + 26 ES`), sincronización de manuales (`10 == 10` H2) y pruebas de regresión (`test_tree_canvas.py`, `test_mrm_dialogs.py`, `test_phase9_2_frontend.py`).
+
+**Invariantes verificados**:
+- **Suite completa:** **`975 passed, 0 failed`** (`50` archivos de prueba, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`), incluyendo `test_packaging.py` y `test_scripts.py`.
+- **Paridad, presupuestos e higiene:** `treegov.__version__ == "1.0.0rc11"`, `EN=1,631 == ES=1,631` (`0` duplicados), `45 == 45` herramientas MCP, `47` SVGs exactos, `workbench_shell.py = 541 <= 550`, `_shell_workspace.py = 455 <= 500`, `_shell_menus.py = 543 <= 545`, `26 EN + 26 ES` PNGs (`0` huérfanos), `10 == 10` H2 en manuales con `0` enlaces rotos, `0` tokens prohibidos / Clean Room, `0` `assert` en producción, `0` Qt en `treegov/core` y `treegov/mcp`, `0` hex inline en módulos modificados, `0` BOM / `0` CRLF.
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§46); `docs/user_manual.md`; `docs/user_manual.es.md`; `CHANGELOG.md`.
+
+---
+
+### 29/12/2026 — Enmienda `DEC-87`: Visor Integrado Sin Conexión del Manual de Usuario Bilingüe, Exportación HTML5 Zero-JS y Empaquetado de Copia Única (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos; cero nuevas dependencias en `pyproject.toml`; cero cambios en `treegov/core/` y `treegov/mcp/`).
+
+**Alcance:**
+1. **Activos de copia única sin duplicación en Git (`treegov/gui/resources/manual/`, `pyproject.toml`, `scripts/capture_manual_screenshots.py`):** traslado único de las 52 capturas (`26 EN + 26 ES`) desde `docs/assets/manual/{en,es}/` hacia `treegov/gui/resources/manual/{en,es}/` eliminando `docs/assets/manual/`; actualización de `OUTPUT_DIR` en `scripts/capture_manual_screenshots.py`, rutas relativas en `docs/user_manual.md` y `docs/user_manual.es.md`, copias empaquetadas sincronizadas en `treegov/gui/resources/manual/user_manual*.md`, y declaración en `[tool.setuptools.package-data]` (`resources/manual/*.md`, `resources/manual/en/*.png`, `resources/manual/es/*.png`).
+2. **Renderizador puro Python Markdown + Matemática Zero-JS y visor no modal (`treegov/gui/user_manual_dialog.py`):** capa L2/L3 pura sin hex inline (colores derivados exclusivamente de `PALETTES[theme]`), índice navegable H2/H3, búsqueda en vivo (`Anterior` / `Siguiente` / contador de coincidencias), sincronización en vivo de idioma EN/ES (texto + 26 capturas por idioma) y tema Claro/Oscuro, conversión matemática LaTeX → Unicode/HTML sin scripts (`χ²`, `≥ 0.05%`, `Δ`, cero `$` o comandos crudos fuera de código), y botón **Abrir en navegador** (`export_offline_browser_html`) que genera HTML5 100% sin conexión ni scripts (`0` `<script`, `0` `on*=`) con `@media print` y manejo gracioso de bloqueos corporativos de `QDesktopServices.openUrl`.
+3. **Integración en menú `Ayuda` (`action_registry.py`, `_shell_wiring.py`, `_shell_menus.py`, `_shell_mrm_wiring.py`, `workbench_shell.py`, `help_dialogs.py`, `i18n.py`):** nueva acción `act_user_manual` (`Shift+F1`, siempre habilitada) en la parte superior del menú `Ayuda`, limpieza de ventana auxiliar al cerrar proyecto/aplicación y resincronización de tema desde `WorkbenchShell.set_theme`.
+4. **Pruebas de regresión (`tests/test_help_dialogs.py`, `tests/test_packaging.py`, `tests/test_workbench_shell.py`):** cobertura de menú en estados `EMPTY` y `TRAINED`, paridad exacta de `docs/` ↔ recursos empaquetados, cero enlaces rotos, cero JS, matemática Unicode limpia, búsqueda en vivo, cambio de idioma/tema en vivo y exportación HTML5 con `QDesktopServices.openUrl` simulado.
+
+**Invariantes verificados**:
+- **Suite completa:** **`984 passed, 0 failed`** (`51` archivos de prueba, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`), incluyendo `tests/test_packaging.py` y `tests/test_scripts.py`.
+- **Paridad, presupuestos e higiene:** `treegov.__version__ == "1.0.0rc11"`, `EN=1,643 == ES=1,643` (`0` duplicados), `45 == 45` herramientas MCP, `47` iconos exactos, `workbench_shell.py = 542 <= 550`, `_shell_workspace.py = 455 <= 500`, `_shell_menus.py = 544 <= 545`, `26 EN + 26 ES` PNGs en ubicación única (`docs/assets/manual/` eliminado), `10 == 10` H2 en manuales con `0` enlaces rotos, `0` tokens prohibidos / Clean Room, `0` `assert` en producción, `0` Qt en `treegov/core` y `treegov/mcp`, `0` hex inline en `user_manual_dialog.py`, `0` BOM / `0` CRLF.
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§47); `treegov/gui/user_manual_dialog.py`; `pyproject.toml`; `tests/test_help_dialogs.py`; `tests/test_packaging.py`; `CHANGELOG.md`.
+
+---
+
+### 29/12/2026 — Enmienda `DEC-88`: Expansión Editorial del Manual Bilingüe (14 Secciones, Fundamentos Algorítmicos, Multiclase K>=3, Guía RESEARCH, 26+4 Citas, Claude MCP) y Pulido Visual del Visor (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos; cero nuevas dependencias en `pyproject.toml`; cero cambios en `treegov/core/` y `treegov/mcp/`).
+
+**Alcance:**
+1. **Pulido visual y de usabilidad del visor sin conexión (`treegov/gui/user_manual_dialog.py`):** ventana maximizable y minimizable (`WindowMinMaxButtonsHint`), ajuste exacto de capturas al ancho del *viewport* con reflow diferido en `resizeEvent` (eliminando la barra de desplazamiento horizontal en `QTextBrowser` manteniendo escalado responsivo en HTML5 de navegador), encabezado de marca TreeGov (Claro/Oscuro), bloques de aviso multipárrafo con colores semánticos derivados estrictamente de `PALETTES[theme]`, insignias semánticas (`BANKING`, `RESEARCH`, semáforo MRM) e iconos SVG reales sensibles al tema en barra de herramientas y cuerpo del manual.
+2. **Capturas multiclase ($K = 3$) y corrección de mapeo DTO multiclase (`scripts/capture_manual_screenshots.py`, `treegov/gui/_coordinator_dto_mappers.py`):** corrección quirúrgica en `build_gains_risks_dto` para leer `confusion_matrix` en modelos multiclase $K \ge 3$ (mostrando la matriz completa $3 \times 3$ con etiquetas reales en `Ganancias y Riesgos > Riesgos` sin alterar binarios); ampliación a **28 EN + 28 ES = 56 capturas PNG** añadiendo `27_multiclass_research_tree.png` y `28_multiclass_confusion_matrix.png` sobre `iris.csv` (`C&RT` Twoing en modo `RESEARCH`).
+3. **Manual bilingüe de 14 secciones, sincronización de copias empaquetadas y Addendum MCP (`docs/user_manual*.md`, `treegov/gui/resources/manual/user_manual*.md`, `README*.md`):** paridad exacta **`14 == 14` H2**, encabezados limpios orientados al analista, 97 iconos SVG reales por manual, fundamentos estadísticos con citas en línea para CHAID, Exhaustive CHAID, C&RT y QUEST, guía multiclase ($K \ge 3$), recorrido `RESEARCH`, tabla de umbrales MRM (`PSI`, `CSI`, Caída de Gini, Hosmer-Lemeshow, Brier, `unseen_policy`), preguntas frecuentes operativas, configuración completa MCP para **Claude Desktop**, **Claude Code**, **Antigravity** y **OpenCode** con aviso institucional de Tecnología y Seguridad de la Información, y bibliografía completa `26 + 4`.
+4. **Pruebas y verificación visual (`tests/test_packaging.py`, `tests/test_help_dialogs.py`, `tests/test_mrm_dialogs.py`):** aserciones actualizadas para 28 EN + 28 ES PNGs, `14 == 14` H2, paridad exacta de copias empaquetadas, cero enlaces rotos (figuras, iconos y logos), ventana maximizable/minimizable, cero barra horizontal a `1180×780`, callouts multipárrafo unificados, cero `$` crudos, cero `<script` y matriz de confusión multiclase $3 \times 3$.
+
+**Invariantes verificados**:
+- **Suite completa:** **`989 passed, 0 failed`** (`51` archivos de prueba, `$env:LOCALAPPDATA\venvs\treegov-311`, `QT_QPA_PLATFORM=offscreen`), incluyendo `tests/test_packaging.py` (`9/9`, salida `0`), `tests/test_scripts.py` (`6/6`, salida `0`) y `tests/test_help_dialogs.py` (`22/22` junto con `test_packaging.py`).
+- **Paridad, presupuestos e higiene:** `treegov.__version__ == "1.0.0rc11"`, `EN=1,643 == ES=1,643` (`0` duplicados), `45 == 45` herramientas MCP, `47` iconos SVG exactos, `workbench_shell.py = 542 <= 550`, `_shell_workspace.py = 455 <= 500`, `_shell_menus.py = 544 <= 545`, `28 EN + 28 ES = 56` PNGs en ubicación única, `14 == 14` H2 en manuales (`13 == 13` en `README*.md`), `0` enlaces rotos, `0` tokens prohibidos / Clean Room / plurales anglicados en ES, `0` `assert` en producción, `0` Qt en `treegov/core` y `treegov/mcp`, `0` hex inline en `user_manual_dialog.py`, `0` BOM / `0` CRLF.
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§48); `treegov/gui/user_manual_dialog.py`; `treegov/gui/_coordinator_dto_mappers.py`; `scripts/capture_manual_screenshots.py`; `docs/user_manual.md`; `docs/user_manual.es.md`; `README.md`; `README.es.md`; `tests/test_packaging.py`; `tests/test_help_dialogs.py`; `tests/test_mrm_dialogs.py`; `CHANGELOG.md`.
+
+---
+
+### 29/12/2026 — Enmienda `DEC-89`: Manual HTML5 Portable en Base64, Codificación DOI Brier (1950), Precisión Editorial MRM Alineada con Código y Paginación PDF (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos; cero nuevas dependencias en `pyproject.toml`; cero cambios en `treegov/core/` y `treegov/mcp/`).
+
+**Alcance:**
+1. **Exportador HTML5 100% portable, escape seguro de DOI y pulido tipográfico/PDF (`treegov/gui/user_manual_dialog.py`, `treegov/gui/help_dialogs.py`):** en modo autónomo (`standalone=True`), el logotipo TreeGov, las 28 capturas PNG y los iconos en línea se incrustan como URI base64 (`data:image/png;base64,...`) logrando **cero referencias `file:///` y cero rutas locales del sistema de archivos**; se corrige el escape de `<`/`>` (`%3C`/`%3E`) en `_sanitize_href` y la URL del DOI de Brier (1950) (`%3C0001:VOFEIT%3E`) conservando el texto visible legible; se actualizan las insignias de edición, `.manual-brand-logo`, HTML5 limpio sin `<a name=...>` ni `width="99%"` en modo autónomo, ritmo tipográfico aireado (`max-width: 880px`, `line-height: 1.72`) y paginación `@media print` de nivel editorial (`@page A4`, inicio de capítulo por H2 tras la Sección 1, `break-after: avoid`, `break-inside: avoid`, `thead { display: table-header-group; }`).
+2. **Alineación exacta con `treegov/core/validation.py` y precisión editorial MRM (`docs/user_manual*.md`, copias empaquetadas en `treegov/gui/resources/manual/`):** Sección 6 corregida al 100% (Hand & Till OvO por pares $M$, KS conservador de peor caso por pares simetrizados, Brier multiclase con factor $\frac{1}{2}$ y referencia climatológica, PR-AUC micro-average agrupado, curvas `roc_per_class` y Hosmer-Lemeshow exclusivamente binario); distinción precisa entre regularización bayesiana + piso CRE 32.4 (*PD estimada por segmento*) y calibración empírica; lenguaje regulatorio y de trazabilidad grado auditoría; tabla compacta de **Control documental**; precisiones sobre poda 1-SE (`holdout` vs. `cv_kfold`), convenciones de industria `PSI`/`CSI` (Siddiqi, 2006) y control de optimismo `WOE`/`logit`; y nueva **Sección 14 — Glosario de siglas** con paridad exacta **`15 == 15` H2** (Bibliografía en Sección 15).
+3. **Pruebas y verificación (`tests/test_help_dialogs.py`, `tests/test_packaging.py`):** aserciones para `15 == 15` H2, cero `file:///` y cero rutas locales en HTML autónomo, data URIs PNG base64, cero `<script`, `.manual-brand-logo`, `%3C0001:VOFEIT%3E` y reglas `@media print` (`@page`, `break-inside: avoid`, `break-after: avoid`, `table-header-group`).
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§49); `treegov/gui/user_manual_dialog.py`; `treegov/gui/help_dialogs.py`; `docs/user_manual.md`; `docs/user_manual.es.md`; `tests/test_help_dialogs.py`; `tests/test_packaging.py`; `CHANGELOG.md`.
+
+---
+
+### 29/12/2026 — Enmienda `DEC-90`: Pulido del Visor del Manual (Botón X Activo, Cajas de Código Uniformes, TOC Aireado Sincronizado + Scroll-Spy HTML Local), Explicaciones Profundas de Componentes y Eliminación de Marcadores `<var>` (`release/v1.0.0rc11`)
+
+**Estado**: ✅ Completado en rama **`release/v1.0.0rc11`** (sin `git add`/`commit`/`push`/`tag` automáticos; cero nuevas dependencias en `pyproject.toml`; cero cambios en `treegov/core/` y `treegov/mcp/`).
+
+**Alcance:**
+1. **Ventanas no modales con botón nativo `X` activo (`user_manual_dialog.py`, `champion_challenger_dialog.py`, `manual_override_dialog.py`):** incorporación de `Qt.WindowType.WindowSystemMenuHint` junto a `WindowMinMaxButtonsHint | WindowCloseButtonHint` en los diálogos no modales auditados y retiro del botón redundante `Cerrar` de la barra superior de `UserManualDialog`.
+2. **Bloques de código uniformes en Qt y TOC sincronizado + Scroll-Spy local (`user_manual_dialog.py`, `styles.qss`):** encapsulación de bloques de código en tarjeta `<table class="code-box">` para `QTextBrowser` (cero rayado por línea), panel TOC izquierdo aireado (`310px`, relleno QSS `5px 6px`, H2 en negrita de acento, H3 colapsados por defecto y sincronización viva con el scroll de lectura) y un único `<script>` local sin conexión (~30 líneas `IntersectionObserver` + respaldo de scroll, cero llamadas de red) en el HTML5 autónomo del manual (manteniendo estrictamente `Zero-JS` los informes HTML5 de cartera en `export_utils.py`).
+3. **Explicaciones analíticas profundas en Sección 9 y limpieza total de `<var>` / `<base_fp>` (`docs/user_manual*.md`, copias empaquetadas, `README*.md`, `docs/philosophy*.md`, `treegov/gui/i18n.py`, `22_dialog_univariate_export.png`):** expansión detallada de Resumen, Tabla de Ganancias (9 columnas y orden de entrenamiento), los 5 gráficos MRM (ejes X/Y y comparación explícita Ganancias acumuladas frente a ROC), Matriz de Clasificación Errónea y Visor de Datos; sustitución de todos los marcadores `<var>` / `<base_fp>` por redacción institucional por prefijos (`pd`, `node`, `bin`, `logit_pd`) con ejemplos concretos y recaptura bilingüe de `22_dialog_univariate_export.png`.
+4. **Adenda (`DEC-90` micro-pulido):** auto-desplazamiento al inicio (`scrollToTop()` + `scrollToItem`) en `UnivariateDialog.select_top_n(...)` para mostrar de inmediato las filas Top-N marcadas, y eliminación de guiones bajos finales en etiquetas de prefijos (`prefijo pd`, `prefijo p`, `prefijo node`, `prefijo bin`, `prefijo logit_pd`, `prefijo logit`) en `i18n.py`, documentación pública y captura `22` (EN/ES).
+5. **Adenda (`DEC-90` pulido de etiquetas UI):** eliminación de puntos suspensivos finales (`...` / `…`) en todos los elementos de menú, menús contextuales y botones de acción en `treegov/gui/i18n.py` (EN/ES), manuales bilingües sincronizados (`docs/user_manual*.md` y `treegov/gui/resources/manual/user_manual*.md`) y aserciones de pruebas, preservando exclusivamente marcadores de entrada, estados en progreso y notación lógica `IF…THEN`.
+
+**Referencias cruzadas**: `docs/design_decisions.md` (§50); `treegov/gui/user_manual_dialog.py`; `treegov/gui/champion_challenger_dialog.py`; `treegov/gui/manual_override_dialog.py`; `treegov/gui/resources/styles.qss`; `treegov/gui/i18n.py`; `docs/user_manual*.md`; `README*.md`; `docs/philosophy*.md`; `tests/test_help_dialogs.py`; `tests/test_packaging.py`; `CHANGELOG.md`.
+
+
+
 
 
 

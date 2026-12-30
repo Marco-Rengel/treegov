@@ -1,12 +1,10 @@
-"""Batch scoring de modelos TreeGov (Fase 6.0.a).
+"""Batch scoring and Champion-Challenger comparison for TreeGov models.
 
-El modulo aplica un ``TreeModel`` y su ``ImputationSpec`` congelado a un CSV
-por lotes. No reentrena ni reajusta la imputacion, conserva las columnas crudas
-y publica el CSV de salida de forma atomica.
-
-Nota de contrato: ``ImputationSpec`` contiene las reglas (medias y modas), pero
-no es un transformador. ``_apply_imputation`` reproduce sobre una copia el
-``transform`` de ``TrainOnlyImputer`` sin modificar el DTO ni crear otro ajuste.
+Applies a frozen ``TreeModel`` and its ``ImputationSpec`` to any supported
+Group 1 tabular input file in chunks (``.csv``, ``.csv.gz``, ``.tsv``,
+``.txt``, ``.xlsx``, ``.parquet``, ``.feather``) without retraining or
+refitting imputation, preserves raw input columns, and publishes atomic
+``.csv`` or ``.parquet`` output files (DEC-85).
 """
 
 from __future__ import annotations
@@ -20,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ._io_tabular import SUPPORTED_BATCH_OUTPUT_SUFFIXES, iter_tabular_chunks
 from .imputation import ImputationSpec, TrainOnlyImputer
 from .tree_builder import TreeModel
 from .types import PredictorType
@@ -34,10 +33,12 @@ __all__ = [
     "compare_champion_challenger",
 ]
 
+_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
+
 
 @dataclass(frozen=True)
 class ScoringBundle:
-    """Contexto inmutable necesario para reproducir el scoring de un modelo."""
+    """Immutable context required to reproduce scoring for a trained model."""
 
     model: TreeModel
     imputation: ImputationSpec
@@ -48,7 +49,7 @@ class ScoringBundle:
 
 @dataclass(frozen=True)
 class BatchScoreSummary:
-    """Resumen acotado de una ejecucion batch completada."""
+    """Bounded summary of a completed batch scoring execution."""
 
     input_path: str
     output_path: str
@@ -64,7 +65,7 @@ class BatchScoreSummary:
 
 @dataclass(frozen=True)
 class ChampionChallengerRequest:
-    """Peticion inmutable de comparacion sobre un dataset etiquetado."""
+    """Immutable request to compare two models on a labeled dataset."""
 
     champion: ScoringBundle
     challenger: ScoringBundle
@@ -77,7 +78,7 @@ class ChampionChallengerRequest:
 
 @dataclass(frozen=True)
 class ChampionChallengerResult:
-    """Metricas comparadas sobre la interseccion enrutable por ambos modelos."""
+    """Comparative metrics computed on the common routable intersection."""
 
     champion_fingerprint: str
     challenger_fingerprint: str
@@ -91,17 +92,39 @@ class ChampionChallengerResult:
 
 
 def _format_category(value: object) -> str:
-    """Representa una categoria como literal legible, no como tupla tecnica."""
+    """Represent a category as a readable literal rather than a NumPy scalar."""
     if isinstance(value, np.generic):
         value = value.item()
     return repr(value)
 
 
-def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:
-    """Devuelve el camino canonico raiz -> ``leaf_id`` en formato legible.
+def _sanitize_csv_formula_cell(value: object) -> object:
+    """Prefix non-numeric spreadsheet formula strings with a leading quote."""
+    if not isinstance(value, str) or not value:
+        return value
+    if value[0] in _FORMULA_PREFIXES:
+        try:
+            float(value)
+        except ValueError:
+            return f"'{value}"
+    return value
 
-    Los umbrales usan ``<=``/``>``, los bins CHAID usan intervalos ``(a, b]``
-    y los splits categoricos muestran solo el conjunto de la rama recorrida.
+
+def _sanitize_csv_chunk(df: pd.DataFrame) -> pd.DataFrame:
+    """Protect string/object columns in CSV output against formula injection."""
+    safe = df.copy()
+    for col in safe.columns:
+        series = safe[col]
+        if pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series):
+            safe[col] = series.map(_sanitize_csv_formula_cell)
+    return safe
+
+
+def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:
+    """Return the canonical root-to-leaf rule path in readable format.
+
+    Thresholds use ``<=``/``>``, CHAID bins use ``(a, b]`` intervals, and
+    categorical splits display only the set for the traversed branch.
     """
     parent_by_id: dict[int, int] = {}
     for node in model.nodes:
@@ -113,7 +136,7 @@ def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:
     while current != model.root_id:
         if current not in parent_by_id:
             raise ValueError(
-                f"[scoring] nodo {current} desconectado de la raiz {model.root_id}"
+                f"[scoring] node {current} is disconnected from root {model.root_id}"
             )
         current = parent_by_id[current]
         path_ids.append(current)
@@ -123,13 +146,13 @@ def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:
     for parent_id, child_id in zip(path_ids, path_ids[1:]):
         parent = model.nodes[parent_id]
         if parent.split is None:
-            raise ValueError(f"[scoring] nodo interno {parent_id} sin SplitConfig")
+            raise ValueError(f"[scoring] internal node {parent_id} has no SplitConfig")
         split = parent.split
         try:
             branch_index = parent.child_ids.index(child_id)
         except ValueError:
             raise ValueError(
-                f"[scoring] nodo {child_id} no es hijo de {parent_id}"
+                f"[scoring] node {child_id} is not a child of {parent_id}"
             ) from None
         predictor = split.predictor
 
@@ -141,17 +164,17 @@ def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:
                 conditions.append(f"{predictor} > {threshold}")
             else:
                 raise ValueError(
-                    f"[scoring] split umbral con rama invalida {branch_index}"
+                    f"[scoring] threshold split has invalid branch index {branch_index}"
                 )
             continue
 
         if split.bin_edges:
             if split.branches is None:
-                raise ValueError("[scoring] split con bin_edges sin branches")
+                raise ValueError("[scoring] split has bin_edges without branches")
             branch = split.branches[branch_index]
             bins = sorted(int(str(label).split("_", 1)[1]) for label in branch)
             if not bins:
-                raise ValueError("[scoring] rama CHAID sin bins")
+                raise ValueError("[scoring] CHAID branch has no bins")
             lo, hi = bins[0], bins[-1]
             edges = split.bin_edges
             if hi == len(edges):
@@ -174,7 +197,7 @@ def _generate_rule_path(model: TreeModel, leaf_id: int) -> str:
             continue
 
         raise ValueError(
-            f"[scoring] split de {predictor!r} sin umbral, bins ni categorias"
+            f"[scoring] split on {predictor!r} has no threshold, bins, or categories"
         )
 
     conditions.append(f"Hoja {int(leaf_id)}")
@@ -186,6 +209,104 @@ def _apply_imputation(spec: ImputationSpec, work_df: pd.DataFrame) -> pd.DataFra
     return TrainOnlyImputer.from_spec(spec).transform(work_df)
 
 
+def _score_chunk(
+    bundle: ScoringBundle,
+    chunk: pd.DataFrame,
+    *,
+    predictor_columns: tuple[str, ...],
+    unseen_policy: str,
+    include_rules: bool,
+    row_offset: int,
+    rule_cache: dict[int, str],
+    imputation_totals: dict[str, int],
+    parquet_types: bool,
+) -> tuple[pd.DataFrame, int, int, int]:
+    """Score a single chunk and return (scored_df, n_scored, n_excluded, n_fallback)."""
+    n_rows = len(chunk)
+    work_df = chunk.copy()
+    original_na = work_df.loc[:, predictor_columns].isna()
+    work_df = _apply_imputation(bundle.imputation, work_df)
+    imputed_mask = original_na & work_df.loc[:, predictor_columns].notna()
+    for col in predictor_columns:
+        imputation_totals[col] += int(imputed_mask[col].sum())
+
+    if unseen_policy == "majority":
+        base_assignment = predict_leaf_assignment(
+            bundle.model, work_df, unseen_policy="exclude"
+        )
+    else:
+        base_assignment = None
+    leaf_assignment = predict_leaf_assignment(
+        bundle.model, work_df, unseen_policy=unseen_policy
+    )
+    pd_vectors = predict_pd(
+        bundle.model, work_df, unseen_policy=unseen_policy
+    )
+
+    excluded_mask = leaf_assignment < 0
+    if base_assignment is None:
+        fallback_mask = np.zeros(n_rows, dtype=bool)
+    else:
+        fallback_mask = (base_assignment < 0) & ~excluded_mask
+
+    out = chunk.copy()
+    out["treegov_row_id"] = np.arange(
+        row_offset, row_offset + n_rows, dtype=np.int64
+    )
+    out["treegov_model_fingerprint"] = bundle.model.params_fingerprint
+    if parquet_types:
+        out["treegov_leaf_id"] = pd.array(
+            [int(lid) if lid >= 0 else pd.NA for lid in leaf_assignment],
+            dtype="Int64",
+        )
+    else:
+        out["treegov_leaf_id"] = [
+            int(leaf_id) if leaf_id >= 0 else "" for leaf_id in leaf_assignment
+        ]
+    out["treegov_pd"] = pd_vectors[:, 0]
+    out["treegov_pd_vector"] = [
+        ""
+        if np.isnan(pd_vec[0])
+        else json.dumps([float(x) for x in pd_vec])
+        for pd_vec in pd_vectors
+    ]
+
+    if include_rules:
+        rule_paths: list[str] = []
+        for leaf_id in leaf_assignment:
+            leaf_id = int(leaf_id)
+            if leaf_id < 0:
+                rule_paths.append("")
+                continue
+            if leaf_id not in rule_cache:
+                rule_cache[leaf_id] = _generate_rule_path(
+                    bundle.model, leaf_id
+                )
+            rule_paths.append(rule_cache[leaf_id])
+        out["treegov_rule_path"] = rule_paths
+    else:
+        out["treegov_rule_path"] = ""
+
+    statuses = np.full(n_rows, "SCORED", dtype=object)
+    statuses[excluded_mask] = "EXCLUDED_UNSEEN"
+    statuses[fallback_mask] = "MAJORITY_FALLBACK"
+    out["treegov_route_status"] = statuses
+    out["treegov_imputed_columns"] = [
+        json.dumps([
+            str(col)
+            for col, was_imputed in zip(predictor_columns, row_mask)
+            if bool(was_imputed)
+        ])
+        for row_mask in imputed_mask.to_numpy()
+    ]
+    return (
+        out,
+        int((~excluded_mask).sum()),
+        int(excluded_mask.sum()),
+        int(fallback_mask.sum()),
+    )
+
+
 def score_batch_to_csv(
     bundle: ScoringBundle,
     input_csv: str,
@@ -195,25 +316,32 @@ def score_batch_to_csv(
     chunksize: int = 50000,
     include_rules: bool = True,
 ) -> BatchScoreSummary:
-    """Puntua ``input_csv`` por lotes y publica atomicamente ``output_csv``.
+    """Score a Group 1 tabular input file in chunks and atomically publish CSV or Parquet.
 
-    ``scored_rows`` incluye las filas enviadas a la hoja mayoritaria;
-    ``majority_fallback_rows`` identifica ese subconjunto. Por tanto,
+    ``scored_rows`` includes rows routed to the majority fallback leaf;
+    ``majority_fallback_rows`` identifies that subset. Therefore,
     ``total_rows == scored_rows + excluded_rows``.
     """
     if unseen_policy not in ("error", "majority", "exclude"):
-        raise ValueError(f"[scoring] unseen_policy invalida: {unseen_policy!r}")
+        raise ValueError(f"[scoring] invalid unseen_policy: {unseen_policy!r}")
     if not isinstance(chunksize, int) or isinstance(chunksize, bool) or chunksize <= 0:
-        raise ValueError("[scoring] chunksize debe ser un entero positivo")
+        raise ValueError("[scoring] chunksize must be a positive integer")
 
     input_path = Path(input_csv)
     output_path = Path(output_csv)
+    out_suffix = output_path.suffix.lower()
+    if out_suffix not in SUPPORTED_BATCH_OUTPUT_SUFFIXES:
+        supported_out = ", ".join(SUPPORTED_BATCH_OUTPUT_SUFFIXES)
+        raise ValueError(
+            f"[scoring] unsupported output format {out_suffix!r} "
+            f"(supported: {supported_out})"
+        )
     if input_path.resolve() == output_path.resolve():
-        raise ValueError("[scoring] input_csv y output_csv deben ser archivos distintos")
+        raise ValueError("[scoring] input and output paths must be distinct files")
     if os.path.exists(output_csv):
         raise FileExistsError(
-            f"[scoring] El archivo de salida ya existe: {output_csv}. "
-            "Elimínelo o use otra ruta."
+            f"[scoring] output file already exists: {output_csv}. "
+            "Remove it or choose another destination."
         )
 
     predictor_columns = tuple(col for col, _ in bundle.predictor_spec)
@@ -229,137 +357,143 @@ def score_batch_to_csv(
         "treegov_imputed_columns",
     }
 
+    str_mode_dtypes = {
+        col: str
+        for col, fill in bundle.imputation.modes.items()
+        if isinstance(fill, str)
+    }
+
     total_rows = 0
     scored_rows = 0
     excluded_rows = 0
     majority_fallback_rows = 0
     first_chunk = True
     tmp_path: str | None = None
-    reader = None
     rule_cache: dict[int, str] = {}
+    is_parquet = out_suffix == ".parquet"
 
-    try:
-        with tempfile.NamedTemporaryFile(
-            delete=False,
-            mode="w",
-            newline="",
+    if is_parquet:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        pq_writer = None
+        fd, tmp_path = tempfile.mkstemp(
             suffix=".tmp",
             dir=str(output_path.parent),
-            encoding="utf-8",
-        ) as tmp_file:
-            tmp_path = tmp_file.name
-            str_mode_dtypes = {
-                col: str
-                for col, fill in bundle.imputation.modes.items()
-                if isinstance(fill, str)
-            }
-            reader = pd.read_csv(
+        )
+        os.close(fd)
+        try:
+            for chunk in iter_tabular_chunks(
                 input_csv,
                 chunksize=chunksize,
                 dtype=str_mode_dtypes or None,
-            )
-            for chunk in reader:
+            ):
                 if first_chunk:
                     collisions = reserved_columns.intersection(chunk.columns)
                     if collisions:
                         raise ValueError(
-                            "[scoring] columnas reservadas presentes en input_csv: "
+                            "[scoring] reserved columns present in input file: "
                             f"{sorted(collisions)!r}"
                         )
-
                 missing = [col for col in predictor_columns if col not in chunk.columns]
                 if missing:
                     raise ValueError(
-                        f"[scoring] columnas predictoras ausentes: {missing!r}"
+                        f"[scoring] missing predictor columns: {missing!r}"
                     )
 
-                n_rows = len(chunk)
-                work_df = chunk.copy()
-                original_na = work_df.loc[:, predictor_columns].isna()
-                work_df = _apply_imputation(bundle.imputation, work_df)
-                imputed_mask = original_na & work_df.loc[:, predictor_columns].notna()
-                for col in predictor_columns:
-                    imputation_totals[col] += int(imputed_mask[col].sum())
-
-                if unseen_policy == "majority":
-                    base_assignment = predict_leaf_assignment(
-                        bundle.model, work_df, unseen_policy="exclude"
-                    )
-                else:
-                    base_assignment = None
-                leaf_assignment = predict_leaf_assignment(
-                    bundle.model, work_df, unseen_policy=unseen_policy
+                out, n_sc, n_ex, n_fb = _score_chunk(
+                    bundle,
+                    chunk,
+                    predictor_columns=predictor_columns,
+                    unseen_policy=unseen_policy,
+                    include_rules=include_rules,
+                    row_offset=total_rows,
+                    rule_cache=rule_cache,
+                    imputation_totals=imputation_totals,
+                    parquet_types=True,
                 )
-                pd_vectors = predict_pd(
-                    bundle.model, work_df, unseen_policy=unseen_policy
-                )
+                table = pa.Table.from_pandas(out, preserve_index=False)
+                if pq_writer is None:
+                    pq_writer = pq.ParquetWriter(tmp_path, table.schema)
+                elif table.schema != pq_writer.schema:
+                    table = table.cast(pq_writer.schema)
+                pq_writer.write_table(table)
 
-                excluded_mask = leaf_assignment < 0
-                if base_assignment is None:
-                    fallback_mask = np.zeros(n_rows, dtype=bool)
-                else:
-                    fallback_mask = (base_assignment < 0) & ~excluded_mask
-
-                out = chunk.copy()
-                out["treegov_row_id"] = np.arange(
-                    total_rows, total_rows + n_rows, dtype=np.int64
-                )
-                out["treegov_model_fingerprint"] = bundle.model.params_fingerprint
-                out["treegov_leaf_id"] = [
-                    int(leaf_id) if leaf_id >= 0 else "" for leaf_id in leaf_assignment
-                ]
-                out["treegov_pd"] = pd_vectors[:, 0]
-                out["treegov_pd_vector"] = [
-                    ""
-                    if np.isnan(pd_vec[0])
-                    else json.dumps([float(x) for x in pd_vec])
-                    for pd_vec in pd_vectors
-                ]
-
-                if include_rules:
-                    rule_paths: list[str] = []
-                    for leaf_id in leaf_assignment:
-                        leaf_id = int(leaf_id)
-                        if leaf_id < 0:
-                            rule_paths.append("")
-                            continue
-                        if leaf_id not in rule_cache:
-                            rule_cache[leaf_id] = _generate_rule_path(
-                                bundle.model, leaf_id
-                            )
-                        rule_paths.append(rule_cache[leaf_id])
-                    out["treegov_rule_path"] = rule_paths
-                else:
-                    out["treegov_rule_path"] = ""
-
-                statuses = np.full(n_rows, "SCORED", dtype=object)
-                statuses[excluded_mask] = "EXCLUDED_UNSEEN"
-                statuses[fallback_mask] = "MAJORITY_FALLBACK"
-                out["treegov_route_status"] = statuses
-                out["treegov_imputed_columns"] = [
-                    json.dumps([
-                        str(col)
-                        for col, was_imputed in zip(predictor_columns, row_mask)
-                        if bool(was_imputed)
-                    ])
-                    for row_mask in imputed_mask.to_numpy()
-                ]
-
-                out.to_csv(tmp_file, header=first_chunk, index=False)
                 first_chunk = False
-                total_rows += n_rows
-                scored_rows += int((~excluded_mask).sum())
-                excluded_rows += int(excluded_mask.sum())
-                majority_fallback_rows += int(fallback_mask.sum())
-            reader.close()
+                total_rows += len(chunk)
+                scored_rows += n_sc
+                excluded_rows += n_ex
+                majority_fallback_rows += n_fb
 
-        os.replace(tmp_path, output_csv)
-    except BaseException:
-        if reader is not None:
-            reader.close()
-        if tmp_path is not None and os.path.exists(tmp_path):
-            os.remove(tmp_path)
-        raise
+            if pq_writer is not None:
+                pq_writer.close()
+                pq_writer = None
+            else:
+                pq.write_table(pa.table({}), tmp_path)
+
+            os.replace(tmp_path, output_csv)
+        except BaseException:
+            if pq_writer is not None:
+                pq_writer.close()
+            if tmp_path is not None and os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            raise
+    else:
+        try:
+            with tempfile.NamedTemporaryFile(
+                delete=False,
+                mode="w",
+                newline="",
+                suffix=".tmp",
+                dir=str(output_path.parent),
+                encoding="utf-8",
+            ) as tmp_file:
+                tmp_path = tmp_file.name
+                for chunk in iter_tabular_chunks(
+                    input_csv,
+                    chunksize=chunksize,
+                    dtype=str_mode_dtypes or None,
+                ):
+                    if first_chunk:
+                        collisions = reserved_columns.intersection(chunk.columns)
+                        if collisions:
+                            raise ValueError(
+                                "[scoring] reserved columns present in input file: "
+                                f"{sorted(collisions)!r}"
+                            )
+                    missing = [
+                        col for col in predictor_columns if col not in chunk.columns
+                    ]
+                    if missing:
+                        raise ValueError(
+                            f"[scoring] missing predictor columns: {missing!r}"
+                        )
+
+                    out, n_sc, n_ex, n_fb = _score_chunk(
+                        bundle,
+                        chunk,
+                        predictor_columns=predictor_columns,
+                        unseen_policy=unseen_policy,
+                        include_rules=include_rules,
+                        row_offset=total_rows,
+                        rule_cache=rule_cache,
+                        imputation_totals=imputation_totals,
+                        parquet_types=False,
+                    )
+                    _sanitize_csv_chunk(out).to_csv(
+                        tmp_file, header=first_chunk, index=False
+                    )
+                    first_chunk = False
+                    total_rows += len(chunk)
+                    scored_rows += n_sc
+                    excluded_rows += n_ex
+                    majority_fallback_rows += n_fb
+
+            os.replace(tmp_path, output_csv)
+        except BaseException:
+            if tmp_path is not None and os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            raise
 
     return BatchScoreSummary(
         input_path=str(input_csv),
@@ -380,40 +514,41 @@ def score_batch_to_csv(
 def compare_champion_challenger(
     req: ChampionChallengerRequest,
 ) -> ChampionChallengerResult:
-    """Compara campeon y retador sobre exactamente las mismas filas.
+    """Compare champion and challenger models on the exact same cohort rows.
 
-    Cada modelo aplica su propia imputacion congelada. Las coberturas se miden
-    sobre toda la cohorte; las metricas, solo sobre la interseccion enrutable.
+    Each model applies its own frozen imputation. Coverage is measured across
+    the full cohort; discrimination and calibration metrics are computed on the
+    common routable intersection.
     """
     if req.target not in req.dataset.columns:
-        raise ValueError(f"[scoring] target ausente en dataset: {req.target!r}")
+        raise ValueError(f"[scoring] missing target column in dataset: {req.target!r}")
 
     champ = req.champion
     chall = req.challenger
     y_original = req.dataset[req.target]
     if y_original.isna().any():
-        raise ValueError("[scoring] target con NaN en Champion-Challenger")
+        raise ValueError("[scoring] target contains NaN in Champion-Challenger")
 
     observed_classes = set(pd.unique(y_original))
     for role, bundle in (("champion", champ), ("challenger", chall)):
         if observed_classes != set(bundle.target_classes):
             raise ValueError(
-                f"[scoring] clases del target no coinciden con {role}: "
+                f"[scoring] target classes do not match {role}: "
                 f"{sorted(observed_classes)!r} vs "
                 f"{sorted(bundle.target_classes)!r}"
             )
     if champ.target_class != chall.target_class:
         raise ValueError(
-            "[scoring] champion y challenger tienen clases de interes distintas"
+            "[scoring] champion and challenger have different target_class values"
         )
     if champ.target_class not in champ.target_classes:
-        raise ValueError("[scoring] target_class fuera de target_classes")
+        raise ValueError("[scoring] target_class is outside target_classes")
 
     X = req.dataset.drop(columns=[req.target])
     if req.weight_col is not None:
         if req.weight_col not in req.dataset.columns:
             raise ValueError(
-                f"[scoring] weight_col ausente en dataset: {req.weight_col!r}"
+                f"[scoring] missing weight_col in dataset: {req.weight_col!r}"
             )
         w = req.dataset[req.weight_col].to_numpy(dtype=float)
     else:
@@ -439,7 +574,7 @@ def compare_champion_challenger(
     n_common = int(valid_mask.sum())
     if n_common == 0:
         raise ValueError(
-            "[scoring] no hay filas enrutables por champion y challenger"
+            "[scoring] no rows are routable by both champion and challenger"
         )
 
     X_champ_valid = X_champ.loc[valid_mask]
@@ -457,8 +592,8 @@ def compare_champion_challenger(
     if n_classes == 2:
         pd_champ_use = pd_champ[:, 0]
         pd_chall_use = pd_chall[:, 0]
-        # La API binaria de compute_oos_metrics espera 1 para la clase de
-        # interes; el orden canonico la ubica en el indice 0.
+        # Binary compute_oos_metrics expects 1 for the target class of interest;
+        # canonical ordering places it at index 0.
         y_eval = (y_valid == 0).astype(int)
     else:
         pd_champ_use = pd_champ

@@ -123,8 +123,8 @@ class ManualOverrideDialog(QDialog):
         self.setObjectName("manualOverrideDialogV2")
         self.setWindowFlags(
             Qt.WindowType.Window
-            | Qt.WindowType.WindowMinimizeButtonHint
-            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowSystemMenuHint
+            | Qt.WindowType.WindowMinMaxButtonsHint
             | Qt.WindowType.WindowCloseButtonHint
         )
         self.setModal(False)

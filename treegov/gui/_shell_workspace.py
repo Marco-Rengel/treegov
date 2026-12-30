@@ -13,6 +13,7 @@ Architectural contract (docs/8.0.b sections 3.1-3.3, docs/8.0.d, BR-04):
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from PySide6.QtCore import QSize, Qt
@@ -40,6 +41,12 @@ from treegov.gui.view_models import (
 __all__ = ["DockTitleLabel", "ShellWorkspace"]
 
 _DEFAULT_THEME: str = available_themes()[0]
+_DEFAULT_TREE_NAME_RE = re.compile(r"^(?:Tree|Árbol)\s+(\d+)$")
+
+
+def _localize_default_tree_name(name: str) -> str:
+    match = _DEFAULT_TREE_NAME_RE.match(name.strip())
+    return tr("default_tree_name_fmt").format(n=int(match.group(1))) if match else name
 
 _PILL_KEY_BY_MODE: dict[str, str] = {
     "BANKING": "gov_pill_banking",
@@ -320,10 +327,11 @@ class ShellWorkspace:
             bmap = {"BANKING": "gov_badge_banking", "RESEARCH": "gov_badge_research"}
             for dto in summaries:
                 badge = tr(bmap.get(dto.governance_mode, "gov_badge_custom"))
+                disp_name = _localize_default_tree_name(dto.name)
                 idx = self._tree_tabs.addTab(
-                    QWidget(), _qt_label(f"{dto.name} [{badge}]{' *' if dto.is_dirty else ''}")
+                    QWidget(), _qt_label(f"{disp_name} [{badge}]{' *' if dto.is_dirty else ''}")
                 )
-                self._tree_tabs.setTabToolTip(idx, f"{dto.name} ({dto.governance_mode})")
+                self._tree_tabs.setTabToolTip(idx, f"{disp_name} ({dto.governance_mode})")
                 self._tab_tree_ids.append(dto.tree_id)
             if active_id in self._tab_tree_ids:
                 self._tree_tabs.setCurrentIndex(self._tab_tree_ids.index(active_id))

@@ -14,6 +14,7 @@ Architectural contract (docs/8.0.b section 3.1-3.2, docs/8.0.c section 7.1):
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QModelIndex, QPoint, QSize, Qt, Signal
@@ -55,6 +56,15 @@ __all__ = [
 _DEFAULT_THEME: str = available_themes()[0]
 _MAX_TREE_NAME_LEN: int = 120
 _UNSET: object = object()
+_DEFAULT_TREE_NAME_RE = re.compile(r"^(?:Tree|Árbol)\s+(\d+)$")
+
+
+def _localize_default_tree_name(name: str) -> str:
+    """Re-localize default generic tree titles (Tree N <-> Árbol N) to active language."""
+    match = _DEFAULT_TREE_NAME_RE.match(name.strip())
+    if match is None:
+        return name
+    return tr("default_tree_name_fmt").format(n=int(match.group(1)))
 
 TREE_ID_ROLE: int = int(Qt.ItemDataRole.UserRole) + 1
 TREE_NAME_ROLE: int = int(Qt.ItemDataRole.UserRole) + 2
@@ -473,8 +483,9 @@ class ProjectExplorerWidget(QWidget):
             for dto in self._trees:
                 badge = self._badge_text(dto.governance_mode)
                 is_trained = _is_trained_summary(dto)
+                disp_name = _localize_default_tree_name(dto.name)
                 display_label = _format_tree_display(
-                    dto.name,
+                    disp_name,
                     dto.governance_mode,
                     dto.engine,
                     is_trained=is_trained,
@@ -482,7 +493,7 @@ class ProjectExplorerWidget(QWidget):
                 name_item = QStandardItem(display_label)
                 name_item.setEditable(True)
                 name_item.setData(dto.tree_id, TREE_ID_ROLE)
-                name_item.setData(dto.name, TREE_NAME_ROLE)
+                name_item.setData(disp_name, TREE_NAME_ROLE)
                 name_item.setData(dto.governance_mode, GOV_MODE_ROLE)
                 name_item.setData(dto.engine, TREE_ENGINE_ROLE)
                 name_item.setData(is_trained, TREE_TRAINED_ROLE)
@@ -494,7 +505,7 @@ class ProjectExplorerWidget(QWidget):
                     if is_trained
                     else tr("explorer_status_untrained")
                 )
-                name_item.setToolTip(f"{dto.name} ({tip_detail})")
+                name_item.setToolTip(f"{disp_name} ({tip_detail})")
 
                 badge_item = QStandardItem(badge)
                 badge_item.setEditable(False)

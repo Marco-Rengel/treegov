@@ -134,7 +134,7 @@ def test_tr_term_custom_no_longer_raises_keyerror():
     assert tr_term("menu_validation", "CUSTOM", lang="en") == "Analysis (Non-reg.)"
     assert tr_term("menu_validation", "CUSTOM", lang="es") == "Análisis (No reg.)"
     assert tr_term("act_audit_trail", "RESEARCH", lang="en") == (
-        "Edit History (Manual Edits)..."
+        "Edit History (Manual Edits)"
     )
 
 

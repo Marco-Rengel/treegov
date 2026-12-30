@@ -291,7 +291,7 @@ class NodeItem(QGraphicsItem):
 
     def header_text(self) -> str:
         """Build centered header band caption with tri-state and override markers."""
-        base = f"Node {self._node.node_id}"
+        base = tr("node_card_title_fmt").format(id=self._node.node_id)
         markers: list[str] = []
         if self._node.is_leaf and self._mode == "CUSTOM":
             markers.append("⚠")
@@ -455,7 +455,7 @@ class NodeItem(QGraphicsItem):
         painter.drawText(
             QRectF(7.0, col_hdr_y, 105.0, col_hdr_h),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            "Category",
+            tr("node_card_col_category"),
         )
         painter.drawText(
             QRectF(114.0, col_hdr_y, 48.0, col_hdr_h),
