@@ -112,7 +112,7 @@ Every stage of the modeling lifecycle produces deterministic, verifiable evidenc
 
 **Conceived for Banking, Built for Multiple Disciplines.** Although TreeGov was conceived for regulated credit risk, it is **not exclusive to banking**. Its explicit two-mode contract (`BANKING` vs. `RESEARCH`) lets quantitative specialists across six applied disciplines work with the same classical white-box decision-tree methodology without banking jargon where regulation does not apply:
 
-1. **Banking, Credit Risk & Insurance (`BANKING`):** credit scoring, origination, collections, risk-based pricing, actuarial loss and claims segmentation, fraud screening, and independent MRM validation.
+1. **Banking, Credit Bureaus, Credit Risk & Insurance (`BANKING`):** credit scoring, bureau score development, origination, collections, risk-based pricing, actuarial loss and claims segmentation, fraud screening, and independent MRM validation.
 2. **Health, Biostatistics & Epidemiology (`RESEARCH`):** clinical patient stratification, multiclass diagnosis, prognosis, epidemiological risk factors, and interpretable triage.
 3. **Applied Economics, Social Sciences & Complex Surveys (`RESEARCH`):** socioeconomic studies, demography, public policy, and survey analysis with expansion weights (Kish / Heeringa).
 4. **Marketing & Market Research (`RESEARCH`):** customer segmentation, purchase propensity, churn and retention modeling, and response profiling.

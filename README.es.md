@@ -112,7 +112,7 @@ Cada etapa del ciclo de vida del modelo genera evidencia determinista y verifica
 
 **Concebido para la banca, construido para múltiples disciplinas.** Aunque TreeGov nació para el riesgo de crédito regulado, **no es exclusivo de la banca**. Su contrato explícito de dos modos (`BANKING` frente a `RESEARCH`) permite que especialistas cuantitativos de seis disciplinas aplicadas trabajen con la misma metodología clásica de árboles de decisión de caja blanca sin jerga bancaria donde la regulación no aplica:
 
-1. **Banca, riesgo de crédito y seguros (`BANKING`):** *credit scoring*, originación, cobranza, fijación de precios basada en riesgo, segmentación actuarial de siniestralidad y pérdidas, detección de fraude y validación independiente MRM.
+1. **Banca, burós de crédito, riesgo de crédito y seguros (`BANKING`):** *credit scoring*, desarrollo de puntajes de buró, originación, cobranza, fijación de precios basada en riesgo, segmentación actuarial de siniestralidad y pérdidas, detección de fraude y validación independiente MRM.
 2. **Salud, bioestadística y epidemiología (`RESEARCH`):** estratificación clínica de pacientes, diagnóstico multiclase, pronóstico, factores de riesgo epidemiológico y triaje interpretable.
 3. **Economía aplicada, ciencias sociales y encuestas complejas (`RESEARCH`):** estudios socioeconómicos, demografía, política pública y análisis de encuestas con factores de expansión (Kish / Heeringa).
 4. **Mercadotecnia e investigación de mercados (`RESEARCH`):** segmentación de clientes, propensión de compra, modelado de abandono y retención, y perfilamiento de respuesta.

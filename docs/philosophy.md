@@ -12,22 +12,22 @@ A generation of quantitative practitioners relied on classic visual decision-tre
 
 ## The Differentiator
 
-Governance is not an add-on bolted on after training. It is the starting point:
+TreeGov's defining value-add is that it does not stop at reimplementing classical peer-reviewed statistics (`26` primary academic references): it embeds `4` international regulatory standards (**SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, **EBA/GL/2017/16**, and **IFRS 9**) directly into the mathematical estimates, governance controls, and audit trail from design time, bridging the gap between academic white-box statistics and regulated banking and credit-bureau requirements. Governance is not an add-on bolted on after training — it is the starting point:
 
 - **Immutable model specification and SHA-256 fingerprint:** verifiable, reproducible evidence across hyperparameters, population filters, governance mode, and manual overrides.
 - **Transactional audit logging:** end-to-end traceability of every analytical step.
-- **White-box mathematics:** explicit, peer-reviewed, and hand-verifiable formulas.
+- **White-box mathematics with embedded regulatory standards:** explicit, peer-reviewed, and hand-verifiable formulas unified natively with prudential MRM controls.
 - **Interpreter-level exclusion of black-box libraries:** mathematical transparency enforced by design.
 
 ## Technological Independence
 
-TreeGov is a modern **Clean-Room** mathematical reimplementation derived exclusively from peer-reviewed academic literature (Kass, 1980; Biggs et al., 1991; Breiman et al., 1984; Loh & Shih, 1997) and the documented methodology of classic visual decision-tree workstations. All of its statistical logic is white-box, guaranteeing algorithmic independence and maximum auditability: no third-party machine learning wrappers, no opaque heuristics, and every formula explicit and traceable to its primary bibliographic source (`docs/design_decisions.md` §0.5).
+TreeGov is a modern **Clean-Room** mathematical reimplementation derived exclusively from peer-reviewed academic literature (`26` primary references, including Kass, 1980; Biggs et al., 1991; Breiman et al., 1984; Loh & Shih, 1997) and the documented methodology of classic visual decision-tree workstations, enriched natively from design time with `4` international regulatory standards (**SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, **EBA/GL/2017/16**, and **IFRS 9**). All of its statistical logic is white-box, guaranteeing algorithmic independence and maximum auditability: no third-party machine learning wrappers, no opaque heuristics, and every formula and prudential control explicit and traceable to its primary academic or regulatory source (`docs/design_decisions.md` §0.5).
 
 ## Who It Serves & Applied Disciplines
 
 **Conceived for Banking, Built for Multiple Disciplines.** Although TreeGov was conceived for regulated credit risk, it is **not exclusive to banking**. It serves credit-risk analysts, econometricians, actuaries, biostatisticians, applied statisticians, applied data scientists, researchers, and independent MRM validators across six applied disciplines:
 
-1. **Banking, Credit Risk & Insurance (`BANKING`):** credit scoring, origination, collections, risk-based pricing, actuarial loss and claims segmentation, fraud screening, and independent MRM validation.
+1. **Banking, Credit Bureaus, Credit Risk & Insurance (`BANKING`):** credit scoring, bureau score development, origination, collections, risk-based pricing, actuarial loss and claims segmentation, fraud screening, and independent MRM validation.
 2. **Health, Biostatistics & Epidemiology (`RESEARCH`):** clinical patient stratification, multiclass diagnosis, prognosis, epidemiological risk factors, and interpretable triage.
 3. **Applied Economics, Social Sciences & Complex Surveys (`RESEARCH`):** socioeconomic studies, demography, public policy, and survey analysis with expansion weights (Kish / Heeringa).
 4. **Marketing & Market Research (`RESEARCH`):** customer segmentation, purchase propensity, churn and retention modeling, and response profiling.
@@ -49,7 +49,7 @@ TreeGov competes on statistical transparency, methodological rigor, and regulato
 
 Governance modes in TreeGov are not cosmetic themes; they are explicit epistemological contracts enforced by the analytical engine and stamped cryptographically onto every model, table, and export across all six applied disciplines:
 
-- **`BANKING` (Prudential Default — Banking, Credit Risk & Insurance):** Enforces Jeffreys Bayesian smoothing and the BCBS CRE 32.4 non-sovereign PD floor ($\ge 0.05\%$), mandates a regulatory category and written justification ($\ge 10$ characters) for every manual branch override, enables banking-specific reference workflows such as single-period IFRS 9 ECL, and applies relative-to-root risk coloring. Validators gain a structural guarantee that unfloored or unsmoothed trees cannot slip silently into regulated credit-risk governance.
+- **`BANKING` (Prudential Default — Banking, Credit Bureaus, Credit Risk & Insurance):** Enforces Jeffreys Bayesian smoothing and the BCBS CRE 32.4 non-sovereign PD floor ($\ge 0.05\%$), mandates a regulatory category and written justification ($\ge 10$ characters) for every manual branch override, enables banking-specific reference workflows such as single-period IFRS 9 ECL, and applies relative-to-root risk coloring. Validators gain a structural guarantee that unfloored or unsmoothed trees cannot slip silently into regulated credit-risk governance.
 - **`RESEARCH` (Pure Statistical Mode — Health, Economics, Marketing, Biology, Engineering & Academia):** Emits raw empirical probabilities ($k/n$) with zero Bayesian smoothing and zero prudential floor, switches labels across the workbench to domain-neutral statistical terminology, hides credit-risk traffic lights, and renders uniform neutral node styling. Researchers work directly on unmodified empirical frequencies without fighting banking jargon or prudential adjustments.
 
 This explicit two-mode contract prevents the two classic failure modes of dual-purpose analytical tools: a financial institution inadvertently deploying an unfloored statistical prototype, or a scientist unknowingly reporting Bayesian-smoothed and floored rates as raw empirical frequencies.
@@ -91,7 +91,7 @@ Practical confidentiality obligations remain explicit: `DEBUG` logs, exported HT
 These principles translate into four concrete, verifiable guarantees:
 
 - **Strict separation of calculation and interface:** Mathematical computation is completely isolated from the visual workbench and programmatic adapters, guaranteeing identical numerical outputs in the Desktop Workbench, Python, and local MCP workflows.
-- **Verified white-box mathematics:** Every statistical routine is cited to its primary publication (Kass 1980, Breiman et al. 1984, Loh & Shih 1997, Cochran 1954, Kish 1965, Chan, Golub & LeVeque 1983, Hosmer, Lemeshow & Sturdivant 2013), while an interpreter-level safeguard blocks `12` black-box machine learning libraries across the platform.
+- **Verified white-box mathematics with native regulatory alignment:** Every statistical routine is cited to its primary publication (`26` academic references, including Kass 1980, Breiman et al. 1984, Loh & Shih 1997, Cochran 1954, Kish 1965, Chan, Golub & LeVeque 1983, Hosmer, Lemeshow & Sturdivant 2013) and coupled directly with `4` international regulatory standards (**SR 11-7 / OCC 2011-12**, **BCBS CRE 32.4**, **EBA/GL/2017/16**, and **IFRS 9**) inside the estimates, governance controls, and audit trail, while an interpreter-level safeguard blocks `12` black-box machine learning libraries across the platform.
 - **End-to-end governance & reproducibility:** Immutable specifications, SHA-256 fingerprints, training-only imputation, active costs and class priors, automated Breiman 1-SE pruning, reversible node-level editing with manual-override audit trails, and `.tgproj` project persistence preserve full reproducibility without retraining.
 - **Explicit bimodal validation:** Strict `BANKING` vs. `RESEARCH` contracts, Holdout and $K$-Fold cross-validation, and non-dismissible MRM warnings on unpartitioned exploratory runs ensure rigorous inference across banking, health, economics, marketing, biology, engineering, and academia.
 
