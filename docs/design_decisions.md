@@ -3633,3 +3633,78 @@ node shading, single-click cost/prior editors, executive `AboutTreeGovDialog`), 
 **References.** `treegov/gui/user_manual_dialog.py`; `treegov/gui/champion_challenger_dialog.py`; `treegov/gui/manual_override_dialog.py`; `treegov/gui/resources/styles.qss`; `treegov/gui/i18n.py`; `docs/user_manual.md`; `docs/user_manual.es.md`; `README.md`; `README.es.md`; `docs/philosophy.md`; `docs/philosophy.es.md`; `tests/test_help_dialogs.py`; `tests/test_packaging.py`; `docs/audit_log.md`; `CHANGELOG.md`.
 
 *(Updated on 29/12/2026 to add §50 — Amendment `DEC-90` (`release/v1.0.0rc11`, manual viewer polish with active Close X, smooth Qt code boxes, airy synced TOC + local HTML Scroll-Spy, deep Section 9 explanations, and removal of `<var>` placeholders).)*
+
+---
+
+## §51. Amendment `DEC-91` — Block A (`DEC-91A`): Mathematical, Statistical & MRM Audit Remediation
+
+**Date:** 30/12/2026 (`fix/pre-v1-audit-dec91`, **zero new dependencies**, **100% backward-compatible** for unweighted datasets `weights=None` or uniform weights $w_i \equiv c$).
+
+**Context.** An independent Pre-v1.0.0 quantitative and MRM audit identified 13 verified findings across `treegov/core/` spanning weight scale-invariance, multiclass simplex projection, small-weight calibration, direct-API cost/prior consistency, numerical stability, defensive validation, and cross-validated root-tree pruning.
+
+**Decisions (`DEC-91A`).** Remediate all 13 verified findings while preserving bit-for-bit or machine-precision parity on unweighted and uniform-weight datasets:
+
+1. **`AUD-13` (HIGH — Scale-Invariant Jeffreys Smoothing with Kish $n_{\text{eff}}$, `tree_builder.py`):**
+   - When `apply_jeffreys=True` and `weights=None`, retain exact `(counts + 0.5) / (n + 0.5 * K)`.
+   - When `weights is not None`, compute weighted empirical proportions `p_w = w_counts / w_sum` and Kish effective sample size $n_{\text{eff}} = W^2 / \sum_{i \in t} w_i^2$, then set `pd_jeffreys[c] = (n_eff * p_w[c] + 0.5) / (n_eff + 0.5 * K)`.
+   - Guarantees strict invariance under positive weight rescaling $w \mapsto c \cdot w$ and exact reduction to `(counts + 0.5) / (n + 0.5 * K)` under uniform weights $w_i \equiv c$.
+2. **`AUD-14` (MEDIUM — Exact Multiclass `pd_floor` Simplex Projection + `pd_floor < 1/K` Guard, `tree_builder.py`):**
+   - Validate `pd_floor < 1.0 / K` once $K$ is known in `TreeBuilder.prepare`, raising `ValueError` when infeasible (`pd_floor >= 1.0 / K`).
+   - For $K \ge 3$ with `pd_floor is not None`, replace naive clip-and-renormalize with exact iterative water-filling projection onto the lower-bounded simplex $\{\,p \in \Delta^{K-1} : p_c \ge \text{pd\_floor}\,\}$: pin components $\le \text{pd\_floor}$ to `pd_floor` and rescale only free components to sum to $1 - n_{\text{pinned}} \cdot \text{pd\_floor}$, converging in at most $K$ iterations with $\min(p) \ge \text{pd\_floor}$ and $|\sum p - 1| \le 10^{-12}$.
+3. **`AUD-17` (MEDIUM — Weighted Hosmer-Lemeshow with Small Group Weights `< 1e-6`, `validation.py`):**
+   - Use true group weight mass `n_g_w = float(sub_w.sum())` (skipping a group only if `n_g_w <= 0.0`) instead of `max(float(sub_w.sum()), _HL_EPS)`. Reserve `_HL_EPS = 1e-6` strictly for clipping $\pi_g$ into `[1e-6, 1 - 1e-6]`.
+4. **`AUD-21` (MEDIUM — Scale-Invariant Nominal $\chi^2$ in QUEST Stage 1 via Kish $n_{\text{eff}}$, `quest_engine.py`):**
+   - When `weights is not None` in QUEST Stage 1 nominal $\chi^2$, rescale node weights via $w_{\text{scaled}} = w_{\text{node}} \cdot (n_{\text{eff}} / W)$ where $n_{\text{eff}} = W^2 / \sum w_i^2$ before forming the contingency table. This restores strict scale invariance ($w \mapsto c \cdot w$) consistent with Stage 1 ANOVA $F$ / Brown-Forsythe and Stage 2 Kish variance, reducing identically to unweighted $\chi^2$ under uniform weights.
+5. **`AUD-09` & `AUD-10` (MEDIUM — QUEST Stage 2 Cost Matrix & Class Range Guard, `quest_engine.py`):**
+   - `AUD-10`: Validate `0 <= int(classes[idx_p]) < k_global` when mapping global class IDs in `QuestEngine.evaluate`, raising a clear `ValueError` on out-of-range integer class IDs rather than silent negative indexing or `IndexError`.
+   - `AUD-09`: In `QuestEngine._qda_cutpoint`, when `cost_matrix is not None`, `adjust_priors_by_costs=True`, and `effective_priors is None`, compute altered priors consistently with `CrtEngine.evaluate` and `_resolve_stage2_gini_context` without double-multiplying class mass by `root_class_weights`.
+6. **7 Verified LOW-Severity Quantitative & Defensive Remediations:**
+   - **`AUD-11` (`chaid_engine.py`):** Center `yv - y_mean` in `ChaidEngine.score_split` for continuous targets to prevent catastrophic cancellation on large-offset targets.
+   - **`AUD-12` (part 2, `quest_engine.py`):** Use `_gini_impurity_from_probs(p)` for `i_parent` in QUEST Stage 2 (`_gini_sweep_numeric` and `_subset_cut`), preserving CHAID multiclass `df = K - 1`.
+   - **`AUD-15` (`pruning.py`):** In `Pruner.compute_validation_losses`, when an explicit `cost_matrix` differs from `model.cost_matrix`, recompute Bayes-optimal leaf predictions via `predict_node_class(nd.pd_final, eff_cm)` rather than reusing stale `nd.predicted_class_index`.
+   - **`AUD-16` (`imputation.py`, `tree_builder.py`):** Handle numeric `pd.CategoricalDtype` columns safely in `TrainOnlyImputer.transform` (adding missing fill value to categories or casting safely before `fillna`), and require `math.isfinite(min_child_weight)` in `TreeBuilder.__init__`.
+   - **`AUD-18` (`validation.py`):** Reject non-finite (`±inf`) numeric values in `predict_leaf_assignment` with a clear `ValueError` (matching `route_rows`).
+   - **`AUD-19` (part 1, `stability.py`):** Validate in `psi_index` that `expected` and `actual` contain only finite values `>= 0` (raising `ValueError` on `NaN`, `±inf`, or negative entries), while keeping `compare_champion_challenger` 0-event rejection intact.
+   - **`AUD-20` (`_session_interventions.py`):** In `grow_and_prune(..., scheme="cv")`, evaluate the final candidate (collapsed root tree, $\beta_{\max} = +\infty$ per Breiman et al. 1984 §3.4.2) directly on the collapsed root of each fold rather than pruning with a finite scaled `alphas_seq[-1]`.
+
+**Consequences.** Weighted Jeffreys smoothing, multiclass `pd_floor` simplex projection, small-weight Hosmer-Lemeshow calibration, QUEST Stage 1 nominal selection, QUEST direct-API cost/prior handling, and CV root-tree evaluation are mathematically coherent and scale-invariant, with zero regression on unweighted datasets.
+
+**References.** `docs/methodology.md` (§3.7bis, §6.7, §8.9); `treegov/core/tree_builder.py`; `treegov/core/quest_engine.py`; `treegov/core/validation.py`; `treegov/core/chaid_engine.py`; `treegov/core/pruning.py`; `treegov/core/imputation.py`; `treegov/core/stability.py`; `treegov/core/_session_interventions.py`; `tests/test_pre_v1_audit_dec91.py`.
+
+*(Updated on 30/12/2026 to add §51 — Amendment `DEC-91` (`fix/pre-v1-audit-dec91`, Block A mathematical, statistical, and MRM audit remediation closing all 13 verified quantitative findings).)*
+
+### 51.2 Block B (`DEC-91B`): Security, Sanitization, Packaging Dependencies & Verified Dead-Code Cleanup
+
+**Date:** 30/12/2026 (`fix/pre-v1-audit-dec91`, closing 7 verified findings: `AUD-01`, `AUD-02`, `AUD-03`, `AUD-04`, `AUD-05`, `AUD-06`, `AUD-08`).
+
+**Context.** Following Block A (`DEC-91A`), Block B closes the remaining verified security, export sanitization, defensive I/O sizing, packaging dependency, and dead-code findings from the Rectified Independent Pre-v1.0.0 Audit Report without altering any mathematical results or documented public APIs (`SplitConfig.cut_kind` and `SessionCoordinator.export_project_univariate_sql` are explicitly retained).
+
+**Decisions (`DEC-91B`).**
+
+1. **`AUD-01` (MEDIUM — CSV Formula Injection Hardening in `score_batch_to_csv`, `treegov/core/scoring.py`):**
+   - Sanitize column headers (`safe.columns`) using the same formula-neutralization helper used for cell values, aligning `scoring.py` with `_session_univariate.py`, `export_utils.py`, and `clipboard_utils.py`.
+   - Extend `_sanitize_csv_chunk` to cover `pd.CategoricalDtype` columns (e.g., from Parquet/Feather inputs) in addition to `object` and `string` columns.
+   - Tighten `_sanitize_csv_formula_cell` so arbitrary `float()`-parseable strings such as `"+123"`, `"+inf"`, or `"-inf"` are NOT exempted: exempt only finite pure negative numeric literals (`^-?\d+(\.\d+)?([eE][+-]?\d+)?$` with leading `-` and `math.isfinite(float(s))`) and inspect `value.lstrip(" \t\r\n")` so leading whitespace/newlines before `=`, `+`, `-`, `@`, `\t`, `\r` are neutralized.
+2. **`AUD-02` (MEDIUM — Control Characters in SQL & XML Exports, `treegov/core/exporters.py`):**
+   - In `_sql_ident` and `_sql_string`, reject NUL bytes (`\x00`) with a clear `ValueError` and replace ASCII control characters (`\x01-\x1f`, including `\r`, `\n`, `\t`) with single spaces so generated ANSI SQL never breaks deployment parsers.
+   - In `export_model_xml`, sanitize XML 1.0 illegal control characters (`[\x00-\x08\x0b\x0c\x0e-\x1f]`) across all element text and attribute values so `export_model_xml()` always emits well-formed XML 1.0 parseable by `xml.etree.ElementTree.fromstring()`.
+3. **`AUD-03` (LOW — Leading Whitespace/Newlines & Internal `\t`/`\n` in CSV/TSV Export, `treegov/gui/clipboard_utils.py`, `treegov/core/_session_univariate.py`):**
+   - Inspect `value.lstrip(" \t\r\n")` when detecting leading formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) while still preserving genuine finite negative numeric strings (e.g., `"-12.5"`).
+   - In `format_table_to_tsv`, replace internal `\t`, `\r`, and `\n` inside cell and header strings with spaces so pasted TSV never shifts columns or splits rows.
+4. **`AUD-04` (LOW — Defensive Size Caps on `.tgproj`, `.xlsx`, and `.csv.gz`, `treegov/core/project_io.py`, `treegov/core/_io_tabular.py`):**
+   - In `load_project`, enforce `MAX_TGPROJ_BYTES = 100 * 1024 * 1024` (100 MB) via `target.stat().st_size` before `read_bytes()`, raising `ValueError` if exceeded.
+   - In `_io_tabular.py`, enforce a generous `MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024` (2 GB) defensive guard for `.xlsx` (summing `ZipInfo.file_size` via `zipfile.ZipFile` before `openpyxl` reads it) and `.csv.gz` (checking compressed file size and bounding decompressed stream reads) to prevent zip/gzip-bomb OOMs without blocking legitimate 500k–1M row credit portfolios.
+5. **`AUD-05` & `AUD-08` (LOW — Explicit Packaging Dependencies, `pyproject.toml`):**
+   - Pin `[build-system] requires = ["setuptools>=84.1.0", "wheel"]` (`AUD-08`).
+   - Declare explicit `pydantic>=2.0` alongside `mcp>=1.0.0,<2.0.0` in `[project.optional-dependencies] mcp` (`AUD-05`).
+6. **`AUD-06` (LOW — Verified Dead-Code Cleanup ONLY):**
+   - Remove 5 verified unused imports (`np` in `treegov/cli.py`, `pd` in `treegov/core/_session_scoring.py`, `logging` in `treegov/core/validation.py`, `tr_term` in `treegov/gui/workbench_shell.py`, `QGridLayout` in `treegov/gui/gains_risks_panel.py`).
+   - Remove 2 verified unused local variables (`r` in `treegov/core/chaid_engine.py`, `n` in `treegov/core/crt_engine.py`).
+   - Remove 5 verified zero-reference dead methods/helpers (`ChaidEngine._group_sizes`, `_resolve_csv_path` in `treegov/mcp/server.py`, `PropertiesHudWidget.set_tree_summary`, `CostsTab.set_cost_matrix`, `UnivariateDialog._apply_study_config_to_controls`).
+   - Explicitly retain `SplitConfig.cut_kind` (`treegov/core/types.py`) and `SessionCoordinator.export_project_univariate_sql` (`treegov/gui/session_coordinator.py`) as documented public APIs.
+
+**Consequences.** Exported CSV/TSV, ANSI SQL, and XML 1.0 artifacts are resilient against formula injection, control-character breakage, and column shifting; `.tgproj`, `.xlsx`, and `.csv.gz` loaders are bounded against archive-bomb OOMs; build and MCP optional dependencies are explicit; and verified dead code is removed with zero public API breakage.
+
+**References.** `treegov/core/scoring.py`; `treegov/core/exporters.py`; `treegov/core/_session_univariate.py`; `treegov/gui/clipboard_utils.py`; `treegov/core/project_io.py`; `treegov/core/_io_tabular.py`; `pyproject.toml`; `tests/test_pre_v1_audit_dec91.py`.
+
+*(Updated on 30/12/2026 to add §51.2 — Block B `DEC-91B`: security, export sanitization, defensive size guards, packaging dependencies, and verified dead-code cleanup.)*

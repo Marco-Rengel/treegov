@@ -9326,10 +9326,16 @@ beneficio/ROI); `docs/3.11_gui_design_system.md` (i18n, tablas y QPainter).
 
 **Referencias cruzadas**: `docs/design_decisions.md` (§50); `treegov/gui/user_manual_dialog.py`; `treegov/gui/champion_challenger_dialog.py`; `treegov/gui/manual_override_dialog.py`; `treegov/gui/resources/styles.qss`; `treegov/gui/i18n.py`; `docs/user_manual*.md`; `README*.md`; `docs/philosophy*.md`; `tests/test_help_dialogs.py`; `tests/test_packaging.py`; `CHANGELOG.md`.
 
+---
 
+### 30/12/2026 — Enmienda `DEC-91` (`DEC-91A/B/C`): Cierre de la Auditoría Independiente Pre-v1.0.0 (`24/25` hallazgos) y Preparación de `v1.0.0rc13` (`fix/pre-v1-audit-dec91`)
 
+**Estado**: ✅ Completado en rama **`fix/pre-v1-audit-dec91`** (sin `git add`/`commit`/`push`/`tag` automáticos; `24/25` hallazgos cerrados entre `DEC-91A/B/C`, `AUD-07` diferido a `v1.1`, `AUD-12` parte 1 y `AUD-19` parte 2 cerrados por respuesta gerencial aceptada; versión candidata **`1.0.0rc13`**).
 
+**Alcance:**
+1. **Bloque A (`DEC-91A`, invariantes matemáticos y estadísticos — `AUD-08..11`, `AUD-12` parte 2, `AUD-13..21`):** suavizado de Jeffreys ponderado invariante a escala mediante tamaño muestral efectivo de Kish $n_{\text{eff}}$ (`AUD-13`), $\chi^2$ nominal ponderado invariante a escala en Etapa 1 de QUEST (`AUD-21`), proyección exacta de `pd_floor` sobre el símplex multiclase con guarda `pd_floor < 1/K` (`AUD-14`) y suite de regresión `tests/test_pre_v1_audit_dec91.py` (`1,008/1,008` pruebas en `52` suites).
+2. **Bloque B (`DEC-91B`, endurecimiento de seguridad y exportadores — `AUD-01..06`):** neutralización antifórmulas en encabezados CSV, columnas `CategoricalDtype`, números negativos estrictos y espacios iniciales (`AUD-01`), sanitización de caracteres de control en exportadores SQL/XML (`AUD-02`), escape de delimitadores internos TSV (`AUD-03`), topes defensivos `MAX_TGPROJ_BYTES` y `MAX_DECOMPRESSED_BYTES` (`AUD-04`) y validaciones de borde (`AUD-05..06`).
+3. **Bloque C (`DEC-91C`, alineación documental, pulido RAE, corrección de prueba de versión y `v1.0.0rc13` — `AUD-22..25`):** actualización de `docs/security_audit.md` (`AUD-22`: `_resolve_tabular_path()`, 7 formatos tabulares Grupo 1, salidas `.csv`/`.parquet` y controles `DEC-91B`); limpieza total de `backend_v3` → `treegov.core` y aclaración de los dos modos oficiales (`BANKING` y `RESEARCH`, con `"CUSTOM"` como etiqueta automática no regulatoria de auditoría por API) en `docs/methodology.md` §6.4 y §6.7 (`AUD-23`); documentación de los 5 miembros públicos faltantes de `Session` (`describe_target`, `describe_weight_column`, `describe_population_column`, `class_labels_dict`, `get_unpruned_tree_stats`) en `docs/api.md` (`AUD-24`); corrección de los 18 prefijos unidos según RAE 2010 en `docs/user_manual.es.md` y sincronización de copias empaquetadas en `treegov/gui/resources/manual/` (`AUD-25`); sustitución de `"1.0.0rc11"` por `treegov.__version__` en `tests/test_workbench_shell.py` y actualización a `v1.0.0rc13` en `pyproject.toml`, `treegov/__init__.py`, `README.md`, `README.es.md` y `CHANGELOG.md`.
 
-
-
+**Referencias cruzadas**: `docs/security_audit.md`; `docs/methodology.md`; `docs/api.md`; `docs/user_manual.md`; `docs/user_manual.es.md`; `treegov/gui/resources/manual/user_manual*.md`; `tests/test_pre_v1_audit_dec91.py`; `tests/test_workbench_shell.py`; `pyproject.toml`; `treegov/__init__.py`; `README.md`; `README.es.md`; `CHANGELOG.md`.
 

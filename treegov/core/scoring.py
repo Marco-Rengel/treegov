@@ -10,7 +10,9 @@ refitting imputation, preserves raw input columns, and publishes atomic
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +36,9 @@ __all__ = [
 ]
 
 _FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
+_PURE_NEGATIVE_NUMBER_RE = re.compile(
+    r"^-(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$"
+)
 
 
 @dataclass(frozen=True)
@@ -98,24 +103,44 @@ def _format_category(value: object) -> str:
     return repr(value)
 
 
+def _is_finite_negative_number(text: str) -> bool:
+    """Return True strictly for finite pure negative numeric literals."""
+    if not _PURE_NEGATIVE_NUMBER_RE.match(text):
+        return False
+    try:
+        return math.isfinite(float(text))
+    except ValueError:
+        return False
+
+
 def _sanitize_csv_formula_cell(value: object) -> object:
     """Prefix non-numeric spreadsheet formula strings with a leading quote."""
     if not isinstance(value, str) or not value:
         return value
-    if value[0] in _FORMULA_PREFIXES:
-        try:
-            float(value)
-        except ValueError:
-            return f"'{value}"
+    if _is_finite_negative_number(value):
+        return value
+    stripped = value.lstrip(" \t\r\n")
+    if value[0] in _FORMULA_PREFIXES or (
+        stripped and stripped[0] in _FORMULA_PREFIXES
+    ):
+        return f"'{value}"
     return value
 
 
 def _sanitize_csv_chunk(df: pd.DataFrame) -> pd.DataFrame:
-    """Protect string/object columns in CSV output against formula injection."""
+    """Protect headers and string/object/categorical columns against CSV formula injection."""
     safe = df.copy()
+    safe.columns = [
+        _sanitize_csv_formula_cell(col) if isinstance(col, str) else col
+        for col in safe.columns
+    ]
     for col in safe.columns:
         series = safe[col]
-        if pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series):
+        if isinstance(series.dtype, pd.CategoricalDtype):
+            safe[col] = series.astype(object).map(_sanitize_csv_formula_cell)
+        elif pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(
+            series
+        ):
             safe[col] = series.map(_sanitize_csv_formula_cell)
     return safe
 

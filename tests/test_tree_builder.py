@@ -599,16 +599,18 @@ def test_weighted_builder_w_events_uniform_matches_n_events():
 
 
 def test_weighted_builder_pd_uses_weighted_counts():
-    # clase 1 (indice 0 canonico) con peso 1 x5 = 5.0; clase 0 con peso
-    # 2 x5 = 10.0. Jeffreys multivariante sobre la masa: pd_j[0] =
-    # (5 + 0.5) / (15 + 2*0.5) = 5.5/16 = 0.34375 (proporcion PONDERADA,
-    # no la de filas, que daria 5.5/11 = 0.5)
+    # DEC-91 (AUD-13): scale-invariant Jeffreys smoothing via Kish n_eff.
+    # w = [2]*5 + [1]*5 -> W = 15, sum(w^2) = 25, n_eff = 225 / 25 = 9.0,
+    # p_w[0] = 5 / 15 = 1/3 -> pd_j[0] = (9.0 * (1/3) + 0.5) / (9.0 + 1.0) = 0.35.
     X, y, spec = _fixture_weighted_a()
     w = np.array([2.0] * 5 + [1.0] * 5)
     m = _builder_weighted(weights=w).build(X, y, spec)
     raiz = m.nodes[0]
     assert raiz.w_events == (5.0, 10.0)
-    esperado = 5.5 / 16.0
+    w_sum = float(w.sum())
+    n_eff = (w_sum ** 2) / float(np.sum(w ** 2))
+    p_w0 = 5.0 / w_sum
+    esperado = (n_eff * p_w0 + 0.5) / (n_eff + 1.0)
     assert math.isclose(raiz.pd_jeffreys[0], esperado, rel_tol=1e-12)
     assert not math.isclose(raiz.pd_jeffreys[0], 0.5, rel_tol=1e-9)
     # invariante: sum(pd_final) == 1

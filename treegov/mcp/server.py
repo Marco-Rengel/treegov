@@ -120,21 +120,6 @@ def _resolve_tabular_path(
     return resolved
 
 
-def _resolve_csv_path(
-    raw_path: str,
-    *,
-    must_exist: bool,
-    forbid_existing: bool = False,
-) -> Path:
-    """Compatibility alias delegating to ``_resolve_tabular_path`` (DEC-85)."""
-    return _resolve_tabular_path(
-        raw_path,
-        must_exist=must_exist,
-        forbid_existing=forbid_existing,
-        allowed_suffixes=SUPPORTED_TABULAR_SUFFIXES,
-    )
-
-
 def _atomic_write_utf8(target: Path, content: str) -> int:
     """Write UTF-8 text (no BOM, LF) atomically via temp file + os.replace."""
     normalized = content.replace("\r\n", "\n").replace("\r", "\n")

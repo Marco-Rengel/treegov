@@ -465,47 +465,6 @@ class PropertiesHudWidget(QFrame):
         self._render_dataset()
         self._render_node()
 
-    def set_tree_summary(
-        self,
-        summary: ProjectTreeSummaryDTO | None,
-        *,
-        summary_dto: SummaryDTO | None = None,
-    ) -> None:
-        """Update governance/staleness and dataset info from tree summary DTOs."""
-        if summary_dto is not None:
-            eng_lbl = (
-                (summary.engine_detail or summary.engine)
-                if summary is not None
-                else None
-            )
-            self.set_governance(
-                summary_dto.stamp,
-                is_stale_eval=False if summary is None else summary.is_stale_eval,
-                has_model=True,
-                validation_scheme=summary_dto.validation_scheme,
-                engine_label=eng_lbl,
-            )
-            info_map = dict(summary_dto.dataset_info)
-            raw_file = (
-                info_map.get("csv_path")
-                or info_map.get("file")
-                or self._dataset_name
-            )
-            if raw_file:
-                self._dataset_name = Path(str(raw_file)).name
-            self._render_dataset()
-            return
-
-        if summary is None:
-            self.clear()
-            return
-
-        self._is_stale_eval = summary.is_stale_eval
-        self._has_model = summary.flow_state in {"TRAINED", "OOT_READY"}
-        self._validation_scheme = str(summary.validation_scheme).strip().lower()
-        self._engine_label = str(summary.engine_detail or summary.engine or "").strip()
-        self._render_governance()
-
     def set_node(self, node: NodeViewDTO | None) -> None:
         """Update the Active Node and Split Rule cards from a NodeViewDTO."""
         self._node = node

@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.0.0rc13] — 2026-12-30 (Independent Pre-v1.0.0 Audit Remediation `DEC-91A/B/C`: Mathematical Invariants, Security Hardening, Documentation Alignment & RAE Polish)
+
+> Release candidate **`1.0.0rc13`** in `pyproject.toml` and `treegov/__init__.py` (`1,008/1,008` passing tests across `52` suites, `45 == 45` MCP tools, `47` exact icon SVGs, `EN=1,643 == ES=1,643`). Closes **24/25** findings from the Rectified Independent Pre-v1.0.0 Audit (`DEC-91A`, `DEC-91B`, `DEC-91C`), with `AUD-07` deferred to `v1.1` and `AUD-12` (part 1) & `AUD-19` (part 2) closed by accepted management response. Next milestone: PyPI `v1.0.0rc13` → `v1.0.0` Stable.
+
+- **Mathematical, Statistical & Lifecycle Invariants (`DEC-91A` — `AUD-08..11`, `AUD-12` part 2, `AUD-13..21`):**
+  - Enforced strict weight scale-invariance via Kish effective sample size $n_{\text{eff}}$ in weighted Jeffreys PD smoothing (`AUD-13`) and QUEST Stage 1 weighted nominal $\chi^2$ (`AUD-21`), exact iterative water-filling lower-bounded simplex projection for multiclass `pd_floor` with `pd_floor < 1/K` feasibility guard (`AUD-14`), and deterministic/consistent handling across core engines, pruning, stability, validation, and session lifecycles (`AUD-08..11`, `AUD-12` part 2, `AUD-15..20`).
+  - Added dedicated regression suite `tests/test_pre_v1_audit_dec91.py` (17 tests, bringing total verification coverage to `1,008/1,008` across `52` suites).
+- **Security & Export Hardening (`DEC-91B` — `AUD-01..06`):**
+  - Hardened spreadsheet-bound CSV/TSV exports (`AUD-01`, `AUD-03`): neutralized formula payloads across column headers and cell values (including `CategoricalDtype` columns, strict negative-number validation rejecting `-1+cmd|...`, and leading-whitespace bypass protection) and escaped internal TSV delimiters (`\t`, `\r`, `\n`).
+  - Sanitized control characters (`\x00`–`\x1f`, `\x7f`) in SQL and XML exporters (`AUD-02`), enforced defensive size caps `MAX_TGPROJ_BYTES` and `MAX_DECOMPRESSED_BYTES` in `.tgproj` and compressed tabular loaders (`AUD-04`), and hardened edge-case input validation (`AUD-05`, `AUD-06`).
+- **Documentation Alignment, RAE Manual Polish & Release Prep (`DEC-91C` — `AUD-22..25`):**
+  - Updated `docs/security_audit.md` (`AUD-22`) to `v1.0.0rc13`, replaced `_resolve_csv_path()` with `_resolve_tabular_path()`, documented all 7 Group 1 tabular input formats and `.csv`/`.parquet` batch outputs, and recorded the `DEC-91B` hardening controls.
+  - Updated `docs/methodology.md` (`AUD-23`): replaced all remaining `backend_v3` references with `treegov.core` (`0` legacy references remaining) and clarified in `§6.4` and `§6.7` that TreeGov operates strictly in two official governance modes (`BANKING` and `RESEARCH`), while `"CUSTOM"` is an automatic non-regulatory audit label for intermediate API combinations.
+  - Updated `docs/api.md` (`AUD-24`) to `v1.0.0rc13` and documented the 5 previously unlisted public `Session` members (`describe_target`, `describe_weight_column`, `describe_population_column`, `class_labels_dict`, `get_unpruned_tree_stats`).
+  - Fixed all 18 RAE 2010 hyphenated single-word prefixes in `docs/user_manual.es.md` (`AUD-25`: `multiárbol`, `repartición`, `prepoda`, `antifugas`, `antifórmulas`, `anticiclos`, `multitramo`, `antisobrescritura`), bumped `docs/user_manual.md` and `docs/user_manual.es.md` to `v1.0.0rc13`, and synced packaged copies in `treegov/gui/resources/manual/`.
+  - Replaced hardcoded `"1.0.0rc11"` version assertion in `tests/test_workbench_shell.py::test_hotfix_about_dialog_executive_card_en_es` with `treegov.__version__` and bumped package metadata, `README.md`, and `README.es.md` to `v1.0.0rc13` (`1,008/1,008` tests, `52` suites, `Dec 30, 2026` / `30 dic 2026`).
+
+---
+
 ## [1.0.0rc12] — 2026-12-29 (PyPI Banner & Absolute Links Polish, `991/991` Test Badge Sync & Clean `setuptools` Manual Packaging)
 
 > Release candidate **`1.0.0rc12`** in `pyproject.toml` and `treegov/__init__.py` (`991/991` passing tests, `45 == 45` MCP tools, `47` exact icon SVGs, `EN=1,643 == ES=1,643`). Next milestone: PyPI `v1.0.0rc12` → `v1.0.0` Stable.

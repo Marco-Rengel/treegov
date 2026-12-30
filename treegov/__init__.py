@@ -16,7 +16,7 @@ install_import_guard()
 from treegov.core.session_state import FlowState, Session  # noqa: E402
 from treegov.core.types import PredictorType, TargetType  # noqa: E402
 
-__version__ = "1.0.0rc12"
+__version__ = "1.0.0rc13"
 
 __all__ = [
     "FlowState",

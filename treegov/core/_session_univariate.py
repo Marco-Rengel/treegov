@@ -217,9 +217,16 @@ def _sanitize_csv_text(text: str) -> str:
     """Neutralize spreadsheet formula-injection prefixes while preserving negatives."""
     if not text:
         return text
-    if text[0] in _FORMULA_PREFIXES:
-        if text[0] == "-" and _SAFE_NEG_NUM_RE.match(text):
-            return text
+    if _SAFE_NEG_NUM_RE.match(text):
+        try:
+            if math.isfinite(float(text)):
+                return text
+        except ValueError:
+            pass
+    stripped = text.lstrip(" \t\r\n")
+    if text[0] in _FORMULA_PREFIXES or (
+        stripped and stripped[0] in _FORMULA_PREFIXES
+    ):
         return "'" + text
     return text
 

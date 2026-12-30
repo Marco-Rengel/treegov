@@ -22,22 +22,47 @@ _PURE_NEGATIVE_NUMBER_RE = re.compile(
 )
 
 
-def sanitize_spreadsheet_cell(value: str) -> str:
-    """Neutralize leading spreadsheet formula triggers (MAY-01).
+def _is_finite_negative_number(text: str) -> bool:
+    """Return True strictly for finite pure negative numeric literals."""
+    if not _PURE_NEGATIVE_NUMBER_RE.match(text):
+        return False
+    try:
+        return math.isfinite(float(text))
+    except ValueError:
+        return False
 
-    Prefixes cells starting with ``=``, ``+``, ``-``, ``@``, ``\\t``, or
-    ``\\r`` with a leading single quote ``'`` so spreadsheet applications treat
-    them as literal text rather than executable formulas. Pure finite negative
-    numeric literals (e.g. ``"-0.1234"``, ``"-42"``, ``"-1.5e-3"``) are
-    preserved unmodified.
+
+def _escape_tsv_delimiters(text: str) -> str:
+    """Replace internal tabs and line breaks with spaces so TSV columns never shift."""
+    if "\t" not in text and "\r" not in text and "\n" not in text:
+        return text
+    return (
+        text.replace("\r\n", " ")
+        .replace("\r", " ")
+        .replace("\n", " ")
+        .replace("\t", " ")
+    )
+
+
+def sanitize_spreadsheet_cell(value: str) -> str:
+    """Neutralize leading spreadsheet formula triggers (MAY-01 / AUD-03).
+
+    Prefixes cells starting (directly or after leading whitespace/newlines)
+    with ``=``, ``+``, ``-``, ``@``, ``\\t``, or ``\\r`` with a leading single
+    quote ``'`` so spreadsheet applications treat them as literal text rather
+    than executable formulas. Pure finite negative numeric literals (e.g.
+    ``"-0.1234"``, ``"-42"``, ``"-1.5e-3"``) are preserved unmodified.
     """
     if not value:
         return value
-    if value[0] not in _FORMULA_PREFIXES:
+    if _is_finite_negative_number(value):
         return value
-    if value[0] == "-" and _PURE_NEGATIVE_NUMBER_RE.match(value):
-        return value
-    return f"'{value}"
+    stripped = value.lstrip(" \t\r\n")
+    if value[0] in _FORMULA_PREFIXES or (
+        stripped and stripped[0] in _FORMULA_PREFIXES
+    ):
+        return f"'{value}"
+    return value
 
 
 def _format_cell_value(raw: Any) -> str:
@@ -124,6 +149,7 @@ def format_table_to_tsv(
     headers = [_header_text(table, c) for c in cols]
     if sanitize_formulas:
         headers = [sanitize_spreadsheet_cell(h) for h in headers]
+    headers = [_escape_tsv_delimiters(h) for h in headers]
 
     lines: list[str] = ["\t".join(headers)]
     for r in row_indices:
@@ -137,6 +163,7 @@ def format_table_to_tsv(
                 text = _format_cell_value(raw)
                 if sanitize_formulas:
                     text = sanitize_spreadsheet_cell(text)
+                text = _escape_tsv_delimiters(text)
             else:
                 text = ""
             row_cells.append(text)

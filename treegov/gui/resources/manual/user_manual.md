@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-# TreeGov User Manual (`v1.0.0rc12`)
+# TreeGov User Manual (`v1.0.0rc13`)
 
 <p align="center">
   <strong>English</strong> | <a href="user_manual.es.md">Español</a><br/>
@@ -41,8 +41,8 @@ Its native governance workflows are **designed to support model development, val
 
 | Field | Specification |
 |---|---|
-| **Manual Version** | `v1.0.0rc12` |
-| **Compatible TreeGov Version** | `v1.0.0rc12` |
+| **Manual Version** | `v1.0.0rc13` |
+| **Compatible TreeGov Version** | `v1.0.0rc13` |
 | **Release Status** | Release Candidate — Pre-v1.0.0 |
 | **Repository** | [https://github.com/Marco-Rengel/treegov](https://github.com/Marco-Rengel/treegov) |
 | **License** | Apache-2.0 |

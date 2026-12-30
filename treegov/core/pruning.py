@@ -502,11 +502,24 @@ class Pruner:
         eff_cm = cost_matrix if cost_matrix is not None else (model.cost_matrix or None)
         non_uniform_cm = bool(eff_cm) and not _is_uniform_cost_matrix(eff_cm)
 
+        explicit_cm_differs = False
+        if cost_matrix is not None:
+            cm_arr = np.asarray(cost_matrix, dtype=float)
+            model_cm = model.cost_matrix or None
+            if model_cm is None:
+                explicit_cm_differs = non_uniform_cm
+            else:
+                m_arr = np.asarray(model_cm, dtype=float)
+                explicit_cm_differs = (
+                    cm_arr.shape != m_arr.shape
+                    or not np.allclose(cm_arr, m_arr, rtol=1e-12, atol=1e-12)
+                )
+
         leaf_pred: dict[int, int] = {}
         for nd in model.nodes:
             if not nd.is_leaf:
                 continue
-            if nd.predicted_class_index is not None:
+            if nd.predicted_class_index is not None and not explicit_cm_differs:
                 leaf_pred[nd.node_id] = int(nd.predicted_class_index)
             elif non_uniform_cm:
                 leaf_pred[nd.node_id] = predict_node_class(nd.pd_final, eff_cm)

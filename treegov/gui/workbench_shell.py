@@ -28,7 +28,7 @@ from treegov.gui._shell_wiring import (
 )
 from treegov.gui._shell_workspace import DockTitleLabel, ShellWorkspace
 from treegov.gui.action_registry import ActionRegistry
-from treegov.gui.i18n import disconnect_language_bus, language_bus, set_language, tr, tr_term
+from treegov.gui.i18n import disconnect_language_bus, language_bus, set_language, tr
 from treegov.gui.icons import load_brand_icon
 from treegov.gui.project_explorer import ProjectExplorerWidget
 from treegov.gui.properties_hud import PropertiesHudWidget

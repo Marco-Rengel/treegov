@@ -577,8 +577,8 @@ def test_weighted_quest_f_is_scale_invariant():
 
 
 def test_weighted_quest_chi2_scales_linearly():
-    # hallazgo documentado en design_decisions.md §13.2: chi2 de Pearson es
-    # sensible a la escala de la masa total de pesos (NO es un bug)
+    # DEC-91 (AUD-21): QUEST Stage 1 nominal chi2 rescales node weights to Kish
+    # n_eff so it is strictly scale-invariant under w -> k * w (matching ANOVA F).
     X, y, spec = _fixture_weighted_nominal()
     rng = np.random.default_rng(5)
     w = rng.uniform(0.5, 2.0, len(X))
@@ -588,15 +588,13 @@ def test_weighted_quest_chi2_scales_linearly():
     cfg_k = eng.evaluate(X, y, spec, weights=w * k)
     assert cfg_w is not None and cfg_k is not None
     assert cfg_w.statistic_name == "chi2"
-    assert math.isclose(cfg_k.statistic, k * cfg_w.statistic, rel_tol=1e-12)
-    # chi2 crece -> p-value baja (no identico)
-    assert not math.isclose(cfg_k.p_value, cfg_w.p_value, rel_tol=1e-12)
-    assert cfg_k.p_value < cfg_w.p_value
+    assert math.isclose(cfg_k.statistic, cfg_w.statistic, rel_tol=1e-12)
+    assert math.isclose(cfg_k.p_value, cfg_w.p_value, rel_tol=1e-12)
 
 
 def test_weighted_quest_chi2_matches_manual():
-    # tabla ponderada calculada a mano: A -> {y0: 1.0, y1: 5.0};
-    # B -> {y0: 2.0, y1: 2.0}. alpha alto para que la Etapa 1 pase.
+    # DEC-91 (AUD-21): weighted nominal contingency table is rescaled by
+    # n_eff / w_sum where n_eff = w_sum^2 / sum(w^2) before Pearson chi2.
     x = pd.Series(["A", "A", "A", "B", "B", "B"])
     y = pd.Series([0, 1, 1, 0, 0, 1])
     w = np.array([1.0, 2.0, 3.0, 1.0, 1.0, 2.0])
@@ -604,7 +602,9 @@ def test_weighted_quest_chi2_matches_manual():
     cfg = _engine(alpha=0.9).evaluate(X, y, {"cat": _NOMINAL}, weights=w)
     assert cfg is not None
     assert cfg.statistic_name == "chi2"
-    tab = np.array([[1.0, 5.0], [2.0, 2.0]])
+    w_sum = float(w.sum())
+    n_eff = (w_sum ** 2) / float(np.sum(w ** 2))
+    tab = np.array([[1.0, 5.0], [2.0, 2.0]]) * (n_eff / w_sum)
     row = tab.sum(axis=1)
     col = tab.sum(axis=0)
     n_tot = float(tab.sum())
@@ -707,11 +707,16 @@ def test_weighted_quest_best_split_propagates_weights():
     sin = eng.best_split(X, y, spec)
     ones = eng.best_split(X, y, spec, weights=np.ones(len(X)))
     assert sin is not None and ones is not None
-    # (a) paridad estricta con weights=ones
+    # (a) strict parity with uniform weights (both k=1 and k=8 under DEC-91 AUD-21)
     _assert_configs_iguales(sin, ones)
+    unif_8 = eng.best_split(X, y, spec, weights=np.full(len(X), 8.0))
+    assert unif_8 is not None
+    _assert_configs_iguales(sin, unif_8)
     assert sin.predictor == "cont"
-    # (b) masa total k=8: chi2 x8 (p baja), F identico -> gana "nom"
-    pesados = eng.best_split(X, y, spec, weights=np.full(len(X), 8.0))
+    # (b) non-uniform weights upweighting rows aligned with "nom" switch winner to "nom"
+    aligned = ((y == 0) & (X["nom"] == "a")) | ((y == 1) & (X["nom"] == "b"))
+    w_nonunif = np.where(aligned, 5.0, 0.25)
+    pesados = eng.best_split(X, y, spec, weights=w_nonunif)
     assert pesados is not None
     assert pesados.predictor == "nom"
     assert pesados.predictor != sin.predictor

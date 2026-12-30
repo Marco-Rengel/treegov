@@ -99,6 +99,7 @@ from .crt_engine import (  # acoplamiento documentado
     _generalized_gini_dI,
     _generalized_gini_impurity_from_probs,
     _gini_dI,
+    _gini_impurity_from_probs,
     _masks_exhaustivas,
     _validate_generalized_gini_concavity,
 )
@@ -382,13 +383,36 @@ class QuestEngine:
 
         # --- Etapa 2 ---
         present_local = info["present"]
-        global_cls_ids = tuple(
-            int(classes[idx_p])
-            if isinstance(classes[idx_p], (Integral, np.integer))
-            and not isinstance(classes[idx_p], (bool, np.bool_))
-            else int(idx_p)
-            for idx_p in present_local
-        )
+        k_global: int | None = None
+        if effective_priors is not None:
+            k_global = len(effective_priors)
+        elif cost_matrix is not None:
+            k_global = len(cost_matrix)
+        elif root_class_weights is not None:
+            k_global = len(root_class_weights)
+
+        global_cls_list: list[int] = []
+        for idx_p in present_local:
+            raw_c = classes[idx_p]
+            if isinstance(raw_c, (Integral, np.integer)) and not isinstance(
+                raw_c, (bool, np.bool_)
+            ):
+                cid = int(raw_c)
+                if k_global is not None and not (0 <= cid < k_global):
+                    raise ValueError(
+                        f"[QUEST|{seleccion.predictor!r}] integer class ID {cid} "
+                        f"is out of valid range [0, {k_global - 1}]"
+                    )
+                global_cls_list.append(cid)
+            else:
+                cid = int(idx_p)
+                if k_global is not None and not (0 <= cid < k_global):
+                    raise ValueError(
+                        f"[QUEST|{seleccion.predictor!r}] class index {cid} "
+                        f"is out of valid range [0, {k_global - 1}]"
+                    )
+                global_cls_list.append(cid)
+        global_cls_ids = tuple(global_cls_list)
         if spec[seleccion.predictor] == PredictorType.NOMINAL:
             corte = self._subset_cut(
                 xd,
@@ -654,8 +678,25 @@ class QuestEngine:
             k_cats = int(cat_codes.max()) + 1
             if k_cats < 2:
                 return None
+            if weights is not None:
+                # Rescale node weights to Kish effective sample size n_eff so
+                # Stage 1 nominal chi2 is strictly scale-invariant (w -> c * w)
+                # and reduces identically to unweighted chi2 under uniform weights.
+                w_max = float(np.max(w))
+                w_rel = w / w_max if w_max > 0.0 else w
+                w_rel_sum = float(w_rel.sum())
+                w_rel_sq_sum = float(np.sum(w_rel * w_rel))
+                n_eff = (
+                    (w_rel_sum * w_rel_sum) / w_rel_sq_sum
+                    if w_rel_sq_sum > 0.0
+                    else float(n)
+                )
+                w_sum = float(w.sum())
+                w_chi2 = w * (n_eff / w_sum) if w_sum > 0.0 else w
+            else:
+                w_chi2 = w
             tab = np.bincount(
-                cat_codes * K + yc, weights=w, minlength=K * k_cats
+                cat_codes * K + yc, weights=w_chi2, minlength=K * k_cats
             ).reshape(k_cats, K)
             test = pearson_chi2(tab)
             return xd, yc, {
@@ -842,31 +883,59 @@ class QuestEngine:
             if effective_priors is not None:
                 p0_base = float(effective_priors[c0])
                 p1_base = float(effective_priors[c1])
+                if cost_matrix is not None and not adjust_priors_by_costs:
+                    c01 = float(cost_matrix[c0][c1])
+                    c10 = float(cost_matrix[c1][c0])
+                    if c01 <= 0.0 or c10 <= 0.0:
+                        raise ValueError(
+                            f"[QUEST|{nombre!r}] cost-sensitive QDA requires strictly "
+                            "positive off-diagonal costs C(0,1) > 0 and C(1,0) > 0"
+                        )
+                    p0_base *= c01
+                    p1_base *= c10
+                if root_class_weights is not None:
+                    rw0 = float(root_class_weights[c0])
+                    rw1 = float(root_class_weights[c1])
+                    if rw0 <= 0.0 or rw1 <= 0.0:
+                        raise ValueError(
+                            f"[QUEST|{nombre!r}] root class weights must be strictly positive"
+                        )
+                    eff0 = p0_base * (w_tot0 / rw0)
+                    eff1 = p1_base * (w_tot1 / rw1)
+                else:
+                    eff0 = p0_base
+                    eff1 = p1_base
             else:
-                p0_base = w_tot0 / w_tot
-                p1_base = w_tot1 / w_tot
-            if cost_matrix is not None and not adjust_priors_by_costs:
-                c01 = float(cost_matrix[c0][c1])
-                c10 = float(cost_matrix[c1][c0])
-                if c01 <= 0.0 or c10 <= 0.0:
-                    raise ValueError(
-                        f"[QUEST|{nombre!r}] cost-sensitive QDA requires strictly "
-                        "positive off-diagonal costs C(0,1) > 0 and C(1,0) > 0"
-                    )
-                p0_base *= c01
-                p1_base *= c10
-            if root_class_weights is not None:
-                rw0 = float(root_class_weights[c0])
-                rw1 = float(root_class_weights[c1])
-                if rw0 <= 0.0 or rw1 <= 0.0:
-                    raise ValueError(
-                        f"[QUEST|{nombre!r}] root class weights must be strictly positive"
-                    )
-                eff0 = p0_base * (w_tot0 / rw0)
-                eff1 = p1_base * (w_tot1 / rw1)
-            else:
-                eff0 = p0_base
-                eff1 = p1_base
+                # Direct API call with cost_matrix and effective_priors=None:
+                # node proportions already carry node class mass, so never
+                # double-multiply by root_class_weights.
+                c_global = np.asarray(cost_matrix, dtype=float)
+                if adjust_priors_by_costs:
+                    row_sums = c_global.sum(axis=1)
+                    if np.any(row_sums <= 0.0):
+                        raise ValueError(
+                            f"[QUEST|{nombre!r}] adjust_priors_by_costs=True requires "
+                            "strictly positive cost row sums C(j) > 0"
+                        )
+                    alt0 = float(row_sums[c0]) * (w_tot0 / w_tot)
+                    alt1 = float(row_sums[c1]) * (w_tot1 / w_tot)
+                    alt_sum = alt0 + alt1
+                    if alt_sum <= 0.0:
+                        raise ValueError(
+                            f"[QUEST|{nombre!r}] effective class priors must be strictly positive"
+                        )
+                    eff0 = alt0 / alt_sum
+                    eff1 = alt1 / alt_sum
+                else:
+                    c01 = float(c_global[c0, c1])
+                    c10 = float(c_global[c1, c0])
+                    if c01 <= 0.0 or c10 <= 0.0:
+                        raise ValueError(
+                            f"[QUEST|{nombre!r}] cost-sensitive QDA requires strictly "
+                            "positive off-diagonal costs C(0,1) > 0 and C(1,0) > 0"
+                        )
+                    eff0 = (w_tot0 / w_tot) * c01
+                    eff1 = (w_tot1 / w_tot) * c10
             if eff0 <= 0.0 or eff1 <= 0.0:
                 raise ValueError(
                     f"[QUEST|{nombre!r}] effective class priors must be strictly positive"
@@ -1044,7 +1113,7 @@ class QuestEngine:
                 c_l, c_r, i_parent, w_total, local_cost_mat
             )
         else:
-            i_parent = max(1.0 - float((p_parent * p_parent).sum()), 0.0)
+            i_parent = float(_gini_impurity_from_probs(p_parent))
             d_i, _, _ = _gini_dI(c_l, c_r, i_parent, w_total)
         d_i = np.where(np.isfinite(d_i), d_i, -np.inf)
         best = int(np.argmax(d_i))
@@ -1169,7 +1238,7 @@ class QuestEngine:
                 _generalized_gini_impurity_from_probs(p, local_cost_mat)
             )
         else:
-            i_parent = float(1.0 - (p * p).sum())
+            i_parent = float(_gini_impurity_from_probs(p))
 
         if k_cats <= self.max_exhaustive_cardinality:
             masks = _masks_exhaustivas(k_cats)

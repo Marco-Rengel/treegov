@@ -1377,6 +1377,8 @@ def test_hotfix_about_dialog_executive_card_en_es():
                 close_btn = dlg.findChild(QPushButton, "btnAboutClose")
                 assert close_btn is not None and close_btn.text() == close_txt
 
+                import treegov
+
                 all_text = " ".join(
                     lbl.text() for lbl in dlg.findChildren(QLabel) if lbl.text()
                 )
@@ -1384,7 +1386,7 @@ def test_hotfix_about_dialog_executive_card_en_es():
                     "Marco Rengel",
                     "marcrengel@gmail.com",
                     "https://github.com/Marco-Rengel/treegov",
-                    "1.0.0rc11",
+                    treegov.__version__,
                     "Apache 2.0",
                     "SR 11-7",
                     "BCBS CRE 32.4",

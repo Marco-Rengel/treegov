@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import math
 import numbers
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
 
@@ -87,9 +88,24 @@ def _is_numeric_scalar(value: object) -> bool:
     return isinstance(value, numbers.Real) and not isinstance(value, bool)
 
 
+_SQL_CTRL_RE = re.compile(r"[\x01-\x1f]")
+_XML10_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _sanitize_xml_text(value: object) -> str:
+    """Strip XML 1.0 illegal control characters so ElementTree emits well-formed XML."""
+    return _XML10_ILLEGAL_RE.sub("", str(value))
+
+
 def _sql_ident(name: str) -> str:
     """Quote a column identifier using ANSI SQL double quotes."""
-    return '"' + str(name).replace('"', '""') + '"'
+    text = str(name)
+    if "\x00" in text:
+        raise ValueError(
+            f"[exporters] NUL byte is forbidden in SQL identifier: {name!r}"
+        )
+    text = _SQL_CTRL_RE.sub(" ", text)
+    return '"' + text.replace('"', '""') + '"'
 
 
 def _validate_sql_identifier(value: object, param_name: str) -> str:
@@ -174,9 +190,16 @@ def _sql_string(value: object) -> str:
     """Render a text value as a single-quoted ANSI SQL string literal.
 
     Embedded single quotes are doubled, which is the ANSI standard escape and is
-    accepted by every mainstream engine.
+    accepted by every mainstream engine. NUL bytes raise ``ValueError`` and
+    ASCII control characters are replaced with spaces.
     """
-    return "'" + str(value).replace("'", "''") + "'"
+    text = str(value)
+    if "\x00" in text:
+        raise ValueError(
+            f"[exporters] NUL byte is forbidden in SQL string literal: {value!r}"
+        )
+    text = _SQL_CTRL_RE.sub(" ", text)
+    return "'" + text.replace("'", "''") + "'"
 
 
 def _sql_value(value: object) -> str:
@@ -2218,6 +2241,15 @@ def export_model_xml(
                     for val in branch_vals:
                         v_el = ET.SubElement(b_el, "Value")
                         v_el.text = str(val)
+
+    for elem in root.iter():
+        if elem.text is not None:
+            elem.text = _sanitize_xml_text(elem.text)
+        if elem.tail is not None:
+            elem.tail = _sanitize_xml_text(elem.tail)
+        if elem.attrib:
+            for attr_k, attr_v in list(elem.attrib.items()):
+                elem.attrib[attr_k] = _sanitize_xml_text(attr_v)
 
     ET.indent(root, space="  ")
     return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"

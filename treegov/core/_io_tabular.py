@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import zipfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
@@ -24,12 +25,15 @@ import numpy as np
 import pandas as pd
 
 __all__ = [
+    "MAX_DECOMPRESSED_BYTES",
     "SUPPORTED_TABULAR_SUFFIXES",
     "SUPPORTED_BATCH_OUTPUT_SUFFIXES",
     "detect_tabular_format",
     "read_tabular_file",
     "iter_tabular_chunks",
 ]
+
+MAX_DECOMPRESSED_BYTES: int = 2 * 1024 * 1024 * 1024
 
 SUPPORTED_TABULAR_SUFFIXES: tuple[str, ...] = (
     ".csv",
@@ -47,6 +51,70 @@ _DELIMITED_FORMATS: frozenset[str] = frozenset({".csv", ".csv.gz", ".tsv", ".txt
 _CANDIDATE_DELIMITERS: tuple[str, ...] = (",", ";", "\t", "|")
 _SNIFF_BYTES: int = 65_536
 _SNIFF_MAX_LINES: int = 20
+
+
+class _BoundedBinaryReader:
+    """File-like binary wrapper enforcing a cumulative decompressed byte cap."""
+
+    def __init__(self, stream: object, max_bytes: int, file_path: Path) -> None:
+        self._stream = stream
+        self._max_bytes = max_bytes
+        self._file_path = file_path
+        self._bytes_read = 0
+
+    def _track(self, chunk: bytes) -> bytes:
+        self._bytes_read += len(chunk)
+        if self._bytes_read > self._max_bytes:
+            raise ValueError(
+                f"[io] .csv.gz decompressed stream exceeds maximum allowed limit "
+                f"(>{self._max_bytes} bytes): {self._file_path}"
+            )
+        return chunk
+
+    def read(self, size: int = -1) -> bytes:
+        if size is None or size < 0:
+            remaining = self._max_bytes - self._bytes_read + 1
+            return self._track(self._stream.read(remaining))  # type: ignore[attr-defined]
+        return self._track(self._stream.read(size))  # type: ignore[attr-defined]
+
+    def readline(self, size: int = -1) -> bytes:
+        if size is None or size < 0:
+            remaining = self._max_bytes - self._bytes_read + 1
+            return self._track(self._stream.readline(remaining))  # type: ignore[attr-defined]
+        return self._track(self._stream.readline(size))  # type: ignore[attr-defined]
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return False
+
+    def close(self) -> None:
+        self._stream.close()  # type: ignore[attr-defined]
+
+
+def _check_xlsx_decompressed_size(file_path: Path) -> None:
+    """Reject .xlsx archives whose declared uncompressed size exceeds MAX_DECOMPRESSED_BYTES."""
+    try:
+        with zipfile.ZipFile(file_path, "r") as zf:
+            total_uncompressed = sum(info.file_size for info in zf.infolist())
+    except zipfile.BadZipFile:
+        return
+    if total_uncompressed > MAX_DECOMPRESSED_BYTES:
+        raise ValueError(
+            f"[io] .xlsx archive decompressed size exceeds maximum allowed limit "
+            f"({total_uncompressed} > {MAX_DECOMPRESSED_BYTES} bytes): {file_path}"
+        )
+
+
+def _check_gzip_compressed_size(file_path: Path) -> None:
+    """Reject .csv.gz files whose compressed size already exceeds MAX_DECOMPRESSED_BYTES."""
+    compressed_size = file_path.stat().st_size
+    if compressed_size > MAX_DECOMPRESSED_BYTES:
+        raise ValueError(
+            f"[io] .csv.gz file size exceeds maximum allowed limit "
+            f"({compressed_size} > {MAX_DECOMPRESSED_BYTES} bytes): {file_path}"
+        )
 
 
 def detect_tabular_format(path: str | Path) -> str:
@@ -210,13 +278,43 @@ def read_tabular_file(
 
     if fmt in _DELIMITED_FORMATS:
         sep, encoding = _resolve_delimited_options(file_path, fmt)
-        compression = "gzip" if fmt == ".csv.gz" else "infer"
+        if fmt == ".csv.gz":
+            _check_gzip_compressed_size(file_path)
+            try:
+                with gzip.open(file_path, "rb") as gz_fh:
+                    bounded = _BoundedBinaryReader(
+                        gz_fh, MAX_DECOMPRESSED_BYTES, file_path
+                    )
+                    return pd.read_csv(
+                        bounded,
+                        sep=sep,
+                        encoding=encoding,
+                        compression=None,
+                        dtype=dtype_dict,
+                        low_memory=False,
+                    )
+            except UnicodeDecodeError:
+                if encoding == "latin-1":
+                    raise
+                with gzip.open(file_path, "rb") as gz_fh:
+                    bounded = _BoundedBinaryReader(
+                        gz_fh, MAX_DECOMPRESSED_BYTES, file_path
+                    )
+                    return pd.read_csv(
+                        bounded,
+                        sep=sep,
+                        encoding="latin-1",
+                        compression=None,
+                        dtype=dtype_dict,
+                        low_memory=False,
+                    )
+
         try:
             return pd.read_csv(
                 file_path,
                 sep=sep,
                 encoding=encoding,
-                compression=compression,
+                compression="infer",
                 dtype=dtype_dict,
                 low_memory=False,
             )
@@ -227,12 +325,13 @@ def read_tabular_file(
                 file_path,
                 sep=sep,
                 encoding="latin-1",
-                compression=compression,
+                compression="infer",
                 dtype=dtype_dict,
                 low_memory=False,
             )
 
     if fmt == ".xlsx":
+        _check_xlsx_decompressed_size(file_path)
         df = pd.read_excel(file_path, engine="openpyxl")
         return _apply_dtype_map(df, dtype_dict)
 
@@ -279,13 +378,59 @@ def iter_tabular_chunks(
 
     if fmt in _DELIMITED_FORMATS:
         sep, encoding = _resolve_delimited_options(file_path, fmt)
-        compression = "gzip" if fmt == ".csv.gz" else "infer"
+        if fmt == ".csv.gz":
+            _check_gzip_compressed_size(file_path)
+            yielded_any = False
+            with gzip.open(file_path, "rb") as gz_fh:
+                bounded = _BoundedBinaryReader(
+                    gz_fh, MAX_DECOMPRESSED_BYTES, file_path
+                )
+                reader = pd.read_csv(
+                    bounded,
+                    sep=sep,
+                    encoding=encoding,
+                    compression=None,
+                    chunksize=chunksize,
+                    dtype=dtype_dict,
+                    low_memory=False,
+                )
+                try:
+                    for chunk in reader:
+                        yielded_any = True
+                        yield chunk
+                    return
+                except UnicodeDecodeError:
+                    if yielded_any or encoding == "latin-1":
+                        raise
+                finally:
+                    reader.close()
+
+            with gzip.open(file_path, "rb") as gz_fh:
+                bounded = _BoundedBinaryReader(
+                    gz_fh, MAX_DECOMPRESSED_BYTES, file_path
+                )
+                fallback_reader = pd.read_csv(
+                    bounded,
+                    sep=sep,
+                    encoding="latin-1",
+                    compression=None,
+                    chunksize=chunksize,
+                    dtype=dtype_dict,
+                    low_memory=False,
+                )
+                try:
+                    for chunk in fallback_reader:
+                        yield chunk
+                finally:
+                    fallback_reader.close()
+            return
+
         yielded_any = False
         reader = pd.read_csv(
             file_path,
             sep=sep,
             encoding=encoding,
-            compression=compression,
+            compression="infer",
             chunksize=chunksize,
             dtype=dtype_dict,
             low_memory=False,
@@ -305,7 +450,7 @@ def iter_tabular_chunks(
             file_path,
             sep=sep,
             encoding="latin-1",
-            compression=compression,
+            compression="infer",
             chunksize=chunksize,
             dtype=dtype_dict,
             low_memory=False,

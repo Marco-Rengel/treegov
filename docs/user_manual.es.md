@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-# Manual de Usuario de TreeGov (`v1.0.0rc12`)
+# Manual de Usuario de TreeGov (`v1.0.0rc13`)
 
 <p align="center">
   <a href="user_manual.md">English</a> | <strong>Español</strong><br/>
@@ -41,8 +41,8 @@ Sus flujos de gobernanza nativa están **diseñados para respaldar procesos de d
 
 | Campo | Especificación |
 |---|---|
-| **Versión del manual** | `v1.0.0rc12` |
-| **Versión compatible de TreeGov** | `v1.0.0rc12` |
+| **Versión del manual** | `v1.0.0rc13` |
+| **Versión compatible de TreeGov** | `v1.0.0rc13` |
 | **Estado de publicación** | Candidata a versión final — Pre-v1.0.0 |
 | **Repositorio** | [https://github.com/Marco-Rengel/treegov](https://github.com/Marco-Rengel/treegov) |
 | **Licencia** | Apache-2.0 |
@@ -162,8 +162,8 @@ Inicie la aplicación de escritorio ejecutando `treegov-gui`. La estación de tr
 2. **Panel izquierdo — Explorador de proyecto y Mapa del árbol (`F7`):**
    - **Explorador de proyecto:** administra múltiples modelos en paralelo dentro de un mismo proyecto `.tgproj`. Haga clic derecho sobre la raíz del proyecto para **Renombrar proyecto** o **Guardar proyecto como**; haga clic derecho sobre cualquier árbol para **Renombrar** (`F2`), **Duplicar**, **Eliminar** o crear un **Nuevo árbol**.
    - **Mapa del árbol:** ofrece una vista panorámica en tiempo real del árbol activo sincronizada bidireccionalmente con el lienzo. Al hacer clic en cualquier nodo del mapa, este se selecciona y centra en el lienzo, actualiza el Inspector HUD y resalta la fila y el punto correspondiente en la tabla y gráficos de Ganancias.
-3. **Espacio central — Pestañas multi-árbol, barra contextual del lienzo y 5 subvistas analíticas:**
-   - **Pestañas superiores multi-árbol:** agrupan cada modelo multivariado y cada árbol univariado promovido dentro del proyecto, identificados con su insignia de gobernanza (`[B]` para `BANKING`, `[R]` para `RESEARCH`) y un marcador de cambios sin guardar (`*`). Al hacer clic derecho sobre la barra de pestañas se despliegan acciones de gestión (*Cerrar pestaña activa*, *Cerrar otras pestañas*, *Cerrar árboles univariados*, *Cerrar todos los árboles*).
+3. **Espacio central — Pestañas multiárbol, barra contextual del lienzo y 5 subvistas analíticas:**
+   - **Pestañas superiores multiárbol:** agrupan cada modelo multivariado y cada árbol univariado promovido dentro del proyecto, identificados con su insignia de gobernanza (`[B]` para `BANKING`, `[R]` para `RESEARCH`) y un marcador de cambios sin guardar (`*`). Al hacer clic derecho sobre la barra de pestañas se despliegan acciones de gestión (*Cerrar pestaña activa*, *Cerrar otras pestañas*, *Cerrar árboles univariados*, *Cerrar todos los árboles*).
    - **Subvistas analíticas inferiores (`Alt+1` a `Alt+5`):**
      1. **Árbol (`Alt+1`):** lienzo vectorial interactivo alojado bajo su propia **Barra contextual del lienzo** (modo de visualización de nodo, orientación, selección de terminales, búsqueda de nodos y controles de zum).
      2. **Resumen (`Alt+2`):** acta estructurada de modelo MRM en cuatro secciones con copia en Markdown o TSV.
@@ -258,7 +258,7 @@ $$\chi^2 = \sum_{i=1}^{I}\sum_{j=1}^{K} \frac{(O_{ij} - E_{ij})^2}{E_{ij}}, \qqu
 - **Por qué TreeGov exige la regla de elegibilidad de Cochran *(Cochran, 1954)*:** La aproximación asintótica $\chi^2$ pierde validez en tablas dispersas — concretamente cuando **alguna celda esperada cumple $E_{ij} < 1$** o **más del $20\%$ de las celdas cumplen $E_{ij} < 5$**. Sin esta guarda, las categorías raras generan falsos positivos severamente inflados.
   - TreeGov ejecuta fusiones forzadas preventivas y gobernadas de la categoría elegible con menor frecuencia total hasta restaurar el criterio de Cochran; si una tabla $2 \times K$ resulta irreducible, marca `cochran_ok = False` y registra una advertencia MRM formal.
   - De manera crucial, las fusiones forzadas **sí cuentan en la reducción final $c \to r$** del multiplicador de Bonferroni para no subcorregir la tasa de error familiar.
-- **Paso 3 de Kass — Re-partición de grupos compuestos (`allow_split_merged`):** Siguiendo a *Kass (1980 §3.4)*, una vez estabilizadas las fusiones, todo grupo compuesto $G$ con $\lvert G \rvert \ge 3$ categorías originales puede someterse a una prueba de re-partición binaria interna $(G_1, G_2)$ si $p(G_1, G_2) \le \alpha_{\text{merge}}$ (con protección anti-ciclos). Así se rescatan subgrupos válidos que una fusión voraz temprana pudo absorber temporalmente.
+- **Paso 3 de Kass — Repartición de grupos compuestos (`allow_split_merged`):** Siguiendo a *Kass (1980 §3.4)*, una vez estabilizadas las fusiones, todo grupo compuesto $G$ con $\lvert G \rvert \ge 3$ categorías originales puede someterse a una prueba de repartición binaria interna $(G_1, G_2)$ si $p(G_1, G_2) \le \alpha_{\text{merge}}$ (con protección anticiclos). Así se rescatan subgrupos válidos que una fusión voraz temprana pudo absorber temporalmente.
 - **Ajuste de Bonferroni en espacio logarítmico libre de desbordamiento:** Al fusionar $c$ categorías originales en $r$ grupos finales, existen múltiples particiones candidatas, lo que infla el error Tipo I salvo que se corrija con el multiplicador exacto de Kass $M(c, r)$:
   - **Predictores ordinales o continuos discretizados** (solo fusiones adyacentes): $M(c, r) = \binom{c - 1}{r - 1}$.
   - **Predictores nominales** (subconjuntos arbitrarios): $M(c, r) = S(c, r)$, número de Stirling de segunda especie.
@@ -271,7 +271,7 @@ El algoritmo CHAID clásico detiene la fusión en cuanto todos los pares remanen
 
 - **Trayectoria completa de fusión hasta $r = 2$:** Exhaustive CHAID continúa fusionando incondicionalmente el par más similar hasta llegar a dos supercategorías ($r = 2$), registrando toda la secuencia de particiones intermedias — **incluido el paso 0** ($r = c$, sin fusiones, $M = 1$).
 - **Selección óptima elegible según Cochran:** Sobre toda la trayectoria de fusión, TreeGov selecciona el paso $t^*$ que minimiza el valor $p$ ajustado por Bonferroni mediante el factor de multiplicidad de Biggs–de Ville–Suen **estrictamente entre los pasos elegibles según Cochran** siempre que exista al menos una partición válida.
-- **Compromiso práctico:** Exhaustive CHAID explora un espacio más amplio y reduce la sensibilidad al orden de fusión con un coste de cómputo muy moderado (por ejemplo, `2.8 s` sobre la cartera pública *Taiwan Credit* de `30,000 × 25`). Dado que ya evalúa toda la trayectoria hasta $r = 2$, la re-partición de grupos compuestos (`allow_split_merged`) queda deliberadamente deshabilitada en Exhaustive CHAID.
+- **Compromiso práctico:** Exhaustive CHAID explora un espacio más amplio y reduce la sensibilidad al orden de fusión con un coste de cómputo muy moderado (por ejemplo, `2.8 s` sobre la cartera pública *Taiwan Credit* de `30,000 × 25`). Dado que ya evalúa toda la trayectoria hasta $r = 2$, la repartición de grupos compuestos (`allow_split_merged`) queda deliberadamente deshabilitada en Exhaustive CHAID.
 
 ### 4.3 <img class="tg-icon" src="../treegov/gui/resources/icons/engine-crt.svg" width="16" height="16" alt=""/> C&RT *(Breiman, Friedman, Olshen & Stone, 1984)*
 
@@ -288,7 +288,7 @@ $$\lambda_w = \frac{p_{\text{agree}} - \max(p_L, p_R)}{1 - \max(p_L, p_R)} > 0$$
   Los subrogados quedan almacenados en cada nodo, pueden promoverse interactivamente mediante **Seleccionar subrogado** y pueden emitirse directamente en cascadas ANSI SQL y Python para resiliencia libre de fugas ante datos faltantes en producción.
 - **Costes activos $K \times K$, probabilidades a priori y *priors* alterados de Breiman *(Breiman et al., 1984 §4.4)*:** Las carteras de crédito suelen presentar fuerte desbalanceo (omitir un incumplimiento es mucho más costoso que revisar un cliente sano). TreeGov integra matrices activas $K \times K$ de costes de clasificación errónea $C(j, i)$, probabilidades a priori base $\pi$ (`training`, `equal` o personalizadas), Impureza de Gini Generalizada $I_{G,C}(t)$ y probabilidades a priori alteradas de Breiman $\pi'(j) \propto C(j) \cdot \pi(j)$ con $C(j) = \sum_i C(j, i)$.
   - **Invariante MRM esencial:** Los costes no uniformes y las probabilidades a priori gobiernan el crecimiento, el riesgo de poda y la asignación terminal de mínimo coste esperado ($\hat{y}(t) = \arg\min_i \sum_j C(j, i) p(j \mid t)$), pero **jamás alteran la PD estimada suavizada y con piso de hoja ni el piso BCBS CRE 32.4**. Toda configuración activa queda registrada deterministamente en la huella SHA-256 `params_fingerprint`.
-- **Poda coste-complejidad y regla $m$-SE de Breiman *(Breiman et al., 1984 §3.4.3, §11.5)*:** En lugar de depender únicamente de reglas voraces de pre-poda, C&RT permite crecer un árbol base amplio $T_0$ y calcular la secuencia anidada de subárboles de eslabón más débil minimizando el riesgo penalizado:
+- **Poda coste-complejidad y regla $m$-SE de Breiman *(Breiman et al., 1984 §3.4.3, §11.5)*:** En lugar de depender únicamente de reglas voraces de prepoda, C&RT permite crecer un árbol base amplio $T_0$ y calcular la secuencia anidada de subárboles de eslabón más débil minimizando el riesgo penalizado:
 
 $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 
@@ -314,7 +314,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
    - En modo `BANKING`, TreeGov aplica la media posterior invariante de Jeffreys $\text{Beta}(\frac{1}{2}, \frac{1}{2})$, $\hat{p} = \frac{k + 0.5}{n + 1.0}$ (generalizada simétricamente a $\frac{k_c + 0.5}{n + 0.5 K}$ para $K$ clases) y exige el piso no soberano **BCBS CRE 32.4** ($\ge 0.05\%$, configurable en $[0.05\%, 20\%]$).
    - En conjunto, estos producen una **PD estimada genérica por segmento (suavizada y con piso prudencial)**, mientras la calibración empírica se evalúa por separado mediante Hosmer-Lemeshow y el Puntaje Brier. En modo `RESEARCH`, ambas transformaciones se desactivan para reportar frecuencias empíricas puras $k/n$.
 2. **Particionamiento estratificado exacto — Cuotas de Hamilton-Hare y balanceo ponderado LPT *(Graham, 1969; Kohavi, 1995)*:** Una partición aleatoria simple puede distorsionar tasas de eventos poco frecuentes. TreeGov calcula conteos enteros exactos por clase mediante **cuotas de resto mayor de Hamilton-Hare** ($Q_j = N_j \cdot p_{\text{train}}$). Cuando existe columna de pesos muestrales, usted puede activar la **estratificación por masa ponderada (`stratify_by="weight"`)**, basada en planificación determinista LPT *(Graham, 1969)* para balancear la exposición acumulada entre muestras y pliegues con diagnósticos explícitos de deriva.
-3. **Imputación anti-fugas y pisos estrictos `min_child_size`:** Los estadísticos de imputación (media o mediana en continuas; moda determinista de entrenamiento en ordinales y nominales) se estiman **estrictamente sobre filas de entrenamiento** y se congelan en archivos `.tgproj` y exportaciones SQL `COALESCE`. Asimismo, `min_child_size` (y `min_child_weight`) actúa como **piso absoluto de rechazo por rama**: TreeGov jamás fusiona silenciosamente una rama subdimensionada con una hermana, asegurando plena correspondencia entre la partición reportada y la ejecutada.
+3. **Imputación antifugas y pisos estrictos `min_child_size`:** Los estadísticos de imputación (media o mediana en continuas; moda determinista de entrenamiento en ordinales y nominales) se estiman **estrictamente sobre filas de entrenamiento** y se congelan en archivos `.tgproj` y exportaciones SQL `COALESCE`. Asimismo, `min_child_size` (y `min_child_weight`) actúa como **piso absoluto de rechazo por rama**: TreeGov jamás fusiona silenciosamente una rama subdimensionada con una hermana, asegurando plena correspondencia entre la partición reportada y la ejecutada.
 4. **Exclusión deliberada de `WOE` / `IV` en favor de variables estimadas por segmento con prefijos `pd` y `logit_pd`:** *Weight of Evidence* (`WOE`) e *Information Value* (`IV`) dependen de la tasa base muestral $p_0$, fallan cuando algún tramo presenta $0$ eventos o $0$ no eventos y fomentan selección univariada sin disciplina de escala probabilística. TreeGov excluye deliberadamente `WOE`/`IV` y exporta en su lugar probabilidades estimadas por segmento en entrenamiento (prefijo `pd`) y log-odds con acotación segura (prefijo `logit_pd`, igual a $\ln\bigl(\frac{p}{1 - p}\bigr)$) — por ejemplo, para la variable `edad`, TreeGov genera `pd_edad` y `logit_pd_edad`.
    - **Equivalencia algebraica y control de optimismo:** La identidad algebraica $\text{WOE}_i = \text{logit}(p_i) - \text{logit}(p_0)$ se cumple salvo un desplazamiento constante del intercepto bajo convenciones consistentes de discretización, suavizado y piso. Dado que las columnas exportadas con prefijos `pd` y `logit_pd` son transformaciones supervisadas ajustadas en Entrenamiento, los modelos posteriores construidos sobre ellas deben evaluarse igualmente en datos independientes OOS/OOT (o fuera de pliegue) para controlar el optimismo.
 
@@ -326,12 +326,12 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 | **Aridad de corte** | Multicamino ($\ge 2$) | Multicamino ($\ge 2$) | Estrictamente binario ($2$) | Estrictamente binario ($2$) |
 | **Sesgo de selección** | Corregido por Bonferroni | Corregido por Bonferroni | Voraz (favorece alta cardinalidad) | **Insesgado** (inferencia en dos etapas) |
 | **Valores faltantes** | Imputación / tramo | Imputación / tramo | Imputación + **subrogados ponderados ($\lambda_w$)** | Imputación de entrenamiento |
-| **Poda CCP y 1-SE** | Pre-poda ($\alpha_{\text{split}}$) | Pre-poda ($\alpha_{\text{split}}$) | **CCP completa + $m$-SE de Breiman** | **CCP completa + $m$-SE de Breiman** |
+| **Poda CCP y 1-SE** | Prepoda ($\alpha_{\text{split}}$) | Prepoda ($\alpha_{\text{split}}$) | **CCP completa + $m$-SE de Breiman** | **CCP completa + $m$-SE de Breiman** |
 | **Costes / *Priors* activos** | Asignación terminal | Asignación terminal | **Crecimiento, poda y terminal** | **Etapa 2, poda y terminal** |
 | **Multiclase ($K \ge 3$)** | Nativo $I \times K$ $\chi^2$ / $G^2$ | Nativo $I \times K$ $\chi^2$ / $G^2$ | Gini, **Twoing**, **Ordered Twoing** | ANOVA/$\chi^2$ de $K$ grupos + barrido Gini |
 | **Cortes continuos propios** | **Sí** (hasta 100 cortes) | **Sí** (hasta 100 cortes) | Puntos medios óptimos exactos | QDA de Citardauq / barrido exacto |
 | **Tiempos empíricos verificados** | `0.8 s` (`45k × 17` *Bank Marketing*, `AUC 0.801`) | `2.8 s` (`30k × 25` *Taiwan Credit*, `AUC 0.767`) | `14.4 s` (`595k × 58` *Porto Seguro* `119.6 MB`, costes 10:1 + 2 subrogados) | `0.4 s` (`150k × 11` *Give Me Some Credit*, `AUC 0.805`) |
-| **Casos de uso idóneos** | Matrices compactas multi-tramo, discretización univariada, claridad en comité | Curvas de riesgo en U o no monótonas, nominales complejas | Riesgo crediticio desbalanceado con costes asimétricos, subrogados ante nulos, parsimonia 1-SE, Twoing multiclase | Carteras mixtas continuas y categóricas donde importan selección insesgada y velocidad |
+| **Casos de uso idóneos** | Matrices compactas multitramo, discretización univariada, claridad en comité | Curvas de riesgo en U o no monótonas, nominales complejas | Riesgo crediticio desbalanceado con costes asimétricos, subrogados ante nulos, parsimonia 1-SE, Twoing multiclase | Carteras mixtas continuas y categóricas donde importan selección insesgada y velocidad |
 
 > **Recomendación — Flujo práctico de selección de modelo:** Comience con el **Estudio de Cribado Univariado** empleando `CHAID` o `Exhaustive CHAID` para auditar tramos monótonos en todos los predictores, entrene un modelo Campeón en `C&RT` (con poda 1-SE o matriz asimétrica FN:FP) o `CHAID`, y contrástelo contra un Retador insesgado en `QUEST` o motor alternativo dentro de **Comparación Champion-Challenger** sobre exactamente la misma población enrutada.
 
@@ -395,7 +395,7 @@ Defina el régimen de gobernanza, ajuste las reglas de parada y revise la Tarjet
 - **Reglas de parada de crecimiento (accesibles en `Opciones avanzadas`):** configure `Profundidad máxima` (indique **`0`** para iniciar con un único nodo raíz y construir el árbol interactivamente paso a paso), `Tamaño mínimo de padre`, `Tamaño mínimo de hijo` y `Peso mínimo de hijo` opcional (activo cuando hay columna de pesos).
 - **Opciones avanzadas dinámicas (`Ctrl+Shift+A`):** adapta sus pestañas automáticamente a las capacidades registradas del motor seleccionado:
   - **Reglas de parada:** `Profundidad máxima`, `Tamaño mínimo de padre`, `Tamaño mínimo de hijo`, `Peso mínimo de hijo`.
-  - **Parámetros del motor:** controles propios del motor (`C&RT`: Gini / Twoing / Ordered Twoing, `min_impurity_decrease`, `max_exhaustive_cardinality`, `max_surrogates`; `CHAID` / `Exhaustive CHAID`: $\alpha_{\text{merge}}$, $\alpha_{\text{split}}$, $\chi^2$ de Pearson frente a razón de verosimilitud $G^2$, re-partición de grupos compuestos, ajuste Bonferroni en espacio logarítmico; `QUEST`: $\alpha$ de Etapa 1, familia Bonferroni, restricción de raíz QDA).
+  - **Parámetros del motor:** controles propios del motor (`C&RT`: Gini / Twoing / Ordered Twoing, `min_impurity_decrease`, `max_exhaustive_cardinality`, `max_surrogates`; `CHAID` / `Exhaustive CHAID`: $\alpha_{\text{merge}}$, $\alpha_{\text{split}}$, $\chi^2$ de Pearson frente a razón de verosimilitud $G^2$, repartición de grupos compuestos, ajuste Bonferroni en espacio logarítmico; `QUEST`: $\alpha$ de Etapa 1, familia Bonferroni, restricción de raíz QDA).
   - **Poda (C&RT / QUEST):** active la **Poda automatizada 1-SE** (regla $m$-SE, *Breiman et al., 1984 §3.4.3, §11.5*) seleccionando riesgo mínimo en validación (`0-SE`) o el subárbol más parsimonioso dentro de $m$ errores estándar (`0.00`–`2.50`, por defecto `1.00`).
   - **Prob. a priori (C&RT / QUEST):** elija probabilidades a priori **Empíricas (Entrenamiento)**, **Equiprobables** o **Personalizadas**, más la opción de **probabilidades a priori alteradas de Breiman** (`adjust_priors_by_costs`).
   - **Costes (C&RT / QUEST):** configure una **Matriz activa de costes de clasificación errónea** $K \times K$ (filas Observado × columnas Predicho) con conmutador de simetría y restablecimiento en un clic. Los costes no uniformes y las probabilidades a priori gobiernan el crecimiento, el riesgo de poda y la asignación terminal de mínimo coste esperado **preservando estrictamente las estimaciones suavizadas y con piso de PD por hoja** y el piso de Basilea; toda configuración activa queda registrada deterministamente en la huella SHA-256 `params_fingerprint`.
@@ -466,7 +466,7 @@ Considere a un analista que segmenta la conversión de una campaña comercial so
 | **Bloque de auditoría en Reglas** | Obligatorio y bloqueado en los 6 formatos de reglas | Conmutador opcional en el panel de Reglas |
 | **Calculadora ECL IFRS 9** | Habilitada (carteras crediticias binarias) | Oculta y bloqueada automáticamente (alcance regulatorio bancario) |
 | **Comparación Champion-Challenger mixta** | Muestra **advertencia ámbar de gobernanza mixta** si se contrasta con un árbol `RESEARCH` | Muestra **advertencia ámbar de gobernanza mixta** si se contrasta con un árbol `BANKING` |
-| **Reproducibilidad y anti-fugas** | Huella SHA-256 íntegra, imputación solo en entrenamiento, bloqueo de solo lectura en OOS/OOT | Idéntica huella SHA-256, imputación solo en entrenamiento y bloqueo de solo lectura en OOS/OOT |
+| **Reproducibilidad y antifugas** | Huella SHA-256 íntegra, imputación solo en entrenamiento, bloqueo de solo lectura en OOS/OOT | Idéntica huella SHA-256, imputación solo en entrenamiento y bloqueo de solo lectura en OOS/OOT |
 
 ---
 
@@ -531,7 +531,7 @@ Abra **Árbol > Podar árbol** (`Ctrl+Shift+P`) para examinar la secuencia compl
 - **Huella determinista de intervenciones (`-iN`):** cada edición confirmada agrega un registro de 6 columnas con marca temporal ISO-8601 UTC a la Bitácora de auditoría de la sesión, actualiza deterministamente la huella SHA-256 agregando un sufijo de intervención (`-i1`, `-i2`, …) a la huella base y marca las evaluaciones OOS/OOT previas como desactualizadas hasta su reevaluación. Observe que esta huella versionada con sufijo `-iN` identifica la configuración de parámetros y la secuencia de intervenciones manuales registradas en la sesión y el archivo `.tgproj`, y no constituye un registro criptográfico externo a prueba de manipulación frente a la edición manual del archivo.
 - **Deshacer y rehacer reversible (`Ctrl+Z` / `Ctrl+Y`):** toda intervención estructural, renombrado y operación de poda dispone de instantáneas reversibles exactas sincronizadas con la bitácora.
 - **Bloqueo de solo lectura por muestra:** todas las acciones estructurales y `Ctrl+Z` / `Ctrl+Y` permanecen bloqueadas siempre que la muestra activa sea **Prueba (OOS)** o **Fuera de tiempo (OOT)**.
-- **Ciclo de vida de proyectos multi-árbol `.tgproj`:** utilice **Archivo > Nuevo proyecto** (`Ctrl+Shift+N`), **Abrir proyecto** (`Ctrl+Shift+O`), **Guardar proyecto** (`Ctrl+S`), **Guardar proyecto como** (`Ctrl+Shift+S`), **Revertir proyecto** y **Cerrar proyecto** para administrar archivos `.tgproj` reproducibles en formato JSON (cero serialización binaria `pickle`).
+- **Ciclo de vida de proyectos multiárbol `.tgproj`:** utilice **Archivo > Nuevo proyecto** (`Ctrl+Shift+N`), **Abrir proyecto** (`Ctrl+Shift+O`), **Guardar proyecto** (`Ctrl+S`), **Guardar proyecto como** (`Ctrl+Shift+S`), **Revertir proyecto** y **Cerrar proyecto** para administrar archivos `.tgproj` reproducibles en formato JSON (cero serialización binaria `pickle`).
   - Cada archivo `.tgproj` preserva la jerarquía completa de nodos de cada árbol, sus reglas de partición, el subárbol podado, los valores de imputación ajustados en entrenamiento, los intervalos personalizados, el sello de gobernanza y la bitácora de intervenciones — permitiendo reabrir proyectos guardados y continuar inspeccionando, exportando o editando **sin reentrenar desde cero**.
 
 ---
@@ -552,7 +552,7 @@ Presenta un acta estructurada de modelo MRM en cuatro secciones lista para incor
 
 ### Subvista 3a: Tabla de Ganancias (`Alt+3`)
 
-Muestra la **Tabla ejecutiva de Ganancias de 9 columnas** con formato numérico alineado a la derecha con punto decimal y botón **Copiar Tabla (TSV)** con protección anti-fórmulas, ofreciendo un desglose cuantitativo completo de la concentración de riesgo por segmento terminal:
+Muestra la **Tabla ejecutiva de Ganancias de 9 columnas** con formato numérico alineado a la derecha con punto decimal y botón **Copiar Tabla (TSV)** con protección antifórmulas, ofreciendo un desglose cuantitativo completo de la concentración de riesgo por segmento terminal:
 - **`Nodo`:** identificador numérico del nodo terminal (coincidente con el Lienzo y el Mapa del Árbol).
 - **`Nodo: n` y `Nodo: %`:** número de observaciones (o exposición ponderada) en el segmento y su participación porcentual sobre la muestra activa.
 - **`Malos: n` y `PD (%)`:** conteo de eventos en el segmento y tasa de evento / PD estimada (con suavizado de Jeffreys y piso prudencial en `BANKING`, o tasa empírica cruda en `RESEARCH`).
@@ -787,7 +787,7 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 
 | Icono | Opción de menú | Atajo | Función |
 |---|---|---|---|
-| <img class="tg-icon" src="../treegov/gui/resources/icons/new-project.svg" width="16" height="16" alt=""/> | **Nuevo proyecto** | `Ctrl+Shift+N` | Inicia un espacio de trabajo multi-árbol limpio |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/new-project.svg" width="16" height="16" alt=""/> | **Nuevo proyecto** | `Ctrl+Shift+N` | Inicia un espacio de trabajo multiárbol limpio |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/open-project.svg" width="16" height="16" alt=""/> | **Abrir proyecto** | `Ctrl+Shift+O` | Carga un archivo `.tgproj` existente sin reentrenar |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/save-project.svg" width="16" height="16" alt=""/> | **Guardar proyecto** | `Ctrl+S` | Guarda todos los árboles, reglas, imputaciones e historial de auditoría en `.tgproj` |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/save-project.svg" width="16" height="16" alt=""/> | **Guardar proyecto como** | `Ctrl+Shift+S` | Guarda el proyecto activo en una nueva ruta `.tgproj` |
@@ -810,7 +810,7 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 |---|---|---|---|
 | <img class="tg-icon" src="../treegov/gui/resources/icons/undo.svg" width="16" height="16" alt=""/> | **Deshacer** | `Ctrl+Z` | Revierte la última edición estructural, operación de poda o renombrado |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/redo.svg" width="16" height="16" alt=""/> | **Rehacer** | `Ctrl+Y` | Reaplica la última acción estructural, poda o renombrado deshecho |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/copy-tsv.svg" width="16" height="16" alt=""/> | **Copiar** | `Ctrl+C` | Copia la tabla enfocada como TSV con protección anti-fórmulas |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/copy-tsv.svg" width="16" height="16" alt=""/> | **Copiar** | `Ctrl+C` | Copia la tabla enfocada como TSV con protección antifórmulas |
 | — | **Copiar imagen del árbol** | `Ctrl+Shift+C` | Renderiza y copia al portapapeles el lienzo activo del árbol como PNG |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/find-node.svg" width="16" height="16" alt=""/> | **Buscar nodo** | `Ctrl+F` | Abre la barra de búsqueda en línea de nodos sobre el lienzo |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/select-terminals.svg" width="16" height="16" alt=""/> | **Seleccionar nodos terminales > Todos** | `Ctrl+Shift+T` | Selecciona todas las hojas terminales del árbol activo |
@@ -910,7 +910,7 @@ TreeGov incluye un servidor local *headless* de **Model Context Protocol (MCP)**
 
 - **Confinamiento por directorio (`TREEGOV_MCP_ROOT`):** toda herramienta MCP que lee o escribe archivos (`load_dataset`, `load_oot`, `score_batch`, `calculate_ecl`, `compare_champion_challenger`, `export_univariate_features`, `export_model_json`, `export_model_xml`) resuelve y confina estrictamente todas las rutas dentro de **`TREEGOV_MCP_ROOT`** (por defecto el directorio de trabajo actual del servidor). Cualquier intento de escape fuera de `TREEGOV_MCP_ROOT` o la inclusión de bytes nulos (`\x00`) se rechaza de inmediato.
 - **Extensiones de archivo autorizadas:** las herramientas de lectura aceptan estrictamente los **7 formatos tabulares del Grupo 1** (`.csv`, `.csv.gz`, `.tsv`, `.txt`, `.xlsx`, `.parquet`, `.feather`). La salida de puntuación por lotes acepta `.csv` o `.parquet`; las exportaciones univariadas aceptan `.csv`, `.parquet` y `.sql`; las exportaciones estructuradas de modelo aceptan `.json` o `.xml`. Las extensiones no admitidas (`.xls`, `.py`, etc.) se rechazan explícitamente.
-- **Escritura atómica y protección anti-sobrescritura:** las exportaciones a disco utilizan archivos temporales intermedios y rechazan sobrescribir archivos existentes o el propio archivo de entrada salvo autorización explícita.
+- **Escritura atómica y protección antisobrescritura:** las exportaciones a disco utilizan archivos temporales intermedios y rechazan sobrescribir archivos existentes o el propio archivo de entrada salvo autorización explícita.
 - **Respuestas compactas y esquemas estrictos:** las respuestas de estado de sesión omiten arreglos masivos de índices (`train_idx`, `test_idx`, `cv_folds`) y entregan conteos escalares compactos (`n_train`, `n_test`, `n_cv_folds`) para que carteras de más de 500,000 registros permanezcan dentro de la ventana de contexto del modelo de IA; los parámetros enteros rechazan conversión silenciosa desde booleanos (`StrictInt`) y la serialización JSON exige números finitos (`allow_nan=False`).
 
 ### Configuración para Claude Desktop (`claude_desktop_config.json`)

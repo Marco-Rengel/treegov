@@ -1176,7 +1176,6 @@ class CrtEngine:
             xv = codes.astype(float)
             etiquetas = tuple(uniques)
 
-        n = xv.size
         orden = np.argsort(xv, kind="mergesort")
         xs = xv[orden]
         bordes = np.flatnonzero(xs[1:] != xs[:-1])  # corte entre i y i+1
