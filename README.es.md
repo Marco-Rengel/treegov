@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc13-0D47A1?style=flat-square" alt="Versión v1.0.0rc13">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc14-0D47A1?style=flat-square" alt="Versión v1.0.0rc14">
   <a href="https://github.com/Marco-Rengel/treegov/blob/main/LICENSE"><img src="https://img.shields.io/badge/Licencia-Apache--2.0-2E7D32?style=flat-square" alt="Licencia Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Pruebas-1%2C008%2F1%2C008%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 1,008/1,008 aprobadas">
+  <img src="https://img.shields.io/badge/Pruebas-1%2C029%2F1%2C029%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 1,029/1,029 aprobadas">
   <img src="https://img.shields.io/badge/MCP-45%20herramientas-1565C0?style=flat-square" alt="MCP 45 herramientas">
   <img src="https://img.shields.io/badge/Arquitectura-Clean--Room%20White--Box-37474F?style=flat-square" alt="Arquitectura Clean-Room White-Box">
 </p>
