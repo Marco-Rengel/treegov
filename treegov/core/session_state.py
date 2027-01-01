@@ -1465,22 +1465,10 @@ class Session:
             if pd_floor is not None or "pd_floor" not in restored_params:
                 restored_params["pd_floor"] = pd_floor
 
-        # Clear live training caches so inspection mode is clean by default.
-        self._X_train = None
-        self._X_test = None
-        self._y_train = None
-        self._y_test = None
-        self._w_train = None
-        self._w_test = None
-        self._last_train_engine = None
-        self._cv_engine = None
-        self._cv_report = None
-        self._auto_prune_report = None
-        self._override_tree_history = []
-        self._override_redo_history = []
-        self._imputer = restored_imputer
-        self._last_train_params = restored_params
-
+        # Validate all remaining inputs BEFORE mutating any self._* state (T2-02).
+        resolved_prune_alpha = (
+            None if prune_alpha is None else float(prune_alpha)
+        )
         if dataset_n_rows is not None:
             if (
                 isinstance(dataset_n_rows, (bool, np.bool_))
@@ -1554,6 +1542,46 @@ class Session:
             )
         )
 
+        # Always populate target_classes from class_labels / tree_obj.class_labels
+        # even when df is None (inspection mode) so load_oot / evaluate_oot work (T2-03).
+        if norm_labels:
+            resolved_target_classes: tuple = tuple(k for k, _ in norm_labels)
+        elif tree_obj.class_labels:
+            if len(tree_obj.class_labels) == 2 and tree_obj.target_class in (0, 1):
+                resolved_target_classes = (
+                    tree_obj.target_class,
+                    1 - int(tree_obj.target_class),
+                )
+            else:
+                resolved_target_classes = tuple(
+                    tree_obj.target_class if idx == 0 else idx
+                    for idx in range(len(tree_obj.class_labels))
+                )
+        else:
+            resolved_target_classes = self._state.target_classes
+
+        # Commit phase: clear live training, OOT, custom intervals, and univariate caches.
+        self._X_train = None
+        self._X_test = None
+        self._y_train = None
+        self._y_test = None
+        self._w_train = None
+        self._w_test = None
+        self._X_oot = None
+        self._y_oot = None
+        self._w_oot = None
+        self._df_oot = None
+        self._custom_intervals = None
+        self._last_train_engine = None
+        self._cv_engine = None
+        self._cv_report = None
+        self._auto_prune_report = None
+        self._override_tree_history = []
+        self._override_redo_history = []
+        self._clear_univariate_catalog()
+        self._imputer = restored_imputer
+        self._last_train_params = restored_params
+
         active = pruned_obj if pruned_obj is not None else tree_obj
         evento = f"restore_persisted_tree:method={active.method}|fp={active.params_fingerprint}"
         committed = self._commit(
@@ -1562,6 +1590,7 @@ class Session:
             n_rows=resolved_n_rows,
             target=resolved_target,
             target_class=tree_obj.target_class,
+            target_classes=resolved_target_classes,
             class_labels=norm_labels,
             spec=norm_spec,
             seed=resolved_seed,
@@ -1571,7 +1600,7 @@ class Session:
             stratify_by=resolved_stratify,
             tree=tree_obj,
             pruned_tree=pruned_obj,
-            prune_alpha=None if prune_alpha is None else float(prune_alpha),
+            prune_alpha=resolved_prune_alpha,
             manual_overrides=tuple(norm_overrides),
             model_scope=model_scope,
             univariate_predictor=(
@@ -1581,6 +1610,11 @@ class Session:
             priors_mode=tree_obj.priors_mode,
             priors_vector=tree_obj.priors_vector,
             adjust_priors_by_costs=bool(tree_obj.adjust_priors_by_costs),
+            n_oot=None,
+            temporal_verified=None,
+            oot_source=None,
+            n_excluded_population_oot=0,
+            population_breakdown_oot=(),
             oos_metrics=None,
             oot_report=None,
         )

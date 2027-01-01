@@ -281,7 +281,11 @@ def compute_altered_priors(
         raise ValueError(
             "[tree_builder] base_priors entries must be finite and strictly positive"
         )
-    if not cost_matrix or _is_uniform_cost_matrix(cost_matrix):
+    if (
+        cost_matrix is None
+        or np.asarray(cost_matrix, dtype=float).size == 0
+        or _is_uniform_cost_matrix(cost_matrix)
+    ):
         total_base = math.fsum(priors)
         return tuple(p / total_base for p in priors)
     cm = _validate_cost_matrix(cost_matrix, expected_k=k_cls)
@@ -561,6 +565,7 @@ class TreeBuilder:
         population_col: str | None = None,
         population_ok_values: tuple[str, ...] = (),
         validation_scheme: str = "holdout",
+        train_frac: float | None = None,
         cv_k: int | None = None,
         stratify_by: str = "count",
         cost_matrix: Sequence[Sequence[float]] | None = None,
@@ -568,6 +573,7 @@ class TreeBuilder:
         priors_vector: Sequence[float] = (),
         adjust_priors_by_costs: bool = False,
         binary_target_encoded: bool = False,
+        class_order: Sequence[object] | None = None,
     ) -> None:
         """max_depth=None -> modo grow_full (crece hasta min_child_size).
 
@@ -795,6 +801,9 @@ class TreeBuilder:
         self._population_col = pop_col_norm
         self._population_ok_values = pop_ok_norm
         self._validation_scheme = validation_scheme
+        self._train_frac: float | None = (
+            None if train_frac is None else float(train_frac)
+        )
         self._cv_k = cv_k
         self._stratify_by = stratify_by
         self._cost_matrix: tuple[tuple[float, ...], ...] = norm_cost_matrix
@@ -802,6 +811,10 @@ class TreeBuilder:
         self._priors_vector: tuple[float, ...] = norm_priors_vec
         self._adjust_priors_by_costs: bool = adjust_priors_by_costs
         self._binary_target_encoded: bool = bool(binary_target_encoded)
+        self._class_order: tuple[object, ...] | None = (
+            None if class_order is None else tuple(class_order)
+        )
+        self._last_ordered_twoing_warning: str | None = None
         self._log = logger if logger is not None else get_logger("builder")
 
     # ------------------------------------------------------------------
@@ -861,16 +874,34 @@ class TreeBuilder:
                 f"less than 1/K ({1.0 / K:.6g}) for K={K} classes"
             )
         class_to_index = {c: i for i, c in enumerate(ordered_classes)}
-        if isinstance(yv.dtype, pd.CategoricalDtype) and yv.cat.ordered:
-            natural_domain = tuple(
-                c for c in yv.cat.categories if c in class_to_index
-            )
-        else:
-            natural_domain = observed
-        natural_code_order = tuple(class_to_index[c] for c in natural_domain)
         use_ordered_twoing = (
             getattr(self._engine, "criterion", None) == "ordered_twoing"
         )
+        is_ordered_cat = (
+            isinstance(yv.dtype, pd.CategoricalDtype) and yv.cat.ordered
+        )
+        is_unordered_string = (
+            not is_ordered_cat and not pd.api.types.is_numeric_dtype(yv)
+        )
+        if is_ordered_cat:
+            natural_domain = tuple(
+                c for c in yv.cat.categories if c in class_to_index
+            )
+        elif self._class_order is not None and set(self._class_order) >= set(observed):
+            natural_domain = tuple(
+                c for c in self._class_order if c in class_to_index
+            )
+        else:
+            natural_domain = observed
+        self._last_ordered_twoing_warning: str | None = None
+        if use_ordered_twoing and is_unordered_string:
+            warn_msg = (
+                f"Ordered Twoing on unordered text target: applied class order "
+                f"{natural_domain!r}"
+            )
+            self._last_ordered_twoing_warning = warn_msg
+            self._log.warning("[tree_builder] %s", warn_msg)
+        natural_code_order = tuple(class_to_index[c] for c in natural_domain)
         ycodes = yv.map(class_to_index).to_numpy(dtype=np.int64)
         if len(self._class_labels) != K:
             raise ValueError(
@@ -1328,12 +1359,14 @@ class TreeBuilder:
             "weight_col": self._weight_col,
             "min_child_weight": self._min_child_weight,
             "population_col": self._population_col,
-            "population_ok_values": list(self._population_ok_values),
+            "population_ok_values": sorted(self._population_ok_values),
         }
         if self.min_parent_size is not None:
             payload["min_parent_size"] = self.min_parent_size
         if self._validation_scheme != "holdout":
             payload["validation_scheme"] = self._validation_scheme
+        elif self._train_frac is not None:
+            payload["train_frac"] = self._train_frac
         if self._cv_k is not None:
             payload["cv_k"] = self._cv_k
         if self._stratify_by != "count":

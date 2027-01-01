@@ -44,6 +44,11 @@ def _validate_unseen_policy(unseen_policy: object) -> str:
     return unseen_policy
 
 
+def _binary_event_indicator(session: Session, y: object) -> np.ndarray:
+    """Map raw binary targets to canonical 1/0 event indicator for target_class."""
+    return (session._translate_y_to_internal(np.asarray(y)) == 0).astype(int)
+
+
 def get_oos_oot_report(session: Session) -> dict | None:
     """Return the plain-Python OOS/OOT report DTO (None if no model is trained)."""
     return build_oos_oot_report(session._state)
@@ -58,9 +63,17 @@ def evaluate_oos(
     """Evaluate out-of-sample metrics on holdout test split or K-fold CV."""
     from .session_state import FlowState
 
-    session._require(FlowState.TRAINED, "evaluate_oos")
-    policy = _validate_unseen_policy(unseen_policy)
     st = session._state
+    if st.state not in (
+        FlowState.TRAINED,
+        FlowState.OOT_LOADED,
+        FlowState.OOT_EVALUATED,
+    ):
+        raise ValueError(
+            f"[session] illegal transition 'evaluate_oos' in state "
+            f"{st.state.name} (requires TRAINED)"
+        )
+    policy = _validate_unseen_policy(unseen_policy)
     tree = session.active_tree
     if tree is None:
         raise RuntimeError("[session] evaluate_oos called without active_tree")
@@ -102,7 +115,7 @@ def evaluate_oos(
                 [tree.nodes[int(a)].pd_final[0] for a in asign[valid]],
                 dtype=float,
             )
-            y_eval = session._y_test[valid]
+            y_eval = _binary_event_indicator(session, session._y_test[valid])
         else:
             p = np.array(
                 [tree.nodes[int(a)].pd_final for a in asign[valid]],
@@ -122,7 +135,7 @@ def evaluate_oos(
         p_2d = predict_pd(tree, session._X_test, unseen_policy=policy)
         if n_classes == 2:
             p = p_2d[:, 0]
-            y_eval = session._y_test
+            y_eval = _binary_event_indicator(session, session._y_test)
         else:
             p = p_2d
             y_eval = session._translate_y_to_internal(session._y_test)
@@ -243,7 +256,7 @@ def _evaluate_oos_cv(
                     [model.nodes[int(a)].pd_final[0] for a in asign_val[valid]],
                     dtype=float,
                 )
-                y_eval = y_val[valid]
+                y_eval = _binary_event_indicator(session, y_val[valid])
             else:
                 p = np.array(
                     [model.nodes[int(a)].pd_final for a in asign_val[valid]],
@@ -259,7 +272,7 @@ def _evaluate_oos_cv(
             p_2d = predict_pd(model, X_val, unseen_policy=policy)
             if len(model.class_labels) == 2:
                 p = p_2d[:, 0]
-                y_eval = y_val
+                y_eval = _binary_event_indicator(session, y_val)
             else:
                 p = p_2d
                 y_eval = session._translate_y_to_internal(y_val)
@@ -525,7 +538,7 @@ def evaluate_oot(
             p_val = np.array(
                 [model.nodes[int(a)].pd_final[0] for a in asign_oot[valid]]
             )
-            y_val = session._y_oot[valid]
+            y_val = _binary_event_indicator(session, session._y_oot[valid])
         else:
             p_val = np.array(
                 [model.nodes[int(a)].pd_final for a in asign_oot[valid]]
@@ -549,7 +562,7 @@ def evaluate_oot(
     )
     if n_classes == 2:
         p_tr = np.array([model.nodes[int(a)].pd_final[0] for a in asign_tr])
-        y_tr = session._y_train.to_numpy()
+        y_tr = _binary_event_indicator(session, session._y_train.to_numpy())
     else:
         p_tr = np.array([model.nodes[int(a)].pd_final for a in asign_tr])
         y_tr = session._translate_y_to_internal(session._y_train.to_numpy())
@@ -576,7 +589,7 @@ def evaluate_oot(
                         for a in asign_te[valid_te]
                     ]
                 )
-                y_te = session._y_test[valid_te]
+                y_te = _binary_event_indicator(session, session._y_test[valid_te])
             else:
                 p_te = np.array(
                     [model.nodes[int(a)].pd_final for a in asign_te[valid_te]]
@@ -639,10 +652,32 @@ def evaluate_oot(
     w_actual = (
         session._w_oot if (weight_oot and session._w_oot is not None) else None
     )
+    # T14-01 (DEC-93A): compute covariate CSI on raw pre-imputation training
+    # and OOT matrices so <MISSING> bins detect missingness drift in OOT,
+    # while keeping imputed matrices for tree routing / leaf_psi.
+    X_train_csi = session._X_train
+    if session._df is not None:
+        if (
+            st.train_idx is not None
+            and len(st.train_idx) == len(session._X_train)
+        ):
+            X_train_csi = session._df.iloc[
+                np.asarray(st.train_idx, dtype=int)
+            ].reset_index(drop=True)
+        elif len(session._df) == len(session._X_train):
+            X_train_csi = session._df.reset_index(drop=True)
+    X_oot_csi = (
+        session._df_oot.reset_index(drop=True)
+        if (
+            session._df_oot is not None
+            and len(session._df_oot) == len(session._X_oot)
+        )
+        else session._X_oot
+    )
     psi, csi = monitor.report(
         model,
-        session._X_train,
-        session._X_oot,
+        X_train_csi,
+        X_oot_csi,
         asign_tr,
         asign_oot,
         spec_d,

@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-# TreeGov User Manual (`v1.0.0rc14`)
+# TreeGov User Manual (`v1.0.0rc15`)
 
 <p align="center">
   <strong>English</strong> | <a href="user_manual.es.md">Español</a><br/>
@@ -41,9 +41,9 @@ Its native governance workflows are **designed to support model development, val
 
 | Field | Specification |
 |---|---|
-| **Manual Version** | `v1.0.0rc14` |
-| **Compatible TreeGov Version** | `v1.0.0rc14` |
-| **Release Status** | Release Candidate — Pre-v1.0.0 |
+| **Manual Version** | `v1.0.0rc15` |
+| **Compatible TreeGov Version** | `v1.0.0rc15` |
+| **Release Status** | Release Candidate — `v1.0.0rc15` |
 | **Repository** | [https://github.com/Marco-Rengel/treegov](https://github.com/Marco-Rengel/treegov) |
 | **License** | Apache-2.0 |
 | **Scope** | Complete operational, methodological, and MRM reference aligned with the codebase |
@@ -158,12 +158,12 @@ Launch the desktop application by running `treegov-gui`. The workbench is organi
 
 1. **Top Menu Bar & Global Project Toolbar:**
    - **Seven top-level menus** (**File**, **Edit**, **View**, **Tree**, **Validation & MRM**, **Window**, **Help**) with complete keyboard accessibility (`Shift+F1` opens this offline User Manual; `F1` opens the Keyboard Shortcuts Reference). In `RESEARCH` mode, **Validation & MRM** automatically adapts its label to **Analysis**.
-   - **Compact Global Project Toolbar:** Single-row icon bar providing instant access to project creation/opening/saving, undo/redo (`Ctrl+Z` / `Ctrl+Y`), table copy, HTML5 tree export, New Tree, Train / Grow Tree, Prune Tree, Define Variable, Advanced Options, the **Global Sample Switcher** (`Training`, `Testing (OOS)`, `Out-of-Time (OOT)`), OOS/OOT evaluation, IFRS 9 ECL (`BANKING` only), Univariate Screening Studio, Audit Trail, left/right dock visibility toggles (`F7` / `F8`), a contextual **Read-only** chip when inspecting holdout/OOT cohorts, and the active **Governance Mode Pill** (`BANKING` or `RESEARCH`).
+   - **Compact Global Project Toolbar:** Single-row icon bar providing instant access to project creation/opening/saving, undo/redo (`Ctrl+Z` / `Ctrl+Y`), table copy, HTML5 tree export, New Tree, Train, Prune Tree, Define Variable, Advanced Options, the **Global Sample Switcher** (`Training`, `Testing (OOS)`, `Out-of-Time (OOT)`), OOS/OOT evaluation, IFRS 9 ECL (`BANKING` only), Univariate Screening Studio, Audit Trail, left/right dock visibility toggles (`F7` / `F8`), a contextual **Read-only** chip when inspecting holdout/OOT cohorts, and the active **Governance Mode Pill** (`BANKING`, `RESEARCH`, or automatic non-regulatory `CUSTOM` when custom API parameters are loaded).
 2. **Left Dock — Project Explorer & Tree Map (`F7`):**
    - **Project Explorer:** Manages multiple models side by side inside a single `.tgproj` project. Right-click the project root to **Rename Project** or **Save Project As**; right-click any tree entry to **Rename** (`F2`), **Duplicate**, **Delete**, or create a **New Tree**.
    - **Tree Map:** Renders a live bird's-eye structural overview of the active tree synchronized bidirectionally with the canvas. Clicking any node in the Tree Map selects and centers it in the canvas, updates the Inspector HUD, and highlights the corresponding row and point in the Gains table and diagnostic charts.
 3. **Central Workspace — Multi-Tree Tabs, Contextual Canvas Toolbar & 5 Analytical Sub-Views:**
-   - **North Multi-Tree Tabs:** Display every multivariate model and promoted univariate tree in the project, tagged with its governance badge (`[B]` for `BANKING`, `[R]` for `RESEARCH`) and an unsaved-changes marker (`*`). Right-clicking the tab strip opens tab-management actions (*Close Active Tab*, *Close Other Tabs*, *Close Univariate Trees*, *Close All Trees*).
+   - **North Multi-Tree Tabs:** Display every multivariate model and promoted univariate tree in the project, tagged with its governance badge (`[B]` for `BANKING`, `[R]` for `RESEARCH`) and an unsaved-changes marker (`*`). Right-clicking the tab strip opens tab-management actions (*Close This Tab*, *Close All Except This*, *Close Only Univariate Trees [U]*, *Close All Project Trees*).
    - **South Analytical Sub-Views (`Alt+1` through `Alt+5`):**
      1. **Tree (`Alt+1`):** Interactive vector canvas hosted beneath its own contextual **Tree Canvas Toolbar** (node display mode, layout orientation, terminal selection, node search, zoom controls).
      2. **Summary (`Alt+2`):** Structured four-section MRM model record with Markdown/TSV copy.
@@ -180,7 +180,7 @@ TreeGov uses a curated inventory of theme-aware vector icons that recolor dynami
 | Icon | Element | Semantic Role & Action |
 |---|---|---|
 | <img class="tg-icon" src="../icons/new-project.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/open-project.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/save-project.svg" width="16" height="16" alt=""/> | **Project Lifecycle** | New Project (`Ctrl+Shift+N`), Open `.tgproj` (`Ctrl+Shift+O`), Save Project (`Ctrl+S`) |
-| <img class="tg-icon" src="../icons/open-dataset.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/new-model.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/train.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/prune.svg" width="16" height="16" alt=""/> | **Data & Model Growth** | Open Dataset (`Ctrl+O`), New Tree (`Ctrl+N`), Train / Grow Tree (`F5`), Prune Tree (`Ctrl+Shift+P`) |
+| <img class="tg-icon" src="../icons/open-dataset.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/new-model.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/train.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/prune.svg" width="16" height="16" alt=""/> | **Data & Model Growth** | Open Dataset (`Ctrl+O`), New Tree (`Ctrl+N`), Train (`F5`), Prune Tree (`Ctrl+Shift+P`) |
 | <img class="tg-icon" src="../icons/define-variable.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/define-split.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/undo.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/redo.svg" width="16" height="16" alt=""/> | **Configuration & History** | Define Variable (`Ctrl+Shift+V`), Advanced Options (`Ctrl+Shift+A`), Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) |
 | <img class="tg-icon" src="../icons/evaluate-oos.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/load-oot.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/audit-shield.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **MRM & Export** | Evaluate OOS (`Ctrl+Shift+E`), Load OOT Cohort, View Audit Trail (`Ctrl+Shift+M`), Export HTML5 / Artifacts |
 | <img class="tg-icon" src="../icons/gov-banking.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/gov-research.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/sample-lock.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/warning-amber.svg" width="16" height="16" alt=""/> | **Governance & Locks** | `BANKING` Regulatory Mode, `RESEARCH` Exploratory Mode, Read-Only Sample Lock, MRM Advisory |
@@ -209,7 +209,7 @@ Along the bottom edge of the main window, TreeGov maintains five dedicated statu
 ![TreeGov Desktop Workbench in Dark Theme](en/02_workbench_dark_mode.png)
 
 - **Instant Bilingual EN / ES Interface (`View > Language`):** Switches every menu, dialog, chart, stability metric, tooltip, and generic default tree name (`Tree 1` ↔ `Árbol 1`) immediately in place while leaving analyst-customized tree names intact.
-- **`RESEARCH` Mode Visual & Vocabulary Adaptation:** When working in `RESEARCH` mode (for biostatistics, healthcare, marketing, or social sciences), the top pill switches to `RESEARCH`, node cards adopt uniform neutral headers, and prudential credit vocabulary automatically adapts to neutral statistical terminology (`Event rate`, `Events`, `Analysis`, `Validation`).
+- **`RESEARCH` Mode Visual & Vocabulary Adaptation (and `CUSTOM` Audit Label):** When working in `RESEARCH` mode (for biostatistics, healthcare, marketing, or social sciences), the top pill switches to `RESEARCH`, node cards adopt uniform neutral headers, and prudential credit vocabulary automatically adapts to neutral statistical terminology (`Event rate`, `Events`, `Validation & MRM` -> `Analysis`, `Load Out-of-Time Cohort (OOT)` -> `Out-of-Time Evaluation`, `Batch Scoring` -> `Batch Prediction`, `Champion-Challenger Comparison` -> `Model Comparison`, and `View Audit Trail` -> `Edit History (Manual Edits)`). In addition, whenever custom governance parameters outside the canonical `BANKING` or `RESEARCH` presets are supplied via the Python API or loaded from external artifacts, TreeGov automatically emits the non-regulatory **`CUSTOM`** audit label on the governance pill, model stamp, and exports.
 
 ![TreeGov Desktop Workbench in RESEARCH Mode](en/03_workbench_research_mode.png)
 
@@ -267,7 +267,7 @@ $$\chi^2 = \sum_{i=1}^{I}\sum_{j=1}^{K} \frac{(O_{ij} - E_{ij})^2}{E_{ij}}, \qqu
   - **Ordinal / binned continuous predictors** (adjacent merges only): $M(c, r) = \binom{c - 1}{r - 1}$.
   - **Nominal predictors** (arbitrary subsets): $M(c, r) = S(c, r)$, the Stirling number of the second kind.
   - Because $S(c, r)$ grows combinatorially and overflows IEEE-754 doubles for large $c$, TreeGov computes $\ln p_{\text{adj}} = \min\bigl(0, \ln p_{\text{raw}} + \ln M(c, r)\bigr)$ in **log-space**, preventing silent numerical overflow or underflow. Disabling Bonferroni (`bonferroni_adjust=False`) is permitted only explicitly and appends a mandatory MRM Type I error inflation warning to the model record.
-- **Continuous Predictors & Half-Open Intervals $(a, b]$:** Continuous variables are discretized into ordered half-open intervals $(a, b]$ (default 10 internal quantile cuts $\to$ up to 11 bins, or user-defined cutpoints in `IntervalsDialog`), treated as ordinal categories during Kass merging. Missing values are handled deterministically without leakage via training-fitted imputation or floating-category treatment in exploratory workflows.
+- **Continuous Predictors & Half-Open Intervals $(a, b]$:** Continuous variables are discretized into `2` to `100` ordered half-open intervals/bins (up to `99` internal cuts, default `10` quantile bins, or user-defined cutpoints in `IntervalsDialog`), treated as ordinal categories during Kass merging. Missing values are handled deterministically without leakage via training-fitted imputation or floating-category treatment in exploratory workflows.
 
 ### 4.2 <img class="tg-icon" src="../icons/engine-chaid-exhaustive.svg" width="16" height="16" alt=""/> Exhaustive CHAID *(Biggs, de Ville & Suen, 1991)*
 
@@ -310,7 +310,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
   - Each predictor's $p$-value is evaluated against a conservative two-family Bonferroni threshold $\alpha / (2J)$ across all $J$ declared predictors (`bonferroni_family=2` default, preventing false discoveries across the mean and variance test families).
   - If no predictor passes the primary mean/association threshold, Stage 1 runs the robust **Brown-Forsythe test** (Levene test centered on class medians, *Levene, 1960; Brown & Forsythe, 1974*) across continuous/ordinal variables to detect pure variance-heterogeneity splits.
 - **Stage 2 — Numerically Stable Citardauq QDA ($K = 2$) & Hybrid Gini Sweep ($K > 2$):**
-  - For binary targets ($K = 2$), QUEST computes the univariate **Quadratic Discriminant Analysis (QDA)** decision boundary $\ell_1(x) - \ell_0(x) = 0$ using scale-invariant **Kish reliability-weighted class variances** *(Kish, 1965)* and cost/prior-adjusted log-odds $\ln\bigl(\frac{C(1,0)\pi_1}{C(0,1)\pi_0}\bigr)$.
+  - For binary targets ($K = 2$), QUEST computes the univariate **Quadratic Discriminant Analysis (QDA)** decision boundary $\ell_1(x) - \ell_0(x) = 0$ using scale-invariant **Kish reliability-weighted class variances** *(Kish, 1965; Heeringa, West & Berglund, 2010)* evaluated with shifted numerically stable variance accumulation *(Chan, Golub & LeVeque, 1983)* and cost/prior-adjusted log-odds $\ln\bigl(\frac{C(1,0)\pi_1}{C(0,1)\pi_0}\bigr)$.
   - To prevent catastrophic floating-point cancellation when $s_0^2 \approx s_1^2$ (making the leading quadratic coefficient $A = 1/s_0^2 - 1/s_1^2 \approx 0$), TreeGov solves $A x^2 + B x + C = 0$ using **Citardauq's numerically stable quadratic formula** *(Press et al., 2007 §5.6)*: $q = -\frac{1}{2}(B + \operatorname{sign}(B)\sqrt{B^2 - 4AC})$, $r_1 = q/A$, $r_2 = C/q$, accepting the root inside the inter-means interval $[\min(m_0, m_1), \max(m_0, m_1)]$ (falling back cleanly to the weighted midpoint if needed).
   - For multiclass targets ($K > 2$), Stage 1 naturally generalizes to $K$-group ANOVA $F$ / Brown-Forsythe / $c \times K$ $\chi^2$, while Stage 2 executes a cost- and prior-aware binary Gini reduction sweep over the unbiased winning predictor. Nominal predictors with $c > 10$ categories use supervised rate-ordering consistent with C&RT.
 
@@ -319,7 +319,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 1. **Jeffreys Bayesian Regularization / Smoothing & BCBS CRE 32.4 Floor *(Jeffreys, 1946; BCBS CRE 32.4)*:** In low-default portfolios, an empirical leaf with $0$ defaults out of $n$ observations would naively estimate $\text{PD} = 0\%$, causing infinite log-odds and violating IRB prudence.
    - In `BANKING` mode, TreeGov applies the invariant Jeffreys Beta$(\frac{1}{2}, \frac{1}{2})$ posterior mean $\hat{p} = \frac{k + 0.5}{n + 1.0}$ (generalized symmetrically to $\frac{k_c + 0.5}{n + 0.5 K}$ for $K$ classes) and enforces the **BCBS CRE 32.4** non-sovereign PD floor ($\ge 0.05\%$, configurable in $[0.05\%, 20\%]$).
    - Together these produce a **generic, smoothed and floored segment-level estimated PD** (empirical calibration is evaluated separately via Hosmer-Lemeshow and Brier Score). In `RESEARCH` mode, both transforms are disabled so raw empirical frequencies $k/n$ are reported.
-2. **Exact Stratified Partitioning — Hamilton-Hare Quotas & LPT Weight Balancing *(Graham, 1969; Kohavi, 1995)*:** Standard random train/test splits can distort rare-event rates across partitions. TreeGov computes exact per-class integer counts via **Hamilton-Hare largest-remainder quotas** ($Q_j = N_j \cdot p_{\text{train}}$). When a sample-weight column is active, analysts can enable **weight-stratified balancing (`stratify_by="weight"`)**, which uses deterministic Longest-Processing-Time (LPT) scheduling *(Graham, 1969)* to balance cumulative exposure mass across splits and folds with explicit drift diagnostics.
+2. **Exact Stratified Partitioning — Hamilton–Hare Quotas & LPT Weight Balancing *(Graham, 1969; Kohavi, 1995)*:** Standard random train/test splits can distort rare-event rates across partitions. TreeGov computes exact per-class integer counts via **Hamilton–Hare largest-remainder apportionment** (the classical integer-rounding method attributed to Alexander Hamilton, 1792, and Thomas Hare, 1859), allocating floor quotas $\lfloor Q_j \rfloor$ where $Q_j = N_j \cdot p_{\text{train}}$ and distributing remaining units strictly in descending order of fractional remainders so class counts sum exactly to $N_{\text{train}}$. When a sample-weight column is active, analysts can enable **weight-stratified balancing (`stratify_by="weight"`)**, which uses deterministic Longest-Processing-Time (LPT) scheduling *(Graham, 1969)* to balance cumulative exposure mass across splits and folds with explicit drift diagnostics.
 3. **Anti-Leakage Imputation & Strict `min_child_size` Floors:** Missing-value statistics (mean or median for continuous variables; deterministic training-set mode for ordinal and nominal predictors) are fitted **strictly on training rows** and frozen into `.tgproj` archives and SQL `COALESCE` exports. Similarly, `min_child_size` (and `min_child_weight`) acts as an **absolute rejection floor per branch** — TreeGov never silently merges an undersized branch into a sibling, ensuring complete alignment between the split reported and the split executed.
 4. **Deliberate Exclusion of `WOE` / `IV` in Favor of Segment-Estimated `pd` and `logit_pd` Features:** Weight of Evidence (`WOE`) and Information Value (`IV`) depend on the sample baseline event rate $p_0$, break whenever a bin has $0$ events or $0$ non-events, and encourage univariate feature selection without probability-scale discipline. TreeGov deliberately excludes `WOE`/`IV` and exports training-fitted segment-level estimated probabilities (prefix `pd`) and boundary-safe log-odds (prefix `logit_pd`, equal to $\ln\bigl(\frac{p}{1 - p}\bigr)$) instead — for example, for predictor `age`, TreeGov generates `pd_age` and `logit_pd_age`.
    - **Algebraic Equivalence & Optimism Control:** The algebraic identity $\text{WOE}_i = \text{logit}(p_i) - \text{logit}(p_0)$ holds up to a constant intercept shift under consistent binning, smoothing, and floor conventions. Because the exported `pd` and `logit_pd` columns are supervised transformations fitted on Training, downstream models built on them must still be evaluated on independent OOS/OOT (or out-of-fold) data to control optimism.
@@ -335,7 +335,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 | **CCP & 1-SE Pruning** | Pre-pruning ($\alpha_{\text{split}}$) | Pre-pruning ($\alpha_{\text{split}}$) | **Full CCP + Breiman $m$-SE** | **Full CCP + Breiman $m$-SE** |
 | **Active Costs / Priors** | Terminal assignment | Terminal assignment | **Growth, pruning & terminal** | **Stage-2 growth, pruning & terminal** |
 | **Multiclass ($K \ge 3$)** | Native $I \times K$ $\chi^2$ / $G^2$ | Native $I \times K$ $\chi^2$ / $G^2$ | Gini, **Twoing**, **Ordered Twoing** | $K$-group ANOVA/$\chi^2$ + Gini sweep |
-| **Custom Continuous Cuts** | **Yes** (`IntervalsDialog`, up to 100 cuts) | **Yes** (`IntervalsDialog`, up to 100 cuts) | Optimal exact midpoints | Citardauq QDA / exact sweep |
+| **Custom Continuous Cuts** | **Yes** (`IntervalsDialog`, `2`–`100` bins / up to `99` cuts) | **Yes** (`IntervalsDialog`, `2`–`100` bins / up to `99` cuts) | Optimal exact midpoints | Citardauq QDA / exact sweep |
 | **Empirical Benchmark Runtime** | `0.8 s` (`45k × 17` Bank Marketing, `AUC 0.801`) | `2.8 s` (`30k × 25` Taiwan Credit, `AUC 0.767`) | `14.4 s` (`595k × 58` Porto Seguro `119.6 MB`, 10:1 costs + 2 surrogates) | `0.4 s` (`150k × 11` Give Me Some Credit, `AUC 0.805`) |
 | **Ideal Use Cases** | Compact multi-tier risk grids, univariate binning, committee clarity | Non-monotonic / U-shaped risk curves, complex nominal predictors | Imbalanced cost-sensitive credit risk, missing-data resilience via surrogates, 1-SE parsimony, multiclass Twoing | Mixed continuous + categorical portfolios where unbiased variable selection and speed matter |
 
@@ -345,7 +345,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 
 ## 5. Guided 5-Step Modeling Workflow & Advanced Options
 
-Open any supported Group 1 dataset via **File > Open Dataset** (`Ctrl+O`), then launch the guided wizard via **Tree > Train / Grow Tree** (`F5`) or **File > New Tree** (`Ctrl+N`).
+Open any supported Group 1 dataset via **File > Open Dataset** (`Ctrl+O`), then launch the guided wizard via **Tree > Train** (`F5`) or **File > New Tree** (`Ctrl+N`).
 
 ### Step 1 of 5 — Growing Algorithm
 
@@ -377,7 +377,7 @@ Choose candidate predictors and, for CHAID / Exhaustive CHAID, customize continu
 
 ![Custom Continuous Cutpoints Dialog for CHAID / Exhaustive CHAID](en/07_dialog_custom_intervals.png)
 
-In the **Intervals** dialog, you can either select **Automatic quantile intervals** (`2` to `100` bins, default `10`) or switch to **Custom cutpoints** to edit half-open intervals $(a, b]$ directly (`-Inf` to `c1`, `(c1, c2]`, …, `> ck`), add or delete cutpoints, or reset to data-driven quantiles. TreeGov validates strict finiteness and strictly increasing monotonicity in real time before accepting changes.
+In the **Intervals** dialog, you can either select **Automatic quantile intervals** (`2` to `100` bins / up to `99` cuts, default `10` bins) or switch to **Custom cutpoints** to edit half-open intervals $(a, b]$ directly (`-Inf` to `c1`, `(c1, c2]`, …, `> ck`), add or delete cutpoints, or reset to data-driven quantiles. TreeGov validates strict finiteness and strictly increasing monotonicity in real time before accepting changes.
 
 ### Step 4 of 5 — Validation Scheme
 
@@ -494,7 +494,7 @@ To construct a tree manually from scratch, set **`Max depth = 0`** in Advanced O
 | **Remove Branch** | Selected internal node | Collapses all descendants of the selected node, converting it back into a terminal leaf |
 | **Select Predictor** | Any selected node | Ranks every eligible predictor at that node by statistical score so you can apply an alternative business-intuitive split |
 | **Select Surrogate** | Internal node (C&RT) | Promotes one of the node's persistent weighted surrogate splits ($\lambda_w$) to become the primary split |
-| **Define Split Manually** | Any selected node | Specifies exact continuous thresholds, contiguous ordinal group boundaries, or disjoint nominal category groups with live Training row-count previews |
+| **Define Split** | Any selected node | Specifies exact continuous thresholds, contiguous ordinal group boundaries, or disjoint nominal category groups with live Training row-count previews |
 | **Move Node Left** | Categorical / binned child | Swaps the selected branch with its left sibling visually without altering routing, probabilities, or predictions (blocked on fixed binary numeric `<=` / `>` threshold splits) |
 | **Move Node Right** | Categorical / binned child | Swaps the selected branch with its right sibling visually without altering routing, probabilities, or predictions (blocked on fixed binary numeric `<=` / `>` threshold splits) |
 
@@ -514,7 +514,7 @@ The **Select Predictor** dialog evaluates every candidate predictor on the exact
 
 ### Defining a Split Manually
 
-The **Define Split Manually** dialog adapts automatically to the selected predictor's measurement level and the active engine's split arity (strictly binary for `C&RT`/`QUEST`, multiway for `CHAID`/`Exhaustive CHAID`):
+The **Define Split** dialog adapts automatically to the selected predictor's measurement level and the active engine's split arity (strictly binary for `C&RT`/`QUEST`, multiway for `CHAID`/`Exhaustive CHAID`):
 - **Continuous:** Clamped dot-decimal threshold spinboxes displaying the observed node range and deciles.
 - **Ordinal:** Ordered category table with toggleable boundaries preserving contiguous ordinal ranges.
 - **Nominal:** Multi-group category assignment panels enforcing complete, disjoint coverage of every category observed at the node.
@@ -523,16 +523,16 @@ Before you click **Apply**, the **Live Split Preview** table computes exact Trai
 
 > **Worked MRM Monotonicity Example (3 Steps):**
 > 1. Suppose a CHAID branch exhibits a non-monotonic risk inversion across borrower age bands (e.g., middle-age risk dipping below an adjacent older band due to sparse tail observations).
-> 2. Right-click the parent node, invoke **Define Split Manually**, consolidate the inverted cut into a monotonic age boundary, select the ***Monotonicity*** canonical category in the MRM Justification Strip, and enter a brief technical rationale (at least 10 characters).
+> 2. Right-click the parent node, invoke **Define Split**, consolidate the inverted cut into a monotonic age boundary, select the ***Monotonicity*** canonical category in the MRM Justification Strip, and enter a brief technical rationale (at least 10 characters).
 > 3. Click **Apply**: TreeGov commits the edit, appends `-i1` to the model's SHA-256 fingerprint in the Audit Trail, and marks prior OOS/OOT evaluations stale until re-evaluated (`Ctrl+Shift+E`).
 
-![Define Split Manually — Threshold Editor, Live Child Counts & MRM Justification](en/12_dialog_define_split.png)
+![Define Split — Threshold Editor, Live Child Counts & MRM Justification](en/12_dialog_define_split.png)
 
 ### Cost-Complexity Pruning & 1-SE Auto-Prune
 
 Open **Tree > Prune Tree** (`Ctrl+Shift+P`) to inspect the complete Cost-Complexity Pruning (CCP) sequence *(Breiman et al., 1984 §3.4.3)* — showing the unpruned base tree $T_0$ and each nested subtree's complexity parameter $\alpha$, terminal leaf count, and resubstitution risk $R(T)$:
 - **Manual Subtree Pruning:** Highlight any row in the CCP sequence and click **Apply Pruning**, or click **Restore Unpruned Tree** to revert cleanly back to $T_0$.
-- **Automated Breiman $m$-SE Pruning:** Choose the standard-error multiplier $m \in [0.00, 2.50]$ (default `1.00`) and click **Auto-Prune (m-SE)** — or invoke **Tree > Grow Tree and Prune** directly from the menu — to select the smallest subtree within $m$ standard errors of minimum holdout or cross-validated risk. Note that `holdout` (observation-level SE) and `cv_kfold` (out-of-fold SE across folds) use different evaluation bases whose standard errors are not interchangeable. Every pruning and unpruning operation integrates 1:1 with `Ctrl+Z` / `Ctrl+Y`.
+- **Automated Breiman $m$-SE Pruning:** Choose the standard-error multiplier $m \in [0.00, 2.50]$ (default `1.00`) and click **Auto-Prune (m-SE)** — or invoke **Tree > Grow Tree and Prune (1-SE)** directly from the menu — to select the smallest subtree within $m$ standard errors of minimum holdout or cross-validated risk. Note that `holdout` (observation-level SE) and `cv_kfold` (out-of-fold SE across folds) use different evaluation bases whose standard errors are not interchangeable. Every pruning and unpruning operation integrates 1:1 with `Ctrl+Z` / `Ctrl+Y`.
 
 ![Prune Tree Dialog — Cost-Complexity Pruning Sequence & 1-SE Controls](en/13_dialog_prune_ccp.png)
 
@@ -542,7 +542,7 @@ Open **Tree > Prune Tree** (`Ctrl+Shift+P`) to inspect the complete Cost-Complex
 - **Deterministic Override Fingerprinting (`-iN`):** Each committed structural edit appends a 6-column ISO-8601 UTC entry to the session Audit Trail, advances the model's deterministic SHA-256 fingerprint by appending an override suffix (`-i1`, `-i2`, …) to the base fingerprint, and flags prior OOS/OOT evaluations as stale until re-evaluated. Note that this versioned `-iN` fingerprint identifies the parameter configuration and manual-override sequence recorded in the session and `.tgproj` file, rather than acting as an external tamper-proof cryptographic ledger against manual file modification.
 - **Reversible Undo / Redo (`Ctrl+Z` / `Ctrl+Y`):** Every interactive structural edit, rename, and pruning action is backed by exact reversible snapshots synchronized with the Audit Trail.
 - **Read-Only Sample Lock:** All structural editing actions and `Ctrl+Z` / `Ctrl+Y` are automatically locked whenever **Testing (OOS)** or **Out-of-Time (OOT)** is active.
-- **`.tgproj` Multi-Tree Project Lifecycle:** Use **File > New Project** (`Ctrl+Shift+N`), **Open Project** (`Ctrl+Shift+O`), **Save Project** (`Ctrl+S`), **Save Project As** (`Ctrl+Shift+S`), **Revert Project**, and **Close Project** to manage reproducible JSON `.tgproj` archives (zero binary `pickle`).
+- **`.tgproj` Multi-Tree Project Lifecycle:** Use **File > New Project** (`Ctrl+Shift+N`), **Open Project** (`Ctrl+Shift+O`), **Save Project** (`Ctrl+S`), **Save Project As** (`Ctrl+Shift+S`), **Revert to Saved**, and **Close Project** to manage reproducible JSON `.tgproj` archives (zero binary `pickle`).
   - Each `.tgproj` file stores every tree's full node hierarchy, split rules, pruned subtree, training-set imputation defaults, custom intervals, governance stamp, and manual-override audit trail — allowing analysts and validators to reopen saved projects and continue inspection, export, or interactive editing **without retraining from scratch**.
 
 ---
@@ -616,17 +616,17 @@ Consolidates **Out-of-Sample (OOS)**, **Cross-Validation (CV)**, and **Out-of-Ti
 
 ### MRM Stability Thresholds, Diagnostics & Unseen-Category Policy Reference
 
-> **Industry Convention Notice (`PSI` / `CSI`):** The `< 0.10` / `0.10–0.25` / `> 0.25` bands below are **industry reference conventions *(Siddiqi, 2006)*** rather than universal statutory regulatory limits; institutions may calibrate tighter or product-specific internal thresholds in their MRM policies.
+> **Industry Convention Notice (`PSI` / `CSI`):** The `< 0.10` / `[0.10, 0.25)` / `>= 0.25` bands below are **industry reference conventions *(Siddiqi, 2006)*** rather than universal statutory regulatory limits; institutions may calibrate tighter or product-specific internal thresholds in their MRM policies.
 
 | Diagnostic Metric | Status Band | Threshold / Formula | MRM Action & Interpretation |
 |---|---|---|---|
-| **PSI** *(Leaf distribution drift, Siddiqi, 2006)* | **Stable** | $\text{PSI} < 0.10$ | No significant population shift between Training and OOT |
-| **PSI** | **Attention** | $0.10 \le \text{PSI} \le 0.25$ | Moderate shift; investigate segment migration and origination mix |
-| **PSI** | **Unstable** | $\text{PSI} > 0.25$ | Major population shift; trigger MRM review or recalibration |
-| **CSI** *(Per-predictor drift, Siddiqi, 2006)* | **Stable** | $\text{CSI} < 0.10$ | Predictor distribution remains aligned with development sample |
-| **CSI** | **Attention** | $0.10 \le \text{CSI} \le 0.25$ | Moderate feature shift; inspect predictor quantiles and missingness |
-| **CSI** | **Unstable** | $\text{CSI} > 0.25$ | Severe predictor shift; primary driver of score instability |
-| **Gini Drop** *(Relative degradation)* | **Stable** / **Warning** / **Critical** | $\frac{\text{Gini}_{\text{train}} - \text{Gini}_{\text{oot}}}{\text{Gini}_{\text{train}}}$ | Monitors discrimination decay (`None` / `Warning` / `Critical`); explicitly guards against division when $\text{Gini}_{\text{train}} \le 0$ |
+| **PSI** *(Leaf distribution drift, Siddiqi, 2006)* | **`STABLE`** | $\text{PSI} < 0.10$ | No significant population shift between Training and OOT |
+| **PSI** | **`MODERATE`** | $0.10 \le \text{PSI} < 0.25$ | Moderate shift; investigate segment migration and origination mix |
+| **PSI** | **`UNSTABLE`** | $\text{PSI} \ge 0.25$ | Major population shift; trigger MRM review or recalibration |
+| **CSI** *(Per-predictor drift, Siddiqi, 2006)* | **`STABLE`** | $\text{CSI} < 0.10$ | Predictor distribution remains aligned with development sample |
+| **CSI** | **`MODERATE`** | $0.10 \le \text{CSI} < 0.25$ | Moderate feature shift; inspect predictor quantiles and missingness |
+| **CSI** | **`UNSTABLE`** | $\text{CSI} \ge 0.25$ | Severe predictor shift; primary driver of score instability |
+| **Gini Drop** *(Relative degradation, $X \in \{\text{OOS}, \text{OOT}\}$)* | **`NONE`** / **`WARNING`** / **`CRITICAL`** / **`UNDETERMINED`** | $\text{Gini Drop}_X = \frac{\text{Gini}_{\text{train}} - \text{Gini}_{X}}{\text{Gini}_{\text{train}}}$ | `<= 0.20` -> `NONE`; `> 0.20` -> `WARNING`; `> 0.40` -> `CRITICAL`; returns `UNDETERMINED` (never `NONE`) when $\text{Gini}_{\text{train}} \le 0$ or either Gini is `NaN`/`None` |
 | **Hosmer-Lemeshow $\chi^2_{\text{HL}}$** *(Hosmer & Lemeshow, 1980)* | Calibration test (binary) | Tie-preserving grouping, $\text{df} = G_{\text{eff}}$, numerical floor $\varepsilon = 10^{-6}$ | Row-order invariant; $p_{\text{HL}} < 0.05$ signals calibration departure on binary targets (not applicable to $K \ge 3$) |
 | **Brier Score & Skill Score** *(Brier, 1950)* | Probability accuracy | $\text{BS} = \frac{1}{N}\sum (p_i - y_i)^2$, $\text{BSS} = 1 - \frac{\text{BS}}{\text{BS}_{\text{ref}}}$ | Lower $\text{BS}$ is better; $\text{BSS} > 0$ outperforms the constant portfolio baseline rate |
 
@@ -661,13 +661,13 @@ Every export writes atomically with UTF-8 encoding (no BOM) and LF line endings,
 
 | Menu Destination | Supported Extensions | Exported Content |
 |---|---|---|
-| **Model (XML / JSON)** | `.json`, `.xml` | Complete `<TreeGovModel>` XML or structured JSON model payload (nodes, split rules, imputations, fingerprint, governance stamp) |
-| **Tree Report (HTML5)** | `.html` | Self-contained, script-free HTML5 executive report with vector tree visualization, Summary, Gains, and Misclassification Matrix |
-| **Gains Table** | `.csv`, `.tsv`, `.html` | Active 9-column Gains table preserving current sort order and `Hold Training Order` state |
-| **Gains Charts** | `.png`, `.svg` | High-resolution raster (PNG) or vector (SVG) export of the 5-chart MRM dashboard with governance footer |
-| **Risk / Stability Table** | `.csv`, `.tsv`, `.html` | Misclassification Matrix and OOS / CV / OOT Stability & Drift diagnostics |
-| **Rules** | `.sql`, `.py`, `.txt`, `.md` | Governed rules matching the selected format, `unseen_policy`, surrogate cascade, and Governance Audit Block |
-| **Summary** | `.md`, `.html`, `.txt` | Complete 4-section MRM model record ready for validation workpapers |
+| **Model (XML/JSON)** | `.json`, `.xml` | Complete `<TreeGovModel>` XML or structured JSON model payload (nodes, split rules, imputations, fingerprint, governance stamp) |
+| **Tree (HTML5)** | `.html` | Self-contained, script-free HTML5 executive report with vector tree visualization, Summary, Gains, and Misclassification Matrix |
+| **Gains Table (CSV/TSV)** | `.csv`, `.tsv`, `.html` | Active 9-column Gains table preserving current sort order and `Hold Training Order` state |
+| **Gains Chart (PNG/SVG)** | `.png`, `.svg` | High-resolution raster (PNG) or vector (SVG) export of the 5-chart MRM dashboard with governance footer |
+| **Risk Table** | `.csv`, `.tsv`, `.html` | Misclassification Matrix and OOS / CV / OOT Stability & Drift diagnostics |
+| **Rules (SQL/Python/Decision)** | `.sql`, `.py`, `.txt`, `.md` | Governed rules matching the selected format, `unseen_policy`, surrogate cascade, and Governance Audit Block |
+| **Summary (Markdown/HTML)** | `.md`, `.html`, `.txt` | Complete 4-section MRM model record ready for validation workpapers |
 
 ---
 
@@ -805,14 +805,14 @@ Every menu action and shortcut below corresponds directly to the live desktop re
 | <img class="tg-icon" src="../icons/save-project.svg" width="16" height="16" alt=""/> | **Save Project As** | `Ctrl+Shift+S` | Save the active project to a new `.tgproj` file path |
 | <img class="tg-icon" src="../icons/open-dataset.svg" width="16" height="16" alt=""/> | **Open Dataset** | `Ctrl+O` | Load any supported Group 1 tabular dataset |
 | <img class="tg-icon" src="../icons/new-model.svg" width="16" height="16" alt=""/> | **New Tree** | `Ctrl+N` | Launch the 5-step wizard to train a new tree tab in the current project |
-| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Model (XML / JSON)** | — | Export complete `<TreeGovModel>` XML or structured JSON model artifact |
-| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Tree Report (HTML5)** | — | Export self-contained, script-free HTML5 model report |
-| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Gains Table (CSV / TSV / HTML)** | — | Export active 9-column Gains table |
-| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Gains Charts (PNG / SVG)** | — | Export 5-chart executive MRM diagnostic panel |
-| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Risk / Stability Table (CSV / TSV / HTML)** | — | Export Misclassification Matrix and OOS/CV/OOT Stability diagnostics |
-| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Rules (SQL / Python / MD / TXT)** | — | Export governed production rules in selected format |
-| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Summary (MD / HTML / TXT)** | — | Export 4-section MRM model record |
-| — | **Revert Project** | — | Reload the last saved `.tgproj` state, discarding unsaved edits |
+| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Model (XML/JSON)** | — | Export complete `<TreeGovModel>` XML or structured JSON model artifact |
+| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Tree (HTML5)** | — | Export self-contained, script-free HTML5 model report |
+| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Gains Table (CSV/TSV)** | — | Export active 9-column Gains table |
+| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Gains Chart (PNG/SVG)** | — | Export 5-chart executive MRM diagnostic panel |
+| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Risk Table** | — | Export Misclassification Matrix and OOS/CV/OOT Stability diagnostics |
+| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Rules (SQL/Python/Decision)** | — | Export governed production rules in selected format |
+| <img class="tg-icon" src="../icons/export.svg" width="16" height="16" alt=""/> | **Export > Summary (Markdown/HTML)** | — | Export 4-section MRM model record |
+| — | **Revert to Saved** | — | Reload the last saved `.tgproj` state, discarding unsaved edits |
 | — | **Close Project** | — | Close the active project, auxiliary windows, and reset the workspace |
 | — | **Exit** | `Ctrl+Q` | Exit TreeGov safely |
 
@@ -825,23 +825,23 @@ Every menu action and shortcut below corresponds directly to the live desktop re
 | <img class="tg-icon" src="../icons/copy-tsv.svg" width="16" height="16" alt=""/> | **Copy** | `Ctrl+C` | Copy focused table contents as formula-safe TSV |
 | — | **Copy Tree Image** | `Ctrl+Shift+C` | Render and copy the active tree canvas as a PNG image |
 | <img class="tg-icon" src="../icons/find-node.svg" width="16" height="16" alt=""/> | **Find Node** | `Ctrl+F` | Open the inline node-search bar on the tree canvas |
-| <img class="tg-icon" src="../icons/select-terminals.svg" width="16" height="16" alt=""/> | **Select Terminal Nodes > All** | `Ctrl+Shift+T` | Select every terminal leaf in the active tree |
-| — | **Select Terminal Nodes > By Rule** | `Ctrl+Shift+R` | Filter terminal leaves by PD, population size, or predicted class |
+| <img class="tg-icon" src="../icons/select-terminals.svg" width="16" height="16" alt=""/> | **Select Terminal Nodes > All Terminal Nodes** | `Ctrl+Shift+T` | Select every terminal leaf in the active tree |
+| — | **Select Terminal Nodes > Rule-Based / Top-N** | `Ctrl+Shift+R` | Filter terminal leaves by PD, population size, or predicted class |
 | — | **Clear Selection** | `Esc` | Clear active node selection on canvas and Tree Map |
 
 ### Menu 3: View
 
 | Icon | Menu Item | Shortcut | Function |
 |---|---|---|---|
-| <img class="tg-icon" src="../icons/node-both.svg" width="16" height="16" alt=""/> | **Node Display > Table / Chart / Both** | — | Switch node card layout between table only, bar chart only, or both |
+| <img class="tg-icon" src="../icons/node-both.svg" width="16" height="16" alt=""/> | **Node > Table Only / Chart Only / Table & Chart** | — | Switch node card layout between table only, bar chart only, or both |
 | <img class="tg-icon" src="../icons/sample-train.svg" width="16" height="16" alt=""/> | **Sample > Training / Testing (OOS) / Out-of-Time (OOT)** | — | Switch evaluated cohort across all panels (Testing/OOT enable Read-only lock) |
 | <img class="tg-icon" src="../icons/orient-td.svg" width="16" height="16" alt=""/> | **Orientation > Top-Down / Left-to-Right / Right-to-Left** | — | Rotate tree layout direction on canvas and Tree Map |
-| <img class="tg-icon" src="../icons/zoom-in.svg" width="16" height="16" alt=""/> | **Zoom > Zoom In** | `Ctrl++`, `Ctrl+=` | Step canvas magnification upward |
-| <img class="tg-icon" src="../icons/zoom-out.svg" width="16" height="16" alt=""/> | **Zoom > Zoom Out** | `Ctrl+-` | Step canvas magnification downward |
-| <img class="tg-icon" src="../icons/zoom-fit.svg" width="16" height="16" alt=""/> | **Zoom > Zoom Fit** | `Ctrl+0` | Scale entire tree to fit the visible canvas viewport |
+| <img class="tg-icon" src="../icons/zoom-in.svg" width="16" height="16" alt=""/> | **Zoom > Zoom in** | `Ctrl++`, `Ctrl+=` | Step canvas magnification upward |
+| <img class="tg-icon" src="../icons/zoom-out.svg" width="16" height="16" alt=""/> | **Zoom > Zoom out** | `Ctrl+-` | Step canvas magnification downward |
+| <img class="tg-icon" src="../icons/zoom-fit.svg" width="16" height="16" alt=""/> | **Zoom > Fit** | `Ctrl+0` | Scale entire tree to fit the visible canvas viewport |
 | — | **Zoom > 100%** | `Ctrl+1` | Reset canvas magnification to exact `100%` |
 | <img class="tg-icon" src="../icons/dock-left.svg" width="16" height="16" alt=""/> | **Panels > Project & Map** | `F7` | Show or hide the left Project Explorer & Tree Map dock |
-| <img class="tg-icon" src="../icons/dock-right.svg" width="16" height="16" alt=""/> | **Panels > Inspector & HUD** | `F8` | Show or hide the right Inspector & Governance HUD dock |
+| <img class="tg-icon" src="../icons/dock-right.svg" width="16" height="16" alt=""/> | **Panels > Inspector & Governance HUD** | `F8` | Show or hide the right Inspector & Governance HUD dock |
 | — | **Panels > Reset Layout** | — | Restore default dock sizes and workspace proportions |
 | — | **Format Active View** | — | Configure Gains view (Nodes vs. Percentiles, `Hold Training Order`) |
 | — | **Theme > Light / Dark** | — | Switch WCAG 2.1 AA visual theme live across all windows |
@@ -854,14 +854,14 @@ Every menu action and shortcut below corresponds directly to the live desktop re
 | <img class="tg-icon" src="../icons/new-model.svg" width="16" height="16" alt=""/> | **New Tree** | `Ctrl+N` | Create and train a new tree tab via the 5-step wizard |
 | <img class="tg-icon" src="../icons/define-variable.svg" width="16" height="16" alt=""/> | **Define Variable** | `Ctrl+Shift+V` | Open multi-variable profiling, measurement level, and intervals editor |
 | <img class="tg-icon" src="../icons/define-split.svg" width="16" height="16" alt=""/> | **Advanced Options** | `Ctrl+Shift+A` | Open dynamic engine options (stopping rules, parameters, pruning, priors, costs) |
-| <img class="tg-icon" src="../icons/train.svg" width="16" height="16" alt=""/> | **Train / Grow Tree** | `F5` | Launch the 5-step modeling wizard for the active tree |
+| <img class="tg-icon" src="../icons/train.svg" width="16" height="16" alt=""/> | **Train** | `F5` | Launch the 5-step modeling wizard for the active tree |
 | <img class="tg-icon" src="../icons/evaluate-oos.svg" width="16" height="16" alt=""/> | **Univariate Screening Study** | — | Open the standalone Massive Univariate Screening Studio |
 | <img class="tg-icon" src="../icons/prune.svg" width="16" height="16" alt=""/> | **Prune Tree** | `Ctrl+Shift+P` | Open CCP sequence, manual subtree pruning, 1-SE auto-prune, and $T_0$ restore |
-| <img class="tg-icon" src="../icons/prune.svg" width="16" height="16" alt=""/> | **Grow Tree and Prune** | — | Run automated Breiman $m$-SE pruning directly on the active tree |
+| <img class="tg-icon" src="../icons/prune.svg" width="16" height="16" alt=""/> | **Grow Tree and Prune (1-SE)** | — | Run automated Breiman $m$-SE pruning directly on the active tree |
 | — | **Grow Tree One Level / Remove Tree One Level** | — | Expand all eligible leaves by one level or collapse the deepest level |
 | — | **Grow Branch / Remove Branch** | — | Grow an optimal subtree from a leaf or collapse an internal node |
 | — | **Select Predictor / Select Surrogate** | — | Choose a ranked alternative predictor or promote a C&RT surrogate |
-| — | **Define Split Manually** | — | Manually define continuous, ordinal, or nominal split boundaries |
+| — | **Define Split** | — | Manually define continuous, ordinal, or nominal split boundaries |
 | <img class="tg-icon" src="../icons/move-one-left.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../icons/move-one-right.svg" width="16" height="16" alt=""/> | **Move Node Left / Move Node Right** | — | Visually reorder sibling categorical/binned branches (routing-invariant) |
 
 ### Menu 5: Validation & MRM *(labeled Analysis in `RESEARCH` mode)*
@@ -870,22 +870,22 @@ Every menu action and shortcut below corresponds directly to the live desktop re
 |---|---|---|---|
 | <img class="tg-icon" src="../icons/evaluate-oos.svg" width="16" height="16" alt=""/> | **Evaluate Out-of-Sample (OOS)** | `Ctrl+Shift+E` | Compute holdout or K-Fold CV discrimination and calibration diagnostics |
 | — | **View Cross-Validation (CV)** | — | Open fold-level and aggregate K-Fold CV metrics in Validation & Stability |
-| <img class="tg-icon" src="../icons/load-oot.svg" width="16" height="16" alt=""/> | **Load Out-of-Time Cohort (OOT)** | — | Load a Group 1 temporal cohort and compute OOT performance, PSI, CSI, and Gini Drop |
-| — | **Batch Scoring** | — | Open chunked atomic batch scoring to `.csv` or `.parquet` |
-| — | **Champion-Challenger Comparison** | — | Open non-modal Champion-Challenger benchmark ($\Delta = \text{Challenger} - \text{Champion}$) |
+| <img class="tg-icon" src="../icons/load-oot.svg" width="16" height="16" alt=""/> | **Load Out-of-Time Cohort (OOT)** *(`RESEARCH`: Out-of-Time Evaluation)* | — | Load a Group 1 temporal cohort and compute OOT performance, PSI, CSI, and Gini Drop |
+| — | **Batch Scoring** *(`RESEARCH`: Batch Prediction)* | — | Open chunked atomic batch scoring to `.csv` or `.parquet` |
+| — | **Champion-Challenger Comparison** *(`RESEARCH`: Model Comparison)* | — | Open non-modal Champion-Challenger benchmark ($\Delta = \text{Challenger} - \text{Champion}$) |
 | <img class="tg-icon" src="../icons/gov-banking.svg" width="16" height="16" alt=""/> | **Expected Credit Loss (IFRS 9 / ECL)** | — | Open single-period IFRS 9 ECL calculator (strictly gated to `BANKING` mode) |
-| <img class="tg-icon" src="../icons/audit-shield.svg" width="16" height="16" alt=""/> | **View Audit Trail** | `Ctrl+Shift+M` | Open non-modal 6-column manual-override audit trail |
+| <img class="tg-icon" src="../icons/audit-shield.svg" width="16" height="16" alt=""/> | **View Audit Trail** *(`RESEARCH`: Edit History (Manual Edits))* | `Ctrl+Shift+M` | Open non-modal 6-column manual-override audit trail |
 
 ### Menu 6: Window
 
 | Menu Item | Shortcut | Function |
 |---|---|---|
-| **Close Active Tab** | `Ctrl+W` | Close the currently active tree tab |
-| **Close Other Tabs** | — | Close all open tree tabs except the active one |
-| **Close Univariate Trees** | — | Close all promoted univariate tabs while keeping multivariate trees |
-| **Close All Trees** | — | Close every tree tab while retaining the loaded dataset reference |
-| **Next Tree Tab** | `Ctrl+Tab` | Activate the next tree tab in the central workspace |
-| **Previous Tree Tab** | `Ctrl+Shift+Tab` | Activate the previous tree tab in the central workspace |
+| **Close This Tab** | `Ctrl+W` | Close the currently active tree tab |
+| **Close All Except This** | — | Close all open tree tabs except the active one |
+| **Close Only Univariate Trees [U]** | — | Close all promoted univariate tabs while keeping multivariate trees |
+| **Close All Project Trees** | — | Close every tree tab while retaining the loaded dataset reference |
+| **Next Tree** | `Ctrl+Tab` | Activate the next tree tab in the central workspace |
+| **Previous Tree** | `Ctrl+Shift+Tab` | Activate the previous tree tab in the central workspace |
 | **Reset Layout** | — | Restore default dock sizes and visibility |
 | **`1. <Tree Name>` … `N. <Tree Name>`** | — | Dynamic direct switcher listing every open tree in the project |
 
@@ -894,8 +894,8 @@ Every menu action and shortcut below corresponds directly to the live desktop re
 | Menu Item | Shortcut | Function |
 |---|---|---|
 | **User Manual** | `Shift+F1` | Open this embedded offline bilingual User Manual viewer with live search, TOC sidebar, and portable HTML5 browser export |
-| **Keyboard Shortcuts** | `F1` | Display the complete grouped Keyboard Shortcuts Reference dialog |
-| **Governance & MRM Guide** | — | Display `BANKING` vs. `RESEARCH` governance, PD floor, and audit guide |
+| **Keyboard Shortcuts Reference** | `F1` | Display the complete grouped Keyboard Shortcuts Reference dialog |
+| **Governance Modes Guide** | — | Display `BANKING` vs. `RESEARCH` governance, PD floor, and audit guide |
 | **Node Colors Guide** | — | Display visual legend of `BANKING` relative-risk header bands ($r_0$) and `RESEARCH` neutral headers |
 | **Academic & Regulatory References** | — | Searchable institutional bibliography (`26` peer-reviewed papers + `4` regulatory standards) with clickable links |
 | **About TreeGov** | — | Display version, Apache 2.0 license, authorship, and repository details |
@@ -910,7 +910,7 @@ Every menu action and shortcut below corresponds directly to the live desktop re
 | `Alt+4` | Switch to **Rules** sub-view |
 | `Alt+5` | Switch to **Data Viewer** sub-view |
 | `F6` | Cycle keyboard focus across Project Explorer, Central Workspace, Inspector HUD, and Menu Bar |
-| `F7` / `F8` | Toggle Left Dock (Project & Map) / Right Dock (Inspector & HUD) |
+| `F7` / `F8` | Toggle Left Dock (Project & Map) / Right Dock (Inspector & Governance HUD) |
 | `F2` | Rename the highlighted tree inline inside the Project Explorer |
 
 ---
@@ -1154,7 +1154,7 @@ Every statistical formula, numerical routine, validation diagnostic, and governa
 2. **Biggs, D., de Ville, B., & Suen, E. (1991).** *A Method of Choosing Multiway Partitions for Classification and Decision Trees*. Journal of Applied Statistics 18(1), 49–62. [doi:10.1080/02664769100000005](https://doi.org/10.1080/02664769100000005)
 3. **Brown, M. B., & Forsythe, A. B. (1974).** *Robust Tests for the Equality of Variances*. Journal of the American Statistical Association 69(346), 364–367. [doi:10.1080/01621459.1974.10482955](https://doi.org/10.1080/01621459.1974.10482955)
 4. **Cochran, W. G. (1954).** *Some Methods for Strengthening the Common Chi-2 Tests*. Biometrics 10(4), 417–451. [doi:10.2307/3001616](https://doi.org/10.2307/3001616)
-5. **Fisher, R. A. (1925).** *Statistical Methods for Research Workers*. Oliver & Boyd, Edinburgh. [doi:10.1007/978-1-4612-4380-9_6](https://doi.org/10.1007/978-1-4612-4380-9_6)
+5. **Fisher, R. A. (1925).** *Statistical Methods for Research Workers*. Oliver & Boyd, Edinburgh (1992 Springer reprint in *Breakthroughs in Statistics*, Vol. II). [doi:10.1007/978-1-4612-4380-9_6](https://doi.org/10.1007/978-1-4612-4380-9_6)
 6. **Kass, G. V. (1980).** *An Exploratory Technique for Investigating Large Quantities of Categorical Data*. Journal of the Royal Statistical Society C (Applied Statistics) 29(2), 119–127. [doi:10.2307/2986296](https://doi.org/10.2307/2986296)
 7. **Levene, H. (1960).** *Robust tests for equality of variances*. In *Contributions to Probability and Statistics*, Stanford University Press, 278–292. [Stanford University Press](https://www.sup.org/books/title/?id=2716)
 8. **Loh, W.-Y., & Shih, Y.-S. (1997).** *Split Selection Methods for Classification Trees*. Statistica Sinica 7(4), 815–840. [Statistica Sinica](https://www.statistica.sinica.edu.tw/old/v7n4/loh7412.htm)

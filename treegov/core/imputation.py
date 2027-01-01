@@ -126,7 +126,7 @@ class TrainOnlyImputer:
                     f"[imputer] column {col!r} is 100% NaN in train: cannot impute"
                 )
             is_num = pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s)
-            if is_num and ptype in (PredictorType.CONTINUOUS, PredictorType.ORDINAL):
+            if is_num:
                 vals = s.to_numpy(dtype=float)
                 if not np.all(np.isfinite(vals)):
                     raise ValueError(
@@ -186,8 +186,8 @@ class TrainOnlyImputer:
                             )
                 out[col] = out[col].fillna(fill)
                 self._log.debug(
-                    "[imputer] %r: imputed %d missing values with %r (train-only)",
-                    col, n_na, fill,
+                    "[imputer] %r: imputed %d missing values (train-only)",
+                    col, n_na,
                 )
         return out
 

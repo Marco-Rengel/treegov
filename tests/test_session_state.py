@@ -1987,8 +1987,15 @@ def test_intervene_prune():
         # Encontrar un nodo interno (raiz)
         root_id = tree_original.root_id
 
-        # Intervenir
-        st = s.intervene_node(root_id, "prune_branch")
+        # Intervenir (BANKING strict audit payload per DEC-93A T15-01)
+        st = s.intervene_node(
+            root_id,
+            "prune_branch",
+            payload={
+                "category": "policy",
+                "reason": "Unit test root branch pruning under MRM audit",
+            },
+        )
         tree_nuevo = st.tree
 
         assert len(tree_nuevo.nodes) == 1  # Solo queda la raiz
@@ -3017,7 +3024,14 @@ def test_intervene_node_depth_ge_3_reindexes_parent_ids_and_invalidates():
         _assert_raises(ValueError, s.intervene_node, True, "prune_branch")
 
         # Intervenir nodo interno no raiz: no debe fallar por parent_id incoherente
-        st_int = s.intervene_node(target_node, "prune_branch")
+        st_int = s.intervene_node(
+            target_node,
+            "prune_branch",
+            payload={
+                "category": "policy",
+                "reason": "Unit test non-root internal node pruning under MRM audit",
+            },
+        )
         assert st_int.tree is not None
         assert st_int.oos_metrics is None
         assert st_int.pruned_tree is None

@@ -24,6 +24,7 @@ from .types import SplitConfig, SurrogateRule
 
 __all__ = [
     "MAX_TGPROJ_BYTES",
+    "MAX_TGPROJ_TREES",
     "PROJECT_FILE_SUFFIX",
     "PROJECT_SCHEMA_VERSION",
     "SUPPORTED_SCHEMA_VERSIONS",
@@ -40,6 +41,7 @@ PROJECT_SCHEMA_VERSION: str = "2.0"
 SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset({"1.0", "2.0"})
 PROJECT_FILE_SUFFIX: str = ".tgproj"
 MAX_TGPROJ_BYTES: int = 100 * 1024 * 1024
+MAX_TGPROJ_TREES: int = 200
 
 _VALID_GOVERNANCE_MODES: frozenset[str] = frozenset(
     {"BANKING", "RESEARCH", "CUSTOM"}
@@ -987,6 +989,11 @@ def validate_project_manifest(
     raw_trees = manifest["trees"]
     if not isinstance(raw_trees, Mapping):
         raise ValueError("[project_io] trees must be a mapping indexed by tree_id")
+    if len(raw_trees) > MAX_TGPROJ_TREES:
+        raise ValueError(
+            f"[project_io] project exceeds maximum allowed tree count "
+            f"({len(raw_trees)} > {MAX_TGPROJ_TREES})"
+        )
 
     seen_names: set[str] = set()
     normalized_trees: dict[str, dict[str, object]] = {}
@@ -1114,9 +1121,9 @@ def load_project(path: str | Path) -> dict[str, object]:
         ) from exc
     try:
         data = json.loads(text, parse_constant=_reject_json_constant)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(
-            f"[project_io] malformed JSON in .tgproj file: {exc}"
+            f"[project_io] malformed or excessively nested JSON in .tgproj file: {exc}"
         ) from exc
     if not isinstance(data, Mapping):
         raise ValueError(

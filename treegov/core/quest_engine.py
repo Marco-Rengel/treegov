@@ -724,8 +724,11 @@ class QuestEngine:
         xs_k = [xv[yc == k] for k in range(K)]
         ws_k = [w[yc == k] for k in range(K)]
         if any(x.size == 0 for x in xs_k):
-            # alguna clase sin filas tras el dropna defensivo
+            # Some class has no rows after defensive dropna
             test = TestResult(0.0, (1, 1), 1.0)
+        elif float(xv.min()) == float(xv.max()):
+            # Defense in depth (T12-01 / DEC-93A): constant predictor has F=0, p=1
+            test = TestResult(0.0, (K - 1, int(xv.size) - K), 1.0)
         else:
             test = f_oneway(*xs_k, weights=tuple(ws_k))
         return xd, yc, {"source": "anova", "test": test, "xs_k": xs_k,
@@ -821,22 +824,25 @@ class QuestEngine:
             return float(out)
 
         y1 = yc == 1
-        x0 = xv[~y1]
-        x1 = xv[y1]
+        x_ref = float(xv[0])
+        xc = xv - x_ref
+        x0 = xc[~y1]
+        x1 = xc[y1]
         n0, n1 = int(x0.size), int(x1.size)
         w = weights if weights is not None else np.ones(xv.size)
         w0 = w[~y1]
         w1 = w[y1]
         if n0 < 2 or n1 < 2:
-            self._log.info("[QUEST|%r] clase con <2 obs: fallback a media", nombre)
-            x_bar = float(np.average(xv, weights=w))
+            self._log.info("[QUEST|%r] class with <2 obs: fallback to mean", nombre)
+            x_bar = float(x_ref + float(np.average(xc, weights=w)))
             return _bound_cut(x_bar, x_bar)
         w_tot0 = float(w0.sum())
         w_tot1 = float(w1.sum())
         m0 = float((w0 * x0).sum()) / w_tot0
         m1 = float((w1 * x1).sum()) / w_tot1
         w_tot = w_tot0 + w_tot1
-        x_bar = (w_tot0 * m0 + w_tot1 * m1) / w_tot
+        x_bar_c = (w_tot0 * m0 + w_tot1 * m1) / w_tot
+        x_bar = x_ref + x_bar_c
 
         w2_0 = float((w0 * w0).sum())
         w2_1 = float((w1 * w1).sum())
@@ -943,26 +949,29 @@ class QuestEngine:
         if math.isclose(v0, v1, rel_tol=1e-12):
             if m0 == m1:
                 return _bound_cut(x_bar, x_bar)
-            t = (m0 + m1) / 2.0 - v1 * log_odds / (m1 - m0)
+            t_c = (m0 + m1) / 2.0 - v1 * log_odds / (m1 - m0)
             if self.qda_root_restriction:
                 lo, hi = (m0, m1) if m0 <= m1 else (m1, m0)
-                if not (lo <= t <= hi):
+                if not (lo <= t_c <= hi):
                     self._log.info(
-                        "[QUEST|%r] corte LDA fuera del rango inter-medias: fallback a x_bar",
+                        "[QUEST|%r] LDA cut outside inter-means range: fallback to x_bar",
                         nombre,
                     )
                     return _bound_cut(x_bar, x_bar)
-            return _bound_cut(t, x_bar)
+            return _bound_cut(x_ref + t_c, x_bar)
 
-        a_coef = 1.0 / v0 - 1.0 / v1
+        a_coef = (v1 - v0) / (v0 * v1)
         b_coef = 2.0 * (m1 / v1 - m0 / v0)
         c_coef = (
-            m0 * m0 / v0 - m1 * m1 / v1 + 2.0 * log_odds - math.log(v1 / v0)
+            m0 * m0 / v0
+            - m1 * m1 / v1
+            + 2.0 * log_odds
+            - math.log1p((v1 - v0) / v0)
         )
         disc = b_coef * b_coef - 4.0 * a_coef * c_coef
         if disc < 0.0:
             self._log.info(
-                "[QUEST|%r] QDA sin raices reales: fallback a x_bar", nombre
+                "[QUEST|%r] QDA has no real roots: fallback to x_bar", nombre
             )
             return _bound_cut(x_bar, x_bar)
         sq = math.sqrt(disc)
@@ -979,20 +988,20 @@ class QuestEngine:
             dentro = [r for r in (r1, r2) if lo <= r <= hi]
             if not dentro:
                 self._log.info(
-                    "[QUEST|%r] raices fuera del rango inter-medias: fallback a x_bar",
+                    "[QUEST|%r] QDA roots outside inter-means range: fallback to x_bar",
                     nombre,
                 )
                 return _bound_cut(x_bar, x_bar)
-            if len(dentro) == 2 and abs(dentro[1] - x_bar) < abs(dentro[0] - x_bar):
+            if len(dentro) == 2 and abs(dentro[1] - x_bar_c) < abs(dentro[0] - x_bar_c):
                 t_sel = float(dentro[1])  # closest to the weighted total mean
             else:
                 t_sel = float(dentro[0])
-            return _bound_cut(t_sel, x_bar)
+            return _bound_cut(x_ref + t_sel, x_bar)
         # canonical mode: accept any real root; with two real roots pick the
         # one closest to the weighted mean (operational determinism, same
         # tie-break criterion as the restricted path)
-        t_sel = float(r2) if abs(r2 - x_bar) < abs(r1 - x_bar) else float(r1)
-        return _bound_cut(t_sel, x_bar)
+        t_sel = float(r2) if abs(r2 - x_bar_c) < abs(r1 - x_bar_c) else float(r1)
+        return _bound_cut(x_ref + t_sel, x_bar)
 
     def _resolve_stage2_gini_context(
         self,

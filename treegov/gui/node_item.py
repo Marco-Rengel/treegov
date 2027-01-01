@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from treegov.gui.i18n import tr, tr_term
-from treegov.gui.theme import PALETTES, available_themes
+from treegov.gui.theme import PALETTES, available_themes, contrast_ratio
 from treegov.gui.view_models import NodeViewDTO
 
 __all__ = [
@@ -62,6 +62,8 @@ _NODE_SHEET_FG: str = "#202124"
 _NODE_SHEET_SUBTLE_FG: str = "#5F6368"
 _NODE_SHEET_BORDER: str = "#DADCE0"
 _NODE_HEADER_FG: str = "#FFFFFF"
+_NODE_HEADER_FG_LIGHT: str = "#FFFFFF"
+_NODE_HEADER_FG_DARK: str = "#0F1722"
 _CLASS_BAR_COLORS: tuple[str, ...] = ("#D32F2F", "#2E7D32", "#1A73E8", "#F29900")
 
 _DEFAULT_THEME: str = available_themes()[0]
@@ -288,6 +290,13 @@ class NodeItem(QGraphicsItem):
         if rate <= 0.13:
             return "STATUS_WARN"
         return "STATUS_CRIT"
+
+    def header_fg_color(self) -> str:
+        """Select WCAG 2.1 AA (>= 4.5:1) header foreground ink dynamically (DEC-93C, T28-01)."""
+        bg_hex = self._palette[self.header_color_token()]
+        c_light = contrast_ratio(_NODE_HEADER_FG_LIGHT, bg_hex)
+        c_dark = contrast_ratio(_NODE_HEADER_FG_DARK, bg_hex)
+        return _NODE_HEADER_FG_LIGHT if c_light >= c_dark else _NODE_HEADER_FG_DARK
 
     def header_text(self) -> str:
         """Build centered header band caption with tri-state and override markers."""
@@ -647,7 +656,7 @@ class NodeItem(QGraphicsItem):
         painter.fillRect(header_rect, hdr_color)
         hdr_font = QFont("Segoe UI", 9, QFont.Weight.Bold)
         painter.setFont(hdr_font)
-        painter.setPen(QColor(_NODE_HEADER_FG))
+        painter.setPen(QColor(self.header_fg_color()))
         hdr_fm = QFontMetricsF(hdr_font)
         elided_hdr = hdr_fm.elidedText(
             self.header_text(), Qt.TextElideMode.ElideRight, NODE_W - 12.0

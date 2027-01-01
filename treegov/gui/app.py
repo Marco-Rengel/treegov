@@ -80,7 +80,8 @@ def run(argv: Sequence[str] | None = None) -> int:
     """Start the TreeGov GUI (WorkbenchShell); return the exit code."""
     install_import_guard()
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_path = os.path.join("logs", f"gui_{stamp}.log")
+    log_dir = os.environ.get("TREEGOV_LOG_DIR", "").strip() or "logs"
+    log_path = os.path.join(log_dir, f"gui_{stamp}.log")
     setup_logging(log_path)
     logger = get_logger("gui")
     logger.info("GUI startup (pid=%d)", os.getpid())

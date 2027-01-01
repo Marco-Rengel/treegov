@@ -94,6 +94,7 @@ from .log_config import get_logger
 from .statistics import (
     TestResult,
     bonferroni_adjust,
+    chi2_logsf,
     kass_multiplier,
     likelihood_ratio_g2,
     pearson_chi2,
@@ -463,6 +464,7 @@ class ChaidEngine:
         else:
             groups = [(i,) for i in range(c)]
         steps: list[MergeStep] = []
+        step_log_p_adj: list[float] = []
         states: list[tuple[tuple[int, ...], ...]] = [tuple(groups)]
         step_cochran_ok: list[bool] = []
         n_forced = 0
@@ -474,7 +476,11 @@ class ChaidEngine:
         )
 
         if self.exhaustive:
-            steps.append(self._record_step(groups, c, matrix, continuo, ordinal, (), math.nan, counts))
+            step0, log_p0 = self._record_step_with_logp(
+                groups, c, matrix, continuo, ordinal, (), math.nan, counts
+            )
+            steps.append(step0)
+            step_log_p_adj.append(log_p0)
             step_cochran_ok.append(
                 True if continuo else not _cochran_status(
                     self._expected(self._groups_table(matrix, groups))
@@ -503,10 +509,12 @@ class ChaidEngine:
                         if self._allow_split_merged:
                             visited_states.add(self._canonical_groups(groups))
                         if self.exhaustive:
-                            steps.append(
-                                self._record_step(groups, c, matrix, continuo, ordinal,
-                                                  (i_sel, j_sel), p_forced, counts)
+                            step_f, log_p_f = self._record_step_with_logp(
+                                groups, c, matrix, continuo, ordinal,
+                                (i_sel, j_sel), p_forced, counts,
                             )
+                            steps.append(step_f)
+                            step_log_p_adj.append(log_p_f)
                             states.append(tuple(groups))
                             step_cochran_ok.append(
                                 not _cochran_status(
@@ -516,19 +524,30 @@ class ChaidEngine:
                         continue
 
                 # -- significance step: merge the pair with LARGEST p-value --
-                pv = self._pair_pvalues(matrix, groups, ordinal, continuo, counts)
-                idx = int(np.argmax(pv, axis=None))  # -inf on non-eligible pairs
-                i_sel, j_sel = np.unravel_index(idx, pv.shape)
-                p_max = float(pv[i_sel, j_sel])
+                # T11-01 (DEC-93A): rank categorical pairs in log-survival space
+                # to prevent false ties when chi2.sf underflows to 0.0.
+                if not continuo:
+                    lpv = self._pair_log_pvalues(matrix, groups, ordinal)
+                    idx = int(np.argmax(lpv, axis=None))
+                    i_sel, j_sel = np.unravel_index(idx, lpv.shape)
+                    log_p_max = float(lpv[i_sel, j_sel])
+                    p_max = 0.0 if log_p_max == -math.inf else float(math.exp(log_p_max))
+                else:
+                    pv = self._pair_pvalues(matrix, groups, ordinal, continuo, counts)
+                    idx = int(np.argmax(pv, axis=None))  # -inf on non-eligible pairs
+                    i_sel, j_sel = np.unravel_index(idx, pv.shape)
+                    p_max = float(pv[i_sel, j_sel])
 
                 if self.exhaustive:
                     if r == 2:
                         break  # never converge to r = 1
                     groups = self._fuse(groups, i_sel, j_sel)
-                    steps.append(
-                        self._record_step(groups, c, matrix, continuo, ordinal,
-                                          (i_sel, j_sel), p_max, counts)
+                    step_m, log_p_m = self._record_step_with_logp(
+                        groups, c, matrix, continuo, ordinal,
+                        (i_sel, j_sel), p_max, counts,
                     )
+                    steps.append(step_m)
+                    step_log_p_adj.append(log_p_m)
                     states.append(tuple(groups))
                     step_cochran_ok.append(
                         True if continuo else not _cochran_status(
@@ -571,7 +590,7 @@ class ChaidEngine:
             pool = eligible if eligible else range(len(steps))
             best = min(
                 pool,
-                key=lambda t: (steps[t].adjusted_p_value, steps[t].n_groups),
+                key=lambda t: (step_log_p_adj[t], steps[t].n_groups),
             )
             groups = list(states[best])
         r = len(groups)
@@ -1115,6 +1134,53 @@ class ChaidEngine:
             p = self._pair_pvalues_chi2(matrix, groups)
         return np.where(eligible, p, -np.inf)
 
+    def _pair_log_pvalues(
+        self, matrix: np.ndarray, groups: list[tuple[int, ...]], ordinal: bool
+    ) -> np.ndarray:
+        """Matrix (r, r) of log-survival chi2 pair p-values; -inf where ineligible."""
+        eligible = self._eligible_mask(groups, ordinal)
+        lp = self._pair_log_pvalues_chi2(matrix, groups)
+        return np.where(eligible, lp, -np.inf)
+
+    def _pair_log_pvalues_chi2(
+        self, matrix: np.ndarray, groups: list[tuple[int, ...]]
+    ) -> np.ndarray:
+        """Log-survival p-value for each 2xK pair subtable (underflow-safe)."""
+        tabla = self._groups_table(matrix, groups)
+        r, k = tabla.shape
+        i0, i1 = np.triu_indices(r, k=1)
+        obs = np.stack([tabla[i0], tabla[i1]], axis=1)
+        row_tot = obs.sum(axis=2)
+        col_tot = obs.sum(axis=1)
+        n_tot = row_tot.sum(axis=1)
+        expected = row_tot[:, :, None] * col_tot[:, None, :] / n_tot[:, None, None]
+        if self._chi2_method == "likelihood_ratio":
+            pos = obs > 0.0
+            ratio = np.divide(
+                obs,
+                expected,
+                out=np.ones_like(obs, dtype=float),
+                where=pos & (expected > 0.0),
+            )
+            term = np.where(pos, obs * np.log(ratio), 0.0)
+            stat = np.maximum(2.0 * term.sum(axis=(1, 2)), 0.0)
+        else:
+            diff2 = (obs - expected) ** 2
+            term = np.divide(
+                diff2, expected, out=np.zeros_like(diff2), where=expected > 0.0
+            )
+            stat = term.sum(axis=(1, 2))
+        df_pair = k - 1
+        lp = np.fromiter(
+            (chi2_logsf(float(s), df_pair) for s in stat),
+            dtype=float,
+            count=int(stat.size),
+        )
+        out = np.full((r, r), -np.inf)
+        out[i0, i1] = lp
+        out[i1, i0] = lp
+        return out
+
     def _pair_pvalues_chi2(
         self, matrix: np.ndarray, groups: list[tuple[int, ...]]
     ) -> np.ndarray:
@@ -1380,6 +1446,47 @@ class ChaidEngine:
         stat = (ss_between / df1) / (ss_within / df2)
         return TestResult(float(stat), (df1, df2), float(_f_dist.sf(stat, df1, df2)))
 
+    def _record_step_with_logp(
+        self,
+        groups: list[tuple[int, ...]],
+        c: int,
+        matrix: np.ndarray,
+        continuo: bool,
+        ordinal: bool,
+        merged_pair: tuple[int, ...],
+        pair_p: float,
+        counts: np.ndarray | None = None,
+    ) -> tuple[MergeStep, float]:
+        """Global evaluation + Kass adjustment with underflow-safe log_p_adj."""
+        res = self._global_test(matrix, groups, continuo, counts)
+        stat_inf = math.isinf(res.statistic)
+        p_global = res.p_value
+        if stat_inf:
+            p_global = 0.0
+            p_adj = 0.0
+            log_p_adj = -math.inf
+        else:
+            if not continuo:
+                log_p = chi2_logsf(res.statistic, res.df[0])
+            else:
+                log_p_raw = float(_f_dist.logsf(res.statistic, res.df[0], res.df[1]))
+                log_p = min(0.0, log_p_raw) if math.isfinite(log_p_raw) else -math.inf
+            if self._bonferroni_adjust:
+                m = kass_multiplier(c, len(groups), ordinal=ordinal)
+                p_adj = bonferroni_adjust(p_global, m)
+                log_p_adj = min(0.0, log_p + math.log(m))
+            else:
+                p_adj = p_global
+                log_p_adj = min(0.0, log_p)
+        step = MergeStep(
+            n_groups=len(groups),
+            merged_pair=merged_pair,
+            pair_p_value=pair_p,
+            global_p_value=p_global,
+            adjusted_p_value=p_adj,
+        )
+        return step, log_p_adj
+
     def _record_step(
         self,
         groups: list[tuple[int, ...]],
@@ -1392,25 +1499,10 @@ class ChaidEngine:
         counts: np.ndarray | None = None,
     ) -> MergeStep:
         """Evaluacion global + Kass del estado actual (historial exhaustive)."""
-        res = self._global_test(matrix, groups, continuo, counts)
-        stat_inf = math.isinf(res.statistic)
-        p_global = res.p_value
-        if self._bonferroni_adjust:
-            m = kass_multiplier(c, len(groups), ordinal=ordinal)
-            p_adj = bonferroni_adjust(p_global, m)
-        else:
-            p_adj = p_global
-        if stat_inf:
-            # F infinito: p = 0 exacto, p_adj = 0 (coherente con evaluate())
-            p_global = 0.0
-            p_adj = 0.0
-        return MergeStep(
-            n_groups=len(groups),
-            merged_pair=merged_pair,
-            pair_p_value=pair_p,
-            global_p_value=p_global,
-            adjusted_p_value=p_adj,
+        step, _ = self._record_step_with_logp(
+            groups, c, matrix, continuo, ordinal, merged_pair, pair_p, counts
         )
+        return step
 
     # ------------------------------------------------------------------
     # Cochran (1954): regla y fusion forzosa

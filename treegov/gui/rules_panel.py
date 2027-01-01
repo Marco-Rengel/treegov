@@ -225,6 +225,14 @@ def _repolish(widget: QWidget) -> None:
     widget.update()
 
 
+_AUDIT_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _sanitize_audit_line(text: object) -> str:
+    """Replace ASCII control characters (including CR/LF) with spaces (T9-01)."""
+    return _AUDIT_CTRL_RE.sub(" ", str(text))
+
+
 class RulesExportPackager:
     """Pure-Python packager wrapping backend exporter output with GovernanceStamp."""
 
@@ -237,7 +245,7 @@ class RulesExportPackager:
             else []
         )
         if mode == "BANKING":
-            return [
+            lines = [
                 "--- Governance Audit Block ---",
                 *scope_line,
                 f"Governance Mode: {stamp.canonical_label}",
@@ -248,8 +256,8 @@ class RulesExportPackager:
                 f"Manual Overrides: {stamp.manual_overrides_count}",
                 f"Exported UTC: {stamp.utc_timestamp}",
             ]
-        if mode == "RESEARCH":
-            return [
+        elif mode == "RESEARCH":
+            lines = [
                 "--- Model Metadata ---",
                 *scope_line,
                 f"Governance Mode: {stamp.canonical_label}",
@@ -257,19 +265,21 @@ class RulesExportPackager:
                 f"Unseen Policy: {unseen_policy}",
                 f"Exported UTC: {stamp.utc_timestamp}",
             ]
-        inv = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
-        return [
-            "--- WARNING: NON-REGULATORY GOVERNANCE AUDIT BLOCK ---",
-            *scope_line,
-            f"Governance Mode: {stamp.canonical_label}",
-            f"Relaxed Invariants: {inv}",
-            f"Params Fingerprint: {stamp.params_fingerprint}",
-            f"Jeffreys Prior: {stamp.apply_jeffreys}",
-            f"PD Floor: {stamp.pd_floor}",
-            f"Unseen Policy: {unseen_policy}",
-            f"Manual Overrides: {stamp.manual_overrides_count}",
-            f"Exported UTC: {stamp.utc_timestamp}",
-        ]
+        else:
+            inv = ", ".join(stamp.relaxed_invariants) or "custom_parameters"
+            lines = [
+                "--- WARNING: NON-REGULATORY GOVERNANCE AUDIT BLOCK ---",
+                *scope_line,
+                f"Governance Mode: {stamp.canonical_label}",
+                f"Relaxed Invariants: {inv}",
+                f"Params Fingerprint: {stamp.params_fingerprint}",
+                f"Jeffreys Prior: {stamp.apply_jeffreys}",
+                f"PD Floor: {stamp.pd_floor}",
+                f"Unseen Policy: {unseen_policy}",
+                f"Manual Overrides: {stamp.manual_overrides_count}",
+                f"Exported UTC: {stamp.utc_timestamp}",
+            ]
+        return [_sanitize_audit_line(line) for line in lines]
 
     @classmethod
     def package(

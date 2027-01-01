@@ -128,7 +128,7 @@ class ValidationStep(QWizardPage):
         self._bar_split.setRange(0, 100)
         self._bar_split.setValue(HOLDOUT_DEFAULT_PCT)
         self._bar_split.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._bar_split.setTextVisible(True)
+        self._bar_split.setTextVisible(False)
         holdout_layout.addWidget(self._bar_split)
 
         self._lbl_holdout_summary = QLabel()

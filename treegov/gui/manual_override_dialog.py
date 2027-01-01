@@ -115,6 +115,7 @@ class ManualOverrideDialog(QDialog):
         super().__init__(parent)
         self._coordinator = coordinator
         self._tree_id = tree_id
+        self._context_unresolved: bool = False
         self._stamp = self._resolve_stamp(stamp)
         self._theme = theme if theme in available_themes() else _DEFAULT_THEME
         self._rows: tuple[OverrideRowDTO, ...] = ()
@@ -150,20 +151,42 @@ class ManualOverrideDialog(QDialog):
 
     def _resolve_stamp(self, stamp: GovernanceStamp | None) -> GovernanceStamp:
         if stamp is not None:
+            self._context_unresolved = False
             return stamp
         if self._coordinator is not None and hasattr(
             self._coordinator, "get_governance_stamp"
         ):
             try:
-                return self._coordinator.get_governance_stamp(self._tree_id)
+                resolved = self._coordinator.get_governance_stamp(self._tree_id)
+                self._context_unresolved = False
+                return resolved
             except (KeyError, ValueError, RuntimeError):
-                pass
+                self._context_unresolved = True
+                return GovernanceStamp.from_summary_fields(
+                    governance_mode="CUSTOM",
+                    params_fingerprint="",
+                    apply_jeffreys=True,
+                    pd_floor=None,
+                )
         return GovernanceStamp.from_summary_fields(
             governance_mode="BANKING",
             params_fingerprint="",
             apply_jeffreys=True,
             pd_floor=0.0005,
         )
+
+    def set_tree_context(self, tree_id: str | None) -> None:
+        """Atomically switch dialog context to ``tree_id`` (DEC-93C, T8-01)."""
+        self._tree_id = tree_id
+        self._stamp = self._resolve_stamp(None)
+        rows: Sequence[OverrideRowDTO] = ()
+        if not self._context_unresolved and self._coordinator is not None:
+            try:
+                rows = self._coordinator.get_override_rows(tree_id)
+            except (KeyError, ValueError, RuntimeError):
+                rows = ()
+        self.set_override_rows(rows)
+        self.retranslate_ui()
 
     @property
     def table(self) -> QTableWidget:
@@ -234,8 +257,15 @@ class ManualOverrideDialog(QDialog):
         ):
             try:
                 self._stamp = self._coordinator.get_governance_stamp(self._tree_id)
+                self._context_unresolved = False
             except (KeyError, ValueError, RuntimeError):
-                pass
+                self._context_unresolved = True
+                self._stamp = GovernanceStamp.from_summary_fields(
+                    governance_mode="CUSTOM",
+                    params_fingerprint="",
+                    apply_jeffreys=True,
+                    pd_floor=None,
+                )
         self._rows = tuple(rows)
         self._table.setRowCount(0)
         self._table.setRowCount(len(self._rows))
@@ -260,7 +290,7 @@ class ManualOverrideDialog(QDialog):
         has_rows = len(self._rows) > 0
         self._table.setVisible(has_rows)
         self._lbl_empty.setVisible(not has_rows)
-        self._btn_copy.setEnabled(has_rows)
+        self._btn_copy.setEnabled(has_rows and not self._context_unresolved)
         self._update_stamp_header()
 
     def _update_stamp_header(self) -> None:

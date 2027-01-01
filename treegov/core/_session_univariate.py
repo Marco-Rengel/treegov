@@ -482,6 +482,7 @@ def _make_univariate_builder(
         seed=st.seed,
         logger=get_logger("builder"),
         validation_scheme=st.validation_scheme,
+        train_frac=st.train_frac,
         cv_k=st.cv_k,
         stratify_by=st.stratify_by,
         binary_target_encoded=_is_non_01_binary(st),

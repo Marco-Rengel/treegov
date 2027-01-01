@@ -1,33 +1,35 @@
 # NOTICE
 
-TreeGov is a personal, independent open-source project developed by
-Marco Rengel (marcrengel@gmail.com).
+TreeGov — Risk Segmentation Workbench
+Copyright 2026 Marco Rengel (marcrengel@gmail.com)
 
-## Nature of the project
+This product is licensed under the Apache License, Version 2.0 (the "License");
+you may not use this product except in compliance with the License. You may
+obtain a copy of the License in the `LICENSE` file distributed with this
+software or at:
 
-TreeGov is a workbench for credit-risk segmentation with native
-MRM/IFRS 9 governance. It implements **classical decision-tree
-algorithms** — CHAID (Kass, 1980), C&RT (Breiman et al., 1984),
-QUEST (Loh & Shih, 1997) — with an emphasis on **auditability,
-traceability, and white-box mathematics**, not on novel methodology.
+    http://www.apache.org/licenses/LICENSE-2.0
 
-It is developed by its author as an independent open-source
-initiative.
+## Nature of the Project & Institutional Governance
 
-It is released under the **Apache License 2.0** (see `LICENSE`).
+TreeGov is an independent, clean-room, open-source white-box analytical
+workbench for credit-risk segmentation implementing classical decision-tree
+algorithms — CHAID (Kass, 1980), C&RT (Breiman et al., 1984), and QUEST
+(Loh & Shih, 1997) — with native Model Risk Management (MRM) and IFRS 9
+governance controls.
 
-It is **not**, at this stage, fit for production use in any financial
-institution (see the regulatory notice in `README.md`).
+TreeGov is designed to align with institutional model-risk and credit-risk
+standards, including SR 11-7 / OCC 2011-12, BCBS CRE 32.4, EBA/GL/2017/16,
+and IFRS 9. Regulated production deployment, independent validation, and
+supervisory sign-off of any model built with TreeGov rest solely within each
+institution's independent MRM validation framework.
 
-## Contributions
+## Visual & Brand Assets Provenance
 
-External contributions are **paused** until the project's legal review
-is resolved (licensing and provenance of the clean-room implementation,
-third-party attribution). The repository remains public for reading and
-audit under the terms of the Apache 2.0 license; issues and pull
-requests opened during this period may remain unanswered. See
-`docs/roadmap.md` for the project plan and `docs/audit_log.md` for the
-chronological log of changes.
+All 47 duotone SVG icons (`treegov/gui/resources/icons/*.svg`) and TreeGov
+brand assets (`treegov/gui/resources/brand/*`) are original works authored
+specifically for TreeGov and released under the Apache License, Version 2.0,
+with zero third-party icon-pack dependencies.
 
 ---
 

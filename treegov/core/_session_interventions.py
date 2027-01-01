@@ -41,11 +41,41 @@ if TYPE_CHECKING:
     from .session_state import Session, SessionState
 
 
-def prune(session: Session, alpha: float) -> SessionState:
-    """Apply cost-complexity pruning from the original trained tree."""
+def _post_invalidation_state(session: Session) -> Any:
+    """Return target FlowState when oot_report is invalidated (T26-01).
+
+    Never leave a session in OOT_EVALUATED with oot_report=None: transition to
+    OOT_LOADED if OOT caches remain present, or TRAINED otherwise.
+    """
     from .session_state import FlowState
 
-    session._require(FlowState.TRAINED, "prune")
+    st = session._state
+    if st.state is FlowState.OOT_EVALUATED:
+        if session._X_oot is not None and session._y_oot is not None:
+            return FlowState.OOT_LOADED
+        return FlowState.TRAINED
+    return st.state
+
+
+def _require_trained_like(session: Session, action: str) -> None:
+    """Require session to be in TRAINED, OOT_LOADED, or OOT_EVALUATED (T26-03)."""
+    from .session_state import FlowState
+
+    st = session._state
+    if st.state not in (
+        FlowState.TRAINED,
+        FlowState.OOT_LOADED,
+        FlowState.OOT_EVALUATED,
+    ):
+        raise ValueError(
+            f"[session] illegal transition '{action}' in state "
+            f"{st.state.name} (requires TRAINED)"
+        )
+
+
+def prune(session: Session, alpha: float) -> SessionState:
+    """Apply cost-complexity pruning from the original trained tree."""
+    _require_trained_like(session, "prune")
     st = session._state
     if st.tree is None:
         raise RuntimeError("[session] prune called without trained tree")
@@ -57,7 +87,7 @@ def prune(session: Session, alpha: float) -> SessionState:
     session._cv_report = None
     session._auto_prune_report = None
     return session._commit(
-        st.state,
+        _post_invalidation_state(session),
         evento=evento,
         pruned_tree=pruned,
         prune_alpha=float(alpha),
@@ -68,18 +98,8 @@ def prune(session: Session, alpha: float) -> SessionState:
 
 def unprune(session: Session) -> SessionState:
     """Restore the original unpruned trained tree unconditionally (DEC-72)."""
-    from .session_state import FlowState
-
+    _require_trained_like(session, "unprune")
     st = session._state
-    if st.state not in (
-        FlowState.TRAINED,
-        FlowState.OOT_LOADED,
-        FlowState.OOT_EVALUATED,
-    ):
-        raise ValueError(
-            f"[session] illegal transition 'unprune' in state "
-            f"{st.state.name} (requires TRAINED)"
-        )
     if st.tree is None:
         raise RuntimeError("[session] unprune called without trained tree")
     if st.pruned_tree is None:
@@ -88,7 +108,7 @@ def unprune(session: Session) -> SessionState:
     session._cv_report = None
     session._auto_prune_report = None
     return session._commit(
-        st.state,
+        _post_invalidation_state(session),
         evento=evento,
         pruned_tree=None,
         prune_alpha=None,
@@ -363,9 +383,7 @@ def auto_prune(
     session: Session, *, se_multiplier: float = 1.0
 ) -> dict[str, Any]:
     """Select and commit optimal pruned subtree via Breiman m-SE rule (DEC-69)."""
-    from .session_state import FlowState
-
-    session._require(FlowState.TRAINED, "auto_prune")
+    _require_trained_like(session, "auto_prune")
     st = session._state
     if st.tree is None:
         raise RuntimeError("[session] auto_prune called without trained tree")
@@ -389,7 +407,7 @@ def auto_prune(
     session._cv_report = None
     session._auto_prune_report = report
     session._commit(
-        st.state,
+        _post_invalidation_state(session),
         evento=evento,
         pruned_tree=result.pruned_model,
         prune_alpha=float(result.selected_alpha),
@@ -401,9 +419,7 @@ def auto_prune(
 
 def get_prune_sequence(session: Session) -> list[dict[str, Any]]:
     """Return the cost-complexity pruning sequence as a list of plain dicts."""
-    from .session_state import FlowState
-
-    session._require(FlowState.TRAINED, "get_prune_sequence")
+    _require_trained_like(session, "get_prune_sequence")
     st = session._state
     if st.tree is None:
         raise RuntimeError(
@@ -484,13 +500,11 @@ def _validate_strict_audit(
     *,
     strict_audit: bool,
 ) -> None:
-    """Enforce BANKING strict audit justification (>= 10 chars) when enabled."""
+    """Enforce mandatory non-bypassable BANKING audit validation (T15-01 / T15-03)."""
     if not isinstance(strict_audit, bool):
         raise ValueError(
             f"[session] strict_audit must be a boolean (received: {strict_audit!r})"
         )
-    if not strict_audit:
-        return
     params = session._last_train_params
     mode = (
         "CUSTOM"
@@ -501,12 +515,24 @@ def _validate_strict_audit(
     )
     if mode != "BANKING":
         return
+    cat_raw: object = None
     reason_raw: object = None
     if isinstance(payload, Mapping):
+        cat_raw = payload.get("category")
         reason_raw = payload.get("reason")
         if reason_raw is None:
             reason_raw = payload.get("justification")
-    if not isinstance(reason_raw, str) or len(reason_raw.strip()) < 10:
+    if not isinstance(cat_raw, str) or not (1 <= len(cat_raw.strip()) <= 64):
+        raise ValueError(
+            "[session] BANKING strict audit requires a non-empty category "
+            "(1..64 trimmed characters) in payload"
+        )
+    non_ws_count = (
+        sum(1 for ch in reason_raw if not ch.isspace())
+        if isinstance(reason_raw, str)
+        else 0
+    )
+    if not isinstance(reason_raw, str) or non_ws_count < 10:
         raise ValueError(
             "[session] BANKING strict audit requires a justification/reason "
             "of at least 10 non-whitespace characters in payload"
@@ -671,7 +697,7 @@ def _commit_structural_edit(
     session._cv_report = None
     session._auto_prune_report = None
     return session._commit(
-        session._state.state,
+        _post_invalidation_state(session),
         evento=evento,
         tree=final_tree,
         pruned_tree=None,
@@ -722,7 +748,7 @@ def undo_last_intervention(
     session._cv_report = None
     session._auto_prune_report = None
     return session._commit(
-        session._state.state,
+        _post_invalidation_state(session),
         evento=evento,
         tree=final_tree,
         pruned_tree=None,
@@ -771,7 +797,7 @@ def redo_last_intervention(
     session._cv_report = None
     session._auto_prune_report = None
     return session._commit(
-        session._state.state,
+        _post_invalidation_state(session),
         evento=evento,
         tree=final_tree,
         pruned_tree=None,

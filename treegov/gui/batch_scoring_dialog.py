@@ -94,6 +94,7 @@ class BatchScoringDialog(QDialog):
         super().__init__(parent)
         self._coordinator = coordinator
         self._tree_id = tree_id
+        self._context_unresolved: bool = False
         self._stamp = self._resolve_stamp(stamp)
         self._theme = theme if theme in available_themes() else _DEFAULT_THEME
         self._summary_dto: BatchScoreSummaryDTO | None = None
@@ -112,14 +113,23 @@ class BatchScoringDialog(QDialog):
 
     def _resolve_stamp(self, stamp: GovernanceStamp | None) -> GovernanceStamp:
         if stamp is not None:
+            self._context_unresolved = False
             return stamp
         if self._coordinator is not None and hasattr(
             self._coordinator, "get_governance_stamp"
         ):
             try:
-                return self._coordinator.get_governance_stamp(self._tree_id)
+                resolved = self._coordinator.get_governance_stamp(self._tree_id)
+                self._context_unresolved = False
+                return resolved
             except (KeyError, ValueError, RuntimeError):
-                pass
+                self._context_unresolved = True
+                return GovernanceStamp.from_summary_fields(
+                    governance_mode="CUSTOM",
+                    params_fingerprint="",
+                    apply_jeffreys=True,
+                    pd_floor=None,
+                )
         return GovernanceStamp.from_summary_fields(
             governance_mode="BANKING",
             params_fingerprint="",
@@ -266,6 +276,9 @@ class BatchScoringDialog(QDialog):
         self._output_edit.textChanged.connect(self._sync_run_button)
 
     def _sync_run_button(self) -> None:
+        if self._context_unresolved:
+            self._btn_run.setEnabled(False)
+            return
         in_path = self._input_edit.text().strip()
         out_path = self._output_edit.text().strip()
         if in_path and out_path and _same_path(in_path, out_path):
@@ -300,6 +313,8 @@ class BatchScoringDialog(QDialog):
 
     def execute_scoring(self) -> BatchScoreSummaryDTO | None:
         """Run SessionCoordinator.score_batch and populate the summary table."""
+        if self._context_unresolved:
+            return None
         in_path = self._input_edit.text().strip()
         out_path = self._output_edit.text().strip()
         if not in_path or not out_path or self._coordinator is None:

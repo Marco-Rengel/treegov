@@ -7,10 +7,18 @@ allow_nan=False) must never raise for any tool output.
 import dataclasses
 import enum
 import math
+import re
 from typing import Any
 
 import numpy as np
 import pandas as pd
+
+_LONE_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+
+
+def _strip_surrogates(value: str) -> str:
+    """Strip lone UTF-16 surrogates so JSON/UTF-8 serialization never fails."""
+    return _LONE_SURROGATE_RE.sub("", value)
 
 
 def _jsonable_key(key: Any) -> str | int | float | bool | None:
@@ -18,17 +26,19 @@ def _jsonable_key(key: Any) -> str | int | float | bool | None:
     if key is None:
         return None
     if isinstance(key, enum.Enum):
-        return key.name
+        return _strip_surrogates(key.name)
     if isinstance(key, np.bool_):
         return bool(key)
-    if isinstance(key, (str, int, bool)):
+    if isinstance(key, str):
+        return _strip_surrogates(key)
+    if isinstance(key, (int, bool)):
         return key
     if isinstance(key, np.integer):
         return int(key)
     if isinstance(key, (float, np.floating)):
         fval = float(key)
         return fval if math.isfinite(fval) else None
-    return str(key)
+    return _strip_surrogates(str(key))
 
 
 def _jsonable(obj: Any) -> Any:
@@ -41,13 +51,15 @@ def _jsonable(obj: Any) -> Any:
     - pandas DataFrame -> list of dicts
     - NaN / Inf (float or numpy) -> None
     - dict / list / tuple / set -> recursively converted (including dict keys)
-    - str / int / bool / None -> returned as-is
+    - str / int / bool / None -> returned as-is (lone surrogates stripped)
     """
     if obj is None:
         return None
     if isinstance(obj, enum.Enum):
         return _jsonable(obj.name)
-    if isinstance(obj, (str, int, bool)):
+    if isinstance(obj, str):
+        return _strip_surrogates(obj)
+    if isinstance(obj, (int, bool)):
         return obj
     if isinstance(obj, float):
         if math.isnan(obj) or math.isinf(obj):
@@ -78,4 +90,4 @@ def _jsonable(obj: Any) -> Any:
     # para no romper el protocolo JSON. Se documenta con TODO(zona_gris).
     # TODO(zona_gris): evaluar si este fallback oculta tipos que deberían
     # ser convertidos explícitamente en el futuro.
-    return str(obj)
+    return _strip_surrogates(str(obj))

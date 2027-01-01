@@ -744,18 +744,22 @@ def fix_spec(
 
     # Validate cost_matrix (K x K, finite >= 0, zero diagonal, >= 1 positive off-diagonal).
     normalized_cost_matrix: tuple[tuple[float, ...], ...] = ()
-    if cost_matrix:
+    has_cost_matrix = (
+        cost_matrix is not None and np.asarray(cost_matrix, dtype=object).size > 0
+    )
+    if has_cost_matrix:
+        cm_rows = list(cost_matrix)  # type: ignore[arg-type]
         n_classes = len(class_labels)
-        if len(cost_matrix) != n_classes or any(
-            len(row) != n_classes for row in cost_matrix
+        if len(cm_rows) != n_classes or any(
+            len(row) != n_classes for row in cm_rows
         ):
             raise ValueError(
                 f"[session] cost_matrix must be {n_classes}x{n_classes} "
                 f"(K = number of target classes); received shape "
-                f"{len(cost_matrix)}x{[len(r) for r in cost_matrix]}"
+                f"{len(cm_rows)}x{[len(r) for r in cm_rows]}"
             )
         has_positive_off_diag = False
-        for i, row in enumerate(cost_matrix):
+        for i, row in enumerate(cm_rows):
             for j, v in enumerate(row):
                 if (
                     isinstance(v, (bool, np.bool_))
@@ -831,6 +835,7 @@ def fix_spec(
     # Prepare commit payload locally before mutating instance caches.
     spec_tuple = tuple(resolved_spec.items())
     class_labels_tuple = tuple(sorted(class_labels.items()))
+    session._class_labels_order = tuple(class_labels.keys())
     target_classes_tuple = tuple(values)
     evento = f"fix_spec:{target}|predictors={len(resolved_spec)}"
     if new_w_col is not None:

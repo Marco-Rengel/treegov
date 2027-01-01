@@ -68,12 +68,12 @@ CONFIGS = {
 }
 
 EXPECTED = {
-    "german_credit": {"fingerprint": "446828aabc058614", "nodes": 9},
-    "car_evaluation": {"fingerprint": "6cf501a3bbd9a52e", "nodes": 7},
-    "balance_scale": {"fingerprint": "a09f3f34dc301b8f", "nodes": 13},
-    "breast_cancer_wdbc": {"fingerprint": "dcaa012993a65f8f", "nodes": 3},
-    "iris": {"fingerprint": "219eed39e7117a49", "nodes": 5},
-    "blood_transfusion": {"fingerprint": "fc203ac81f15cea6", "nodes": 11},
+    "german_credit": {"fingerprint": "e19d622f207c3b2c", "nodes": 9},
+    "car_evaluation": {"fingerprint": "582e2571da89ebb6", "nodes": 7},
+    "balance_scale": {"fingerprint": "6aaaddf053a59298", "nodes": 13},
+    "breast_cancer_wdbc": {"fingerprint": "9fc2905c190752d0", "nodes": 3},
+    "iris": {"fingerprint": "12bbf1350286234e", "nodes": 5},
+    "blood_transfusion": {"fingerprint": "bfb890bc1b52fe51", "nodes": 11},
 }
 
 
@@ -107,17 +107,17 @@ def _build_session(name, cfg, engine="CRT"):
 
 
 EXPECTED_CHAID = {
-    "car_evaluation": {"fingerprint": "5338999051a797a1", "nodes": 14},
-    "balance_scale": {"fingerprint": "877a6e1e3fa28697", "nodes": 21},
+    "car_evaluation": {"fingerprint": "e3d53c9c3e9f978f", "nodes": 14},
+    "balance_scale": {"fingerprint": "b0004cd1ad532a7c", "nodes": 21},
 }
 
 EXPECTED_QUEST = {
-    "german_credit": {"fingerprint": "2859f6c5a0b6b9bd", "nodes": 7},
-    "car_evaluation": {"fingerprint": "73b70052738ce671", "nodes": 7},
-    "balance_scale": {"fingerprint": "0ebe693b7eb51653", "nodes": 13},
-    "breast_cancer_wdbc": {"fingerprint": "24cb11d933da55c6", "nodes": 7},
-    "iris": {"fingerprint": "cafc73dcf547ec12", "nodes": 5},
-    "blood_transfusion": {"fingerprint": "eb420400fbbbf0fc", "nodes": 7},
+    "german_credit": {"fingerprint": "3d0cada762ae4154", "nodes": 7},
+    "car_evaluation": {"fingerprint": "0a0dffe2462859fd", "nodes": 7},
+    "balance_scale": {"fingerprint": "ef0570fe99a0088e", "nodes": 13},
+    "breast_cancer_wdbc": {"fingerprint": "31dba27c528376f4", "nodes": 7},
+    "iris": {"fingerprint": "f783318c858e0214", "nodes": 5},
+    "blood_transfusion": {"fingerprint": "08d93b80cb38b775", "nodes": 7},
 }
 
 

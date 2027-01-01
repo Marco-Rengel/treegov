@@ -56,6 +56,7 @@ from scipy.stats import chi2, f
 
 __all__ = [
     "TestResult",
+    "chi2_logsf",
     "pearson_chi2",
     "likelihood_ratio_g2",
     "f_oneway",
@@ -214,24 +215,29 @@ def _anova_summaries(
     """
     k = len(arrays)
     n_total = sum(a.size for a in arrays)
+    # T12-01 (DEC-93A): center at x_ref = arrays[0][0] so constant float groups
+    # (e.g. 0.1, 3.14) yield exact SSB == SSW == 0.0 without rounding drift.
+    x_ref = float(arrays[0][0])
+    devs = [a - x_ref for a in arrays]
     if weights is None:
-        grand = sum(float(a.sum()) for a in arrays) / n_total
+        means = [float(d.mean()) for d in devs]
+        grand = sum(d.size * m for d, m in zip(devs, means)) / n_total
         ss_between = float(
-            sum(a.size * (float(a.mean()) - grand) ** 2 for a in arrays)
+            sum(d.size * (m - grand) ** 2 for d, m in zip(devs, means))
         )
         ss_within = float(
-            sum(float(((a - a.mean()) ** 2).sum()) for a in arrays)
+            sum(float(((d - m) ** 2).sum()) for d, m in zip(devs, means))
         )
         return ss_between, ss_within, k - 1, n_total - k
     w_arrays = [np.asarray(w, dtype=float) for w in weights]
     w_sums = [float(w.sum()) for w in w_arrays]
-    means = [float((a * w).sum()) / w_i for a, w, w_i in zip(arrays, w_arrays, w_sums)]
+    means = [float((d * w).sum()) / w_i for d, w, w_i in zip(devs, w_arrays, w_sums)]
     grand = sum(w_i * m for w_i, m in zip(w_sums, means)) / sum(w_sums)
     ss_between = float(
         sum(w_i * (m - grand) ** 2 for w_i, m in zip(w_sums, means))
     )
     ss_within = float(
-        sum(float((w * (a - m) ** 2).sum()) for a, w, m in zip(arrays, w_arrays, means))
+        sum(float((w * (d - m) ** 2).sum()) for d, w, m in zip(devs, w_arrays, means))
     )
     return ss_between, ss_within, k - 1, n_total - k
 
@@ -258,6 +264,58 @@ def _f_ratio(ss_between: float, ss_within: float, df1: int, df2: int) -> TestRes
 # ---------------------------------------------------------------------------
 # pruebas estadisticas
 # ---------------------------------------------------------------------------
+
+
+def chi2_logsf(stat: float, df: int) -> float:
+    """Compute log survival function log P(Chi2_df >= stat) without underflow.
+
+    Uses ``scipy.stats.chi2.logsf`` where finite and falls back to the exact
+    modified Lentz continued-fraction expansion of the regularized upper
+    incomplete gamma function ``log Q(df/2, stat/2)`` (Press et al. 2007,
+    Numerical Recipes, 3rd ed., section 6.2) for large ``stat`` where scipy
+    underflows to ``-inf``.
+    """
+    df_int = _as_int("df", df)
+    if df_int < 1:
+        raise ValueError(f"[chi2_logsf] df must be >= 1 (received {df_int})")
+    if isinstance(stat, bool) or not isinstance(stat, (int, float, np.integer, np.floating)):
+        raise ValueError(f"[chi2_logsf] stat must be numeric (received {stat!r})")
+    x = float(stat)
+    if math.isnan(x) or x < 0.0:
+        raise ValueError(f"[chi2_logsf] stat must be finite >= 0 (received {stat!r})")
+    if x == 0.0:
+        return 0.0
+    if math.isinf(x):
+        return -math.inf
+
+    val = float(chi2.logsf(x, df_int))
+    if math.isfinite(val):
+        return min(0.0, val)
+
+    # Large-tail asymptotic / continued-fraction log Q(a, z) for z > a + 1.
+    a = 0.5 * float(df_int)
+    z = 0.5 * x
+    tiny = 1e-300
+    b = z + 1.0 - a
+    c = 1.0 / tiny
+    d = 1.0 / b if abs(b) >= tiny else 1.0 / tiny
+    h = d
+    for i in range(1, 200):
+        an = -float(i) * (float(i) - a)
+        b += 2.0
+        d = an * d + b
+        if abs(d) < tiny:
+            d = tiny
+        c = b + an / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-14:
+            break
+    log_q = -z + a * math.log(z) - math.lgamma(a) + math.log(max(h, tiny))
+    return min(0.0, float(log_q))
 
 
 def pearson_chi2(table: ArrayLike) -> TestResult:

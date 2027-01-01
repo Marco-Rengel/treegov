@@ -1131,6 +1131,20 @@ class GainsCharts(QWidget):
             gini_val = 2.0 * auc_val - 1.0
             roc_stats = (auc_val, gini_val)
 
+        # DEC-93C (T16-03): prefer authoritative backend metrics (incl. weighted
+        # binary and multiclass Hand & Till K >= 3) when supplied on the DTO.
+        auth_auc = _finite(gains_dto.get("auc"))
+        auth_gini = _finite(gains_dto.get("gini"))
+        auth_ks = _finite(gains_dto.get("ks"))
+        if auth_auc is not None:
+            auc_val = auth_auc
+        if auth_gini is not None:
+            gini_val = auth_gini
+        if auth_ks is not None:
+            ks_max = auth_ks
+        if auc_val is not None and gini_val is not None:
+            roc_stats = (auc_val, gini_val)
+
         max_lift: float | None = (
             max((pt[1] for pt in series["lift"]), default=None)
             if series["lift"]

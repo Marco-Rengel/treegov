@@ -98,9 +98,9 @@ def get_gains_table(
         tree, X, unseen_policy=unseen_policy
     )
     y_eval = (
-        session._translate_y_to_internal(y)
-        if len(tree.class_labels) > 2
-        else y
+        (session._translate_y_to_internal(np.asarray(y)) == 0).astype(int)
+        if len(tree.class_labels) == 2
+        else session._translate_y_to_internal(y)
     )
 
     training_label_order: tuple[str, ...] = ()
@@ -119,9 +119,9 @@ def get_gains_table(
         X_tr, y_tr, tr_policy = session._routed_partition("train")
         tr_assign = predict_leaf_assignment(tree, X_tr, unseen_policy=tr_policy)
         y_tr_eval = (
-            session._translate_y_to_internal(y_tr)
-            if len(tree.class_labels) > 2
-            else y_tr
+            (session._translate_y_to_internal(np.asarray(y_tr)) == 0).astype(int)
+            if len(tree.class_labels) == 2
+            else session._translate_y_to_internal(y_tr)
         )
         tr_res = build_gains_table(
             tree,
@@ -164,7 +164,7 @@ def get_gains_table(
 
 
 def get_classification_matrix(
-    session: Session, *, partition: str = "oos", threshold: float = 0.5
+    session: Session, *, partition: str = "oos", threshold: float | None = 0.5
 ) -> dict[str, Any] | None:
     """Build a classification matrix DTO for a routed partition (None if no model)."""
     tree = session.active_tree
@@ -185,13 +185,33 @@ def get_classification_matrix(
         pd_per_leaf = {
             nd.node_id: nd.pd_final[0] for nd in tree.nodes if nd.is_leaf
         }
+        y_event = (
+            session._translate_y_to_internal(np.asarray(y)) == 0
+        ).astype(int)
+        has_bayes_override = (active_cost is not None) or (
+            st.priors_mode != "training"
+        )
+        use_bayes_pred = (threshold is None) or (
+            has_bayes_override and threshold == 0.5
+        )
+        pred_per_leaf = (
+            {
+                nd.node_id: int(nd.predicted_class_index)
+                for nd in tree.nodes
+                if nd.is_leaf and nd.predicted_class_index is not None
+            }
+            if use_bayes_pred
+            else None
+        )
+        eff_threshold = 0.5 if threshold is None else threshold
         result = build_classification_matrix(
             leaf_assignment,
-            y,
+            y_event,
             pd_per_leaf,
-            threshold=threshold,
+            threshold=eff_threshold,
             weights=session._partition_weights(partition),
             cost_matrix=active_cost,
+            predicted_class_per_leaf=pred_per_leaf or None,
         )
     else:
         pd_per_leaf = {
@@ -375,6 +395,9 @@ def get_summary(session: Session) -> dict | None:
         bonf_disabled = True
     if bonf_disabled:
         mrm_warnings.append(_BONFERRONI_DISABLED_WARNING)
+    ordered_twoing_warn = getattr(session, "_ordered_twoing_warning", None)
+    if isinstance(ordered_twoing_warn, str) and ordered_twoing_warn:
+        mrm_warnings.append(ordered_twoing_warn)
 
     weight_balance = _compute_weight_balance(session)
     cost_matrix_active = bool(

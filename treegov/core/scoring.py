@@ -614,6 +614,11 @@ def compare_champion_challenger(
     X_chall_valid = X_chall.loc[valid_mask]
     y_valid = y_internal[valid_mask]
     w_valid = w[valid_mask] if w is not None else None
+    if int(np.unique(y_valid).size) < 2:
+        raise ValueError(
+            "[scoring] common routed intersection contains fewer than 2 target "
+            "classes (0-event or single-class slice); cannot compare models"
+        )
 
     pd_champ = predict_pd(
         champ.model, X_champ_valid, unseen_policy=req.unseen_policy
@@ -640,15 +645,23 @@ def compare_champion_challenger(
         pd_chall_use, y_eval, n_groups=req.n_groups, weights=w_valid
     )
 
+    def _finite_or_none(val: float | None) -> float | None:
+        if val is None:
+            return None
+        fval = float(val)
+        return fval if math.isfinite(fval) else None
+
     def metric_row(
         name: str, champion_value: float | None, challenger_value: float | None
     ) -> tuple[str, float | None, float | None, float | None]:
+        champ_v = _finite_or_none(champion_value)
+        chall_v = _finite_or_none(challenger_value)
         delta = (
-            challenger_value - champion_value
-            if champion_value is not None and challenger_value is not None
+            chall_v - champ_v
+            if champ_v is not None and chall_v is not None
             else None
         )
-        return name, champion_value, challenger_value, delta
+        return name, champ_v, chall_v, delta
 
     metrics = (
         metric_row("AUC", m_champ.auc, m_chall.auc),

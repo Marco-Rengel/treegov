@@ -918,7 +918,7 @@ def test_hosmer_lemeshow_research_pd_zero_protection():
     # Con n_g=10 y eps=1e-6: (1 - 1e-5)^2 / (10 * 1e-6 * (1 - 1e-6)) ~= 1e5
     assert 5e4 < m_bad.hl_stat < 2e5
     warns = [r.getMessage() for r in recs_bad if r.levelno == logging.WARNING]
-    assert any("recortado" in msg for msg in warns)
+    assert any("clipped to" in msg for msg in warns)
 
 
 def test_compute_oos_metrics_rejects_invalid_p_and_y():
