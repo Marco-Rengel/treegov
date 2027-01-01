@@ -229,6 +229,14 @@ class DataViewerV2(QWidget):
     def clear(self) -> None:
         self.set_page(None)
 
+    def current_node_ids(self) -> tuple[int, ...]:
+        """Return active node filter IDs from the current page DTO (DEC-93C, T17-03)."""
+        return () if self._page is None else tuple(self._page.node_ids)
+
+    def current_sample(self) -> str | None:
+        """Return active sample literal from the current page DTO (DEC-93C, T17-03)."""
+        return None if self._page is None else self._page.active_sample
+
     def _total_pages(self) -> int:
         if self._page is None or self._page.total_rows <= 0:
             return 1

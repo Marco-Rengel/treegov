@@ -1734,11 +1734,11 @@ _STRINGS: dict[str, dict[str, str]] = {
             "CUSTOM (Non-regulatory): custom smoothing or floor settings."
         ),
         "term_banking_uni_exp_col_pd": "Segment PD (prefix pd)",
-        "term_research_uni_exp_col_pd": "Raw Leaf Probability (prefix p)",
-        "term_custom_uni_exp_col_pd": "Leaf Probability (prefix p)",
+        "term_research_uni_exp_col_pd": "Raw Leaf Probability (prefix pd)",
+        "term_custom_uni_exp_col_pd": "Leaf Probability (prefix pd)",
         "term_banking_uni_exp_col_logit": "PD Logit — ln(p / (1 - p)) (prefix logit_pd)",
-        "term_research_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefix logit)",
-        "term_custom_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefix logit)",
+        "term_research_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefix logit_pd)",
+        "term_custom_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefix logit_pd)",
         # Phase 9.3 (DEC-66..71) — Dynamic Advanced Options, 1-SE Pruning & Weight Stratification
         "wiz2_adv_tab_stopping": "Stopping Rules",
         "wiz2_adv_tab_chaid": "CHAID",
@@ -3914,11 +3914,11 @@ _STRINGS: dict[str, dict[str, str]] = {
             "CUSTOM (No regulatorio): parámetros personalizados de suavizamiento o piso."
         ),
         "term_banking_uni_exp_col_pd": "PD por segmento (prefijo pd)",
-        "term_research_uni_exp_col_pd": "Probabilidad de hoja cruda (prefijo p)",
-        "term_custom_uni_exp_col_pd": "Probabilidad de hoja (prefijo p)",
+        "term_research_uni_exp_col_pd": "Probabilidad de hoja cruda (prefijo pd)",
+        "term_custom_uni_exp_col_pd": "Probabilidad de hoja (prefijo pd)",
         "term_banking_uni_exp_col_logit": "Logit de PD — ln(p / (1 - p)) (prefijo logit_pd)",
-        "term_research_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefijo logit)",
-        "term_custom_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefijo logit)",
+        "term_research_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefijo logit_pd)",
+        "term_custom_uni_exp_col_logit": "Logit — ln(p / (1 - p)) (prefijo logit_pd)",
         # Phase 9.3 (DEC-66..71) — Opciones Avanzadas Dinámicas, Poda 1-SE y Estratificación por Peso
         "wiz2_adv_tab_stopping": "Reglas de Parada",
         "wiz2_adv_tab_chaid": "CHAID",

@@ -3758,3 +3758,197 @@ node shading, single-click cost/prior editors, executive `AboutTreeGovDialog`), 
 **References.** `docs/methodology.md` (§6.7, §8.9bis); `docs/api.md`; `docs/security_audit.md`; `docs/user_manual*.md`; `treegov/core/`; `treegov/gui/`; `scripts/capture_manual_screenshots.py`; `tests/test_opencode_audit_dec92.py`; `tests/test_packaging.py`; `tests/test_help_dialogs.py`.
 
 *(Updated on 30/12/2026 to add §52 — Amendment `DEC-92` (`fix/opencode-audit-dec92`, Blocks A & B: OpenCode second-opinion audit remediation of 28 verified findings `OC1-01..09`, `OC2-01..11`, `T1..T5`, `O1..O3`, `NodeColorsGuideDialog`, Figure 29, worked examples, full RAE 2010 audit, and `v1.0.0rc14` preparation).)*
+
+---
+
+## §53. Amendment `DEC-93` — Block A (`DEC-93A`): Kimi 30-Topic Pre-v1.0.0 Core Mathematical, MRM Governance, Validation/Stability & MCP Hardening
+
+**Date:** 31/12/2026 (`fix/pre-v1-final-dec93`, **zero new dependencies**, **zero Qt in `treegov/core/` or `treegov/mcp/`**, **`45 == 45` MCP tools**, **100% backward-compatible** on standard `{0, 1}` with `target_class=1`, unweighted/uniform-cost models).
+
+**Context.** A 30-topic independent pre-v1.0.0 audit (Kimi) verified 10 core mathematical, MRM governance, validation/stability, and MCP boundary findings across `treegov/core/`, `treegov/mcp/`, and the ECL GUI guard, plus two stale test assertions left over from `DEC-91`/`AUD-13` and English log standardization. Block A (`DEC-93A`) closes all verified findings deterministically and returns the core/MCP suite to 100% green.
+
+**Decisions (`DEC-93A`).**
+
+1. **`T3-02` / `T16-02` (CRITICAL — Canonical Binary Event Indicator when `target_class=0` on `{0, 1}` Targets, `_session_validation.py`, `_session_reporting.py`):**
+   - In `evaluate_oos`, `_evaluate_oos_cv`, `evaluate_oot`, `get_gains_table`, and `get_classification_matrix`, always map binary targets through `(session._translate_y_to_internal(np.asarray(y)) == 0).astype(int)` so `y_event == 1` unconditionally represents `target_class` (`pd_final[0]`), even when `target_class=0` on raw `{0, 1}` data.
+   - Guarantees consistent sign and positive-class orientation across `Gini`, `AUC`, `KS`, `Brier`, `GainsTable`, and `ClassificationMatrix`.
+
+2. **`T3-01` / `T16-04` (HIGH — Bayes-Optimal Binary Classification Matrix under Asymmetric Costs or Non-Training Priors, `_session_reporting.py`, `reporting.py`):**
+   - Extend `build_classification_matrix` with an optional `predicted_class_per_leaf: Mapping[int, int] | None = None` parameter (mirroring `build_classification_matrix_multiclass`) and accept `threshold: float | None = 0.5` in `get_classification_matrix` (defaulting to Bayes-optimal leaf predictions when `threshold is None` or when the caller uses the default threshold on a model with active non-uniform `cost_matrix` or `priors_mode != "training"`).
+   - Derive binary predicted event from `nd.predicted_class_index == 0` when `predicted_class_per_leaf` is supplied, reconciling the $2 \times 2$ matrix with Bayes-optimal leaf predictions and 1-SE pruning losses while preserving exact backward compatibility when an explicit custom `threshold` is passed on uniform-cost training-prior models.
+
+3. **`T15-01` / `T15-03` (CRITICAL — Mandatory Non-Bypassable `BANKING` Audit Enforcement, `_session_interventions.py`, `mcp/server.py`):**
+   - Remove the `strict_audit=False` opt-out in `BANKING` mode: `_validate_strict_audit` always enforces a non-empty trimmed `category` (`1..64` chars) AND a `reason`/`justification` containing at least `10` **non-whitespace** characters (`sum(1 for ch in reason if not ch.isspace()) >= 10`) in `BANKING` mode regardless of `strict_audit`.
+   - Enforce this unified rule across `intervene_node` (including `prune_branch`), `intervene_prune_branch`, and all structural edit operations (`grow_one_level`, `grow_branch`, `define_split`, `select_predictor`, `select_surrogate`, `remove_branch`, `remove_one_level`, `move_node_sibling`).
+
+4. **`T12-01` / `T12-03` / `T12-05` (HIGH/MEDIUM — QUEST Constant-Float Cancellation & Centered QDA, `statistics.py`, `quest_engine.py`):**
+   - In `_anova_summaries`, center each group at `x_ref = float(arrays[0][0])` (`dev = a - x_ref`) before computing group means, `SSB`, and `SSW` so constant floating-point inputs (`0.1`, `3.14`) yield exact `SSB == SSW == 0.0` (`F == 0.0`, `p == 1.0`).
+   - Add defense-in-depth in `QuestEngine._prepare`: when `float(xv.min()) == float(xv.max())`, return `TestResult(0.0, (K - 1, n - K), 1.0)` directly without calling `f_oneway`.
+   - In `QuestEngine._qda_cutpoint`, shift `xv` by `x_ref = float(xv[0])` (`xc = xv - x_ref`) prior to computing class means, Kish variances, and quadratic coefficients; rewrite `a_coef = (v1 - v0) / (v0 * v1)` and `-math.log1p((v1 - v0) / v0)` to prevent catastrophic cancellation; add `x_ref` back to candidate thresholds before `_bound_cut`.
+
+5. **`T11-01` (HIGH — Log-Survival Ranking for Exhaustive CHAID Underflow at `p == 0.0`, `statistics.py`, `chaid_engine.py`):**
+   - Add white-box `chi2_logsf(stat: float, df: int) -> float` in `statistics.py` using `scipy.stats.chi2.logsf` where finite and a continued-fraction / asymptotic regularized upper incomplete gamma expansion $\log Q(k/2, x/2)$ when `scipy` underflows to `-inf`.
+   - In `ChaidEngine`, rank Exhaustive CHAID merge pairs and select the optimal merge step by `log_p_adj = min(0.0, log_p + log_M)` (keeping `p_value` / `p_value_adjusted` in `[0.0, 1.0]` on `SplitConfig` and `MergeStep`), eliminating false ties at `p == 0.0` that previously collapsed high-signal Exhaustive trees to $r = 2$.
+
+6. **`T14-01` / `T14-02` (HIGH/MEDIUM — Raw Pre-Imputation CSI `<MISSING>` & Multiclass Empty-Class Guards, `_session_validation.py`, `validation.py`):**
+   - In `evaluate_oot`, pass raw pre-imputation training (`session._df` filtered to train indices) and OOT (`session._df_oot`) matrices to `StabilityMonitor.report` for covariate CSI computation while keeping imputed matrices for `leaf_psi` / tree routing, enabling `<MISSING>` bins to detect OOT missingness drift.
+   - In `validation.py`, add early empty-array guards in `_pair_auc_ks`, `_roc_curve`, and `_pr_auc`, and skip empty class-pair masks in multiclass `compute_oos_metrics` so $\ge 2$ absent classes never raise `IndexError`.
+
+7. **`T23-01` (HIGH — Explicit Ordering & MRM Warning for `ordered_twoing` on Plain String Targets, `tree_builder.py`, `crt_engine.py`, `_session_reporting.py`):**
+   - When `criterion == "ordered_twoing"` is used on non-numeric string targets that are not `pd.Categorical(ordered=True)` and have no explicit `class_order`, respect the explicit order of `class_labels` when provided, and otherwise log an explicit `WARNING` and record an MRM warning in `governance.mrm_warnings` stating the exact class order applied.
+
+8. **`T6-01` (HIGH — Block IFRS 9 `ECL` on Multiclass $K \ge 3$ Models, `_session_scoring.py`, `mcp/server.py`, `session_coordinator.py`, `action_registry.py`):**
+   - Enforce `len(target_classes) == 2` with `ValueError` containing `"ECL_REQUIRES_BINARY"` in `Session.calculate_ecl`, MCP `calculate_ecl`, and `SessionCoordinator.calculate_ecl`, and disable `act_ecl` in `ActionPolicy` when `ctx.target_type == "multiclass"`.
+
+9. **`T19-02` / `T19-05` / `T3-03` / `T3-04` (HIGH/MEDIUM/LOW — Fingerprint Completeness, Scale-Invariant CCP Ties & `np.ndarray` Costs, `tree_builder.py`, `_session_modeling.py`, `_session_data.py`, `pruning.py`):**
+   - Include `"train_frac"` in `TreeBuilder._fingerprint` when `validation_scheme == "holdout"` and `train_frac is not None`; canonicalize `"population_ok_values"` via `sorted(...)`.
+   - Replace truthiness checks on `cost_matrix` in `tree_builder.py` and `_session_data.py` with array-safe `cost_matrix is None or np.asarray(cost_matrix, dtype=float).size == 0`.
+   - In `Pruner._paso` and `Pruner.prune`, normalize node masses relative to root mass before tie-grouping `g(t)` with relative tolerance (`math.isclose(..., rel_tol=1e-12, abs_tol=1e-15)`), ensuring strict scale invariance under $w \mapsto c \cdot w$.
+
+10. **`T6-02` / `T7-01` / `T7-03` (MEDIUM — Champion-Challenger 0-Event Intersection & MCP Boundary Hardening, `scoring.py`, `mcp/dto.py`, `mcp/server.py`):**
+    - In `compare_models`, require at least 2 distinct classes in the common routed intersection `y_valid` (raising `ValueError` cleanly on 0-event intersections) and convert non-finite metric values (`NaN`/`inf`) to `None` before computing `delta`.
+    - Reject lone UTF-16 surrogates (`[\ud800-\udfff]`) on MCP user string inputs (`class_labels`, `reason`, `category`) before mutating `Session` and strip lone surrogates in `_jsonable` / `_jsonable_key`.
+    - Validate `challenger_params` keys in MCP `compare_champion_challenger` against the explicit allowlist (`target_type`, `max_depth`, `min_parent_size`, `min_child_size`, `min_child_weight`, `pd_floor`, `apply_jeffreys`, `engine_params`), raising `ValueError` on unknown keys.
+
+11. **Baseline Test Alignments (`T14-08`, `T15-04`):**
+    - Update `tests/test_validation.py` (`"recortado"` -> `"clipped to"`) to match the standardized English warning in `validation.py`.
+    - Update `tests/test_phase9_4_backend_mcp.py` weighted `define_split` oracle to the normative `DEC-91`/`AUD-13` Kish $n_{\text{eff}}$ Jeffreys values (`47/64 = 0.734375`, `17/64 = 0.265625`).
+
+**References.** `treegov/core/_session_validation.py`; `treegov/core/_session_reporting.py`; `treegov/core/reporting.py`; `treegov/core/_session_interventions.py`; `treegov/core/statistics.py`; `treegov/core/quest_engine.py`; `treegov/core/chaid_engine.py`; `treegov/core/validation.py`; `treegov/core/tree_builder.py`; `treegov/core/_session_modeling.py`; `treegov/core/_session_data.py`; `treegov/core/_session_scoring.py`; `treegov/core/pruning.py`; `treegov/core/scoring.py`; `treegov/mcp/dto.py`; `treegov/mcp/server.py`; `treegov/gui/session_coordinator.py`; `treegov/gui/action_registry.py`; `tests/test_pre_v1_final_dec93a.py`.
+
+*(Updated on 31/12/2026 to add §53 — Amendment `DEC-93` Block A (`DEC-93A`, `fix/pre-v1-final-dec93`: closure of verified core mathematical, MRM governance, validation/stability, and MCP boundary findings from the 30-topic Kimi audit plus baseline test alignment).)*
+
+### 53.2 Block B (`DEC-93B`): Verified Persistence (`.tgproj` SHA-256), `FlowState` Post-OOT Transitions, Exporter Parity/Sanitization & Tabular/Project Defensive Hardening
+
+**Date:** 31/12/2026 (`fix/pre-v1-final-dec93`, **zero new dependencies**, **zero Qt in `treegov/core/` or `treegov/mcp/`**, **`45 == 45` MCP tools**, **100% backward-compatible** on valid inputs).
+
+**Context.** Block B (`DEC-93B`) closes the remaining verified findings from the 30-topic pre-v1.0.0 Kimi audit across `.tgproj` persistence integrity, `restore_persisted_tree` atomicity, post-OOT `FlowState` transitions, SQL/Python/Decision exporter parity & injection hardening, streaming tabular IO edge cases, `.tgproj` DoS limits, and imputation symmetry/privacy.
+
+**Decisions (`DEC-93B`).**
+
+1. **`T2-01` / `T19-01` (CRITICAL/HIGH — Real Streaming `dataset_sha256` in `.tgproj`, `treegov/gui/session_coordinator.py`):**
+   - In `build_project_manifest`, compute the streaming SHA-256 hex digest of `self._dataset_path` when the file exists on disk and persist it in `dataset_sha256` (instead of hardcoding `None`).
+   - In `open_project`, when a manifest carries a non-null `dataset_sha256`, compute the SHA-256 digest of `new_dataset_path` before loading `shared_df`: on mismatch (or read error), fail closed to inspection mode (`shared_df = None`) and log an explicit MRM warning.
+
+2. **`T2-02` / `T2-03` / `T26-02` (MEDIUM — `restore_persisted_tree` Atomicity, `target_classes` & Conservative `stale_eval`, `treegov/core/session_state.py`, `treegov/gui/session_coordinator.py`):**
+   - Enforce strict validate-then-commit in `restore_persisted_tree`: validate and parse `tree`, `pruned_tree`, `model_scope`, `manual_overrides`, `spec`, `imputer_spec`, `class_labels`, `train_params`, `dataset_n_rows`, and partition fields into local variables **before** mutating any `self._*` attribute so any validation error leaves the prior session 100% intact.
+   - On commit, clear stale OOT caches (`_X_oot`, `_y_oot`, `_w_oot`, `_df_oot`), `_custom_intervals`, and the univariate catalog (`_clear_univariate_catalog()`), resetting OOT/OOS metadata (`n_oot=None`, `temporal_verified=None`, `oot_source=None`, `oos_metrics=None`, `oot_report=None`, `n_excluded_population_oot=0`, `population_breakdown_oot=()`).
+   - Populate `target_classes` unconditionally from `class_labels` / `tree_obj.class_labels` even when `df is None` or live cache rehydration fails (inspection mode), enabling `load_oot` / `evaluate_oot` in inspection mode.
+   - In `SessionCoordinator.open_project`, initialize `staged_stale[tid_s]` conservatively to `True` when a restored trained tree has `validation_scheme in ("holdout", "cv")` and `oos_metrics is None` (unless an explicit manifest flag overrides it).
+
+3. **`T26-01` / `T26-03` (HIGH/MEDIUM — Clean `FlowState` Transitions after OOT, `treegov/core/_session_interventions.py`, `treegov/core/_session_validation.py`):**
+   - Whenever `_commit_structural_edit`, `undo_last_intervention`, `redo_last_intervention`, `unprune`, `prune`, or `auto_prune` invalidates `oot_report=None` while in `FlowState.OOT_EVALUATED`, transition cleanly to `FlowState.OOT_LOADED` when `_X_oot`/`_y_oot` caches remain present (or `FlowState.TRAINED` otherwise) so `OOT_EVALUATED` never coexists with `oot_report=None`.
+   - Allow `prune`, `auto_prune`, `get_prune_sequence`, and `evaluate_oos` from `{FlowState.TRAINED, FlowState.OOT_LOADED, FlowState.OOT_EVALUATED}` (matching `unprune` and manual interventions).
+
+4. **`T1-01` / `T22-01` / `T22-02` (HIGH — Boolean & `DEC-83` Normalized `int`/`str` Parity in SQL/Python, `treegov/core/exporters.py`):**
+   - Handle native `bool` and `numpy.bool_` explicitly in `_sql_value` (`TRUE`/`FALSE`, matching ANSI SQL and SQLite `1`/`0` boolean evaluation) and `_python_literal` (`True`/`False`) rather than serializing them as `'True'`/`'False'`.
+   - For categorical predictors whose imputation mode is `str` or whose split branches are string-typed under `DEC-83 OP-2`, coerce non-null values via `val = str(val)` in `export_to_python` (for both imputed and raw surrogate variables) and `COALESCE(CAST("col" AS TEXT), ...)` / `CAST("col" AS TEXT)` in SQL so `1` (`int`) and `"1"` (`str`) route identically across internal scoring, Python, and SQLite.
+
+5. **`T24-01` / `T1-02` / `T1-03` (HIGH/MEDIUM — Subtree `sql_assign` `WHERE` Guard & `sql_select` Exact Parity, `treegov/core/exporters.py`):**
+   - In `export_to_sql_assign`, when `node_id` specifies a non-root subtree or leaf, append an explicit `WHERE <root_to_node_path>` clause (using `_path_from_root` / `_sql_step_predicate`) so `UPDATE` modifies only rows routed to that subtree and never overwrites unrelated rows.
+   - In `export_to_sql_select`, achieve exact parity with `export_to_sql_assign` (including `unseen_policy="majority"` for numeric `NULL`s and surrogate unseen-category fallthroughs) by expressing selection via the exact leaf-assignment `CASE` predicate (`WHERE (<node_case>) IN (...)` / `= <lid>`) when `unseen_policy == "majority"` or surrogates are active.
+
+6. **`T1-04` / `T24-05` / `T24-06` (MEDIUM — `export_to_decision` Bayes Class & Full IEEE-754 Precision, `treegov/core/exporters.py`):**
+   - Derive `THEN Predicted = ...` in `export_to_decision` from `leaf.predicted_class_index` (when not `None`, falling back to `predict_node_class(leaf.pd_final, model.cost_matrix)` and then `argmax`).
+   - Replace `:g` 6-significant-digit formatting in `_format_rule_condition` and the `Imputation (train-fitted)` header with exact `repr(float(val))` for full IEEE-754 round-trip precision.
+
+7. **`T9-01` / `T9-02` / `T9-03` (MEDIUM/LOW — Comment/CSV Newline Injection & SQL UTF-8 Surrogates, `treegov/gui/rules_panel.py`, `treegov/gui/export_utils.py`, `treegov/core/exporters.py`):**
+   - In `RulesExportPackager._audit_lines`, sanitize ASCII control characters `[\x00-\x1f\x7f]` (including `\r`, `\n`) to spaces before prefixing `-- ` / `# ` / `// `, preventing uncommented injected lines in exported `.sql`/`.py`/`.txt` files.
+   - In `export_utils._render_delimited`, sanitize `\r`/`\n` in the `# Governance:` header line so it stays strictly one physical line, and escape internal `\t`/`\r`/`\n` in `.tsv` cells using `_escape_tsv_delimiters`.
+   - In `exporters.py` (`_sanitize_comment`, `_sql_string`, `_sql_ident`), strip lone UTF-16 surrogates `[\ud800-\udfff]` so all SQL outputs encode cleanly in strict UTF-8.
+
+8. **`T6-03` / `T6-04` (MEDIUM — Streaming Latin-1 Fallback & 0-Row `.xlsx`/`.feather` Schema, `treegov/core/_io_tabular.py`):**
+   - In `iter_tabular_chunks`, wrap `pd.read_csv(..., chunksize=...)` construction inside the UTF-8 -> `latin-1` retry block and pre-verify UTF-8 decodability before yielding chunks so `latin-1` files with non-UTF-8 bytes past 64 KB stream cleanly without `UnicodeDecodeError`.
+   - When `.xlsx` or `.feather` has `0` rows, yield 1 empty chunk `full_df.iloc[0:0].copy()` preserving column schema so `score_batch_to_csv` writes a valid header/schema instead of a 0-byte CSV / 0-column Parquet.
+
+9. **`T20-04` / `T20-10` (HIGH/LOW — `.tgproj` Tree-Count Cap & Deep JSON `RecursionError`, `treegov/core/project_io.py`):**
+   - Enforce `MAX_TGPROJ_TREES = 200` in `validate_project_manifest` (raising `ValueError` if exceeded) and catch `(json.JSONDecodeError, RecursionError)` in `load_project` converting both to `ValueError`.
+
+10. **`T22-05` / `T20-08` (MEDIUM — `±inf` Symmetry in `TrainOnlyImputer.fit` & PII-Safe `DEBUG` Logging, `treegov/core/imputation.py`):**
+    - Reject `±inf` in `TrainOnlyImputer.fit` for **all** numeric-dtype columns (including `PredictorType.NOMINAL`), matching `transform()`.
+    - Remove the literal category value `%r` from the `DEBUG` log line in `transform()` (logging only column name and imputed count).
+
+**References.** `treegov/gui/session_coordinator.py`; `treegov/core/session_state.py`; `treegov/core/_session_interventions.py`; `treegov/core/_session_validation.py`; `treegov/core/exporters.py`; `treegov/gui/rules_panel.py`; `treegov/gui/export_utils.py`; `treegov/core/_io_tabular.py`; `treegov/core/project_io.py`; `treegov/core/imputation.py`; `tests/test_pre_v1_final_dec93b.py`.
+
+*(Updated on 31/12/2026 to add §53.2 — Amendment `DEC-93` Block B (`DEC-93B`, `fix/pre-v1-final-dec93`: closure of verified persistence SHA-256, `FlowState` post-OOT transitions, exporter parity & sanitization, tabular IO, `.tgproj` DoS caps, and imputation symmetry/privacy findings).)*
+
+### 53.3 Block C (`DEC-93C`): GUI Correctness, `GainsCharts` OOS/Multiclass Parity, WCAG 2.1 AA Contrast, Multi-Tree Isolation, `QThread` Shutdown Safety, `i18n` Alignment & Hermetic Test Isolation
+
+**Date:** 31/12/2026 (`fix/pre-v1-final-dec93`, **zero new dependencies**, **zero `numpy`/`pandas`/`scipy` in GUI L0/L2/L3**, **zero `treegov.core` outside `gui/__init__.py`, `gui/app.py`, `gui/session_coordinator.py`**, **shell line budgets preserved**, **exact `EN == ES` i18n parity**, **47 SVG icons**, **0 production `assert`**).
+
+**Context.** Block C (`DEC-93C`) closes the remaining verified GUI, accessibility, concurrency, localization, and test-isolation findings from the 30-topic pre-v1.0.0 Kimi audit across analytical views, interactive dialogs, multi-tree workspace management, `QThread` lifecycle, WCAG 2.1 AA contrast, `i18n` column-prefix parity, and hermetic `pytest` execution.
+
+**Decisions (`DEC-93C`).**
+
+1. **`T16-01` / `T16-03` (CRITICAL/HIGH — `GainsCharts` Model-PD Ordering & Multiclass KPI Parity, `treegov/gui/gains_risks_panel.py`, `treegov/gui/gains_charts.py`):**
+   - In `_dto_to_charts_payload`, sort segments for discrimination curves (`cumulative`, `ks`, `roc`) by model-predicted `pd` descending (with deterministic `node_id` tie-break) rather than observed `bad_rate`, eliminating outcome-sorted hindsight bias on Testing/OOT partitions.
+   - When authoritative backend metrics (`gini`, `auc`, `ks`) are supplied on the DTO (including weighted binary and multiclass Hand & Till $K \ge 3$), display those exact authoritative values on the `GainsCharts` KPI strip so `GainsCharts`, `Validation & Stability`, and `SummaryPanel` match 1:1.
+
+2. **`T17-01` / `T25-01` (CRITICAL/HIGH — Atomic Selection Replacement for `Ctrl+Shift+R` `TerminalRuleDialog`, `treegov/gui/selection_controller.py`, `treegov/gui/_shell_wiring.py`):**
+   - Add atomic `SelectionController.set_selection(node_ids: Sequence[int]) -> tuple[int, ...]` that clears and replaces the selection in a single step, emitting `selection_changed` at most once.
+   - Update `open_select_terminal_rule_dialog` to call `tc.selection.set_selection(matched_ids)` instead of the non-existent `clear_selection()` method.
+
+3. **`T17-03` / `T25-04` (HIGH — Preserve `node_ids` Filter on `DataViewer` Pagination, `treegov/gui/_shell_wiring.py`, `treegov/gui/data_viewer.py`):**
+   - In `_on_data_page`, read the active `node_ids` and `active_sample` from `ws.data_viewer` and forward them to `coord.get_data_page(node_ids=..., sample=..., offset=offset, limit=limit)` so navigating to page 2+ preserves the inspected node filter.
+
+4. **`T17-02` / `T17-04` (HIGH/MEDIUM — Transactional `AdvancedOptionsDialog` & Strict Costs/Priors Validation, `treegov/gui/session_coordinator.py`, `treegov/gui/_shell_wiring.py`, `treegov/gui/_advanced_tabs.py`):**
+   - Stage reconfiguration/retraining in `run_wizard_pipeline` (snapshotting and restoring the prior `Session` on failure) so a backend `ValueError` never destroys an existing `TRAINED` model.
+   - Return `bool` (`True` on success, `False` on error) from `apply_wizard_spec` and propagate it in `open_advanced_options_dialog`.
+   - Tighten `PriorsTab.is_valid()` sum tolerance to `1e-9` (matching `fix_spec`) and require at least one strictly positive off-diagonal cost (`> 0`) in `CostsTab.is_valid()`.
+
+5. **`T8-01` / `T8-02` / `T8-03` / `T15-02` (HIGH/MEDIUM — Multi-Tree Isolation for `ManualOverrideDialog`, Per-Tree `QUndoStack` & Sample Fallback, `treegov/gui/manual_override_dialog.py`, `treegov/gui/_shell_mrm_wiring.py`, `treegov/gui/_shell_interactive_wiring.py`, `treegov/gui/workbench_shell.py`, `treegov/gui/session_coordinator.py`):**
+   - Add `ManualOverrideDialog.set_tree_context(tree_id: str | None)` to atomically refresh `_tree_id`, `_stamp`, window title, and rows; sync an existing dialog to active `tid` in `open_manual_override_dialog`, and refresh it in `refresh_after_edit` only when `open_dlg._tree_id == tid`.
+   - Push structural edits and tree renames onto `shell._stack_for_tree(tid)` rather than the active tree's stack, and clear the target tree's `QUndoStack` when retrained via `run_wizard_pipeline`.
+   - In `SessionCoordinator.select_active_tree`, automatically fall back `_active_sample` to `"Training"` if the newly selected tree lacks `has_oos` (when `"Testing"`) or lacks `has_oot` (when `"OOT"`).
+
+6. **`T20-01` / `T20-07` / `T20-09` (HIGH/MEDIUM — `UnivariateDialog` `QThread` Shutdown Safety, Fail-Closed Stamps & OOS Error Logging, `treegov/gui/univariate_dialog.py`, `treegov/gui/manual_override_dialog.py`, `treegov/gui/batch_scoring_dialog.py`, `treegov/gui/_shell_wiring.py`):**
+   - In `UnivariateDialog._stop_screening_worker`, inspect the boolean return of `thread.wait(timeout_ms)`: call `thread.deleteLater()` immediately only if `True`; otherwise detach parent (`thread.setParent(None)`) and connect `thread.finished.connect(thread.deleteLater)` to prevent native Qt `0xC0000409` termination on close.
+   - In `ManualOverrideDialog` and `BatchScoringDialog`, set `_context_unresolved = True` and disable execution actions when `get_governance_stamp` fails instead of fabricating a `BANKING` stamp with an empty fingerprint.
+   - In `apply_wizard_spec`, log `logger.warning(..., exc_info=True)` and show a status-bar warning instead of `pass` if `evaluate_oos` raises.
+
+7. **`T28-01` / `T28-02` / `T28-03` / `T28-04` (CRITICAL/HIGH — WCAG 2.1 AA Contrast & Focus Visibility, `treegov/gui/node_item.py`, `treegov/gui/resources/styles.qss`, `treegov/gui/validation_step.py`):**
+   - Select node-header foreground ink dynamically via `theme.contrast_ratio` (choosing `"#FFFFFF"` vs. `"#0F1722"` / `"#182230"` — whichever maximizes contrast against the resolved header fill) so every `BANKING` (Blue/Green/Amber/Red) and `RESEARCH` header achieves `>= 4.5:1` in both Light and Dark themes.
+   - Add explicit `QTableView::item:selected:hover, QTableWidget::item:selected:hover` rules and visible `2px solid $FOCUS_RING` focus border on `QPushButton[subTab="true"]:focus` in `styles.qss`.
+   - Set `self._bar_split.setTextVisible(False)` in `ValidationStep` where `_lbl_pct` already displays the split percentage adjacent to the bar.
+
+8. **`T27-01` / `T27-02` (HIGH/MEDIUM — `i18n` Exported Column Prefixes & Tri-State 2×2 Labels, `treegov/gui/i18n.py`, `treegov/gui/gains_risks_panel.py`, `treegov/gui/export_utils.py`):**
+   - Align `term_research_uni_exp_col_pd`, `term_custom_uni_exp_col_pd`, `term_research_uni_exp_col_logit`, and `term_custom_uni_exp_col_logit` (EN & ES) with the actual exported column prefixes `pd` and `logit_pd` while keeping neutral non-banking wording.
+   - Replace hardcoded `tr("term_research_no_event")` / `tr("term_research_event")` in `gains_risks_panel.py` and `export_utils.py` with `tr_term("no_event", mode)` / `tr_term("event", mode)`.
+
+9. **`T29-01` / `T29-02` / `T29-09` (CRITICAL/HIGH — Hermetic Test Isolation, `treegov/gui/app.py`, `tests/conftest.py`):**
+   - Support optional `TREEGOV_LOG_DIR` environment variable in `treegov/gui/app.py` (defaulting to `"logs"`).
+   - Add `tests/conftest.py` with an `autouse=True` fixture that redirects `TREEGOV_LOG_DIR` to `tmp_path / "logs"`, isolates `QSettings` to `IniFormat` under `tmp_path / "settings.ini"` (preventing any read/write to `HKCU\Software\TreeGov\TreeGovV2`), and saves/restores `treegov.gui.i18n.get_language()` around every test.
+
+**References.** `treegov/gui/gains_risks_panel.py`; `treegov/gui/gains_charts.py`; `treegov/gui/selection_controller.py`; `treegov/gui/_shell_wiring.py`; `treegov/gui/session_coordinator.py`; `treegov/gui/_advanced_tabs.py`; `treegov/gui/manual_override_dialog.py`; `treegov/gui/_shell_mrm_wiring.py`; `treegov/gui/_shell_interactive_wiring.py`; `treegov/gui/workbench_shell.py`; `treegov/gui/univariate_dialog.py`; `treegov/gui/batch_scoring_dialog.py`; `treegov/gui/node_item.py`; `treegov/gui/resources/styles.qss`; `treegov/gui/validation_step.py`; `treegov/gui/i18n.py`; `treegov/gui/export_utils.py`; `treegov/gui/app.py`; `tests/conftest.py`; `tests/test_pre_v1_final_dec93c.py`.
+
+*(Updated on 31/12/2026 to add §53.3 — Amendment `DEC-93` Block C (`DEC-93C`, `fix/pre-v1-final-dec93`: closure of verified GUI correctness, `GainsCharts` OOS/multiclass parity, WCAG 2.1 AA contrast, multi-tree isolation, `QThread` shutdown safety, `i18n` column-prefix alignment, and hermetic test isolation).)*
+
+### 53.4 Block D (`DEC-93D`): Release `v1.0.0rc15` Preparation, Legal & Packaging Sign-Off, Bilingual User Manual Consistency & Full Suite Verification
+
+**Date:** 31/12/2026 (`fix/pre-v1-final-dec93`, release candidate target **`1.0.0rc15`** with `Development Status :: 4 - Beta` preserved; **zero new dependencies**, **zero `.exe`/PyInstaller mentions**, **zero unbuilt future algorithm names**, **strict RAE 2010** in Spanish docs, **UTF-8 without BOM & LF-only**).
+
+**Context.** Block D (`DEC-93D`) completes the final release-preparation, legal/packaging sign-off, bilingual user-manual consistency (DeepSeek Session 1), technical documentation sync, and full-suite verification tasks for `v1.0.0rc15` (`T30-01`, `T30-02`, `T30-04`, `T30-05`).
+
+**Decisions (`DEC-93D`).**
+
+1. **`T30-01` / `T30-02` (Legal & Packaging Sign-Off — `NOTICE.md`, `pyproject.toml`, `treegov/__init__.py`, `tests/test_packaging.py`):**
+   - Rewrite `NOTICE.md` cleanly with explicit `Copyright 2026 Marco Rengel` and Apache License, Version 2.0 notice; remove the pre-release production prohibition and paused-contributions notice; align the institutional governance clause with `README.md` (white-box analytical workbench designed to align with SR 11-7 / OCC 2011-12, BCBS CRE 32.4, EBA/GL/2017/16, and IFRS 9, with regulated production deployment governed by each institution's independent MRM validation framework); and explicitly attest that all 47 duotone SVG icons and brand assets are original works authored for TreeGov under Apache-2.0 with zero third-party icon-pack dependency.
+   - Set `version = "1.0.0rc15"` in `pyproject.toml` and `__version__ = "1.0.0rc15"` in `treegov/__init__.py`, keeping `Development Status :: 4 - Beta`.
+   - Set `license-files = ["LICENSE", "NOTICE.md"]` in `pyproject.toml` so Apache-2.0 §4(d) `NOTICE.md` is bundled inside `*.dist-info/licenses/`, and add a regression assertion in `tests/test_packaging.py`.
+
+2. **Bilingual User Manual Consistency (DeepSeek Session 1 — `docs/user_manual.md`, `docs/user_manual.es.md`, and synced `treegov/gui/resources/manual/user_manual*.md`):**
+   - Align every menu item and `File > Export` submenu label in §12 and body prose against `treegov/gui/i18n.py` (EN & ES).
+   - Document `RESEARCH`-mode dynamic menu/button labels (`Batch Scoring` -> `Batch Prediction`, `Champion-Challenger Comparison` -> `Model Comparison`, `View Audit Trail` -> `Edit History (Manual Edits)`) and the automatic non-regulatory `CUSTOM` audit label emitted when custom parameters are supplied via the Python API or external artifacts.
+   - Standardize stability thresholds across both manuals: PSI/CSI `< 0.10` (`STABLE`), `0.10 <= PSI < 0.25` (`MODERATE`), `>= 0.25` (`UNSTABLE`); Gini Drop formula for $X \in \{\text{OOS}, \text{OOT}\}$, thresholds `> 0.20` (`WARNING`), `> 0.40` (`CRITICAL`), and `UNDETERMINED`.
+   - Cite `Heeringa, West & Berglund (2010)` (weighted/Kish variance) and `Chan, Golub & LeVeque (1983)` (numerically stable variance) in the manual body; clarify the Fisher (1925) DOI as the 1992 Springer reprint (*Breakthroughs in Statistics*); add a concise Hamilton–Hare largest-remainder apportionment attribution where integer rounding is discussed; and verify the `Agresti (2013)` section reference.
+   - Clarify interval binning (`2` to `100` intervals/bins, up to `99` cuts, default `10` bins) and bump version metadata to `v1.0.0rc15` (`Release Candidate — v1.0.0rc15`) while preserving exact `15 == 15` H2 parity and strict RAE 2010 orthotypography.
+
+3. **`T30-04` / `T30-05` (Documentation & Release Metadata Sync — `docs/api.md`, `docs/security_audit.md`, `README.md`, `README.es.md`, `AGENTS.md`, `CHANGELOG.md`, `docs/audit_log.md`):**
+   - Update `docs/api.md` to `v1.0.0rc15` and `DEC-82..93`, fix the malformed parenthetical near line 887, translate the Spanish paragraph near lines 837–848 to clean English, and replace the stale Bootstrap Icons v1.11.3 claim with original Apache-2.0 duotone SVGs.
+   - Update `docs/security_audit.md` to `v1.0.0rc15` and document `DEC-93` security hardening (`.tgproj` SHA-256 verification with fail-closed inspection fallback, `MAX_TGPROJ_TREES = 200`, `RecursionError` guard, `challenger_params` allowlist, lone UTF-16 surrogate rejection, and TSV/SQL control-character sanitization).
+   - Sync `README.md`, `README.es.md`, `AGENTS.md`, `CHANGELOG.md`, and `docs/audit_log.md` to `v1.0.0rc15` and the exact live passed test count (`1,073/1,073` across `56` suites), keeping 100% absolute GitHub/raw URLs (`0` relative links) and passing `scripts/update_readme_date.py --check`.
+   - Complete `T19-02` consumer propagation by forwarding `train_frac` (and partition metadata) to `TreeBuilder` inside `_session_scoring.py` (`compare_champion_challenger`) and `_session_univariate.py` (`_build_univariate_builder`), and align deterministic baseline test oracles (`test_uci_integration.py`, `test_mcp_tier_a.py`, `test_tier_a_extensions.py`, `test_phase9_2_frontend.py`, `test_phase9_4_frontend.py`) with `DEC-93A/C` contracts.
+
+**References.** `NOTICE.md`; `pyproject.toml`; `treegov/__init__.py`; `tests/test_packaging.py`; `docs/user_manual.md`; `docs/user_manual.es.md`; `treegov/gui/resources/manual/user_manual.md`; `treegov/gui/resources/manual/user_manual.es.md`; `docs/api.md`; `docs/security_audit.md`; `README.md`; `README.es.md`; `AGENTS.md`; `CHANGELOG.md`; `docs/audit_log.md`.
+
+*(Updated on 31/12/2026 to add §53.4 — Amendment `DEC-93` Block D (`DEC-93D`, `fix/pre-v1-final-dec93`: release `v1.0.0rc15` preparation, legal/packaging sign-off, bilingual user manual consistency, technical docs sync, and full suite verification).)*

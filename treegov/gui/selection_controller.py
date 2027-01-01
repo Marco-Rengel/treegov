@@ -14,7 +14,7 @@ Architectural contract (docs/8.0.c §3.2, REM-14, REM-15, MAY-04):
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Literal
 
 from PySide6.QtCore import QObject, Signal
@@ -164,6 +164,23 @@ class SelectionController(QObject):
         self._selected = set(matched)
         self.selection_changed.emit(matched)
         return matched
+
+    def set_selection(self, node_ids: Sequence[int]) -> tuple[int, ...]:
+        """Atomically clear and replace selection, emitting selection_changed at most once."""
+        prev = tuple(sorted(self._selected))
+        accepted: set[int] = set()
+        for raw_nid in node_ids:
+            nid = int(raw_nid)
+            if nid not in self._nodes or nid in accepted:
+                continue
+            if any(self.conflicts(nid, existing) for existing in accepted):
+                continue
+            accepted.add(nid)
+        curr = tuple(sorted(accepted))
+        self._selected = accepted
+        if curr != prev:
+            self.selection_changed.emit(curr)
+        return curr
 
     def clear(self) -> None:
         """Clear all selected nodes."""

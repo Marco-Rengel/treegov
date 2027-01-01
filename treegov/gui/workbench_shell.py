@@ -342,7 +342,7 @@ class WorkbenchShell(QMainWindow):
     def _on_explorer_tree_rename(self, tree_id: str, new_name: str) -> None:
         old_name = {d.tree_id: d.name for d in self._coordinator.list_tree_summaries()}.get(tree_id, "")
         if old_name and old_name != new_name:
-            try: self._undo_stack.push(_RenameTreeCommand(self._coordinator, tree_id, old_name, new_name, self._sync_from_coordinator))
+            try: self._stack_for_tree(tree_id).push(_RenameTreeCommand(self._coordinator, tree_id, old_name, new_name, self._sync_from_coordinator))
             except ValueError as exc: self._show_status_message(str(exc)); self._sync_from_coordinator()
 
     def _on_explorer_tree_duplicate(self, tree_id: str) -> None:

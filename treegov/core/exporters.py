@@ -37,7 +37,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
 
 from treegov.core.imputation import ImputationSpec
-from treegov.core.tree_builder import TreeModel
+from treegov.core.tree_builder import TreeModel, predict_node_class
 from treegov.core.validation import select_majority_leaf
 
 __all__ = [
@@ -69,9 +69,17 @@ def _ensure_unseen_policy(unseen_policy: str) -> None:
         )
 
 
+def _is_bool_scalar(value: object) -> bool:
+    """Return True for builtin bool or NumPy bool/bool_ scalars (NumPy 1.x & 2.x)."""
+    return isinstance(value, bool) or (
+        type(value).__module__ == "numpy"
+        and type(value).__name__ in ("bool", "bool_")
+    )
+
+
 def _validate_finite_float(value: object, context: str) -> float:
     """Convert ``value`` to a finite builtin float, rejecting booleans."""
-    if isinstance(value, bool) or type(value).__name__ == "bool_":
+    if _is_bool_scalar(value):
         raise ValueError(
             f"[exporters] boolean value {value!r} is not valid for {context}."
         )
@@ -85,7 +93,7 @@ def _validate_finite_float(value: object, context: str) -> float:
 
 def _is_numeric_scalar(value: object) -> bool:
     """Return True for real numeric scalars (int/float/numpy scalars), excluding bool."""
-    return isinstance(value, numbers.Real) and not isinstance(value, bool)
+    return isinstance(value, numbers.Real) and not _is_bool_scalar(value)
 
 
 _SQL_CTRL_RE = re.compile(r"[\x01-\x1f]")
@@ -106,7 +114,7 @@ def _sanitize_utf8_text(value: str) -> str:
 
 def _sql_ident(name: str) -> str:
     """Quote a column identifier using ANSI SQL double quotes."""
-    text = str(name)
+    text = _sanitize_utf8_text(str(name))
     if "\x00" in text:
         raise ValueError(
             f"[exporters] NUL byte is forbidden in SQL identifier: {name!r}"
@@ -141,8 +149,8 @@ def _validate_bool_flag(value: object, param_name: str) -> bool:
 
 
 def _sanitize_comment(text: object) -> str:
-    """Replace NUL and ASCII control chars with spaces so single-line comments cannot break."""
-    return _COMMENT_CTRL_RE.sub(" ", str(text))
+    """Replace NUL/ASCII control chars with spaces and strip lone UTF-16 surrogates."""
+    return _COMMENT_CTRL_RE.sub(" ", _sanitize_utf8_text(str(text)))
 
 
 def _governance_entries(
@@ -166,7 +174,7 @@ def _json_safe_value(value: object, context: str) -> object:
         return value
     if isinstance(value, str):
         return _sanitize_utf8_text(value)
-    if type(value).__name__ == "bool_":
+    if _is_bool_scalar(value):
         return bool(value)
     if isinstance(value, numbers.Integral):
         return int(value)
@@ -199,10 +207,11 @@ def _sql_string(value: object) -> str:
     """Render a text value as a single-quoted ANSI SQL string literal.
 
     Embedded single quotes are doubled, which is the ANSI standard escape and is
-    accepted by every mainstream engine. NUL bytes raise ``ValueError`` and
-    ASCII control characters are replaced with spaces.
+    accepted by every mainstream engine. NUL bytes raise ``ValueError``, ASCII
+    control characters are replaced with spaces, and lone UTF-16 surrogates are
+    stripped so all SQL outputs encode cleanly in strict UTF-8.
     """
-    text = str(value)
+    text = _sanitize_utf8_text(str(value))
     if "\x00" in text:
         raise ValueError(
             f"[exporters] NUL byte is forbidden in SQL string literal: {value!r}"
@@ -212,12 +221,31 @@ def _sql_string(value: object) -> str:
 
 
 def _sql_value(value: object) -> str:
-    """Render a categorical or mode value preserving numeric vs. text type."""
-    if isinstance(value, numbers.Integral) and not isinstance(value, bool):
+    """Render a categorical or mode value preserving bool, numeric, and text types."""
+    if _is_bool_scalar(value):
+        return "TRUE" if bool(value) else "FALSE"
+    if isinstance(value, numbers.Integral):
         return str(int(value))
     if _is_numeric_scalar(value):
         return _sql_literal(value)
     return _sql_string(value)
+
+
+def _is_str_typed_categorical(split: object, imputer: object) -> bool:
+    """Return True when a categorical split expects DEC-83 string-coerced values."""
+    if split.threshold is not None or split.bin_edges:
+        return False
+    modes = getattr(imputer, "modes", None) or {}
+    predictor = split.predictor
+    if predictor in modes and isinstance(modes[predictor], str):
+        return True
+    branches = getattr(split, "branches", None)
+    if branches is not None:
+        for grp in branches:
+            for val in grp:
+                if isinstance(val, str):
+                    return True
+    return False
 
 
 def _imputed_predictor(split: object, imputer: object) -> str:
@@ -235,9 +263,11 @@ def _imputed_predictor(split: object, imputer: object) -> str:
 
     if predictor in means:
         return f"COALESCE({col_sql}, {_sql_literal(means[predictor])})"
+    str_cast = _is_str_typed_categorical(split, imputer)
+    base_expr = f"CAST({col_sql} AS TEXT)" if str_cast else col_sql
     if predictor in modes:
-        return f"COALESCE({col_sql}, {_sql_value(modes[predictor])})"
-    return col_sql
+        return f"COALESCE({base_expr}, {_sql_value(modes[predictor])})"
+    return base_expr
 
 
 def _merged_bin_branches(split: object) -> list[tuple[int, int]] | None:
@@ -445,12 +475,17 @@ def _sql_render_case_tree(
             left_sql = _sql_node(child_ids[0], indent + 1, next_visiting)
             right_sql = _sql_node(child_ids[1], indent + 1, next_visiting)
             p_ident = _sql_ident(split.predictor)
+            p_cmp = (
+                f"CAST({p_ident} AS TEXT)"
+                if _is_str_typed_categorical(split, imputer)
+                else p_ident
+            )
             inner_pad = " " * (indent + 1)
             lines = ["CASE"]
             lines.append(f"{pad}WHEN {p_ident} IS NOT NULL THEN")
             lines.append(f"{pad} CASE")
-            cond_0_raw = _sql_condition_for_expr(split, 0, p_ident)
-            cond_1_raw = _sql_condition_for_expr(split, 1, p_ident)
+            cond_0_raw = _sql_condition_for_expr(split, 0, p_cmp)
+            cond_1_raw = _sql_condition_for_expr(split, 1, p_cmp)
             lines.append(f"{inner_pad}WHEN {cond_0_raw} THEN")
             lines.append(f"{inner_pad} {left_sql}")
             lines.append(f"{inner_pad}WHEN {cond_1_raw} THEN")
@@ -459,8 +494,13 @@ def _sql_render_case_tree(
             lines.append(f"{inner_pad}END")
             for sr in surrogates:
                 s_ident = _sql_ident(sr.split.predictor)
-                s_cond_0 = _sql_condition_for_expr(sr.split, 0, s_ident)
-                s_cond_1 = _sql_condition_for_expr(sr.split, 1, s_ident)
+                s_cmp = (
+                    f"CAST({s_ident} AS TEXT)"
+                    if _is_str_typed_categorical(sr.split, imputer)
+                    else s_ident
+                )
+                s_cond_0 = _sql_condition_for_expr(sr.split, 0, s_cmp)
+                s_cond_1 = _sql_condition_for_expr(sr.split, 1, s_cmp)
                 target_0 = right_sql if sr.invert else left_sql
                 target_1 = left_sql if sr.invert else right_sql
                 lines.append(f"{pad}WHEN {s_ident} IS NOT NULL AND {s_cond_0} THEN")
@@ -667,16 +707,26 @@ def _sql_step_predicate(
     surrogates = tuple(getattr(parent, "surrogates", ()) or ())
     if include_surrogates and surrogates and len(tuple(parent.child_ids)) == 2:
         p_ident = _sql_ident(split.predictor)
+        p_cmp = (
+            f"CAST({p_ident} AS TEXT)"
+            if _is_str_typed_categorical(split, imputer)
+            else p_ident
+        )
         primary_raw = _sql_condition_for_expr(
-            split, branch_idx, p_ident, standalone=True
+            split, branch_idx, p_cmp, standalone=True
         )
         disjuncts: list[str] = [f"({p_ident} IS NOT NULL AND {primary_raw})"]
         null_guards: list[str] = [f"{p_ident} IS NULL"]
         for sr in surrogates:
             s_ident = _sql_ident(sr.split.predictor)
+            s_cmp = (
+                f"CAST({s_ident} AS TEXT)"
+                if _is_str_typed_categorical(sr.split, imputer)
+                else s_ident
+            )
             s_branch = (1 - branch_idx) if sr.invert else branch_idx
             s_raw = _sql_condition_for_expr(
-                sr.split, s_branch, s_ident, standalone=True
+                sr.split, s_branch, s_cmp, standalone=True
             )
             prefix = " AND ".join(null_guards)
             disjuncts.append(f"({prefix} AND {s_ident} IS NOT NULL AND {s_raw})")
@@ -755,57 +805,34 @@ def export_to_sql_select(
         else None
     )
 
-    path_clauses: list[str] = []
-    for tid in target_ids:
-        steps = _path_from_root(model, nodes_by_id, tid)
-        if not steps:
-            path_clauses = ["1 = 1"]
-            break
-        conjuncts = [
-            _sql_step_predicate(
-                parent, b_idx, imputer, include_surrogates=use_surrogates
-            )
-            for parent, b_idx in steps
-        ]
-        path_clauses.append("(" + " AND ".join(conjuncts) + ")")
-
-    # Under unseen_policy="majority", unseen categorical values route to the
-    # majority leaf; include those rows whenever the majority leaf is selected.
-    if (
-        unseen_policy == "majority"
-        and majority_leaf is not None
-        and path_clauses != ["1 = 1"]
-    ):
-        covered_leaves: set[int] = set()
-        for tid in target_ids:
-            covered_leaves.update(_subtree_leaf_ids(nodes_by_id, tid))
-        if int(majority_leaf.node_id) in covered_leaves:
-            for nid in sorted(nodes_by_id):
-                nd = nodes_by_id[nid]
-                if nd.is_leaf or nd.split is None:
-                    continue
-                sp = nd.split
-                if sp.threshold is None and not sp.bin_edges and sp.branches:
-                    all_vals = [v for grp in sp.branches for v in grp]
-                    literals = ", ".join(_sql_value(v) for v in all_vals)
-                    expr = _imputed_predictor(sp, imputer)
-                    unseen_pred = f"({expr} IS NULL OR {expr} NOT IN ({literals}))"
-                    anc_steps = _path_from_root(model, nodes_by_id, nid)
-                    if anc_steps:
-                        anc_sql = " AND ".join(
-                            _sql_step_predicate(
-                                parent,
-                                b_idx,
-                                imputer,
-                                include_surrogates=use_surrogates,
-                            )
-                            for parent, b_idx in anc_steps
-                        )
-                        path_clauses.append(f"({anc_sql} AND {unseen_pred})")
-                    else:
-                        path_clauses.append(unseen_pred)
-
-    where_sql = "\n   OR ".join(path_clauses)
+    covered_leaves = sorted(
+        {
+            lid
+            for tid in target_ids
+            for lid in _subtree_leaf_ids(nodes_by_id, tid)
+        }
+    )
+    if int(model.root_id) in target_ids and unseen_policy == "majority":
+        where_sql = "1 = 1"
+    else:
+        node_case = _sql_render_case_tree(
+            model,
+            imputer,
+            root_node_id=model.root_id,
+            unseen_policy=unseen_policy,
+            majority_value_sql=(
+                str(int(majority_leaf.node_id))
+                if majority_leaf is not None
+                else None
+            ),
+            leaf_renderer=lambda nd: str(int(nd.node_id)),
+            include_surrogates=use_surrogates,
+        )
+        if len(covered_leaves) == 1:
+            where_sql = f"({node_case}) = {covered_leaves[0]}"
+        else:
+            leaf_list = ", ".join(str(lid) for lid in covered_leaves)
+            where_sql = f"({node_case}) IN ({leaf_list})"
     header_lines = [
         f"-- TreeGov Model Fingerprint: {_sanitize_comment(model.params_fingerprint)}",
         _sql_policy_header(unseen_policy, majority_pd),
@@ -854,7 +881,21 @@ def export_to_sql_assign(
         if majority_leaf is not None
         else None
     )
+    nodes_by_id = _index_nodes(model)
     root = model.root_id if node_id is None else node_id
+    if root not in nodes_by_id:
+        raise KeyError(f"node_id {root} is not present in model.nodes.")
+    where_clause: str | None = None
+    if root != model.root_id:
+        steps = _path_from_root(model, nodes_by_id, root)
+        if steps:
+            conjuncts = [
+                _sql_step_predicate(
+                    parent, b_idx, imputer, include_surrogates=use_surrogates
+                )
+                for parent, b_idx in steps
+            ]
+            where_clause = " AND ".join(conjuncts)
 
     score_case = _sql_render_case_tree(
         model,
@@ -897,7 +938,11 @@ def export_to_sql_assign(
         header_lines.append(f"-- Governance {key}: {val}")
     header_lines.append(f"UPDATE {_sql_ident(table_name)}")
     header_lines.append(f"SET {_sql_ident(score_col)} = {score_case},")
-    header_lines.append(f"    {_sql_ident(node_col)} = {node_case};")
+    if where_clause is not None:
+        header_lines.append(f"    {_sql_ident(node_col)} = {node_case}")
+        header_lines.append(f"WHERE {where_clause};")
+    else:
+        header_lines.append(f"    {_sql_ident(node_col)} = {node_case};")
     return "\n".join(header_lines)
 
 
@@ -948,8 +993,10 @@ def _python_number(value: object) -> str:
 
 
 def _python_literal(value: object) -> str:
-    """Render a categorical or mode value preserving numeric vs. text type."""
-    if isinstance(value, numbers.Integral) and not isinstance(value, bool):
+    """Render a categorical or mode value preserving bool, numeric, and text types."""
+    if _is_bool_scalar(value):
+        return "True" if bool(value) else "False"
+    if isinstance(value, numbers.Integral):
         return repr(int(value))
     if _is_numeric_scalar(value):
         return _python_number(value)
@@ -969,7 +1016,13 @@ def _python_tuple(values: object) -> str:
     return "(" + ", ".join(items) + ")"
 
 
-def _python_imputation(predictor: str, variable: str, imputer: object) -> list:
+def _python_imputation(
+    predictor: str,
+    variable: str,
+    imputer: object,
+    *,
+    coerce_str: bool = False,
+) -> list:
     """Build the ``row.get`` lines that impute one predictor.
 
     The constants come from the :class:`ImputationSpec` fitted on the training
@@ -990,16 +1043,31 @@ def _python_imputation(predictor: str, variable: str, imputer: object) -> list:
 
     if predictor in means:
         default = _python_number(means[predictor])
-    elif predictor in modes:
+        return [
+            f"{variable} = row.get({key}, {default})",
+            f"if {variable} is None or {variable} != {variable}:",
+            f"    {variable} = {default}",
+        ]
+    if predictor in modes:
         default = _python_literal(modes[predictor])
-    else:
-        return [f"{variable} = row.get({key})"]
-
-    return [
-        f"{variable} = row.get({key}, {default})",
-        f"if {variable} is None or {variable} != {variable}:",
-        f"    {variable} = {default}",
-    ]
+        lines = [
+            f"{variable} = row.get({key}, {default})",
+            f"if {variable} is None or {variable} != {variable}:",
+            f"    {variable} = {default}",
+        ]
+        if coerce_str or isinstance(modes[predictor], str):
+            lines.extend([
+                "else:",
+                f"    {variable} = str({variable})",
+            ])
+        return lines
+    if coerce_str:
+        return [
+            f"{variable} = row.get({key})",
+            f"if {variable} is not None and {variable} == {variable}:",
+            f"    {variable} = str({variable})",
+        ]
+    return [f"{variable} = row.get({key})"]
 
 
 def _python_raw_variable(predictor: str) -> str:
@@ -1510,13 +1578,42 @@ def export_to_python(
         f"def _eval_tree(row: dict) -> {return_type}:",
     ])
 
+    str_cat_predictors: set[str] = set()
+    stack_p = [root]
+    seen_p: set[int] = set()
+    while stack_p:
+        nid_p = stack_p.pop()
+        if nid_p in seen_p or nid_p not in nodes_by_id:
+            continue
+        seen_p.add(nid_p)
+        nd_p = nodes_by_id[nid_p]
+        if nd_p.is_leaf or nd_p.split is None:
+            continue
+        if _is_str_typed_categorical(nd_p.split, imputer):
+            str_cat_predictors.add(nd_p.split.predictor)
+        if use_surrogates:
+            for sr_p in tuple(getattr(nd_p, "surrogates", ()) or ()):
+                if _is_str_typed_categorical(sr_p.split, imputer):
+                    str_cat_predictors.add(sr_p.split.predictor)
+        stack_p.extend(tuple(nd_p.child_ids))
+
     if use_surrogates:
         for predictor in predictors:
             raw_var = _python_raw_variable(predictor)
             lines.append(f"    {raw_var} = row.get({repr(predictor)})")
+            if predictor in str_cat_predictors:
+                lines.append(
+                    f"    if {raw_var} is not None and {raw_var} == {raw_var}:"
+                )
+                lines.append(f"        {raw_var} = str({raw_var})")
 
     for predictor in predictors:
-        for line in _python_imputation(predictor, variables[predictor], imputer):
+        for line in _python_imputation(
+            predictor,
+            variables[predictor],
+            imputer,
+            coerce_str=(predictor in str_cat_predictors),
+        ):
             lines.append("    " + line)
 
     lines.extend(
@@ -1549,30 +1646,31 @@ def _format_rule_condition(
     if split.threshold is not None:
         thr = _validate_finite_float(split.threshold, f"{split.predictor} threshold")
         if index == 0:
-            return f"{pred_expr} <= {thr:g}"
+            return f"{pred_expr} <= {repr(thr)}"
         if index == 1:
-            return f"{pred_expr} > {thr:g}"
+            return f"{pred_expr} > {repr(thr)}"
         raise ValueError(
             f"Threshold split on {split.predictor!r} has at most 2 branches, "
             f"got index {index}."
         )
     if split.bin_edges:
-        edges = tuple(split.bin_edges)
-        for idx, edge in enumerate(edges):
+        edges = tuple(
             _validate_finite_float(edge, f"{split.predictor} bin_edges[{idx}]")
+            for idx, edge in enumerate(split.bin_edges)
+        )
         merged = _merged_bin_branches(split)
         if merged is not None:
             lo, hi = merged[index]
             if hi == len(edges):
-                return f"{pred_expr} > {edges[lo - 1]:g}"
+                return f"{pred_expr} > {repr(edges[lo - 1])}"
             if lo == 0:
-                return f"{pred_expr} <= {edges[hi]:g}"
-            return f"({pred_expr} > {edges[lo - 1]:g} AND {pred_expr} <= {edges[hi]:g})"
+                return f"{pred_expr} <= {repr(edges[hi])}"
+            return f"({pred_expr} > {repr(edges[lo - 1])} AND {pred_expr} <= {repr(edges[hi])})"
         if index == 0:
-            return f"{pred_expr} <= {edges[0]:g}"
+            return f"{pred_expr} <= {repr(edges[0])}"
         if index == len(edges):
-            return f"{pred_expr} > {edges[-1]:g}"
-        return f"({pred_expr} > {edges[index - 1]:g} AND {pred_expr} <= {edges[index]:g})"
+            return f"{pred_expr} > {repr(edges[-1])}"
+        return f"({pred_expr} > {repr(edges[index - 1])} AND {pred_expr} <= {repr(edges[index])})"
     if split.branches is not None:
         values = tuple(split.branches[index])
         formatted = ", ".join(repr(v) for v in values)
@@ -1928,7 +2026,7 @@ def export_to_decision(
         imp_parts: list[str] = []
         for col in sorted(means):
             imp_parts.append(
-                f"{col}={_validate_finite_float(means[col], f'imputer.means[{col!r}]'):g}"
+                f"{col}={repr(_validate_finite_float(means[col], f'imputer.means[{col!r}]'))}"
             )
         for col in sorted(modes):
             imp_parts.append(f"{col}={modes[col]!r}")
@@ -1950,10 +2048,18 @@ def export_to_decision(
             cond_str = "TRUE (Root)"
 
         pd_0 = _validate_finite_float(leaf.pd_final[0], f"leaf {lid} pd_final[0]")
-        best_idx = max(
-            range(len(leaf.pd_final)),
-            key=lambda idx: float(leaf.pd_final[idx]),
-        )
+        pred_idx = getattr(leaf, "predicted_class_index", None)
+        if pred_idx is not None:
+            best_idx = int(pred_idx)
+        else:
+            cm = getattr(model, "cost_matrix", None)
+            if cm is not None and len(cm) > 0:
+                best_idx = int(predict_node_class(leaf.pd_final, cm))
+            else:
+                best_idx = max(
+                    range(len(leaf.pd_final)),
+                    key=lambda idx: float(leaf.pd_final[idx]),
+                )
         if use_labels and best_idx < len(class_labels):
             pred_str = str(class_labels[best_idx])
             pd_label = f"PD ({class_labels[0]})" if class_labels else "PD"

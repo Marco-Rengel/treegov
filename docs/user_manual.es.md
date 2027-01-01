@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-# Manual de Usuario de TreeGov (`v1.0.0rc14`)
+# Manual de Usuario de TreeGov (`v1.0.0rc15`)
 
 <p align="center">
   <a href="user_manual.md">English</a> | <strong>Español</strong><br/>
@@ -41,9 +41,9 @@ Sus flujos de gobernanza nativa están **diseñados para respaldar procesos de d
 
 | Campo | Especificación |
 |---|---|
-| **Versión del manual** | `v1.0.0rc14` |
-| **Versión compatible de TreeGov** | `v1.0.0rc14` |
-| **Estado de publicación** | Candidata a versión final (previo a v1.0.0) |
+| **Versión del manual** | `v1.0.0rc15` |
+| **Versión compatible de TreeGov** | `v1.0.0rc15` |
+| **Estado de publicación** | Release Candidate — `v1.0.0rc15` |
 | **Repositorio** | [https://github.com/Marco-Rengel/treegov](https://github.com/Marco-Rengel/treegov) |
 | **Licencia** | Apache-2.0 |
 | **Alcance** | Referencia operativa, metodológica y de gobernanza MRM alineada con el código fuente |
@@ -158,12 +158,12 @@ Inicie la aplicación de escritorio ejecutando `treegov-gui`. La estación de tr
 
 1. **Barra de menús superior y barra global de proyecto:**
    - **Siete menús superiores** (**Archivo**, **Editar**, **Ver**, **Árbol**, **Validación y MRM**, **Ventana**, **Ayuda**) con accesibilidad completa por teclado (`Shift+F1` abre este Manual de usuario sin conexión; `F1` abre la Referencia de atajos de teclado). En modo `RESEARCH`, **Validación y MRM** adapta automáticamente su título a **Análisis**.
-   - **Barra global compacta de proyecto:** barra de iconos en una sola fila con acceso inmediato a crear, abrir y guardar proyectos, deshacer y rehacer (`Ctrl+Z` / `Ctrl+Y`), copia de tabla, exportación HTML5 del árbol, Nuevo árbol, Entrenar / Crecer árbol, Podar árbol, Definir variable, Opciones avanzadas, el **Selector global de muestra** (`Entrenamiento`, `Prueba (OOS)`, `Fuera de tiempo (OOT)`), evaluación OOS/OOT, ECL IFRS 9 (exclusivo `BANKING`), Estudio de cribado univariado, Bitácora de auditoría, conmutadores de paneles laterales (`F7` / `F8`), la insignia contextual **Solo lectura** al inspeccionar cohortes de prueba u OOT y la **Insignia de modo de gobernanza** (`BANKING` o `RESEARCH`).
+   - **Barra global compacta de proyecto:** barra de iconos en una sola fila con acceso inmediato a crear, abrir y guardar proyectos, deshacer y rehacer (`Ctrl+Z` / `Ctrl+Y`), copia de tabla, exportación HTML5 del árbol, Nuevo árbol, Entrenar, Podar Árbol, Definir variable, Opciones avanzadas, el **Selector global de muestra** (`Entrenamiento`, `Prueba (OOS)`, `Fuera de tiempo (OOT)`), evaluación OOS/OOT, ECL IFRS 9 (exclusivo `BANKING`), Estudio Univariado (Cribado masivo), Bitácora de auditoría, conmutadores de paneles laterales (`F7` / `F8`), la insignia contextual **Solo lectura** al inspeccionar cohortes de prueba u OOT y la **Insignia de modo de gobernanza** (`BANKING`, `RESEARCH` o la etiqueta automática no regulatoria `CUSTOM` cuando se suministran parámetros personalizados por API o artefactos externos).
 2. **Panel izquierdo: Explorador de proyecto y Mapa del árbol (`F7`):**
    - **Explorador de proyecto:** administra múltiples modelos en paralelo dentro de un mismo proyecto `.tgproj`. Haga clic derecho sobre la raíz del proyecto para **Renombrar proyecto** o **Guardar proyecto como**; haga clic derecho sobre cualquier árbol para **Renombrar** (`F2`), **Duplicar**, **Eliminar** o crear un **Nuevo árbol**.
    - **Mapa del árbol:** ofrece una vista panorámica en tiempo real del árbol activo sincronizada bidireccionalmente con el lienzo. Al hacer clic en cualquier nodo del mapa, este se selecciona y centra en el lienzo, actualiza el Inspector HUD y resalta la fila y el punto correspondiente en la tabla y gráficos de Ganancias.
 3. **Espacio central: Pestañas multiárbol, barra contextual del lienzo y 5 subvistas analíticas:**
-   - **Pestañas superiores multiárbol:** agrupan cada modelo multivariado y cada árbol univariado promovido dentro del proyecto, identificados con su insignia de gobernanza (`[B]` para `BANKING`, `[R]` para `RESEARCH`) y un marcador de cambios sin guardar (`*`). Al hacer clic derecho sobre la barra de pestañas se despliegan acciones de gestión (*Cerrar pestaña activa*, *Cerrar otras pestañas*, *Cerrar árboles univariados*, *Cerrar todos los árboles*).
+   - **Pestañas superiores multiárbol:** agrupan cada modelo multivariado y cada árbol univariado promovido dentro del proyecto, identificados con su insignia de gobernanza (`[B]` para `BANKING`, `[R]` para `RESEARCH`) y un marcador de cambios sin guardar (`*`). Al hacer clic derecho sobre la barra de pestañas se despliegan acciones de gestión (*Cerrar esta pestaña*, *Cerrar todas menos esta*, *Cerrar solo árboles univariados [U]*, *Cerrar todos los árboles del proyecto*).
    - **Subvistas analíticas inferiores (`Alt+1` a `Alt+5`):**
      1. **Árbol (`Alt+1`):** lienzo vectorial interactivo alojado bajo su propia **Barra contextual del lienzo** (modo de visualización de nodo, orientación, selección de terminales, búsqueda de nodos y controles de zum).
      2. **Resumen (`Alt+2`):** acta estructurada de modelo MRM en cuatro secciones con copia en Markdown o TSV.
@@ -180,7 +180,7 @@ TreeGov emplea un catálogo propio de iconos vectoriales que se adaptan automát
 | Icono | Elemento | Función semántica y acción |
 |---|---|---|
 | <img class="tg-icon" src="../treegov/gui/resources/icons/new-project.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/open-project.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/save-project.svg" width="16" height="16" alt=""/> | **Ciclo de proyecto** | Nuevo proyecto (`Ctrl+Shift+N`), Abrir `.tgproj` (`Ctrl+Shift+O`), Guardar proyecto (`Ctrl+S`) |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/open-dataset.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/new-model.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/train.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/prune.svg" width="16" height="16" alt=""/> | **Datos y crecimiento** | Abrir conjunto de datos (`Ctrl+O`), Nuevo árbol (`Ctrl+N`), Entrenar / Crecer árbol (`F5`), Podar árbol (`Ctrl+Shift+P`) |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/open-dataset.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/new-model.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/train.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/prune.svg" width="16" height="16" alt=""/> | **Datos y crecimiento** | Abrir dataset (`Ctrl+O`), Nuevo árbol (`Ctrl+N`), Entrenar (`F5`), Podar Árbol (`Ctrl+Shift+P`) |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/define-variable.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/define-split.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/undo.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/redo.svg" width="16" height="16" alt=""/> | **Configuración e historial** | Definir variable (`Ctrl+Shift+V`), Opciones avanzadas (`Ctrl+Shift+A`), Deshacer (`Ctrl+Z`), Rehacer (`Ctrl+Y`) |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/evaluate-oos.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/load-oot.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/audit-shield.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **MRM y exportación** | Evaluar OOS (`Ctrl+Shift+E`), Cargar cohorte OOT, Ver bitácora de auditoría (`Ctrl+Shift+M`), Exportar HTML5 y artefactos |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/gov-banking.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/gov-research.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/sample-lock.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/warning-amber.svg" width="16" height="16" alt=""/> | **Gobernanza y bloqueos** | Modo regulatorio `BANKING`, Modo exploratorio `RESEARCH`, Bloqueo de solo lectura, Aviso MRM |
@@ -209,7 +209,7 @@ A lo largo del borde inferior de la ventana principal, TreeGov mantiene cinco in
 ![Estación de trabajo de escritorio TreeGov en tema Oscuro](../treegov/gui/resources/manual/es/02_workbench_dark_mode.png)
 
 - **Cambio instantáneo de idioma EN / ES (`Ver > Idioma`):** traduce de inmediato menús, diálogos, gráficos, métricas de estabilidad, avisos y títulos genéricos predeterminados (`Árbol 1` ↔ `Tree 1`) manteniendo intactos los nombres personalizados que usted haya asignado.
-- **Adaptación visual y terminológica del modo `RESEARCH`:** al trabajar en modo `RESEARCH` (bioestadística, salud, mercadotecnia o ciencias sociales), la insignia superior cambia a `RESEARCH`, las tarjetas de nodo adoptan encabezados neutros uniformes y el vocabulario crediticio se adapta automáticamente a términos estadísticos neutros (`Tasa de evento`, `Eventos`, `Análisis`, `Validación`).
+- **Adaptación visual y terminológica del modo `RESEARCH` (y etiqueta de auditoría `CUSTOM`):** al trabajar en modo `RESEARCH` (bioestadística, salud, mercadotecnia o ciencias sociales), la insignia superior cambia a `RESEARCH`, las tarjetas de nodo adoptan encabezados neutros uniformes y el vocabulario crediticio se adapta automáticamente a términos estadísticos neutros (`Tasa de evento`, `Eventos`, `Validación y MRM` -> `Análisis`, `Cargar cohorte fuera de tiempo (OOT)` -> `Evaluación fuera de tiempo`, `Puntuación por lotes` -> `Predicción por lotes`, `Comparación Campeón-Retador` -> `Comparación de modelos` y `Ver bitácora de auditoría` -> `Historial de ediciones manuales`). Adicionalmente, cuando se suministran combinaciones personalizadas de parámetros fuera de los perfiles canónicos `BANKING` o `RESEARCH` mediante la interfaz en Python o artefactos externos, TreeGov emite automáticamente la etiqueta de auditoría no regulatoria **`CUSTOM`** en la insignia de gobernanza, el sello del modelo y las exportaciones.
 
 ![Estación de trabajo de escritorio TreeGov en modo RESEARCH](../treegov/gui/resources/manual/es/03_workbench_research_mode.png)
 
@@ -267,7 +267,7 @@ $$\chi^2 = \sum_{i=1}^{I}\sum_{j=1}^{K} \frac{(O_{ij} - E_{ij})^2}{E_{ij}}, \qqu
   - **Predictores ordinales o continuos discretizados** (solo fusiones adyacentes): $M(c, r) = \binom{c - 1}{r - 1}$.
   - **Predictores nominales** (subconjuntos arbitrarios): $M(c, r) = S(c, r)$, número de Stirling de segunda especie.
   - Como $S(c, r)$ crece combinatoriamente y desborda la aritmética de doble precisión IEEE-754 para $c$ grande, TreeGov calcula $\ln p_{\text{adj}} = \min\bigl(0, \ln p_{\text{raw}} + \ln M(c, r)\bigr)$ en **espacio logarítmico**, eliminando desbordamientos silenciosos. Desactivar Bonferroni (`bonferroni_adjust=False`) solo se permite de forma explícita y añade una advertencia MRM obligatoria sobre inflación del error Tipo I al acta del modelo.
-- **Predictores continuos e intervalos semiabiertos $(a, b]$:** Las variables continuas se discretizan en intervalos semiabiertos ordenados $(a, b]$ (por defecto 10 cortes internos por cuantiles $\to$ hasta 11 tramos, o cortes definidos por usted en el diálogo de intervalos), tratados como categorías ordinales durante la fusión de Kass. Los valores faltantes se manejan deterministamente sin fugas mediante imputación ajustada en entrenamiento o tratamiento como categoría flotante en esquemas exploratorios.
+- **Predictores continuos e intervalos semiabiertos $(a, b]$:** Las variables continuas se discretizan en `2` a `100` intervalos o tramos semiabiertos ordenados $(a, b]$ (hasta `99` cortes internos, por defecto `10` tramos por cuantiles, o cortes definidos por usted en el diálogo de intervalos), tratados como categorías ordinales durante la fusión de Kass. Los valores faltantes se manejan deterministamente sin fugas mediante imputación ajustada en entrenamiento o tratamiento como categoría flotante en esquemas exploratorios.
 
 ### 4.2 <img class="tg-icon" src="../treegov/gui/resources/icons/engine-chaid-exhaustive.svg" width="16" height="16" alt=""/> Exhaustive CHAID *(Biggs, de Ville & Suen, 1991)*
 
@@ -310,7 +310,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
   - Cada valor $p$ se contrasta contra el umbral conservador de Bonferroni de dos familias $\alpha / (2J)$ sobre los $J$ predictores declarados (`bonferroni_family=2` por defecto, evitando falsos descubrimientos entre pruebas de media y de varianza).
   - Si ningún predictor supera el umbral primario de medias o asociación, la Etapa 1 aplica la prueba robusta de **Brown-Forsythe** (prueba de Levene centrada en medianas por clase, *Levene, 1960; Brown & Forsythe, 1974*) sobre variables continuas y ordinales para detectar heterogeneidad pura de varianza.
 - **Etapa 2: QDA estable de Citardauq ($K = 2$) y barrido híbrido de Gini ($K > 2$):**
-  - Para objetivos binarios ($K = 2$), QUEST obtiene la frontera univariada de **Análisis Discriminante Cuadrático (QDA)** $\ell_1(x) - \ell_0(x) = 0$ empleando **varianzas ponderadas de confiabilidad de Kish** invariantes a escala *(Kish, 1965)* y log-odds ajustados por costes y probabilidades a priori $\ln\bigl(\frac{C(1,0)\pi_1}{C(0,1)\pi_0}\bigr)$.
+  - Para objetivos binarios ($K = 2$), QUEST obtiene la frontera univariada de **Análisis Discriminante Cuadrático (QDA)** $\ell_1(x) - \ell_0(x) = 0$ empleando **varianzas ponderadas de confiabilidad de Kish** invariantes a escala *(Kish, 1965; Heeringa, West & Berglund, 2010)* calculadas mediante acumulación desplazada numéricamente estable *(Chan, Golub & LeVeque, 1983)* y log-odds ajustados por costes y probabilidades a priori $\ln\bigl(\frac{C(1,0)\pi_1}{C(0,1)\pi_0}\bigr)$.
   - Para evitar cancelación catastrófica de punto flotante cuando $s_0^2 \approx s_1^2$ (lo que hace $A = 1/s_0^2 - 1/s_1^2 \approx 0$), TreeGov resuelve $A x^2 + B x + C = 0$ mediante la **fórmula cuadrática numéricamente estable de Citardauq** *(Press et al., 2007 §5.6)*: $q = -\frac{1}{2}(B + \operatorname{sign}(B)\sqrt{B^2 - 4AC})$, $r_1 = q/A$, $r_2 = C/q$, aceptando la raíz ubicada dentro del intervalo entre medias $[\min(m_0, m_1), \max(m_0, m_1)]$ (con respaldo seguro al punto medio ponderado).
   - Para objetivos multiclase ($K > 2$), la Etapa 1 se generaliza naturalmente a ANOVA $F$ de $K$ grupos / Brown-Forsythe / $\chi^2$ de dimensión $c \times K$, mientras que la Etapa 2 ejecuta un barrido binario de reducción de Gini sensible a costes y probabilidades a priori sobre el predictor ganador insesgado. En nominales con $c > 10$ categorías aplica ordenamiento supervisado por tasa consistente con C&RT.
 
@@ -319,7 +319,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 1. **Regularización / suavizado bayesiano de Jeffreys y piso BCBS CRE 32.4 *(Jeffreys, 1946; BCBS CRE 32.4)*:** En carteras de bajo incumplimiento, una hoja empírica con $0$ incumplimientos entre $n$ observaciones estimaría ingenuamente $\text{PD} = 0\%$, produciendo log-odds infinitos y vulnerando la prudencia IRB.
    - En modo `BANKING`, TreeGov aplica la media posterior invariante de Jeffreys $\text{Beta}(\frac{1}{2}, \frac{1}{2})$, $\hat{p} = \frac{k + 0.5}{n + 1.0}$ (generalizada simétricamente a $\frac{k_c + 0.5}{n + 0.5 K}$ para $K$ clases) y exige el piso no soberano **BCBS CRE 32.4** ($\ge 0.05\%$, configurable en $[0.05\%, 20\%]$).
    - En conjunto, estos producen una **PD estimada genérica por segmento (suavizada y con piso prudencial)**, mientras la calibración empírica se evalúa por separado mediante Hosmer-Lemeshow y el Puntaje Brier. En modo `RESEARCH`, ambas transformaciones se desactivan para reportar frecuencias empíricas puras $k/n$.
-2. **Particionamiento estratificado exacto (cuotas de Hamilton-Hare y balanceo ponderado LPT, *Graham, 1969; Kohavi, 1995*):** Una partición aleatoria simple puede distorsionar tasas de eventos poco frecuentes. TreeGov calcula conteos enteros exactos por clase mediante **cuotas de resto mayor de Hamilton-Hare** ($Q_j = N_j \cdot p_{\text{train}}$). Cuando existe columna de pesos muestrales, usted puede activar la **estratificación por masa ponderada (`stratify_by="weight"`)**, basada en planificación determinista LPT *(Graham, 1969)* para balancear la exposición acumulada entre muestras y pliegues con diagnósticos explícitos de deriva.
+2. **Particionamiento estratificado exacto (cuotas de Hamilton–Hare y balanceo ponderado LPT, *Graham, 1969; Kohavi, 1995*):** Una partición aleatoria simple puede distorsionar tasas de eventos poco frecuentes. TreeGov calcula conteos enteros exactos por clase mediante el **método clásico de reparto de resto mayor de Hamilton–Hare** (atribuido a Alexander Hamilton, 1792, y Thomas Hare, 1859), asignando primero las partes enteras $\lfloor Q_j \rfloor$ con $Q_j = N_j \cdot p_{\text{train}}$ y distribuyendo las unidades restantes en orden descendente de residuos fraccionarios para garantizar una suma exacta igual a $N_{\text{train}}$. Cuando existe columna de pesos muestrales, usted puede activar la **estratificación por masa ponderada (`stratify_by="weight"`)**, basada en planificación determinista LPT *(Graham, 1969)* para balancear la exposición acumulada entre muestras y pliegues con diagnósticos explícitos de deriva.
 3. **Imputación antifugas y pisos estrictos `min_child_size`:** Los estadísticos de imputación (media o mediana en continuas; moda determinista de entrenamiento en ordinales y nominales) se estiman **estrictamente sobre filas de entrenamiento** y se congelan en archivos `.tgproj` y exportaciones SQL `COALESCE`. Asimismo, `min_child_size` (y `min_child_weight`) actúa como **piso absoluto de rechazo por rama**: TreeGov jamás fusiona silenciosamente una rama subdimensionada con una hermana, asegurando plena correspondencia entre la partición reportada y la ejecutada.
 4. **Exclusión deliberada de `WOE` / `IV` en favor de variables estimadas por segmento con prefijos `pd` y `logit_pd`:** *Weight of Evidence* (`WOE`) e *Information Value* (`IV`) dependen de la tasa base muestral $p_0$, fallan cuando algún tramo presenta $0$ eventos o $0$ no eventos y fomentan selección univariada sin disciplina de escala probabilística. TreeGov excluye deliberadamente `WOE`/`IV` y exporta en su lugar probabilidades estimadas por segmento en entrenamiento (prefijo `pd`) y log-odds con acotación segura (prefijo `logit_pd`, igual a $\ln\bigl(\frac{p}{1 - p}\bigr)$); por ejemplo, para la variable `edad`, TreeGov genera `pd_edad` y `logit_pd_edad`.
    - **Equivalencia algebraica y control de optimismo:** La identidad algebraica $\text{WOE}_i = \text{logit}(p_i) - \text{logit}(p_0)$ se cumple salvo un desplazamiento constante del intercepto bajo convenciones consistentes de discretización, suavizado y piso. Dado que las columnas exportadas con prefijos `pd` y `logit_pd` son transformaciones supervisadas ajustadas en Entrenamiento, los modelos posteriores construidos sobre ellas deben evaluarse igualmente en datos independientes OOS/OOT (o fuera de pliegue) para controlar el optimismo.
@@ -335,7 +335,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 | **Poda CCP y 1-SE** | Prepoda ($\alpha_{\text{split}}$) | Prepoda ($\alpha_{\text{split}}$) | **CCP completa + $m$-SE de Breiman** | **CCP completa + $m$-SE de Breiman** |
 | **Costes / *Priors* activos** | Asignación terminal | Asignación terminal | **Crecimiento, poda y terminal** | **Etapa 2, poda y terminal** |
 | **Multiclase ($K \ge 3$)** | Nativo $I \times K$ $\chi^2$ / $G^2$ | Nativo $I \times K$ $\chi^2$ / $G^2$ | Gini, **Twoing**, **Ordered Twoing** | ANOVA/$\chi^2$ de $K$ grupos + barrido Gini |
-| **Cortes continuos propios** | **Sí** (hasta 100 cortes) | **Sí** (hasta 100 cortes) | Puntos medios óptimos exactos | QDA de Citardauq / barrido exacto |
+| **Cortes continuos propios** | **Sí** (`2`–`100` tramos / hasta `99` cortes) | **Sí** (`2`–`100` tramos / hasta `99` cortes) | Puntos medios óptimos exactos | QDA de Citardauq / barrido exacto |
 | **Tiempos empíricos verificados** | `0.8 s` (`45k × 17` *Bank Marketing*, `AUC 0.801`) | `2.8 s` (`30k × 25` *Taiwan Credit*, `AUC 0.767`) | `14.4 s` (`595k × 58` *Porto Seguro* `119.6 MB`, costes 10:1 + 2 subrogados) | `0.4 s` (`150k × 11` *Give Me Some Credit*, `AUC 0.805`) |
 | **Casos de uso idóneos** | Matrices compactas multitramo, discretización univariada, claridad en comité | Curvas de riesgo en U o no monótonas, nominales complejas | Riesgo crediticio desbalanceado con costes asimétricos, subrogados ante nulos, parsimonia 1-SE, Twoing multiclase | Carteras mixtas continuas y categóricas donde importan selección insesgada y velocidad |
 
@@ -345,7 +345,7 @@ $$R_\alpha(T) = R(T) + \alpha \lvert \tilde{T} \rvert$$
 
 ## 5. Flujo guiado de modelado en 5 pasos y opciones avanzadas
 
-Abra cualquier conjunto de datos del Grupo 1 mediante **Archivo > Abrir conjunto de datos** (`Ctrl+O`) y lance el asistente guiado desde **Árbol > Entrenar / Crecer árbol** (`F5`) o **Archivo > Nuevo árbol** (`Ctrl+N`).
+Abra cualquier conjunto de datos del Grupo 1 mediante **Archivo > Abrir dataset** (`Ctrl+O`) y lance el asistente guiado desde **Árbol > Entrenar** (`F5`) o **Archivo > Nuevo árbol** (`Ctrl+N`).
 
 ### Paso 1 de 5: Algoritmo de crecimiento
 
@@ -377,7 +377,7 @@ Seleccione los predictores candidatos y, en CHAID / Exhaustive CHAID, personalic
 
 ![Cortes continuos personalizados para CHAID / Exhaustive CHAID](../treegov/gui/resources/manual/es/07_dialog_custom_intervals.png)
 
-En el diálogo de **Intervalos**, usted puede mantener **Intervalos automáticos por cuantiles** (`2` a `100` tramos, `10` por defecto) o cambiar a **Cortes personalizados** para editar directamente intervalos semiabiertos $(a, b]$ (`-Inf` hasta `c1`, `(c1, c2]`, …, `> ck`), añadir o eliminar cortes o restablecer los cuantiles empíricos. TreeGov valida en tiempo real la finitud y la monotonicidad estrictamente creciente antes de aceptar los cambios.
+En el diálogo de **Intervalos**, usted puede mantener **Intervalos automáticos por cuantiles** (`2` a `100` tramos / hasta `99` cortes, `10` tramos por defecto) o cambiar a **Cortes personalizados** para editar directamente intervalos semiabiertos $(a, b]$ (`-Inf` hasta `c1`, `(c1, c2]`, …, `> ck`), añadir o eliminar cortes o restablecer los cuantiles empíricos. TreeGov valida en tiempo real la finitud y la monotonicidad estrictamente creciente antes de aceptar los cambios.
 
 ### Paso 4 de 5: Esquema de validación
 
@@ -489,12 +489,12 @@ Para construir un árbol manualmente desde cero, establezca **`Profundidad máxi
 | Acción estructural | Alcance | Comportamiento estadístico y visual |
 |---|---|---|
 | **Crecer árbol un nivel** | Todo el árbol | Expande cada hoja elegible un nivel óptimo adicional bajo las reglas de parada vigentes |
-| **Eliminar un nivel del árbol** | Todo el árbol | Colapsa el nivel de corte más profundo del árbol devolviéndolo a hojas |
-| **Crecer rama** | Hoja seleccionada | Induce un subárbol óptimo descendente a partir de la hoja seleccionada |
-| **Eliminar rama** | Nodo interno seleccionado | Colapsa todos los descendientes del nodo seleccionado convirtiéndolo nuevamente en hoja terminal |
-| **Seleccionar predictor** | Cualquier nodo seleccionado | Ordena cada predictor elegible en ese nodo por su estadístico para aplicar un corte alternativo con sentido de negocio |
-| **Seleccionar subrogado** | Nodo interno (C&RT) | Promueve una partición sustituta ponderada persistente ($\lambda_w$) como partición principal |
-| **Definir corte manualmente** | Cualquier nodo seleccionado | Permite definir umbrales continuos exactos, límites ordinales contiguos o grupos nominales disjuntos con vista previa en vivo de conteos en Entrenamiento |
+| **Quitar Un Nivel del Árbol** | Todo el árbol | Colapsa el nivel de corte más profundo del árbol devolviéndolo a hojas |
+| **Crecer Rama** | Hoja seleccionada | Induce un subárbol óptimo descendente a partir de la hoja seleccionada |
+| **Quitar Rama** | Nodo interno seleccionado | Colapsa todos los descendientes del nodo seleccionado convirtiéndolo nuevamente en hoja terminal |
+| **Seleccionar Predictor** | Cualquier nodo seleccionado | Ordena cada predictor elegible en ese nodo por su estadístico para aplicar un corte alternativo con sentido de negocio |
+| **Seleccionar Subrogado** | Nodo interno (C&RT) | Promueve una partición sustituta ponderada persistente ($\lambda_w$) como partición principal |
+| **Definir División** | Cualquier nodo seleccionado | Permite definir umbrales continuos exactos, límites ordinales contiguos o grupos nominales disjuntos con vista previa en vivo de conteos en Entrenamiento |
 | **Mover nodo a la izquierda** | Hijo categórico o discretizado | Intercambia visualmente la rama con su hermana izquierda sin alterar el enrutamiento, las probabilidades ni las predicciones (bloqueado en cortes binarios numéricos fijos `<=` / `>`) |
 | **Mover nodo a la derecha** | Hijo categórico o discretizado | Intercambia visualmente la rama con su hermana derecha sin alterar el enrutamiento, las probabilidades ni las predicciones (bloqueado en cortes binarios numéricos fijos `<=` / `>`) |
 
@@ -514,7 +514,7 @@ El diálogo **Seleccionar predictor** evalúa cada predictor candidato sobre el 
 
 ### Definición manual de un corte
 
-El diálogo **Definir corte manualmente** se adapta automáticamente al nivel de medición del predictor elegido y a la aridad del motor activo (estrictamente binario para `C&RT`/`QUEST`, multicamino para `CHAID`/`Exhaustive CHAID`):
+El diálogo **Definir División** se adapta automáticamente al nivel de medición del predictor elegido y a la aridad del motor activo (estrictamente binario para `C&RT`/`QUEST`, multicamino para `CHAID`/`Exhaustive CHAID`):
 - **Continuo:** campos numéricos con punto decimal acotados al rango observado del nodo y referencia visible de deciles.
 - **Ordinal:** tabla ordenada de categorías con fronteras conmutables que preservan agrupaciones ordinales contiguas.
 - **Nominal:** paneles de agrupación por rama que exigen cobertura completa y disjunta de todas las categorías observadas en el nodo.
@@ -523,16 +523,16 @@ Antes de pulsar **Aplicar**, la tabla **Vista previa en vivo del corte** calcula
 
 > **Ejemplo práctico de monotonicidad MRM (3 pasos):**
 > 1. Suponga que una rama CHAID muestra una inversión no monótona del riesgo entre tramos de edad del solicitante (por ejemplo, un tramo intermedio cae por debajo de un tramo mayor contiguo por baja densidad muestral).
-> 2. Haga clic derecho sobre el nodo padre, invoque **Definir corte manualmente**, consolide el corte invertido en una frontera de edad monótona, elija la categoría canónica ***Monotonicidad*** en la Banda de justificación MRM y redacte un sustento técnico breve (al menos 10 caracteres).
+> 2. Haga clic derecho sobre el nodo padre, invoque **Definir División**, consolide el corte invertido en una frontera de edad monótona, elija la categoría canónica ***Monotonicidad*** en la Banda de justificación MRM y redacte un sustento técnico breve (al menos 10 caracteres).
 > 3. Pulse **Aplicar**: TreeGov registra la intervención, añade `-i1` a la huella SHA-256 en la Bitácora de auditoría y marca las evaluaciones OOS/OOT como desactualizadas hasta reevaluar (`Ctrl+Shift+E`).
 
-![Definir corte manualmente — Editor de umbrales, conteos por rama en vivo y justificación MRM](../treegov/gui/resources/manual/es/12_dialog_define_split.png)
+![Definir División — Editor de umbrales, conteos por rama en vivo y justificación MRM](../treegov/gui/resources/manual/es/12_dialog_define_split.png)
 
 ### Poda coste-complejidad y poda automatizada 1-SE
 
 Abra **Árbol > Podar árbol** (`Ctrl+Shift+P`) para examinar la secuencia completa de poda coste-complejidad (CCP) *(Breiman et al., 1984 §3.4.3)*, mostrando el árbol base sin podar $T_0$ junto con el parámetro de complejidad $\alpha$, el número de hojas terminales y el riesgo de resustitución $R(T)$ de cada subárbol anidado:
 - **Poda manual de subárbol:** seleccione cualquier fila de la secuencia CCP y pulse **Aplicar poda**, o pulse **Restaurar árbol sin podar** para volver limpiamente a $T_0$.
-- **Poda automatizada $m$-SE de Breiman:** ajuste el multiplicador de error estándar $m \in [0.00, 2.50]$ (por defecto `1.00`) y pulse **Poda automática (m-SE)** —o invoque directamente **Árbol > Crecer árbol y podar**— para seleccionar el subárbol más compacto dentro de $m$ errores estándar del riesgo mínimo en *holdout* o validación cruzada. Tenga en cuenta que `holdout` (error estándar a nivel de observación) y `cv_kfold` (error estándar fuera de pliegue entre pliegues) emplean bases de evaluación distintas cuyos errores estándar no son intercambiables. Toda operación de poda o reversión se sincroniza 1:1 con `Ctrl+Z` / `Ctrl+Y`.
+- **Poda automatizada $m$-SE de Breiman:** ajuste el multiplicador de error estándar $m \in [0.00, 2.50]$ (por defecto `1.00`) y pulse **Poda automática (m-SE)** —o invoque directamente **Árbol > Crecer Árbol y Podar (1-SE)**— para seleccionar el subárbol más compacto dentro de $m$ errores estándar del riesgo mínimo en *holdout* o validación cruzada. Tenga en cuenta que `holdout` (error estándar a nivel de observación) y `cv_kfold` (error estándar fuera de pliegue entre pliegues) emplean bases de evaluación distintas cuyos errores estándar no son intercambiables. Toda operación de poda o reversión se sincroniza 1:1 con `Ctrl+Z` / `Ctrl+Y`.
 
 ![Diálogo Podar árbol — Secuencia de poda coste-complejidad y controles 1-SE](../treegov/gui/resources/manual/es/13_dialog_prune_ccp.png)
 
@@ -542,7 +542,7 @@ Abra **Árbol > Podar árbol** (`Ctrl+Shift+P`) para examinar la secuencia compl
 - **Huella determinista de intervenciones (`-iN`):** cada edición confirmada agrega un registro de 6 columnas con marca temporal ISO-8601 UTC a la Bitácora de auditoría de la sesión, actualiza deterministamente la huella SHA-256 agregando un sufijo de intervención (`-i1`, `-i2`, …) a la huella base y marca las evaluaciones OOS/OOT previas como desactualizadas hasta su reevaluación. Observe que esta huella versionada con sufijo `-iN` identifica la configuración de parámetros y la secuencia de intervenciones manuales registradas en la sesión y el archivo `.tgproj`, y no constituye un registro criptográfico externo a prueba de manipulación frente a la edición manual del archivo.
 - **Deshacer y rehacer reversible (`Ctrl+Z` / `Ctrl+Y`):** toda intervención estructural, renombrado y operación de poda dispone de instantáneas reversibles exactas sincronizadas con la bitácora.
 - **Bloqueo de solo lectura por muestra:** todas las acciones estructurales y `Ctrl+Z` / `Ctrl+Y` permanecen bloqueadas siempre que la muestra activa sea **Prueba (OOS)** o **Fuera de tiempo (OOT)**.
-- **Ciclo de vida de proyectos multiárbol `.tgproj`:** utilice **Archivo > Nuevo proyecto** (`Ctrl+Shift+N`), **Abrir proyecto** (`Ctrl+Shift+O`), **Guardar proyecto** (`Ctrl+S`), **Guardar proyecto como** (`Ctrl+Shift+S`), **Revertir proyecto** y **Cerrar proyecto** para administrar archivos `.tgproj` reproducibles en formato JSON (cero serialización binaria `pickle`).
+- **Ciclo de vida de proyectos multiárbol `.tgproj`:** utilice **Archivo > Nuevo proyecto** (`Ctrl+Shift+N`), **Abrir proyecto** (`Ctrl+Shift+O`), **Guardar proyecto** (`Ctrl+S`), **Guardar proyecto como** (`Ctrl+Shift+S`), **Revertir a lo guardado** y **Cerrar proyecto** para administrar archivos `.tgproj` reproducibles en formato JSON (cero serialización binaria `pickle`).
   - Cada archivo `.tgproj` preserva la jerarquía completa de nodos de cada árbol, sus reglas de partición, el subárbol podado, los valores de imputación ajustados en entrenamiento, los intervalos personalizados, el sello de gobernanza y la bitácora de intervenciones, permitiendo reabrir proyectos guardados y continuar inspeccionando, exportando o editando **sin reentrenar desde cero**.
 
 ---
@@ -616,17 +616,17 @@ Consolida las métricas **Fuera de Muestra (OOS)**, de **Validación cruzada (CV
 
 ### Referencia de umbrales MRM de estabilidad, diagnósticos y política ante categorías no vistas
 
-> **Nota sobre convenciones de industria (`PSI` / `CSI`):** Los rangos `< 0.10` / `0.10–0.25` / `> 0.25` que figuran a continuación constituyen **convenciones de referencia de la industria *(Siddiqi, 2006)*** y no límites regulatorios estatutarios universales; cada institución puede definir umbrales internos más estrictos o específicos por producto en sus políticas MRM.
+> **Nota sobre convenciones de industria (`PSI` / `CSI`):** Los rangos `< 0.10` / `[0.10, 0.25)` / `>= 0.25` que figuran a continuación constituyen **convenciones de referencia de la industria *(Siddiqi, 2006)*** y no límites regulatorios estatutarios universales; cada institución puede definir umbrales internos más estrictos o específicos por producto en sus políticas MRM.
 
 | Métrica diagnóstica | Banda de estado | Umbral / Fórmula | Acción e interpretación MRM |
 |---|---|---|---|
-| **PSI** *(Deriva de distribución por hojas, Siddiqi, 2006)* | **Estable** | $\text{PSI} < 0.10$ | Sin desplazamiento poblacional relevante entre Entrenamiento y OOT |
-| **PSI** | **Atención** | $0.10 \le \text{PSI} \le 0.25$ | Cambio moderado; investigar migración entre segmentos y mezcla comercial |
-| **PSI** | **Inestable** | $\text{PSI} > 0.25$ | Desplazamiento severo de cartera; activar revisión MRM o recalibración |
-| **CSI** *(Deriva por predictor, Siddiqi, 2006)* | **Estable** | $\text{CSI} < 0.10$ | La distribución del predictor permanece alineada con desarrollo |
-| **CSI** | **Atención** | $0.10 \le \text{CSI} \le 0.25$ | Cambio moderado de la característica; revisar cuantiles y nulos |
-| **CSI** | **Inestable** | $\text{CSI} > 0.25$ | Deriva severa del predictor; causa principal de inestabilidad del modelo |
-| **Caída de Gini** *(Degradación relativa)* | **Estable** / **Advertencia** / **Crítica** | $\frac{\text{Gini}_{\text{train}} - \text{Gini}_{\text{oot}}}{\text{Gini}_{\text{train}}}$ | Vigila la pérdida de poder discriminante (`Ninguna` / `Advertencia` / `Crítica`); protege explícitamente contra división si $\text{Gini}_{\text{train}} \le 0$ |
+| **PSI** *(Deriva de distribución por hojas, Siddiqi, 2006)* | **`STABLE`** (Estable) | $\text{PSI} < 0.10$ | Sin desplazamiento poblacional relevante entre Entrenamiento y OOT |
+| **PSI** | **`MODERATE`** (Moderado) | $0.10 \le \text{PSI} < 0.25$ | Cambio moderado; investigar migración entre segmentos y mezcla comercial |
+| **PSI** | **`UNSTABLE`** (Inestable) | $\text{PSI} \ge 0.25$ | Desplazamiento severo de cartera; activar revisión MRM o recalibración |
+| **CSI** *(Deriva por predictor, Siddiqi, 2006)* | **`STABLE`** (Estable) | $\text{CSI} < 0.10$ | La distribución del predictor permanece alineada con desarrollo |
+| **CSI** | **`MODERATE`** (Moderado) | $0.10 \le \text{CSI} < 0.25$ | Cambio moderado de la característica; revisar cuantiles y nulos |
+| **CSI** | **`UNSTABLE`** (Inestable) | $\text{CSI} \ge 0.25$ | Deriva severa del predictor; causa principal de inestabilidad del modelo |
+| **Caída de Gini** *(Degradación relativa, $X \in \{\text{OOS}, \text{OOT}\}$)* | **`NONE`** / **`WARNING`** / **`CRITICAL`** / **`UNDETERMINED`** | $\text{Caída de Gini}_X = \frac{\text{Gini}_{\text{train}} - \text{Gini}_{X}}{\text{Gini}_{\text{train}}}$ | `<= 0.20` -> `NONE`; `> 0.20` -> `WARNING`; `> 0.40` -> `CRITICAL`; devuelve `UNDETERMINED` (nunca `NONE`) si $\text{Gini}_{\text{train}} \le 0$ o algún Gini es `NaN`/`None` |
 | **Hosmer-Lemeshow $\chi^2_{\text{HL}}$** *(Hosmer & Lemeshow, 1980)* | Prueba de calibración (binaria) | Agrupación que preserva empates, $\text{df} = G_{\text{eff}}$, piso $\varepsilon = 10^{-6}$ | Invariante al orden de filas; $p_{\text{HL}} < 0.05$ advierte desviación de calibración en objetivos binarios (no aplica a $K \ge 3$) |
 | **Puntaje Brier e Índice de habilidad** *(Brier, 1950)* | Exactitud probabilística | $\text{BS} = \frac{1}{N}\sum (p_i - y_i)^2$, $\text{BSS} = 1 - \frac{\text{BS}}{\text{BS}_{\text{ref}}}$ | Menor $\text{BS}$ indica mejor calibración; $\text{BSS} > 0$ supera la tasa constante base de cartera |
 
@@ -661,13 +661,13 @@ Cada exportación escribe de forma atómica en UTF-8 sin BOM con saltos de líne
 
 | Destino del menú | Extensiones admitidas | Contenido exportado |
 |---|---|---|
-| **Modelo (XML / JSON)** | `.json`, `.xml` | Artefacto completo `<TreeGovModel>` en XML o modelo estructurado en JSON (nodos, reglas, imputaciones, huella y sello de gobernanza) |
-| **Informe de árbol (HTML5)** | `.html` | Informe ejecutivo autónomo en HTML5 sin scripts con visualización vectorial del árbol, Resumen, Ganancias y Matriz de Clasificación Errónea |
-| **Tabla de Ganancias** | `.csv`, `.tsv`, `.html` | Tabla ejecutiva de Ganancias de 9 columnas respetando el ordenamiento actual y el bloqueo de orden de entrenamiento |
-| **Gráficos de Ganancias** | `.png`, `.svg` | Exportación en imagen ráster de alta resolución (PNG) o vectorial (SVG) del panel de 5 gráficos MRM con pie de gobernanza |
-| **Tabla de Riesgo / Estabilidad** | `.csv`, `.tsv`, `.html` | Matriz de Clasificación Errónea y diagnósticos de Estabilidad y Deriva OOS/CV/OOT |
-| **Reglas** | `.sql`, `.py`, `.txt`, `.md` | Reglas gobernadas conforme al formato elegido, `unseen_policy`, cascada de subrogados y Bloque de auditoría de gobernanza |
-| **Resumen** | `.md`, `.html`, `.txt` | Acta completa de modelo MRM en 4 secciones lista para papeles de trabajo de validación |
+| **Modelo (XML/JSON)** | `.json`, `.xml` | Artefacto completo `<TreeGovModel>` en XML o modelo estructurado en JSON (nodos, reglas, imputaciones, huella y sello de gobernanza) |
+| **Árbol (HTML5)** | `.html` | Informe ejecutivo autónomo en HTML5 sin scripts con visualización vectorial del árbol, Resumen, Ganancias y Matriz de Clasificación Errónea |
+| **Tabla de ganancias (CSV/TSV)** | `.csv`, `.tsv`, `.html` | Tabla ejecutiva de Ganancias de 9 columnas respetando el ordenamiento actual y el bloqueo de orden de entrenamiento |
+| **Gráfico de ganancias (PNG/SVG)** | `.png`, `.svg` | Exportación en imagen ráster de alta resolución (PNG) o vectorial (SVG) del panel de 5 gráficos MRM con pie de gobernanza |
+| **Tabla de riesgos** | `.csv`, `.tsv`, `.html` | Matriz de Clasificación Errónea y diagnósticos de Estabilidad y Deriva OOS/CV/OOT |
+| **Reglas (SQL/Python/Decisión)** | `.sql`, `.py`, `.txt`, `.md` | Reglas gobernadas conforme al formato elegido, `unseen_policy`, cascada de subrogados y Bloque de auditoría de gobernanza |
+| **Resumen (Markdown/HTML)** | `.md`, `.html`, `.txt` | Acta completa de modelo MRM en 4 secciones lista para papeles de trabajo de validación |
 
 ---
 
@@ -803,16 +803,16 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 | <img class="tg-icon" src="../treegov/gui/resources/icons/open-project.svg" width="16" height="16" alt=""/> | **Abrir proyecto** | `Ctrl+Shift+O` | Carga un archivo `.tgproj` existente sin reentrenar |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/save-project.svg" width="16" height="16" alt=""/> | **Guardar proyecto** | `Ctrl+S` | Guarda todos los árboles, reglas, imputaciones e historial de auditoría en `.tgproj` |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/save-project.svg" width="16" height="16" alt=""/> | **Guardar proyecto como** | `Ctrl+Shift+S` | Guarda el proyecto activo en una nueva ruta `.tgproj` |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/open-dataset.svg" width="16" height="16" alt=""/> | **Abrir conjunto de datos** | `Ctrl+O` | Carga cualquier conjunto de datos tabular admitido del Grupo 1 |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/open-dataset.svg" width="16" height="16" alt=""/> | **Abrir dataset** | `Ctrl+O` | Carga cualquier conjunto de datos tabular admitido del Grupo 1 |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/new-model.svg" width="16" height="16" alt=""/> | **Nuevo árbol** | `Ctrl+N` | Abre el asistente en 5 pasos para entrenar una nueva pestaña de árbol en el proyecto |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Modelo (XML / JSON)** | — | Exporta el artefacto completo `<TreeGovModel>` en XML o modelo estructurado en JSON |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Informe de árbol (HTML5)** | — | Exporta informe ejecutivo autónomo en HTML5 sin scripts |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Tabla de Ganancias (CSV / TSV / HTML)** | — | Exporta la tabla activa de Ganancias de 9 columnas |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Gráficos de Ganancias (PNG / SVG)** | — | Exporta el panel ejecutivo de 5 gráficos diagnósticos MRM |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Tabla de Riesgo / Estabilidad (CSV / TSV / HTML)** | — | Exporta la Matriz de Clasificación Errónea y diagnósticos OOS/CV/OOT |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Reglas (SQL / Python / MD / TXT)** | — | Exporta reglas productivas gobernadas en el formato seleccionado |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Resumen (MD / HTML / TXT)** | — | Exporta el acta de modelo MRM en 4 secciones |
-| — | **Revertir proyecto** | — | Recarga el último estado guardado en `.tgproj`, descartando cambios pendientes |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Modelo (XML/JSON)** | — | Exporta el artefacto completo `<TreeGovModel>` en XML o modelo estructurado en JSON |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Árbol (HTML5)** | — | Exporta informe ejecutivo autónomo en HTML5 sin scripts |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Tabla de ganancias (CSV/TSV)** | — | Exporta la tabla activa de Ganancias de 9 columnas |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Gráfico de ganancias (PNG/SVG)** | — | Exporta el panel ejecutivo de 5 gráficos diagnósticos MRM |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Tabla de riesgos** | — | Exporta la Matriz de Clasificación Errónea y diagnósticos OOS/CV/OOT |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Reglas (SQL/Python/Decisión)** | — | Exporta reglas productivas gobernadas en el formato seleccionado |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/export.svg" width="16" height="16" alt=""/> | **Exportar > Resumen (Markdown/HTML)** | — | Exporta el acta de modelo MRM en 4 secciones |
+| — | **Revertir a lo guardado** | — | Recarga el último estado guardado en `.tgproj`, descartando cambios pendientes |
 | — | **Cerrar proyecto** | — | Cierra el proyecto activo, ventanas auxiliares y reinicia el espacio de trabajo |
 | — | **Salir** | `Ctrl+Q` | Cierra TreeGov de forma segura |
 
@@ -825,25 +825,25 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 | <img class="tg-icon" src="../treegov/gui/resources/icons/copy-tsv.svg" width="16" height="16" alt=""/> | **Copiar** | `Ctrl+C` | Copia la tabla enfocada como TSV con protección antifórmulas |
 | — | **Copiar imagen del árbol** | `Ctrl+Shift+C` | Renderiza y copia al portapapeles el lienzo activo del árbol como PNG |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/find-node.svg" width="16" height="16" alt=""/> | **Buscar nodo** | `Ctrl+F` | Abre la barra de búsqueda en línea de nodos sobre el lienzo |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/select-terminals.svg" width="16" height="16" alt=""/> | **Seleccionar nodos terminales > Todos** | `Ctrl+Shift+T` | Selecciona todas las hojas terminales del árbol activo |
-| — | **Seleccionar nodos terminales > Por regla** | `Ctrl+Shift+R` | Filtra hojas terminales por PD, tamaño poblacional o clase predicha |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/select-terminals.svg" width="16" height="16" alt=""/> | **Seleccionar nodos terminales > Todos los nodos terminales** | `Ctrl+Shift+T` | Selecciona todas las hojas terminales del árbol activo |
+| — | **Seleccionar nodos terminales > Por regla / Top-N** | `Ctrl+Shift+R` | Filtra hojas terminales por PD, tamaño poblacional o clase predicha |
 | — | **Limpiar selección** | `Esc` | Limpia la selección activa en el lienzo y el Mapa del árbol |
 
 ### Menú 3: Ver
 
 | Icono | Opción de menú | Atajo | Función |
 |---|---|---|---|
-| <img class="tg-icon" src="../treegov/gui/resources/icons/node-both.svg" width="16" height="16" alt=""/> | **Visualización de nodo > Tabla / Gráfico / Ambos** | — | Alterna el diseño de cada tarjeta entre solo tabla, solo gráfico o ambos |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/node-both.svg" width="16" height="16" alt=""/> | **Nodo > Solo tabla / Solo gráfico / Tabla y gráfico** | — | Alterna el diseño de cada tarjeta entre solo tabla, solo gráfico o ambos |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/sample-train.svg" width="16" height="16" alt=""/> | **Muestra > Entrenamiento / Prueba (OOS) / Fuera de tiempo (OOT)** | — | Cambia la cohorte evaluada en todos los paneles (Prueba y OOT activan bloqueo Solo lectura) |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/orient-td.svg" width="16" height="16" alt=""/> | **Orientación > Arriba hacia abajo / Izquierda a derecha / Derecha a izquierda** | — | Cambia la orientación del árbol en el lienzo y en el Mapa del árbol |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/zoom-in.svg" width="16" height="16" alt=""/> | **Zum > Acercar** | `Ctrl++`, `Ctrl+=` | Incrementa el nivel de ampliación del lienzo |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/zoom-out.svg" width="16" height="16" alt=""/> | **Zum > Alejar** | `Ctrl+-` | Reduce el nivel de ampliación del lienzo |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/zoom-fit.svg" width="16" height="16" alt=""/> | **Zum > Ajustar al lienzo** | `Ctrl+0` | Escala el árbol completo al área visible del lienzo |
-| — | **Zum > 100%** | `Ctrl+1` | Restablece el zum exacto al `100%` |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/zoom-in.svg" width="16" height="16" alt=""/> | **Zoom > Acercar** | `Ctrl++`, `Ctrl+=` | Incrementa el nivel de ampliación del lienzo |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/zoom-out.svg" width="16" height="16" alt=""/> | **Zoom > Alejar** | `Ctrl+-` | Reduce el nivel de ampliación del lienzo |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/zoom-fit.svg" width="16" height="16" alt=""/> | **Zoom > Ajustar** | `Ctrl+0` | Escala el árbol completo al área visible del lienzo |
+| — | **Zoom > 100%** | `Ctrl+1` | Restablece el zum exacto al `100%` |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/dock-left.svg" width="16" height="16" alt=""/> | **Paneles > Proyecto y mapa** | `F7` | Muestra u oculta el panel izquierdo de Explorador y Mapa del árbol |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/dock-right.svg" width="16" height="16" alt=""/> | **Paneles > Inspector y HUD** | `F8` | Muestra u oculta el panel derecho de Inspector y HUD de gobernanza |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/dock-right.svg" width="16" height="16" alt=""/> | **Paneles > Inspector y HUD de gobernanza** | `F8` | Muestra u oculta el panel derecho de Inspector y HUD de gobernanza |
 | — | **Paneles > Restablecer diseño** | — | Restaura los tamaños y proporciones predeterminados de los paneles |
-| — | **Formatear vista activa** | — | Configura la vista de Ganancias (Nodos frente a Percentiles y orden de entrenamiento) |
+| — | **Formato de vista activa** | — | Configura la vista de Ganancias (Nodos frente a Percentiles y orden de entrenamiento) |
 | — | **Tema > Claro / Oscuro** | — | Cambia en vivo el tema visual WCAG 2.1 AA en todas las ventanas |
 | — | **Idioma > English / Español** | — | Cambia al instante el idioma de la interfaz en todos los controles |
 
@@ -854,14 +854,14 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 | <img class="tg-icon" src="../treegov/gui/resources/icons/new-model.svg" width="16" height="16" alt=""/> | **Nuevo árbol** | `Ctrl+N` | Crea y entrena una nueva pestaña de árbol mediante el asistente en 5 pasos |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/define-variable.svg" width="16" height="16" alt=""/> | **Definir variable** | `Ctrl+Shift+V` | Abre el editor multivariable de perfiles, niveles de medición e intervalos |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/define-split.svg" width="16" height="16" alt=""/> | **Opciones avanzadas** | `Ctrl+Shift+A` | Abre opciones dinámicas del motor (reglas de parada, parámetros, poda, prob. a priori, costes) |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/train.svg" width="16" height="16" alt=""/> | **Entrenar / Crecer árbol** | `F5` | Lanza el asistente de modelado en 5 pasos sobre el árbol activo |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/evaluate-oos.svg" width="16" height="16" alt=""/> | **Estudio de cribado univariado** | — | Abre la ventana autónoma del Estudio de Cribado Univariado Masivo |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/prune.svg" width="16" height="16" alt=""/> | **Podar árbol** | `Ctrl+Shift+P` | Abre secuencia CCP, poda manual de subárbol, poda automática 1-SE y restauración $T_0$ |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/prune.svg" width="16" height="16" alt=""/> | **Crecer árbol y podar** | — | Ejecuta directamente poda automatizada $m$-SE de Breiman sobre el árbol activo |
-| — | **Crecer árbol un nivel / Eliminar un nivel del árbol** | — | Expande todas las hojas elegibles un nivel o colapsa el nivel más profundo |
-| — | **Crecer rama / Eliminar rama** | — | Induce un subárbol óptimo desde una hoja o colapsa un nodo interno |
-| — | **Seleccionar predictor / Seleccionar subrogado** | — | Elige un predictor alternativo ordenado o promueve un subrogado C&RT |
-| — | **Definir corte manualmente** | — | Define manualmente fronteras continuas, ordinales o nominales |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/train.svg" width="16" height="16" alt=""/> | **Entrenar** | `F5` | Lanza el asistente de modelado en 5 pasos sobre el árbol activo |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/evaluate-oos.svg" width="16" height="16" alt=""/> | **Estudio Univariado (Cribado masivo)** | — | Abre la ventana autónoma del Estudio de Cribado Univariado Masivo |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/prune.svg" width="16" height="16" alt=""/> | **Podar Árbol** | `Ctrl+Shift+P` | Abre secuencia CCP, poda manual de subárbol, poda automática 1-SE y restauración $T_0$ |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/prune.svg" width="16" height="16" alt=""/> | **Crecer Árbol y Podar (1-SE)** | — | Ejecuta directamente poda automatizada $m$-SE de Breiman sobre el árbol activo |
+| — | **Crecer Árbol Un Nivel / Quitar Un Nivel del Árbol** | — | Expande todas las hojas elegibles un nivel o colapsa el nivel más profundo |
+| — | **Crecer Rama / Quitar Rama** | — | Induce un subárbol óptimo desde una hoja o colapsa un nodo interno |
+| — | **Seleccionar Predictor / Seleccionar Subrogado** | — | Elige un predictor alternativo ordenado o promueve un subrogado C&RT |
+| — | **Definir División** | — | Define manualmente fronteras continuas, ordinales o nominales |
 | <img class="tg-icon" src="../treegov/gui/resources/icons/move-one-left.svg" width="16" height="16" alt=""/> <img class="tg-icon" src="../treegov/gui/resources/icons/move-one-right.svg" width="16" height="16" alt=""/> | **Mover nodo a la izquierda / derecha** | — | Reordena visualmente ramas hermanas categóricas o discretizadas (invariante al enrutamiento) |
 
 ### Menú 5: Validación y MRM *(titulado Análisis en modo `RESEARCH`)*
@@ -870,22 +870,22 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 |---|---|---|---|
 | <img class="tg-icon" src="../treegov/gui/resources/icons/evaluate-oos.svg" width="16" height="16" alt=""/> | **Evaluar muestra de prueba (OOS)** | `Ctrl+Shift+E` | Calcula métricas de discriminación y calibración en *holdout* o CV $K$-Fold |
 | — | **Ver validación cruzada (CV)** | — | Muestra resultados por pliegue y agregados de CV $K$-Fold en Validación y Estabilidad |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/load-oot.svg" width="16" height="16" alt=""/> | **Cargar cohorte fuera de tiempo (OOT)** | — | Carga una cohorte temporal del Grupo 1 y calcula desempeño OOT, PSI, CSI y Caída de Gini |
-| — | **Puntuación por lotes** | — | Abre la puntuación atómica por bloques hacia `.csv` o `.parquet` |
-| — | **Comparación Champion-Challenger** | — | Abre la comparación no modal Champion-Challenger ($\Delta = \text{Retador} - \text{Campeón}$) |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/gov-banking.svg" width="16" height="16" alt=""/> | **Pérdida crediticia esperada (IFRS 9 / ECL)** | — | Abre la calculadora ECL IFRS 9 a un periodo (restringida estrictamente al modo `BANKING`) |
-| <img class="tg-icon" src="../treegov/gui/resources/icons/audit-shield.svg" width="16" height="16" alt=""/> | **Ver bitácora de auditoría** | `Ctrl+Shift+M` | Abre la bitácora no modal de 6 columnas de intervenciones manuales |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/load-oot.svg" width="16" height="16" alt=""/> | **Cargar cohorte fuera de tiempo (OOT)** *(`RESEARCH`: Evaluación fuera de tiempo)* | — | Carga una cohorte temporal del Grupo 1 y calcula desempeño OOT, PSI, CSI y Caída de Gini |
+| — | **Puntuación por lotes** *(`RESEARCH`: Predicción por lotes)* | — | Abre la puntuación atómica por bloques hacia `.csv` o `.parquet` |
+| — | **Comparación Campeón-Retador** *(`RESEARCH`: Comparación de modelos)* | — | Abre la comparación no modal Champion-Challenger ($\Delta = \text{Retador} - \text{Campeón}$) |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/gov-banking.svg" width="16" height="16" alt=""/> | **Pérdida Crediticia Esperada (IFRS 9 / ECL)** | — | Abre la calculadora ECL IFRS 9 a un periodo (restringida estrictamente al modo `BANKING`) |
+| <img class="tg-icon" src="../treegov/gui/resources/icons/audit-shield.svg" width="16" height="16" alt=""/> | **Ver bitácora de auditoría** *(`RESEARCH`: Historial de ediciones manuales)* | `Ctrl+Shift+M` | Abre la bitácora no modal de 6 columnas de intervenciones manuales |
 
 ### Menú 6: Ventana
 
 | Opción de menú | Atajo | Función |
 |---|---|---|
-| **Cerrar pestaña activa** | `Ctrl+W` | Cierra la pestaña del árbol activo |
-| **Cerrar otras pestañas** | — | Cierra todas las pestañas abiertas salvo la activa |
-| **Cerrar árboles univariados** | — | Cierra únicamente las pestañas univariadas promovidas conservando los árboles multivariados |
-| **Cerrar todos los árboles** | — | Cierra todas las pestañas conservando la referencia del conjunto de datos cargado |
-| **Siguiente pestaña de árbol** | `Ctrl+Tab` | Activa la siguiente pestaña de árbol en el espacio central |
-| **Pestaña de árbol anterior** | `Ctrl+Shift+Tab` | Activa la pestaña de árbol anterior en el espacio central |
+| **Cerrar esta pestaña** | `Ctrl+W` | Cierra la pestaña del árbol activo |
+| **Cerrar todas menos esta** | — | Cierra todas las pestañas abiertas salvo la activa |
+| **Cerrar solo árboles univariados [U]** | — | Cierra únicamente las pestañas univariadas promovidas conservando los árboles multivariados |
+| **Cerrar todos los árboles del proyecto** | — | Cierra todas las pestañas conservando la referencia del conjunto de datos cargado |
+| **Árbol siguiente** | `Ctrl+Tab` | Activa la siguiente pestaña de árbol en el espacio central |
+| **Árbol anterior** | `Ctrl+Shift+Tab` | Activa la pestaña de árbol anterior en el espacio central |
 | **Restablecer diseño** | — | Restaura tamaños y visibilidad predeterminados de paneles |
 | **`1. <Nombre del árbol>` … `N. <Nombre del árbol>`** | — | Selector dinámico directo de todos los árboles abiertos en el proyecto |
 
@@ -894,8 +894,8 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 | Opción de menú | Atajo | Función |
 |---|---|---|
 | **Manual de usuario** | `Shift+F1` | Abre este visor integrado del Manual de usuario bilingüe sin conexión con búsqueda en vivo, índice lateral y exportación HTML5 portátil al navegador |
-| **Atajos de teclado** | `F1` | Muestra la referencia agrupada de atajos de teclado |
-| **Guía de gobernanza y MRM** | — | Explica los modos `BANKING` y `RESEARCH`, el piso de PD y las reglas de auditoría |
+| **Referencia de atajos de teclado** | `F1` | Muestra la referencia agrupada de atajos de teclado |
+| **Guía de modos de gobernanza** | — | Explica los modos `BANKING` y `RESEARCH`, el piso de PD y las reglas de auditoría |
 | **Guía de colores de nodos** | — | Muestra la leyenda visual de las bandas de riesgo relativo en `BANKING` ($r_0$) y los encabezados neutros en `RESEARCH` |
 | **Referencias académicas y regulatorias** | — | Bibliografía institucional buscable (`26` artículos arbitrados + `4` normas regulatorias) con enlaces clicables |
 | **Acerca de TreeGov** | — | Muestra versión, licencia Apache 2.0, autoría y detalles del repositorio |
@@ -910,7 +910,7 @@ Cada opción y atajo enumerado a continuación corresponde exactamente al regist
 | `Alt+4` | Cambiar a la subvista **Reglas** |
 | `Alt+5` | Cambiar a la subvista **Visor de Datos** |
 | `F6` | Rotar el foco de teclado entre Explorador de proyecto, Espacio central, Inspector HUD y Barra de menús |
-| `F7` / `F8` | Mostrar u ocultar Panel izquierdo (Proyecto y mapa) / Panel derecho (Inspector y HUD) |
+| `F7` / `F8` | Mostrar u ocultar Panel izquierdo (Proyecto y mapa) / Panel derecho (Inspector y HUD de gobernanza) |
 | `F2` | Renombrar en línea el árbol resaltado dentro del Explorador de proyecto |
 
 ---
@@ -1154,7 +1154,7 @@ Cada fórmula estadística, rutina numérica, diagnóstico de validación y cont
 2. **Biggs, D., de Ville, B., & Suen, E. (1991).** *A Method of Choosing Multiway Partitions for Classification and Decision Trees*. Journal of Applied Statistics 18(1), 49–62. [doi:10.1080/02664769100000005](https://doi.org/10.1080/02664769100000005)
 3. **Brown, M. B., & Forsythe, A. B. (1974).** *Robust Tests for the Equality of Variances*. Journal of the American Statistical Association 69(346), 364–367. [doi:10.1080/01621459.1974.10482955](https://doi.org/10.1080/01621459.1974.10482955)
 4. **Cochran, W. G. (1954).** *Some Methods for Strengthening the Common Chi-2 Tests*. Biometrics 10(4), 417–451. [doi:10.2307/3001616](https://doi.org/10.2307/3001616)
-5. **Fisher, R. A. (1925).** *Statistical Methods for Research Workers*. Oliver & Boyd, Edinburgh. [doi:10.1007/978-1-4612-4380-9_6](https://doi.org/10.1007/978-1-4612-4380-9_6)
+5. **Fisher, R. A. (1925).** *Statistical Methods for Research Workers*. Oliver & Boyd, Edinburgh (reimpresión de Springer de 1992 en *Breakthroughs in Statistics*, vol. II). [doi:10.1007/978-1-4612-4380-9_6](https://doi.org/10.1007/978-1-4612-4380-9_6)
 6. **Kass, G. V. (1980).** *An Exploratory Technique for Investigating Large Quantities of Categorical Data*. Journal of the Royal Statistical Society C (Applied Statistics) 29(2), 119–127. [doi:10.2307/2986296](https://doi.org/10.2307/2986296)
 7. **Levene, H. (1960).** *Robust tests for equality of variances*. In *Contributions to Probability and Statistics*, Stanford University Press, 278–292. [Stanford University Press](https://www.sup.org/books/title/?id=2716)
 8. **Loh, W.-Y., & Shih, Y.-S. (1997).** *Split Selection Methods for Classification Trees*. Statistica Sinica 7(4), 815–840. [Statistica Sinica](https://www.statistica.sinica.edu.tw/old/v7n4/loh7412.htm)

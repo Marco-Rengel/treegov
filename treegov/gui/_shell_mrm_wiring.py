@@ -735,7 +735,7 @@ def open_manual_override_dialog(
     existing = getattr(shell, "_open_manual_override_dialog", None)
     if isinstance(existing, ManualOverrideDialog) and existing.isVisible():
         try:
-            existing.set_override_rows(coord.get_override_rows(tid))
+            existing.set_tree_context(tid)
         except (KeyError, ValueError, RuntimeError):
             pass
         existing.show()

@@ -1776,8 +1776,8 @@ def test_dec64_research_terminology_parity_and_export_labels(
             modal=False,
         )
         assert isinstance(exp_res, UnivariateExportDialog)
-        assert exp_res._chk_pd.text() == "Raw Leaf Probability (prefix p)"
-        assert exp_res._chk_logit_pd.text() == "Logit — ln(p / (1 - p)) (prefix logit)"
+        assert exp_res._chk_pd.text() == "Raw Leaf Probability (prefix pd)"
+        assert exp_res._chk_logit_pd.text() == "Logit — ln(p / (1 - p)) (prefix logit_pd)"
         exp_res.close()
 
         # Run in BANKING and verify governed PD label

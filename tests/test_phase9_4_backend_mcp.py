@@ -486,11 +486,13 @@ def test_define_split_continuous_hand_verified_oracle_crt(tmp_path: Path) -> Non
             "w": [1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 2.0, 1.0],
         }
     )
-    # Left (x <= 4): 4 rows, w=[1,1,2,1], w_bad=4, w_good=1, W=5
-    # Right (x > 4): 4 rows, w=[1,1,2,1], w_bad=1, w_good=4, W=5
+    # Left (x <= 4): 4 rows, w=[1,1,2,1], w_bad=4, w_good=1, W=5, n_eff=25/7
+    # Right (x > 4): 4 rows, w=[1,1,2,1], w_bad=1, w_good=4, W=5, n_eff=25/7
     # Total W=10, w_bad=5, w_good=5 -> I_parent = 0.5
     # I_left = 1 - 0.8^2 - 0.2^2 = 0.32; I_right = 0.32; dI = 0.5 - 0.32 = 0.18
-    # Jeffreys PD left: (4 + 0.5) / (5 + 1) = 0.75; right: (1 + 0.5) / (5 + 1) = 0.25
+    # Normative DEC-91/AUD-13 Kish n_eff Jeffreys PD:
+    #   left:  (25/7 * 4/5 + 0.5) / (25/7 + 1) = 47/64 = 0.734375
+    #   right: (25/7 * 1/5 + 0.5) / (25/7 + 1) = 17/64 = 0.265625
     s = _trained_session(
         tmp_path, "CRT", max_depth=1, min_child_size=2, df=df,
         spec={"x": PredictorType.CONTINUOUS}, weighted=True,
@@ -513,10 +515,10 @@ def test_define_split_continuous_hand_verified_oracle_crt(tmp_path: Path) -> Non
     assert left.n == 4 and right.n == 4
     assert left.w_events == (4.0, 1.0)
     assert right.w_events == (1.0, 4.0)
-    assert math.isclose(left.pd_jeffreys[0], 0.75, rel_tol=1e-9)
-    assert math.isclose(right.pd_jeffreys[0], 0.25, rel_tol=1e-9)
+    assert math.isclose(left.pd_jeffreys[0], 47.0 / 64.0, rel_tol=1e-9)
+    assert math.isclose(right.pd_jeffreys[0], 17.0 / 64.0, rel_tol=1e-9)
     assert left.predicted_class_index == 0  # target_class ("Bad")
-    assert right.predicted_class_index == 0  # 0.25*5=1.25 > 0.75*1=0.75
+    assert right.predicted_class_index == 0  # 0.265625*5 > 0.734375*1
 
 
 def test_define_split_ordinal_and_nominal_valid_and_invalid(tmp_path: Path) -> None:
@@ -624,10 +626,11 @@ def test_edit_undo_redo_round_trip_and_invalidation(tmp_path: Path) -> None:
     assert s.state.manual_overrides[-1][2] == "redo_override"
     assert len(s.state.manual_overrides) == 3
 
-    # Intervene_node compatibility
-    s.intervene_node(0, "revert_override")
+    # Intervene_node compatibility (BANKING strict audit requires category + >=10 non-ws reason)
+    audit_payload = {"category": CAT, "reason": REASON}
+    s.intervene_node(0, "revert_override", payload=audit_payload)
     assert s.active_tree.nodes == t0.nodes  # type: ignore[union-attr]
-    s.intervene_node(0, "redo_override")
+    s.intervene_node(0, "redo_override", payload=audit_payload)
     assert s.active_tree.nodes == t1.nodes  # type: ignore[union-attr]
 
     # New edit clears redo
@@ -706,9 +709,10 @@ def test_mcp_tools_validation_matrix_and_receipts(tmp_path: Path, monkeypatch: p
     with pytest.raises(ValueError, match="threshold"):
         mcp_server.reorder_node_children(1, "right", CAT, REASON)
 
-    # Undo & redo via intervene_node
-    mcp_server.intervene_node(0, "revert_override")
-    mcp_server.intervene_node(0, "redo_override")
+    # Undo & redo via intervene_node (BANKING strict audit requires category + >=10 non-ws reason)
+    audit_payload = {"category": CAT, "reason": REASON}
+    mcp_server.intervene_node(0, "revert_override", payload=audit_payload)
+    mcp_server.intervene_node(0, "redo_override", payload=audit_payload)
     assert len(s.state.manual_overrides) == 4
 
 

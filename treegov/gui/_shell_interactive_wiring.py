@@ -157,7 +157,7 @@ def refresh_after_edit(shell: Any, tree_id: str | None = None) -> None:
     sync_interactive_actions(shell)
 
     open_dlg = getattr(shell, "_open_manual_override_dialog", None)
-    if isinstance(open_dlg, ManualOverrideDialog):
+    if isinstance(open_dlg, ManualOverrideDialog) and open_dlg._tree_id == tid:
         try:
             open_dlg.set_override_rows(coord.get_override_rows(tid))
         except (KeyError, ValueError, RuntimeError):
@@ -196,14 +196,15 @@ def push_structural_edit(
     except (KeyError, RuntimeError) as exc:
         shell._show_status_message(str(exc))
         return False
+    stack = shell._stack_for_tree(tid) if hasattr(shell, "_stack_for_tree") else shell.undo_stack
     if was_pruned:
-        shell.undo_stack.clear(); shell._show_status_message(tr("iedit_msg_ccp_committed"))
+        stack.clear(); shell._show_status_message(tr("iedit_msg_ccp_committed"))
     cmd = _StructuralEditCommand(
         coord, tid, action, node_id, category, reason, params,
         on_applied=lambda: refresh_after_edit(shell, tid),
         label=label or action, already_applied=True,
     )
-    shell.undo_stack.push(cmd)
+    stack.push(cmd)
     return True
 
 

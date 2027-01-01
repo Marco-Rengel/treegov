@@ -11,7 +11,7 @@ underscore) are internal and may change without notice.
 
 - `from treegov import Session, FlowState, PredictorType, TargetType, __version__` —
   top-level canonical package (`treegov/__init__.py`) installing the white-box
-  `import_guard` automatically on import and owning `__version__ = "1.0.0rc14"`.
+  `import_guard` automatically on import and owning `__version__ = "1.0.0rc15"`.
 - Subpackages:
   - `treegov.core` — pure white-box analytical layer (`30` modules (`31` `.py` files including `__init__.py`), `0` Qt imports).
   - `treegov.gui` — PySide6 Desktop Workbench (`53` live modules + `__main__.py`, `0` analytical math).
@@ -794,7 +794,7 @@ Headless `.tgproj` reproducible project manifest and full tree persistence (`0` 
   `install_import_guard()` (white-box guardrail) before importing
   `treegov.mcp.server`; requires the `[mcp]` extra.
 
-> **Stability (Phase 5.0.b, 01/11/2026; updated through `DEC-82..91` & `v1.0.0rc13`, 30/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `treegov.mcp.tools.TOOLS` (registry of **45** frozen `ToolDescriptor` entries), `treegov.mcp.tools.validate_registry_sync`, `treegov.mcp.dto._jsonable` (JSON-native converter, Invariant I-3), `treegov.mcp.server.app` (FastMCP stdio server), and `treegov.mcp.entrypoint.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install --pre "treegov[mcp]"`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
+> **Stability (Phase 5.0.b, 01/11/2026; updated through `DEC-82..93` & `v1.0.0rc15`, 31/12/2026).** The MCP adapter is a stable 1.x public API. The public surface is: `treegov.mcp.tools.TOOLS` (registry of **45** frozen `ToolDescriptor` entries), `treegov.mcp.tools.validate_registry_sync`, `treegov.mcp.dto._jsonable` (JSON-native converter, Invariant I-3), `treegov.mcp.server.app` (FastMCP stdio server), and `treegov.mcp.entrypoint.main` (console script `treegov-mcp`). The SDK dependency is optional (`pip install --pre "treegov[mcp]"`, pin `mcp>=1.0.0,<2.0.0`). The `_jsonable` name keeps its underscore prefix per the stability rule above (internal helper), but its contract is public and covered by tests.
 
 ## treegov.gui.view_models & treegov.gui.session_coordinator (Phase 8.0 — Waves 1–4 & Phases 9.1–9.4, Decoupled UI Boundary)
 
@@ -811,7 +811,7 @@ Internal presentation-layer boundary introduced in Phase 8.0 — Wave 1 (29/11/2
 Internal presentation-layer modules implementing the v2 GUI architecture across Phase 8.0 (`§34`–`§37`), Phase 9.1 (`§38`, `DEC-52..55`), Phase 9.2 (`§39`, `DEC-56..65`), Phase 9.3 (`§40`, `DEC-66..72`), and Phase 9.4 (`§41`, `DEC-73..81`; **`53` live modules** total in `treegov/gui/`). Strict per-file L0–L4 AST isolation (`tests/test_packaging.py::test_treegov_gui_strict_l0_l4_isolation` and `tests/test_gui_smoke.py`): zero `numpy`/`pandas`/`scipy` imports outside coordinator/mapper boundaries, zero production `assert` statements, zero inline hex colors outside `PALETTES`, and `treegov.core` imports restricted exclusively to `treegov/gui/__init__.py` (`import_guard`), `treegov/gui/app.py` (`log_config`), and `treegov/gui/session_coordinator.py` (`session_state`, `tree_builder`):
 
 - **Layer L0 — Bootstrap, Visual System, Duotone Iconography (`47` SVGs) & Official Brand Identity (`resources/brand/`), Tri-State i18n, and Clipboard (`6` modules):**
-  - `treegov.gui.__init__` — package version (`1.0.0rc14`) and automatic white-box `import_guard` installation.
+  - `treegov.gui.__init__` — package version (`1.0.0rc15`) and automatic white-box `import_guard` installation.
   - `treegov.gui.app` — QApplication bootstrap, global brand icon (`load_brand_icon`), `treegov.gui` excepthook, CI auto-quit, and default launch of `WorkbenchShell`.
   - `treegov.gui.theme` — exposes `SEMANTIC_TOKENS_V2` (WCAG 2.1 AA semantic tokens across `"light"` and `"dark"` in `PALETTES`, plus vector checkmark/radio/spinbox SVG token substitution), pure-Python contrast helpers `relative_luminance` and `contrast_ratio`, plus `available_themes()`, `render_stylesheet()`, `apply_theme()`, and `apply_palette()`.
   - `treegov.gui.icons` (`DEC-48`, `DEC-65`, `DEC-81`) — exposes `ALL_ICON_NAMES` (**`47`** exact duotone / semantic SVGs under `treegov/gui/resources/icons/`, verified by `test_svg_icons_inventory_47`), `BRAND_DIR` (`treegov/gui/resources/brand/`: tokenized 7-hollow-node `treegov_mark.svg`, official transparent Light/Dark lockups `treegov_logo.png` / `treegov_logo_dark.png`, and vector widget SVGs), HiDPI cached `load_icon(...) -> QIcon`, theme-aware brand helpers `load_brand_icon(theme="light") -> QIcon` and `load_brand_pixmap(...) -> QPixmap`, plus `clear_icon_cache()` and `icon_cache_size()`.
@@ -834,18 +834,18 @@ Internal presentation-layer modules implementing the v2 GUI architecture across 
 
 ---
 
-Nota (Fase 2.1.b, 03/11/2026): dos cambios en la capa de
-presentación, sin alterar la API pública del backend. (a) El paquete
-`treegov.gui` instala el guardrail de imports de
-`treegov.core.import_guard` en su `__init__` (idempotente; bloquea
-sklearn/statsmodels/xgboost/lightgbm/catboost también en procesos
-GUI). (b) Nuevo helper interno
+Note (Presentation Layer — `treegov.gui`): two presentation-layer
+internal mechanisms operate without altering the public backend API.
+(a) The `treegov.gui` package installs the `treegov.core.import_guard`
+guardrail idempotently on `__init__` (blocking `sklearn`, `statsmodels`,
+`xgboost`, `lightgbm`, `catboost`, and other black-box roots in GUI
+processes as well). (b) The internal helper
 `treegov.gui.icons.load_icon(name: str, theme: str = "light") -> QIcon`
-que carga SVG de Bootstrap Icons v1.11.3 (MIT) desde
-`treegov/gui/resources/icons/`. Sustituye los iconos
-`QStyle.StandardPixmap` en toolbar y wizard. Ninguno de los dos es
-parte de la API pública del backend; se documentan aquí por
-completitud de la capa de presentación.
+loads all 47 original Apache-2.0 duotone SVG icons authored specifically
+for TreeGov from `treegov/gui/resources/icons/` (zero third-party
+icon-pack dependency), replacing `QStyle.StandardPixmap` icons across
+toolbars and dialogs. Neither helper is part of the public backend API;
+both are documented here for presentation-layer completeness.
 
 ## Cross-reference — design decisions
 
@@ -879,28 +879,26 @@ In particular:
 > 16/16 `CRIT` + `MEN-05` closed), **Phase 8.0 Completed (Waves 1–4)**,
 > **Phase 9.1 Completed (`DEC-52..55`)**, **Phase 9.2 Completed (`DEC-56..65`)**,
 > **Phase 9.3 Completed (`DEC-66..72`)**, **Phase 9.4 Completed (`DEC-73..81`)**,
-> **Amendment `DEC-82` (27/12/2026)**, **Amendment `DEC-83` (28/12/2026,
-> large-scale 30k–595k hardening)**, **Amendment `DEC-84` (28/12/2026,
-> canonical `treegov/` package namespace & console scripts `treegov` /
-> `treegov-gui` / `treegov-mcp`)**, and **Pre-v1.0.0 Audit Remediation
-> (`DEC-91`, `v1.0.0rc13`, 30/12/2026)**:
-> `treegov/core/_session_structure.py` (`30` modules (`31` `.py` files including `__init__.py`), `0` Qt),
+> **Amendment `DEC-82..93` (through 31/12/2026, `v1.0.0rc15`)**:
+> `treegov/core/_session_structure.py` (`30` modules / `31` `.py` files including `__init__.py`, `0` Qt),
 > `Session.reset_session()`, `TreeBuilder` `prepare`/`grow_from` seam and
 > `max_depth=0`, `ORDINAL` mode imputation, `.tgproj` full tree persistence
-> and non-destructive live cache rehydration, canonical `<base_fp>-iN` overrides,
-> reversible snapshot undo/redo, exact per-node `Testing`/`OOT` breakdowns,
-> real desktop XML/JSON model export wiring, arbitrary non-null 2-class binary
-> targets, configurable `unseen_policy` on OOS/CV/OOT, `low_memory=False` +
-> categorical normalization, `session_supported_target_types`, explicit
-> `challenger - champion` deltas, **`45` MCP tools** (`4` core `treegov/mcp/`
-> modules + `entrypoint.py` + `__main__.py`, `45 == 45`, compact `SessionState`
-> payloads, `StrictInt`, trained-model guards, 100% English), **`29` frozen
-> DTOs** in `treegov.gui.view_models`, **`53` live `treegov/gui/` modules** +
-> `__main__.py` (`workbench_shell.py = 540 L`, `_shell_workspace.py = 447 L`,
-> `_shell_menus.py = 543 L`), **`47` exact duotone SVGs** + official
-> transparent Light/Dark brand lockups & GitHub banners, **`EN=1,668 ==
-> ES=1,668`** parity (`0` duplicates), and release candidate **`1.0.0rc14`**
-> without breaking 1.x analytical compatibility.
+> with streaming SHA-256 verification and non-destructive live cache rehydration,
+> canonical `<base_fp>-iN` overrides, reversible snapshot undo/redo, exact
+> per-node `Testing`/`OOT` breakdowns, real desktop XML/JSON model export wiring,
+> arbitrary non-null 2-class binary targets, configurable `unseen_policy` on
+> OOS/CV/OOT, `low_memory=False` + categorical normalization,
+> `session_supported_target_types`, explicit `challenger - champion` deltas,
+> **`45` MCP tools** (`4` core `treegov/mcp/` modules + `entrypoint.py` +
+> `__main__.py`, `45 == 45`, compact `SessionState` payloads, `StrictInt`,
+> `challenger_params` allowlist, lone UTF-16 surrogate rejection, trained-model
+> guards, 100% English), **`29` frozen DTOs** in `treegov.gui.view_models`,
+> **`53` live `treegov/gui/` modules** + `__main__.py`
+> (`workbench_shell.py <= 550 L`, `_shell_workspace.py <= 500 L`,
+> `_shell_menus.py <= 545 L`), **`47` original Apache-2.0 duotone SVGs** +
+> official transparent Light/Dark brand lockups & GitHub banners,
+> **`EN=1,668 == ES=1,668`** parity (`0` duplicates), and release candidate
+> **`1.0.0rc15`** without breaking 1.x analytical compatibility.
 
 *Generated against the actual `__all__` of each module (verified at Phase
 2.1 and maintained through Phase 9.4). `log_config` and `import_guard` declare no

@@ -9,9 +9,12 @@ Architectural contract (docs/8.0.d §6, DEC-28, DEC-35, MAY-04):
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -220,8 +223,17 @@ def wire_v2_panels(shell: Any) -> None:
             shell._show_status_message(str(exc))
 
     def _on_data_page(offset: int, limit: int) -> None:
-        try: coord.get_data_page(offset=offset, limit=limit)
-        except (KeyError, ValueError, RuntimeError) as exc: shell._show_status_message(str(exc))
+        try:
+            nids = ws.data_viewer.current_node_ids()
+            sample = ws.data_viewer.current_sample()
+            coord.get_data_page(
+                node_ids=nids if nids else None,
+                sample=sample,  # type: ignore[arg-type]
+                offset=offset,
+                limit=limit,
+            )
+        except (KeyError, ValueError, RuntimeError) as exc:
+            shell._show_status_message(str(exc))
 
     def _on_rules_opts(opts: Mapping[str, object]) -> None:
         try:
@@ -350,17 +362,25 @@ def apply_wizard_spec(
     spec: Mapping[str, object],
     *,
     interactive: bool = False,
-) -> None:
+) -> bool:
     """Run wizard pipeline, evaluate OOS or K-fold CV (skipped when scheme='none'), and refresh."""
     coord = shell.coordinator
     try:
         scheme = str(spec.get("scheme", "holdout")).strip().lower()
         snap = coord.run_wizard_pipeline(tree_id, spec)
+        if hasattr(shell, "_stack_for_tree"):
+            shell._stack_for_tree(tree_id).clear()
         if scheme in ("holdout", "cv"):
             try:
                 coord.evaluate_oos(tree_id)
-            except (KeyError, ValueError, RuntimeError):
-                pass
+            except (KeyError, ValueError, RuntimeError) as exc:
+                logger.warning(
+                    "[shell_wiring] evaluate_oos failed after wizard train (tree_id=%s): %s",
+                    tree_id,
+                    exc,
+                    exc_info=True,
+                )
+                shell._show_status_message(f"OOS evaluation warning: {exc}")
         elif scheme == "none" and coord.active_sample == "Testing":
             coord.set_active_sample("Training")
         shell._governance_active = True
@@ -368,6 +388,7 @@ def apply_wizard_spec(
             shell._mode = snap.stamp.governance_mode
         shell._sync_from_coordinator()
         refresh_all_panels(shell, tree_id)
+        return True
     except (KeyError, ValueError, RuntimeError, TypeError) as exc:
         shell._show_status_message(str(exc))
         if interactive:
@@ -376,6 +397,7 @@ def apply_wizard_spec(
                 tr("wizard_train_error_title"),
                 tr("wizard_train_error_body").format(error=str(exc)),
             )
+        return False
 
 
 def show_cv_results(shell: Any) -> None:
@@ -543,9 +565,7 @@ def open_select_terminal_rule_dialog(shell: Any) -> tuple[int, ...]:
     )
     if dlg.exec() != QDialog.DialogCode.Accepted: return ()
     matched = dlg.matching_node_ids()
-    tc.selection.clear_selection()
-    for idx, nid in enumerate(matched):
-        tc.selection.select_single(nid) if idx == 0 else tc.selection.toggle_node(nid)
+    tc.selection.set_selection(matched)
     if matched: tc.center_on_node(matched[0])
     shell._workspace.select_subtab(0)
     return matched
@@ -605,7 +625,7 @@ def open_advanced_options_dialog(shell: Any) -> bool:
             return False
     updated = {**cfg, **dlg.all_params()}
     if updated.get("target") and updated.get("predictors"):
-        apply_wizard_spec(shell, tid, updated)
+        return apply_wizard_spec(shell, tid, updated)
     return True
 
 

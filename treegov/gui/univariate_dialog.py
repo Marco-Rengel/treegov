@@ -2564,7 +2564,7 @@ class UnivariateDialog(QMainWindow):
         self._update_candidate_counter()
 
     def _stop_screening_worker(self, timeout_ms: int = 5000) -> None:
-        """Cooperatively cancel and join any active background QThread (DEC-63)."""
+        """Cooperatively cancel and join any active background QThread (DEC-63, DEC-93C)."""
         if self._cancel_event is not None:
             self._cancel_event.set()
         thread = self._worker_thread
@@ -2572,8 +2572,11 @@ class UnivariateDialog(QMainWindow):
             try:
                 if thread.isRunning():
                     thread.quit()
-                thread.wait(timeout_ms)
-                thread.deleteLater()
+                if thread.wait(timeout_ms):
+                    thread.deleteLater()
+                else:
+                    thread.setParent(None)
+                    thread.finished.connect(thread.deleteLater)
             except RuntimeError:
                 pass
         self._worker_thread = None

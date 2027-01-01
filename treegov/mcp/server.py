@@ -438,6 +438,11 @@ def fix_spec(
     """Fix target, class labels, predictors, weights, population, costs, and priors."""
     if not isinstance(class_labels, Mapping):
         raise ValueError("[mcp] class_labels must be a dictionary")
+    for k_raw, v_raw in class_labels.items():
+        if isinstance(k_raw, str):
+            _reject_lone_surrogates(k_raw, "class_labels key")
+        if isinstance(v_raw, str):
+            _reject_lone_surrogates(v_raw, f"class_labels[{k_raw!r}]")
     if population_ok_values is not None and len(population_ok_values) == 0:
         raise ValueError(
             "[mcp] population_ok_values cannot be an empty list"
@@ -1003,12 +1008,22 @@ def intervene_node(
     payload: dict | None = None,
     strict_audit: bool = False,
 ) -> dict:
-    """Manual intervention on a node (supported actions: 'prune_branch', 'revert_override', 'redo_override')."""
+    """Manual intervention on a node (supported actions: 'prune_branch', 'revert_override', 'redo_override').
+
+    In BANKING mode, strict audit validation (category 1..64 non-empty trimmed
+    chars and reason >= 10 non-whitespace chars) is always enforced regardless
+    of ``strict_audit``.
+    """
     node_id = _validate_int("node_id", node_id, min_val=0)
     if not isinstance(strict_audit, bool):
         raise ValueError(
             f"[mcp] strict_audit must be a boolean (received: {strict_audit!r})"
         )
+    if isinstance(payload, Mapping):
+        for field in ("category", "reason", "justification"):
+            val = payload.get(field)
+            if isinstance(val, str):
+                _reject_lone_surrogates(val, f"payload.{field}")
     with _session_lock:
         return _sanitize_session_state(
             _get_session().intervene_node(
@@ -1263,6 +1278,31 @@ def compare_champion_challenger(
     better calibration for Challenger).
     """
     n_groups = _validate_int("n_groups", n_groups, min_val=3, max_val=100)
+    if challenger_params is not None:
+        if not isinstance(challenger_params, Mapping):
+            raise ValueError(
+                "[mcp] challenger_params must be a dictionary or None"
+            )
+        allowed_challenger_keys = frozenset(
+            {
+                "target_type",
+                "max_depth",
+                "min_parent_size",
+                "min_child_size",
+                "min_child_weight",
+                "pd_floor",
+                "apply_jeffreys",
+                "engine_params",
+            }
+        )
+        unknown_keys = sorted(
+            str(k) for k in challenger_params if k not in allowed_challenger_keys
+        )
+        if unknown_keys:
+            raise ValueError(
+                f"[mcp] unknown challenger_params key(s): {unknown_keys!r} "
+                f"(allowed: {sorted(allowed_challenger_keys)!r})"
+            )
     resolved = _resolve_tabular_path(evaluation_csv, must_exist=True)
     with _session_lock:
         return _jsonable(
@@ -1297,6 +1337,12 @@ def calculate_ecl(
         session = _get_session()
         if session.active_tree is None:
             raise ValueError("[mcp] calculate_ecl requires a trained model")
+        if len(session.active_tree.class_labels) != 2:
+            raise ValueError(
+                "[mcp] ECL_REQUIRES_BINARY: IFRS 9 ECL calculation is "
+                f"restricted to binary (K=2) models "
+                f"(current K={len(session.active_tree.class_labels)})"
+            )
         params = session._last_train_params
         mode = (
             "CUSTOM"
@@ -1828,6 +1874,14 @@ def get_univariate_rules_bundle(
 # --- Phase 9.4 Interactive Tree Growth & Node-Level Editing (DEC-76) ---
 
 
+def _reject_lone_surrogates(value: str, field_name: str) -> None:
+    """Reject lone UTF-16 surrogates (U+D800..U+DFFF) at the MCP input boundary."""
+    if any(0xD800 <= ord(ch) <= 0xDFFF for ch in value):
+        raise ValueError(
+            f"[mcp] {field_name} contains an invalid lone UTF-16 surrogate code point"
+        )
+
+
 def _validate_mcp_audit_strings(category: Any, reason: Any) -> tuple[str, str]:
     """Validate required category and reason audit strings at the MCP boundary."""
     if not isinstance(category, str) or not (1 <= len(category.strip()) <= 64):
@@ -1838,6 +1892,8 @@ def _validate_mcp_audit_strings(category: Any, reason: Any) -> tuple[str, str]:
         raise ValueError(
             f"[mcp] reason must be a string (<= 1000 chars, received: {type(reason).__name__})"
         )
+    _reject_lone_surrogates(category, "category")
+    _reject_lone_surrogates(reason, "reason")
     return category, reason
 
 

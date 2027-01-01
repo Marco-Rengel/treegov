@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.0.0rc14-0D47A1?style=flat-square" alt="Version v1.0.0rc14">
+  <img src="https://img.shields.io/badge/Version-v1.0.0rc15-0D47A1?style=flat-square" alt="Version v1.0.0rc15">
   <a href="https://github.com/Marco-Rengel/treegov/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2E7D32?style=flat-square" alt="License Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Tests-1%2C029%2F1%2C029%20passing-2E7D32?style=flat-square" alt="Tests 1,029/1,029 passing">
+  <img src="https://img.shields.io/badge/Tests-1%2C073%2F1%2C073%20passing-2E7D32?style=flat-square" alt="Tests 1,073/1,073 passing">
   <img src="https://img.shields.io/badge/MCP-45%20tools-1565C0?style=flat-square" alt="MCP 45 tools">
   <img src="https://img.shields.io/badge/Architecture-Clean--Room%20White--Box-37474F?style=flat-square" alt="Architecture Clean-Room White-Box">
 </p>
@@ -71,7 +71,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc14 (release candidate)<br/>🧪 4 white-box engines · 1,029/1,029 tests · 45 MCP tools · Bilingual EN/ES Manual<br/>📅 Dec 30, 2026"]
+    ARQ --> ST["<b>📊 Current status</b><br/>✅ Phases 0 → 9.4 Completed<br/>📦 v1.0.0rc15 (release candidate)<br/>🧪 4 white-box engines · 1,073/1,073 tests · 45 MCP tools · Bilingual EN/ES Manual<br/>📅 Dec 31, 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -96,7 +96,7 @@ Every stage of the modeling lifecycle produces deterministic, verifiable evidenc
 - **The code & formulas:** every split criterion, variance estimator, p-value adjustment, and calibration metric is written explicitly in Python and cited to its primary peer-reviewed publication.
 - **The methodological decisions:** numerical defaults, statistical conventions, and methodological trade-offs are documented transparently in [docs/design_decisions.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/design_decisions.md).
 - **The model fingerprint:** every trained or manually edited tree carries an immutable SHA-256 configuration fingerprint (updated deterministically on every manual override) and a cryptographically stamped governance mode.
-- **The empirical evidence:** transactional audit logging records every modeling action, backed by **`1,029` automated verification tests** across **`53` suites** anchored to hand-verified mathematical oracles and **`6` public UCI datasets**.
+- **The empirical evidence:** transactional audit logging records every modeling action, backed by **`1,073` automated verification tests** across **`56` suites** anchored to hand-verified mathematical oracles and **`6` public UCI datasets**.
 
 ### Why TreeGov?
 
@@ -133,7 +133,7 @@ Every stage of the modeling lifecycle produces deterministic, verifiable evidenc
 
 | Capability | Academic reference | Regulatory anchor | Key analytical characteristics |
 |---|---|---|---|
-| **CHAID (Classic & Exhaustive)** | Kass (1980 §3.4); Biggs, de Ville & Suen (1991); Cochran (1954); Agresti (2013); Chan, Golub & LeVeque (1983) | — | Pearson $\chi^2$ and Likelihood Ratio $G^2$ tests, iterative category merging with optional compound-group re-splitting, configurable overflow-free log-space Bonferroni adjustment (with MRM warning when disabled), Exhaustive binary merging with Cochran-eligible selection, minimum parent and child node size controls, multiclass support ($K \ge 2$), 10-quantile continuous binning $(a, b]$, and custom intervals (up to 100 cuts) |
+| **CHAID (Classic & Exhaustive)** | Kass (1980 §3.4); Biggs, de Ville & Suen (1991); Cochran (1954); Agresti (2013); Chan, Golub & LeVeque (1983) | — | Pearson $\chi^2$ and Likelihood Ratio $G^2$ tests, iterative category merging with optional compound-group re-splitting, configurable overflow-free log-space Bonferroni adjustment (with MRM warning when disabled), Exhaustive binary merging with Cochran-eligible selection, minimum parent and child node size controls, multiclass support ($K \ge 2$), 10-quantile continuous binning $(a, b]$, and custom intervals (`2`–`100` bins / up to `99` cuts) |
 | **C&RT** | Breiman et al. (1984 §4.3.2–§4.3.3, §4.4, §5.3); Chan, Golub & LeVeque (1983) | — | Numerically stable **Gini**, **Twoing**, and **Ordered Twoing** (honoring natural ascending class order) criteria, generalized Gini and prior-weighted growth, persistent surrogate splits with scale-invariant **weighted surrogate agreement $\lambda_w$**, minimum parent and child size controls, and multiclass support ($K \ge 2$) |
 | **QUEST** | Loh & Shih (1997); Breiman et al. (1984 §4.4); Kish (1965); Press et al. (2007) | — | Unbiased Stage-1 predictor selection (ANOVA $F$, Brown-Forsythe, Levene, Pearson $\chi^2$), Kish scale-invariant reliability-weighted variance, Citardauq stable quadratic roots with cost- and prior-sensitive QDA log-odds shift ($K = 2$), and hybrid prior/cost-aware Gini sweep for multiclass targets ($K > 2$) |
 | **Active Costs, Class Priors & Altered Priors** | Breiman et al. (1984 §4.4) | SR 11-7 | Active $K \times K$ misclassification cost matrix, class priors (training empirical, equal, or user-defined vector), and altered priors governing tree growth, pruning, and Bayes minimum-expected-cost terminal assignment while **strictly preserving calibrated leaf PD estimates** and the Basel PD floor; sealed into the SHA-256 fingerprint |
@@ -233,10 +233,10 @@ TreeGov/
 │   └── mcp/                     # Optional local MCP adapter (45 analytical tools, zero GUI coupling)
 │       └── entrypoint.py        # MCP server entry point (treegov-mcp)
 ├── docs/                        # User Manual (EN/ES), methodology, API reference, governance decisions & security audit
-├── tests/                       # 53 verification suites (1,029/1,029 passing, hand-verified oracles, 1M benchmark)
+├── tests/                       # 56 verification suites (1,073/1,073 passing, hand-verified oracles, 1M benchmark)
 ├── scripts/                     # Public UCI dataset download & reproducible validation utilities
 ├── CHANGELOG.md                 # Full chronological release and phase history
-├── pyproject.toml               # Package metadata, console scripts & optional [mcp]/[dev] dependencies (v1.0.0rc14)
+├── pyproject.toml               # Package metadata, console scripts & optional [mcp]/[dev] dependencies (v1.0.0rc15)
 ├── LICENSE                      # Apache License 2.0
 └── NOTICE.md                    # Legal notice and attribution
 ```
@@ -307,19 +307,19 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Expected: 1029 passed, 0 failed
+# Expected: 1073 passed, 0 failed
 ```
 
 ---
 
 ## Project Status
 
-TreeGov is currently at **`v1.0.0rc14`** (release candidate), with all core statistical, validation, governance, and interactive modeling capabilities complete and verified across both `BANKING` and `RESEARCH` modes:
+TreeGov is currently at **`v1.0.0rc15`** (release candidate), with all core statistical, validation, governance, and interactive modeling capabilities complete and verified across both `BANKING` and `RESEARCH` modes:
 
-- **Verification coverage:** **`1,029/1,029` automated tests passing** across **`53` suites**, anchored to hand-verified mathematical oracles and strict numerical parity across visual, Python, SQL (SQLite), and MCP execution.
+- **Verification coverage:** **`1,073/1,073` automated tests passing** across **`56` suites**, anchored to hand-verified mathematical oracles and strict numerical parity across visual, Python, SQL (SQLite), and MCP execution.
 - **Empirical benchmarks:** Validated on **`6` public UCI datasets** and **`4` large-scale public credit, marketing, and insurance portfolios** spanning `30,000` to `595,212` observations (`119.6 MB`).
 - **Complete analytical suite:** Four classical white-box engines (**CHAID**, **Exhaustive CHAID**, **C&RT**, **QUEST**), active costs and class priors, automated Breiman 1-SE pruning, step-by-step interactive node editing with `.tgproj` persistence, Massive Univariate Screening (`1,000+` predictors), `6` governed rule export formats, batch scoring, Champion-Challenger comparison, and `45` synchronized MCP tools.
-- **Bilingual documentation:** Embedded **15-section bilingual User Manual** (English and Spanish) illustrated with **`58` figures** (`29` EN + `29` ES) and `26` academic + `4` regulatory references.
+- **Bilingual documentation:** Embedded **15-section bilingual User Manual** (English and Spanish, **`EN=1,668 == ES=1,668`** i18n parity) illustrated with **`58` figures** (`29` EN + `29` ES) and `26` academic + `4` regulatory references.
 
 For the full chronological history by phase and release, see [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md). For active roadmap items and post-`v1.0` plans, see [docs/roadmap.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/roadmap.md).
 
@@ -370,7 +370,7 @@ For the full chronological history by phase and release, see [CHANGELOG.md](http
 | Document | Description |
 |---|---|
 | [docs/user_manual.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.md) · [Español](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.es.md) | Complete 15-section bilingual User Manual: installation, supported data formats, Desktop Workbench tour, node color semantics, statistical algorithm rationale, 5-step modeling wizard, multiclass ($K \ge 3$), `RESEARCH` walkthrough, interactive editing, MRM diagnostic charts & thresholds, univariate screening studio, validation & FAQ, menu/shortcut reference, local MCP setup, and full `26 + 4` bibliography (`58` figures: 29 EN + 29 ES) |
-| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Full chronological release and phase history (`v1.0.0rc14`) |
+| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Full chronological release and phase history (`v1.0.0rc15`) |
 | [docs/philosophy.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.md) · [Español](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.es.md) | Governance-first principles, multidisciplinary scope, bimodal design, data privacy regimes, and MRM discipline |
 | [docs/methodology.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/methodology.md) | Explicit white-box statistical formulas and full academic/regulatory bibliography (`26` + `4`) |
 | [docs/api.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/api.md) | Stable 1.x Python API, unified session interface, `.tgproj` project persistence, and local MCP (`45` tools) |

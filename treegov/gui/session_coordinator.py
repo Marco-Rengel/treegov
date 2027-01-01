@@ -11,12 +11,30 @@ Architectural contract (DEC-35, DEC-36, DEC-43):
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
 import re
 import threading
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+
+_logger = logging.getLogger(__name__)
+
+
+def _compute_file_sha256(path: str | Path) -> str | None:
+    """Return lowercase SHA-256 hex digest of an existing file via streaming reads."""
+    if not path or not os.path.isfile(path):
+        return None
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest().lower()
 
 from PySide6.QtCore import QObject, QThread, Signal
 
@@ -465,6 +483,15 @@ class SessionCoordinator(QObject):
     def select_active_tree(self, tree_id: str) -> str:
         tid = self._resolve_tree_id(tree_id)
         self._active_tree_id = tid
+        session = self._sessions[tid]
+        st = session.state
+        vstat = session.get_validation_status()
+        has_oos = bool(vstat.get("has_oos", False))
+        has_oot = st.state in (FlowState.OOT_LOADED, FlowState.OOT_EVALUATED)
+        if (self._active_sample == "Testing" and not has_oos) or (
+            self._active_sample == "OOT" and not has_oot
+        ):
+            self._active_sample = "Training"
         self.active_tree_changed.emit(tid)
         self._emit_session_context(tid)
         return tid
@@ -846,10 +873,15 @@ class SessionCoordinator(QObject):
                         ),
                     }
             entries.append((tid, entry))
+        dataset_sha256 = (
+            _compute_file_sha256(self._dataset_path)
+            if self._dataset_path
+            else None
+        )
         return ProjectManifestDTO(
             schema_version="2.0",
             dataset_ref=dataset_ref,
-            dataset_sha256=None,
+            dataset_sha256=dataset_sha256,
             trees=tuple(entries),
             utc_timestamp=utc_now(),
         )
@@ -897,14 +929,31 @@ class SessionCoordinator(QObject):
         ordered: list[tuple[str, Mapping[str, object]]] = []
         first_tid: str | None = None
         first_trained_tid: str | None = None
+        expected_sha = loaded.get("dataset_sha256")
+        sha_ok = True
         shared_df = None
         if os.path.isfile(new_dataset_path):
-            try:
-                loader = Session()
-                loader.load_dataset(new_dataset_path)
-                shared_df = loader._df
-            except (ValueError, OSError):
-                shared_df = None
+            if isinstance(expected_sha, str) and expected_sha.strip():
+                actual_sha = _compute_file_sha256(new_dataset_path)
+                if (
+                    actual_sha is None
+                    or actual_sha.lower() != expected_sha.strip().lower()
+                ):
+                    sha_ok = False
+                    _logger.warning(
+                        "[coordinator] MRM dataset SHA-256 mismatch for %s: "
+                        "expected=%s, actual=%s; failing closed to inspection mode",
+                        new_dataset_path,
+                        expected_sha.strip().lower(),
+                        actual_sha,
+                    )
+            if sha_ok:
+                try:
+                    loader = Session()
+                    loader.load_dataset(new_dataset_path)
+                    shared_df = loader._df
+                except (ValueError, OSError):
+                    shared_df = None
 
         trees_map = loaded["trees"]
         if isinstance(trees_map, Mapping):
@@ -1035,14 +1084,20 @@ class SessionCoordinator(QObject):
                         dataset_n_rows=ds_n_rows,
                         df=shared_df,
                     )
-                elif os.path.isfile(new_dataset_path):
+                elif sha_ok and os.path.isfile(new_dataset_path):
                     session.load_dataset(new_dataset_path)
                 tid_s = str(tid)
                 staged_sessions[tid_s] = session
                 staged_locks[tid_s] = threading.RLock()
                 staged_names[tid_s] = str(entry["name"])
                 staged_dirty[tid_s] = False
-                staged_stale[tid_s] = False
+                if isinstance(tree_snap, Mapping):
+                    staged_stale[tid_s] = (
+                        session.state.validation_scheme in ("holdout", "cv")
+                        and session.state.oos_metrics is None
+                    )
+                else:
+                    staged_stale[tid_s] = False
                 cfg_entry = dict(entry)
                 if isinstance(tree_snap, Mapping):
                     if tree_snap.get("target") is not None:
@@ -1197,7 +1252,14 @@ class SessionCoordinator(QObject):
         tid = self._resolve_tree_id(tree_id)
 
         def _execute() -> TreeViewSnapshot:
-            session = self._sessions[tid]
+            prev_session = self._sessions[tid]
+            if prev_session._df is None:
+                raise ValueError("[session] reset_to_data_loaded in EMPTY state")
+            # DEC-93C (T17-02): stage reconfiguration/retraining on a candidate
+            # Session so any backend ValueError preserves the prior TRAINED model.
+            session = Session()
+            session._df = prev_session._df
+            session._state = prev_session.state
             if session.state.state is not FlowState.DATA_LOADED:
                 session.reset_to_data_loaded()
             raw_spec = wizard_spec.get("spec")
@@ -1282,6 +1344,7 @@ class SessionCoordinator(QObject):
                     apply_jeffreys=bool(wizard_spec.get("apply_jeffreys", True)),
                     engine_params=wizard_spec.get("engine_params"),  # type: ignore[arg-type]
                 )
+            self._sessions[tid] = session
             self._tree_configs[tid] = dict(wizard_spec)
             self._tree_dirty[tid] = True
             if use_auto_prune and scheme in ("holdout", "cv"):
@@ -2993,13 +3056,19 @@ class SessionCoordinator(QObject):
         self, csv_path: str, *, tree_id: str | None = None,
         pd_column: str = "pd_current", eir: float | None = None,
     ) -> ECLSummaryDTO:
-        """Compute IFRS 9 ECL summary (enforces BANKING guard before backend)."""
+        """Compute IFRS 9 ECL summary (enforces BANKING and binary guards before backend)."""
         tid = self._resolve_tree_id(tree_id)
         stamp = self._stamp_for(tid)
         if stamp.governance_mode != "BANKING":
             raise ValueError(
                 "[coordinator] ECL_REQUIRES_BANKING: IFRS 9 ECL is restricted "
                 f"to BANKING mode (current mode: {stamp.governance_mode})"
+            )
+        tree = self._sessions[tid].active_tree
+        if tree is not None and len(tree.class_labels) != 2:
+            raise ValueError(
+                "[coordinator] ECL_REQUIRES_BINARY: IFRS 9 ECL is restricted "
+                f"to binary (K=2) models (current K={len(tree.class_labels)})"
             )
         raw = self._sessions[tid].calculate_ecl(csv_path, pd_column=pd_column, eir=eir)
         return build_ecl_summary_dto(

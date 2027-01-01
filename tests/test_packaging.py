@@ -97,12 +97,29 @@ def test_version_matches_between_pyproject_and_package():
     import treegov
     from treegov.gui import __version__ as gui_version
 
+    assert pyproject_version == "1.0.0rc15", (
+        f"Expected pyproject version '1.0.0rc15', got {pyproject_version!r}"
+    )
     assert pyproject_version == treegov.__version__, (
         f"pyproject={pyproject_version} != treegov={treegov.__version__}"
     )
     assert pyproject_version == gui_version, (
         f"pyproject={pyproject_version} != treegov.gui={gui_version}"
     )
+
+
+def test_license_files_include_notice():
+    """Apache-2.0 §4(d): LICENSE and NOTICE.md are declared in project.license-files and exist."""
+    data = _load_pyproject()
+    license_files = data["project"].get("license-files", [])
+    assert "LICENSE" in license_files, (
+        f"LICENSE missing from [project].license-files: {license_files}"
+    )
+    assert "NOTICE.md" in license_files, (
+        f"NOTICE.md missing from [project].license-files: {license_files}"
+    )
+    assert (_ROOT / "LICENSE").is_file(), "Missing root LICENSE file"
+    assert (_ROOT / "NOTICE.md").is_file(), "Missing root NOTICE.md file"
 
 
 def test_svg_icons_inventory_47():

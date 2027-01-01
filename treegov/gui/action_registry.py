@@ -241,9 +241,11 @@ class ActionPolicy:
         if action_id in {"act_load_oot", "act_batch_scoring", "act_champion_challenger"}:
             return True, is_trained and not busy, _bimodal_disclosure_tip(action_id, mode)
 
-        # Strict IFRS 9 / ECL gate (CB-S2-04 / DEC-12)
+        # Strict IFRS 9 / ECL gate (CB-S2-04 / DEC-12 / T6-01)
         if action_id == "act_ecl":
             if mode == "BANKING":
+                if ctx.target_type == "multiclass":
+                    return True, False, tr("ecl_disabled_custom_tooltip")
                 return True, is_trained and not busy, None
             if mode == "RESEARCH":
                 return False, False, tr("ecl_disabled_custom_tooltip")

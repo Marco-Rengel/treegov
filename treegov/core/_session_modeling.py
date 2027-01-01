@@ -493,6 +493,7 @@ def _builder_from_cache(
         seed=st.seed,
         logger=get_logger("builder"),
         validation_scheme=st.validation_scheme,
+        train_frac=st.train_frac,
         cv_k=st.cv_k,
         stratify_by=st.stratify_by,
         cost_matrix=st.cost_matrix or None,
@@ -500,6 +501,7 @@ def _builder_from_cache(
         priors_vector=st.priors_vector,
         adjust_priors_by_costs=st.adjust_priors_by_costs,
         binary_target_encoded=_is_non_01_binary(st),
+        class_order=getattr(session, "_class_labels_order", None),
     )
 
 
@@ -587,6 +589,9 @@ def train(
         class_labels=class_labels_canonical,
     )
     model = builder.build(session._X_train, session._y_train, dict(st.spec))
+    session._ordered_twoing_warning = getattr(
+        builder, "_last_ordered_twoing_warning", None
+    )
 
     evento = (
         f"train:{model.method}|nodes={len(model.nodes)}"
@@ -732,6 +737,9 @@ def grow_and_prune(
     )
 
     model = builder.build(session._X_train, session._y_train, dict(st.spec))
+    session._ordered_twoing_warning = getattr(
+        builder, "_last_ordered_twoing_warning", None
+    )
     result = _session_interventions._compute_auto_prune_result(
         session,
         model,

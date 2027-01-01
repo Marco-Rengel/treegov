@@ -139,6 +139,13 @@ _RESP_N_ALIASES: tuple[str, ...] = (
     "n_resp",
     "responders",
 )
+_MODEL_PD_ALIASES: tuple[str, ...] = (
+    "pd",
+    "pred_pd",
+    "predicted_pd",
+    "pd_final",
+    "score",
+)
 _RESP_PCT_BANKING_ALIASES: tuple[str, ...] = (
     "pd",
     "bad_rate",
@@ -884,9 +891,10 @@ def _dto_to_charts_payload(
         idx_node, _ = _lookup_col(col_map, _NODE_ALIASES)
         idx_n, _ = _lookup_col(col_map, _NODE_N_ALIASES)
         idx_bad, _ = _lookup_col(col_map, _RESP_N_ALIASES)
+        idx_pd, _ = _lookup_col(col_map, _MODEL_PD_ALIASES)
         idx_rate, _ = _lookup_col(col_map, _RESP_PCT_GENERIC_ALIASES)
 
-        parsed: list[tuple[int, str, float, float, float]] = []
+        parsed: list[tuple[int, str, float, float, float, bool]] = []
         if idx_n is not None and idx_bad is not None:
             for orig_idx, row in enumerate(dto.gains_rows):
                 n_val = _as_float(_cell_at(row, idx_n))
@@ -900,12 +908,24 @@ def _dto_to_charts_payload(
                     else f"#{orig_idx + 1}"
                 )
                 empirical_rate = bad_val / n_val
-                raw_rate = _as_float(_cell_at(row, idx_rate))
-                if raw_rate is None:
-                    sort_rate = empirical_rate
+                raw_pd = (
+                    _as_float(_cell_at(row, idx_pd))
+                    if idx_pd is not None
+                    else None
+                )
+                if raw_pd is not None:
+                    sort_rate = raw_pd / 100.0 if raw_pd > 1.0 else raw_pd
+                    has_model_pd = True
                 else:
-                    sort_rate = raw_rate / 100.0 if raw_rate > 1.0 else raw_rate
-                parsed.append((orig_idx, node_lbl, n_val, bad_val, sort_rate))
+                    raw_rate = _as_float(_cell_at(row, idx_rate))
+                    if raw_rate is None:
+                        sort_rate = empirical_rate
+                    else:
+                        sort_rate = raw_rate / 100.0 if raw_rate > 1.0 else raw_rate
+                    has_model_pd = False
+                parsed.append(
+                    (orig_idx, node_lbl, n_val, bad_val, sort_rate, has_model_pd)
+                )
 
         if parsed:
             n_total = sum(item[2] for item in parsed)
@@ -918,6 +938,7 @@ def _dto_to_charts_payload(
                 (locked_order is not None and len(locked_order) > 0)
                 or (dto.hold_training_order and dto.active_sample in ("Testing", "OOT"))
             )
+            all_have_model_pd = all(item[5] for item in parsed)
             if hold_locked:
                 eff_order = (
                     tuple(str(x) for x in locked_order)
@@ -933,18 +954,33 @@ def _dto_to_charts_payload(
                             item[0],
                         )
                     )
-            else:
-                parsed.sort(
-                    key=lambda item: (
-                        -item[4],
-                        -(item[3] / item[2]),
-                        item[0],
+                elif all_have_model_pd:
+                    parsed.sort(key=lambda item: (-item[4], item[0]))
+            elif all_have_model_pd:
+                # DEC-93C (T16-01): always order discrimination curves by
+                # model-predicted PD descending (never observed bad_rate).
+                parsed.sort(key=lambda item: (-item[4], item[0]))
+            elif dto.active_sample in ("Testing", "OOT"):
+                # Without a predicted PD column on Testing/OOT, never sort by
+                # observed bad_rate; respect training_label_order or row order.
+                if dto.training_label_order:
+                    rank_map = {
+                        str(lbl): pos
+                        for pos, lbl in enumerate(dto.training_label_order)
+                    }
+                    fallback_pos = len(rank_map)
+                    parsed.sort(
+                        key=lambda item: (
+                            rank_map.get(item[1], fallback_pos),
+                            item[0],
+                        )
                     )
-                )
+            else:
+                parsed.sort(key=lambda item: (-item[4], item[0]))
             cum_n = 0.0
             cum_bad = 0.0
             chart_rows: list[dict[str, object]] = []
-            for _orig_idx, node_lbl, n_val, bad_val, _sort_rate in parsed:
+            for _orig_idx, node_lbl, n_val, bad_val, _sort_rate, _has_pd in parsed:
                 cum_n += n_val
                 cum_bad += bad_val
                 pop_cum_pct = cum_n / n_total
@@ -963,12 +999,43 @@ def _dto_to_charts_payload(
                         "lift_cum": lift_cum,
                     }
                 )
-            return {
+            payload: dict[str, object] = {
                 "rows": chart_rows,
                 "n_total": n_total,
                 "n_bad": n_bad,
                 "bad_rate_global": bad_rate_global,
             }
+            # DEC-93C (T16-03): forward authoritative backend metrics (incl.
+            # weighted binary and multiclass Hand & Till K >= 3) when available.
+            auth_gini: float | None = None
+            auth_auc: float | None = None
+            auth_ks: float | None = None
+            if dto.active_sample == "Testing" and dto.oos_metrics:
+                oos_map = {str(k).strip().lower(): v for k, v in dto.oos_metrics}
+                auth_gini = _as_float(oos_map.get("gini"))
+                auth_auc = _as_float(oos_map.get("auc"))
+                auth_ks = _as_float(oos_map.get("ks"))
+            elif dto.active_sample == "OOT" and dto.oot_stability:
+                oot_map = {str(k).strip().lower(): v for k, v in dto.oot_stability}
+                oot_m = oot_map.get("metrics")
+                if isinstance(oot_m, Mapping):
+                    m_map = {str(k).strip().lower(): v for k, v in oot_m.items()}
+                    auth_gini = _as_float(m_map.get("gini"))
+                    auth_auc = _as_float(m_map.get("auc"))
+                    auth_ks = _as_float(m_map.get("ks"))
+                if auth_gini is None:
+                    auth_gini = _as_float(oot_map.get("gini"))
+                if auth_auc is None:
+                    auth_auc = _as_float(oot_map.get("auc"))
+                if auth_ks is None:
+                    auth_ks = _as_float(oot_map.get("ks"))
+            if auth_gini is not None:
+                payload["gini"] = auth_gini
+            if auth_auc is not None:
+                payload["auc"] = auth_auc
+            if auth_ks is not None:
+                payload["ks"] = auth_ks
+            return payload
 
     if not dto.gains_curve:
         return None
@@ -1807,8 +1874,8 @@ class GainsRisksPanelV2(QWidget):
                 labels = list(dto.confusion_labels)
             elif len(dto.confusion_matrix) == 2:
                 labels = [
-                    tr("term_research_no_event"),
-                    tr("term_research_event"),
+                    tr_term("no_event", mode),
+                    tr_term("event", mode),
                 ]
             else:
                 labels = [str(i) for i in range(len(dto.confusion_matrix))]

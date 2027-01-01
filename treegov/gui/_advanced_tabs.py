@@ -905,7 +905,7 @@ class PriorsTab(QWidget):
         if not self.rb_custom.isChecked():
             return True
         vals, total = self._read_custom_values()
-        return vals is not None and math.isfinite(total) and abs(total - 1.0) <= 1e-6
+        return vals is not None and math.isfinite(total) and abs(total - 1.0) <= 1e-9
 
     def normalize_priors(self) -> None:
         vals, total = self._read_custom_values()
@@ -1275,7 +1275,18 @@ class CostsTab(QWidget):
         return tuple(rows)
 
     def is_valid(self) -> bool:
-        return self.raw_matrix() is not None
+        mat = self.raw_matrix()
+        if mat is None:
+            return False
+        k = len(mat)
+        if k < 2:
+            return True
+        return any(
+            mat[i][j] > 0.0
+            for i in range(k)
+            for j in range(k)
+            if i != j
+        )
 
     def is_uniform(self) -> bool:
         mat = self.raw_matrix()

@@ -575,6 +575,20 @@ class CrtEngine:
                     predictor, k_classes,
                 )
                 return None
+            if (
+                self._criterion == "ordered_twoing"
+                and class_order is None
+                and not (
+                    isinstance(yd.dtype, pd.CategoricalDtype) and yd.cat.ordered
+                )
+                and not pd.api.types.is_numeric_dtype(yd)
+            ):
+                self._log.warning(
+                    "[CRT|%r] ordered_twoing applied to unordered text target "
+                    "without explicit class_order; using class order %r",
+                    predictor,
+                    tuple(classes),
+                )
             local_order = (
                 self._resolve_local_class_order(classes, class_order, predictor)
                 if self._criterion == "ordered_twoing"

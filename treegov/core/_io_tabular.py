@@ -15,8 +15,10 @@ English ``ValueError``.
 
 from __future__ import annotations
 
+import codecs
 import csv
 import gzip
+import io
 import zipfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -83,11 +85,24 @@ class _BoundedBinaryReader:
             return self._track(self._stream.readline(remaining))  # type: ignore[attr-defined]
         return self._track(self._stream.readline(size))  # type: ignore[attr-defined]
 
+    def read1(self, size: int = -1) -> bytes:
+        return self.read(size)
+
     def readable(self) -> bool:
         return True
 
+    def writable(self) -> bool:
+        return False
+
     def seekable(self) -> bool:
         return False
+
+    def flush(self) -> None:
+        return None
+
+    @property
+    def closed(self) -> bool:
+        return bool(getattr(self._stream, "closed", False))
 
     def close(self) -> None:
         self._stream.close()  # type: ignore[attr-defined]
@@ -346,6 +361,34 @@ def read_tabular_file(
     raise ValueError(f"[io] unsupported tabular format: {fmt!r}")
 
 
+def _is_valid_utf8_stream(file_path: Path, *, is_gzip: bool) -> bool:
+    """Return True if the entire file decodes cleanly as UTF-8 in streaming chunks (T6-03)."""
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    try:
+        if is_gzip:
+            with gzip.open(file_path, "rb") as gz_fh:
+                bounded = _BoundedBinaryReader(
+                    gz_fh, MAX_DECOMPRESSED_BYTES, file_path
+                )
+                while True:
+                    block = bounded.read(65536)
+                    if not block:
+                        break
+                    decoder.decode(block, final=False)
+                decoder.decode(b"", final=True)
+        else:
+            with open(file_path, "rb") as fh:
+                while True:
+                    block = fh.read(65536)
+                    if not block:
+                        break
+                    decoder.decode(block, final=False)
+                decoder.decode(b"", final=True)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def iter_tabular_chunks(
     path: str | Path,
     *,
@@ -380,21 +423,28 @@ def iter_tabular_chunks(
         sep, encoding = _resolve_delimited_options(file_path, fmt)
         if fmt == ".csv.gz":
             _check_gzip_compressed_size(file_path)
+            if encoding != "latin-1" and not _is_valid_utf8_stream(
+                file_path, is_gzip=True
+            ):
+                encoding = "latin-1"
             yielded_any = False
             with gzip.open(file_path, "rb") as gz_fh:
                 bounded = _BoundedBinaryReader(
                     gz_fh, MAX_DECOMPRESSED_BYTES, file_path
                 )
-                reader = pd.read_csv(
-                    bounded,
-                    sep=sep,
-                    encoding=encoding,
-                    compression=None,
-                    chunksize=chunksize,
-                    dtype=dtype_dict,
-                    low_memory=False,
+                text_stream = io.TextIOWrapper(
+                    bounded, encoding=encoding, newline=""
                 )
+                reader = None
                 try:
+                    reader = pd.read_csv(
+                        text_stream,
+                        sep=sep,
+                        compression=None,
+                        chunksize=chunksize,
+                        dtype=dtype_dict,
+                        low_memory=False,
+                    )
                     for chunk in reader:
                         yielded_any = True
                         yield chunk
@@ -403,16 +453,19 @@ def iter_tabular_chunks(
                     if yielded_any or encoding == "latin-1":
                         raise
                 finally:
-                    reader.close()
+                    if reader is not None:
+                        reader.close()
 
             with gzip.open(file_path, "rb") as gz_fh:
                 bounded = _BoundedBinaryReader(
                     gz_fh, MAX_DECOMPRESSED_BYTES, file_path
                 )
+                text_stream_fb = io.TextIOWrapper(
+                    bounded, encoding="latin-1", newline=""
+                )
                 fallback_reader = pd.read_csv(
-                    bounded,
+                    text_stream_fb,
                     sep=sep,
-                    encoding="latin-1",
                     compression=None,
                     chunksize=chunksize,
                     dtype=dtype_dict,
@@ -425,17 +478,22 @@ def iter_tabular_chunks(
                     fallback_reader.close()
             return
 
+        if encoding != "latin-1" and not _is_valid_utf8_stream(
+            file_path, is_gzip=False
+        ):
+            encoding = "latin-1"
         yielded_any = False
-        reader = pd.read_csv(
-            file_path,
-            sep=sep,
-            encoding=encoding,
-            compression="infer",
-            chunksize=chunksize,
-            dtype=dtype_dict,
-            low_memory=False,
-        )
+        reader = None
         try:
+            reader = pd.read_csv(
+                file_path,
+                sep=sep,
+                encoding=encoding,
+                compression="infer",
+                chunksize=chunksize,
+                dtype=dtype_dict,
+                low_memory=False,
+            )
             for chunk in reader:
                 yielded_any = True
                 yield chunk
@@ -444,7 +502,8 @@ def iter_tabular_chunks(
             if yielded_any or encoding == "latin-1":
                 raise
         finally:
-            reader.close()
+            if reader is not None:
+                reader.close()
 
         fallback_reader = pd.read_csv(
             file_path,
@@ -475,5 +534,8 @@ def iter_tabular_chunks(
     # .xlsx and .feather: read full DataFrame and yield contiguous slices.
     full_df = read_tabular_file(file_path, dtype=dtype_dict)
     n_rows = len(full_df)
+    if n_rows == 0:
+        yield full_df.iloc[0:0].copy()
+        return
     for start in range(0, n_rows, chunksize):
         yield full_df.iloc[start : start + chunksize].copy()

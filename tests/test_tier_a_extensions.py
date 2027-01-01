@@ -474,12 +474,15 @@ def test_ext08_intervene_node_utc_strict_audit_and_revert(
     orig_nodes = len(tree0.nodes)
     assert orig_nodes > 1
 
-    # Strict audit in BANKING rejects missing or short justification.
-    with pytest.raises(ValueError, match="at least 10"):
+    # Strict audit in BANKING rejects missing category or short justification.
+    with pytest.raises(ValueError, match="non-empty category"):
         session.intervene_node(0, "prune_branch", strict_audit=True)
     with pytest.raises(ValueError, match="at least 10"):
         session.intervene_node(
-            0, "prune_branch", payload={"reason": "too short"}, strict_audit=True
+            0,
+            "prune_branch",
+            payload={"category": "MRM_POLICY", "reason": "too short"},
+            strict_audit=True,
         )
     assert len(session.state.manual_overrides) == 0
 
@@ -501,7 +504,10 @@ def test_ext08_intervene_node_utc_strict_audit_and_revert(
     st2 = session.intervene_node(
         0,
         "revert_override",
-        payload={"reason": "Restoring validated model structure"},
+        payload={
+            "category": "MRM_POLICY",
+            "reason": "Restoring validated model structure",
+        },
         strict_audit=True,
     )
     assert st2.tree is not None
@@ -516,7 +522,14 @@ def test_ext08_intervene_node_utc_strict_audit_and_revert(
 
     # Reverting with empty history fails cleanly.
     with pytest.raises(ValueError, match="no manual override available"):
-        session.intervene_node(0, "revert_override")
+        session.intervene_node(
+            0,
+            "revert_override",
+            payload={
+                "category": "MRM_POLICY",
+                "reason": "Attempting revert on empty history",
+            },
+        )
 
 
 def test_ext08_strict_audit_allows_research_without_reason(

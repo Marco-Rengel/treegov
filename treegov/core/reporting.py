@@ -731,6 +731,7 @@ def build_classification_matrix(
     threshold: float = 0.5,
     weights: np.ndarray | None = None,
     cost_matrix: Sequence[Sequence[float]] | None = None,
+    predicted_class_per_leaf: Mapping[int, int] | None = None,
 ) -> ClassificationMatrix:
     """Confusion matrix at a fixed PD threshold (deterministic; Siddiqi 2006).
 
@@ -792,7 +793,27 @@ def build_classification_matrix(
         dtype=float,
         count=int(leaf_ids.size),
     )
-    pred_bad = pd_row >= threshold
+    if predicted_class_per_leaf is not None:
+        pred_clean: dict[int, int] = {}
+        for lid_raw in np.unique(leaf_ids):
+            lid = int(lid_raw)
+            if lid not in predicted_class_per_leaf:
+                raise ValueError(
+                    f"[reporting] classification_matrix: missing predicted_class_per_leaf[{lid}]"
+                )
+            p_cls = predicted_class_per_leaf[lid]
+            if isinstance(p_cls, (bool, np.bool_)) or int(p_cls) not in (0, 1):
+                raise ValueError(
+                    f"[reporting] classification_matrix: invalid predicted_class_per_leaf[{lid}]={p_cls!r}"
+                )
+            pred_clean[lid] = int(p_cls)
+        pred_bad = np.fromiter(
+            (pred_clean[int(lid)] == 0 for lid in leaf_ids),
+            dtype=bool,
+            count=int(leaf_ids.size),
+        )
+    else:
+        pred_bad = pd_row >= threshold
     real_bad = y_r == 1
     tp = int(np.count_nonzero(pred_bad & real_bad))
     tn = int(np.count_nonzero(~pred_bad & ~real_bad))

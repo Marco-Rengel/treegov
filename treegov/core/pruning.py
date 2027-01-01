@@ -257,9 +257,19 @@ class Pruner:
             g_map[nid] = 0.0 if clamped_g == 0.0 else float(clamped_g)
         if not g_map:
             return None
+        root_nd = model.nodes[model.root_id]
+        root_mass = (
+            math.fsum(root_nd.w_events) if root_nd.w_events else float(root_nd.n)
+        )
+        inv_mass = 1.0 / root_mass if root_mass > 0.0 else 1.0
         alpha_k = min(g_map.values())
         alpha_k = 0.0 if alpha_k <= 0.0 else float(alpha_k)
-        podar = [nid for nid, g in g_map.items() if abs(g - alpha_k) <= 1e-15]
+        norm_alpha = alpha_k * inv_mass
+        podar = [
+            nid
+            for nid, g in g_map.items()
+            if math.isclose(g * inv_mass, norm_alpha, rel_tol=1e-12, abs_tol=1e-15)
+        ]
         return alpha_k, podar
 
     def sequence(self, model: TreeModel) -> tuple[PruneStep, ...]:
@@ -302,6 +312,11 @@ class Pruner:
             raise ValueError(f"[pruning] alpha invalido: {alpha!r}")
         alpha = 0.0 if float(alpha) == 0.0 else float(alpha)
 
+        root_nd = model.nodes[model.root_id]
+        root_mass = (
+            math.fsum(root_nd.w_events) if root_nd.w_events else float(root_nd.n)
+        )
+        inv_mass = 1.0 / root_mass if root_mass > 0.0 else 1.0
         children = self._estado_vivo(model)
         podados: set[int] = set()
         while True:
@@ -309,8 +324,12 @@ class Pruner:
             if paso is None:
                 break
             alpha_k, podables = paso
-            if alpha_k > alpha + 1e-15:
-                break  # el siguiente paso excede alpha: parado aqui
+            norm_ak = alpha_k * inv_mass
+            norm_a = alpha * inv_mass
+            if norm_ak > norm_a and not math.isclose(
+                norm_ak, norm_a, rel_tol=1e-12, abs_tol=1e-15
+            ):
+                break  # next step exceeds alpha: stop here
             for nid in podables:
                 self._eliminar_descendientes(children, nid)
                 podados.add(nid)

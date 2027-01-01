@@ -26,8 +26,11 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import QWidget
 
-from treegov.gui.clipboard_utils import sanitize_spreadsheet_cell
-from treegov.gui.i18n import tr
+from treegov.gui.clipboard_utils import (
+    _escape_tsv_delimiters,
+    sanitize_spreadsheet_cell,
+)
+from treegov.gui.i18n import tr, tr_term
 from treegov.gui.rules_panel import RulesExportPackager
 from treegov.gui.summary_panel import format_summary_markdown
 from treegov.gui.view_models import (
@@ -121,6 +124,11 @@ def _stamp_html_block(stamp: GovernanceStamp) -> str:
     return "\n".join(parts)
 
 
+def _sanitize_header_comment(text: str) -> str:
+    """Keep # Governance comment strictly on one physical line (T9-02)."""
+    return text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+
+
 def _render_delimited(
     headers: Sequence[str],
     rows: Sequence[Sequence[object]],
@@ -129,14 +137,23 @@ def _render_delimited(
     delimiter: str,
 ) -> str:
     buf = io.StringIO()
-    buf.write(
+    gov_line = _sanitize_header_comment(
         f"# Governance: {stamp.canonical_label} | "
-        f"Fingerprint: {stamp.params_fingerprint} | UTC: {stamp.utc_timestamp}\n"
+        f"Fingerprint: {stamp.params_fingerprint} | UTC: {stamp.utc_timestamp}"
     )
+    buf.write(gov_line + "\n")
+    is_tsv = delimiter == "\t"
     writer = csv.writer(buf, delimiter=delimiter, lineterminator="\n")
-    writer.writerow([sanitize_spreadsheet_cell(str(h)) for h in headers])
-    for row in rows:
-        writer.writerow([_fmt_cell(v) for v in row])
+    if is_tsv:
+        writer.writerow(
+            [_escape_tsv_delimiters(sanitize_spreadsheet_cell(str(h))) for h in headers]
+        )
+        for row in rows:
+            writer.writerow([_escape_tsv_delimiters(_fmt_cell(v)) for v in row])
+    else:
+        writer.writerow([sanitize_spreadsheet_cell(str(h)) for h in headers])
+        for row in rows:
+            writer.writerow([_fmt_cell(v) for v in row])
     return buf.getvalue()
 
 
@@ -339,11 +356,12 @@ def export_risk_table(dto: GainsRisksSnapshotDTO, path: str | Path) -> Path:
         rows.append(("Risk", "risk_estimate", dto.risk_estimate))
     if dto.risk_se is not None:
         rows.append(("Risk", "risk_se", dto.risk_se))
+    mode = dto.stamp.governance_mode
     cm_labels = (
         dto.confusion_labels
         if dto.confusion_labels
         else (
-            (tr("term_research_no_event"), tr("term_research_event"))
+            (tr_term("no_event", mode), tr_term("event", mode))
             if len(dto.confusion_matrix) == 2
             else ()
         )

@@ -3499,10 +3499,10 @@ def test_dec81_pass6_retire_split_polish_univariate_export_and_purge_brand_files
                 "PD Logit — ln(p / (1 - p)) (prefix logit_pd)",
             ),
             ("en", "RESEARCH"): (
-                "Raw Leaf Probability (prefix p)",
+                "Raw Leaf Probability (prefix pd)",
                 "Terminal Node ID (prefix node)",
                 "Segment Label (prefix bin)",
-                "Logit — ln(p / (1 - p)) (prefix logit)",
+                "Logit — ln(p / (1 - p)) (prefix logit_pd)",
             ),
             ("es", "BANKING"): (
                 "PD por segmento (prefijo pd)",
@@ -3511,10 +3511,10 @@ def test_dec81_pass6_retire_split_polish_univariate_export_and_purge_brand_files
                 "Logit de PD — ln(p / (1 - p)) (prefijo logit_pd)",
             ),
             ("es", "RESEARCH"): (
-                "Probabilidad de hoja cruda (prefijo p)",
+                "Probabilidad de hoja cruda (prefijo pd)",
                 "ID de nodo terminal (prefijo node)",
                 "Etiqueta de tramo (prefijo bin)",
-                "Logit — ln(p / (1 - p)) (prefijo logit)",
+                "Logit — ln(p / (1 - p)) (prefijo logit_pd)",
             ),
         }
         for (lang, mode), (exp_pd, exp_node, exp_bin, exp_logit) in expected_labels.items():

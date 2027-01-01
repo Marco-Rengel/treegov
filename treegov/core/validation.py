@@ -328,6 +328,8 @@ def _roc_curve(scores: np.ndarray, ind: np.ndarray, w: np.ndarray):
     acumulados son masa ponderada. Misma construccion que el ROC binario
     clasico.
     """
+    if scores.size == 0:
+        return ((0.0, 0.0, math.inf), (1.0, 1.0, float("-inf")))
     orden = np.argsort(-scores, kind="mergesort")
     ys = ind[orden]
     ps = scores[orden]
@@ -361,6 +363,8 @@ def _pair_auc_ks(scores: np.ndarray, ind: np.ndarray, w: np.ndarray):
     (Massey 1951) sobre las CDFs empiricas de la acumulacion descendente por
     bloques de empate. Devuelve (None, None) si alguna de las dos masas es cero.
     """
+    if scores.size == 0:
+        return None, None
     orden = np.argsort(-scores, kind="mergesort")
     ys = ind[orden]
     ps = scores[orden]
@@ -392,6 +396,8 @@ def _pr_auc(scores: np.ndarray, ind: np.ndarray, w: np.ndarray):
     completos en el orden descendente. Es un ratio: invariante a la
     escala global de los pesos. None si la masa positiva es cero.
     """
+    if scores.size == 0:
+        return None
     orden = np.argsort(-scores, kind="mergesort")
     ys = ind[orden]
     ps = scores[orden]
@@ -720,6 +726,8 @@ def compute_oos_metrics(
     for i in range(K):
         for j in range(i + 1, K):
             m = (yv == i) | (yv == j)
+            if not np.any(m):
+                continue
             ind_ij = (yv[m] == i).astype(int)
             # A_ij: score = columna i, positivo = y==i, negativo = y==j
             a_ij, ks_ij = _pair_auc_ks(pv[m, i], ind_ij, w[m])

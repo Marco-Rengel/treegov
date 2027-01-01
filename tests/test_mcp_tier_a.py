@@ -164,15 +164,25 @@ def test_ext08_mcp_intervene_node_strict_audit_and_revert(
     orig_nodes = len(st0["tree"]["nodes"])
     assert orig_nodes > 1
 
-    with pytest.raises(ValueError, match="at least 10"):
+    with pytest.raises(ValueError, match="non-empty category"):
         server.intervene_node(
             0, "prune_branch", payload={"reason": "short"}, strict_audit=True
+        )
+    with pytest.raises(ValueError, match="at least 10"):
+        server.intervene_node(
+            0,
+            "prune_branch",
+            payload={"category": "Business Policy", "reason": "short"},
+            strict_audit=True,
         )
 
     st1 = server.intervene_node(
         0,
         "prune_branch",
-        payload={"reason": "Committee approved temporary pruning"},
+        payload={
+            "category": "Business Policy",
+            "reason": "Committee approved temporary pruning",
+        },
         strict_audit=True,
     )
     assert len(st1["tree"]["nodes"]) == 1
@@ -182,7 +192,10 @@ def test_ext08_mcp_intervene_node_strict_audit_and_revert(
     st2 = server.intervene_node(
         0,
         "revert_override",
-        payload={"reason": "Reverting temporary pruning action"},
+        payload={
+            "category": "Business Policy",
+            "reason": "Reverting temporary pruning action",
+        },
         strict_audit=True,
     )
     assert len(st2["tree"]["nodes"]) == orig_nodes

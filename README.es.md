@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc14-0D47A1?style=flat-square" alt="Versión v1.0.0rc14">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-v1.0.0rc15-0D47A1?style=flat-square" alt="Versión v1.0.0rc15">
   <a href="https://github.com/Marco-Rengel/treegov/blob/main/LICENSE"><img src="https://img.shields.io/badge/Licencia-Apache--2.0-2E7D32?style=flat-square" alt="Licencia Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-37474F?style=flat-square" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Pruebas-1%2C029%2F1%2C029%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 1,029/1,029 aprobadas">
+  <img src="https://img.shields.io/badge/Pruebas-1%2C073%2F1%2C073%20aprobadas-2E7D32?style=flat-square" alt="Pruebas 1,073/1,073 aprobadas">
   <img src="https://img.shields.io/badge/MCP-45%20herramientas-1565C0?style=flat-square" alt="MCP 45 herramientas">
   <img src="https://img.shields.io/badge/Arquitectura-Clean--Room%20White--Box-37474F?style=flat-square" alt="Arquitectura Clean-Room White-Box">
 </p>
@@ -71,7 +71,7 @@ flowchart TB
     BE -.->|Session| FE
     BE -.->|Session| MC
 
-    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc14 (release candidate)<br/>🧪 4 motores de caja blanca · 1,029/1,029 pruebas · 45 herramientas MCP · Manual bilingüe EN/ES<br/>📅 30 dic 2026"]
+    ARQ --> ST["<b>📊 Estado actual</b><br/>✅ Fases 0 → 9.4 Completadas<br/>📦 v1.0.0rc15 (release candidate)<br/>🧪 4 motores de caja blanca · 1,073/1,073 pruebas · 45 herramientas MCP · Manual bilingüe EN/ES<br/>📅 31 dic 2026"]
 
     style TG fill:#0D47A1,color:#fff,stroke:#002171,stroke-width:2px
     style P fill:#2E7D32,color:#fff
@@ -96,7 +96,7 @@ Cada etapa del ciclo de vida del modelo genera evidencia determinista y verifica
 - **El código y las fórmulas:** cada criterio de partición, estimador de varianza, ajuste de p-valor y métrica de calibración está escrito explícitamente en Python y citado a su publicación arbitrada primaria.
 - **Las decisiones metodológicas:** los valores por defecto numéricos, convenciones estadísticas y compromisos metodológicos constan con transparencia en [docs/design_decisions.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/design_decisions.md).
 - **La huella del modelo:** cada árbol entrenado o editado manualmente porta una huella criptográfica SHA-256 inmutable (actualizada de forma determinista ante cada intervención manual) y un sello criptográfico del modo de gobernanza.
-- **La evidencia empírica:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`1,029` pruebas automatizadas de verificación** en **`53` suites** ancladas a oráculos matemáticos verificados a mano y **`6` conjuntos de datos públicos UCI**.
+- **La evidencia empírica:** el registro transaccional de auditoría documenta cada paso del modelado, respaldado por **`1,073` pruebas automatizadas de verificación** en **`56` suites** ancladas a oráculos matemáticos verificados a mano y **`6` conjuntos de datos públicos UCI**.
 
 ### ¿Por qué TreeGov?
 
@@ -133,7 +133,7 @@ Cada etapa del ciclo de vida del modelo genera evidencia determinista y verifica
 
 | Capacidad | Referencia académica | Anclaje regulatorio | Características analíticas clave |
 |---|---|---|---|
-| **CHAID (Clásico y Exhaustive)** | Kass (1980 §3.4); Biggs, de Ville & Suen (1991); Cochran (1954); Agresti (2013); Chan, Golub & LeVeque (1983) | — | Prueba $\chi^2$ de Pearson y razón de verosimilitud $G^2$, fusión iterativa de categorías con repartición opcional de grupos compuestos, ajuste de Bonferroni configurable en espacio logarítmico (con advertencia MRM al desactivarlo), fusión binaria exhaustiva elegible según Cochran, controles de tamaño mínimo de nodo padre e hijo, soporte multiclase ($K \ge 2$), discretización continua por 10 cuantiles $(a, b]$ e intervalos personalizados (hasta 100 cortes) |
+| **CHAID (Clásico y Exhaustive)** | Kass (1980 §3.4); Biggs, de Ville & Suen (1991); Cochran (1954); Agresti (2013); Chan, Golub & LeVeque (1983) | — | Prueba $\chi^2$ de Pearson y razón de verosimilitud $G^2$, fusión iterativa de categorías con repartición opcional de grupos compuestos, ajuste de Bonferroni configurable en espacio logarítmico (con advertencia MRM al desactivarlo), fusión binaria exhaustiva elegible según Cochran, controles de tamaño mínimo de nodo padre e hijo, soporte multiclase ($K \ge 2$), discretización continua por 10 cuantiles $(a, b]$ e intervalos personalizados (`2`–`100` tramos / hasta `99` cortes) |
 | **C&RT** | Breiman et al. (1984 §4.3.2–§4.3.3, §4.4, §5.3); Chan, Golub & LeVeque (1983) | — | Criterios **Gini**, **Twoing** y **Ordered Twoing** (respetando el orden ascendente natural de las clases) numéricamente estables, crecimiento con Gini generalizado y probabilidades a priori, particiones sustitutas (*surrogate splits*) persistentes con **concordancia ponderada invariante a escala $\lambda_w$**, controles de tamaño mínimo de nodo padre e hijo y soporte multiclase ($K \ge 2$) |
 | **QUEST** | Loh & Shih (1997); Breiman et al. (1984 §4.4); Kish (1965); Press et al. (2007) | — | Selección insesgada de predictores en Etapa 1 (ANOVA $F$, Brown-Forsythe, Levene y $\chi^2$ de Pearson), varianza ponderada de confiabilidad de Kish invariante a escala, raíces cuadráticas estables de Citardauq con desplazamiento log-odds QDA sensible a costes y probabilidades a priori ($K = 2$), y barrido híbrido de Gini sensible a costes y probabilidades a priori para multiclase ($K > 2$) |
 | **Costes Activos, Probabilidades a Priori y Priors Alterados** | Breiman et al. (1984 §4.4) | SR 11-7 | Matriz activa $K \times K$ de costes de clasificación errónea, probabilidades a priori de clase (empíricas de entrenamiento, equiprobables o vector personalizado) y probabilidades a priori alteradas de Breiman que gobiernan crecimiento, poda y asignación terminal de mínimo coste esperado, **preservando estrictamente las estimaciones calibradas de PD por hoja** y el piso de Basilea, todo sellado en la huella SHA-256 |
@@ -233,10 +233,10 @@ TreeGov/
 │   └── mcp/                     # Adaptador MCP local opcional (45 herramientas analíticas, cero acoplamiento GUI)
 │       └── entrypoint.py        # Punto de entrada del servidor MCP (treegov-mcp)
 ├── docs/                        # Manual de Usuario (EN/ES), metodología, referencia API, decisiones y auditoría de seguridad
-├── tests/                       # 53 suites de verificación (1,029/1,029 aprobadas, oráculos matemáticos, benchmark 1M)
+├── tests/                       # 56 suites de verificación (1,073/1,073 aprobadas, oráculos matemáticos, benchmark 1M)
 ├── scripts/                     # Utilidades de descarga UCI y validación reproducible
 ├── CHANGELOG.md                 # Historial cronológico completo de versiones y fases
-├── pyproject.toml               # Metadatos, comandos de consola y dependencias opcionales [mcp]/[dev] (v1.0.0rc14)
+├── pyproject.toml               # Metadatos, comandos de consola y dependencias opcionales [mcp]/[dev] (v1.0.0rc15)
 ├── LICENSE                      # Apache License 2.0
 └── NOTICE.md                    # Aviso legal y atribución
 ```
@@ -307,19 +307,19 @@ python tests/benchmark_1m.py --n 1000000 --seed 42
 
 ```bash
 python -m pytest tests -q
-# Resultado esperado: 1029 passed, 0 failed
+# Resultado esperado: 1073 passed, 0 failed
 ```
 
 ---
 
 ## Estado del proyecto
 
-TreeGov se encuentra actualmente en **`v1.0.0rc14`** (*release candidate*), con todas sus capacidades estadísticas, de validación, gobernanza y modelado interactivo completadas y verificadas tanto en modo `BANKING` como en modo `RESEARCH`:
+TreeGov se encuentra actualmente en **`v1.0.0rc15`** (*release candidate*), con todas sus capacidades estadísticas, de validación, gobernanza y modelado interactivo completadas y verificadas tanto en modo `BANKING` como en modo `RESEARCH`:
 
-- **Cobertura de verificación:** **`1,029/1,029` pruebas automatizadas aprobadas** en **`53` suites**, ancladas a oráculos matemáticos verificados a mano y paridad numérica estricta entre la ejecución visual, Python, SQL (SQLite) y MCP.
+- **Cobertura de verificación:** **`1,073/1,073` pruebas automatizadas aprobadas** en **`56` suites**, ancladas a oráculos matemáticos verificados a mano y paridad numérica estricta entre la ejecución visual, Python, SQL (SQLite) y MCP.
 - **Validación empírica:** Verificado sobre **`6` conjuntos de datos públicos UCI** y **`4` carteras públicas a gran escala de crédito, mercadotecnia y seguros** de `30,000` a `595,212` observaciones (`119.6 MB`).
 - **Suite analítica completa:** Cuatro motores clásicos de caja blanca (**CHAID**, **Exhaustive CHAID**, **C&RT**, **QUEST**), costes y probabilidades a priori activos, poda automatizada 1-SE de Breiman, edición interactiva paso a paso por nodo con persistencia `.tgproj`, Estudio de Cribado Univariado Masivo (`1,000+` predictores), `6` formatos gobernados de exportación de reglas, puntuación por lotes, comparación Champion-Challenger y `45` herramientas MCP sincronizadas.
-- **Documentación bilingüe:** **Manual de Usuario bilingüe de 15 secciones** integrado (inglés y español) ilustrado con **`58` figuras** (`29` EN + `29` ES) y `26` referencias académicas + `4` estándares regulatorios.
+- **Documentación bilingüe:** **Manual de Usuario bilingüe de 15 secciones** integrado (inglés y español, paridad i18n **`EN=1,668 == ES=1,668`**) ilustrado con **`58` figuras** (`29` EN + `29` ES) y `26` referencias académicas + `4` estándares regulatorios.
 
 Para el historial cronológico completo por fase y versión, consulte [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md). Para la hoja de ruta activa y los planes posteriores a `v1.0`, consulte [docs/roadmap.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/roadmap.md).
 
@@ -370,7 +370,7 @@ Para el historial cronológico completo por fase y versión, consulte [CHANGELOG
 | Documento | Descripción |
 |---|---|
 | [docs/user_manual.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.es.md) · [English](https://github.com/Marco-Rengel/treegov/blob/main/docs/user_manual.md) | Manual de Usuario bilingüe completo en 15 secciones: instalación, formatos de datos admitidos, recorrido por la Estación de trabajo, semántica de color por nodo, fundamentos estadísticos de los algoritmos, asistente de modelado en 5 pasos, multiclase ($K \ge 3$), demostración `RESEARCH`, edición interactiva, gráficos diagnósticos y umbrales MRM, estudio de cribado univariado, validación y preguntas frecuentes, referencia de menús/atajos, configuración MCP local y bibliografía íntegra `26 + 4` (`58` figuras: 29 EN + 29 ES) |
-| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Historial cronológico completo por fases y versiones (`v1.0.0rc14`, en inglés) |
+| [CHANGELOG.md](https://github.com/Marco-Rengel/treegov/blob/main/CHANGELOG.md) | Historial cronológico completo por fases y versiones (`v1.0.0rc15`, en inglés) |
 | [docs/philosophy.es.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.es.md) · [English](https://github.com/Marco-Rengel/treegov/blob/main/docs/philosophy.md) | Principios de gobernanza nativa, alcance multidisciplinario, diseño bimodal, regímenes de privacidad y disciplina MRM |
 | [docs/methodology.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/methodology.md) | Fórmulas estadísticas explícitas de caja blanca y bibliografía completa (`26` + `4`) |
 | [docs/api.md](https://github.com/Marco-Rengel/treegov/blob/main/docs/api.md) | API pública estable 1.x en Python, sesión unificada, archivos de proyecto `.tgproj` y MCP local (`45` herramientas) |

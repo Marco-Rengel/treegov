@@ -141,6 +141,12 @@ def calculate_ecl(
     """Compute an IFRS 9 ECL summary for an external tabular file without mutating state."""
     if session.active_tree is None:
         raise ValueError("[session] calculate_ecl requires a trained model")
+    if len(session.active_tree.class_labels) != 2:
+        raise ValueError(
+            "[session] ECL_REQUIRES_BINARY: IFRS 9 ECL calculation is "
+            f"restricted to binary (K=2) models "
+            f"(current K={len(session.active_tree.class_labels)})"
+        )
     mode = _effective_governance_mode(session)
     if mode != "BANKING":
         raise ValueError(
@@ -237,6 +243,10 @@ def compare_champion_challenger(
         population_ok_values=st.population_ok_values,
         seed=st.seed,
         logger=get_logger("builder"),
+        validation_scheme=st.validation_scheme,
+        train_frac=st.train_frac,
+        cv_k=st.cv_k,
+        stratify_by=st.stratify_by,
         binary_target_encoded=_is_non_01_binary(st),
     )
     challenger_model = builder.build(
